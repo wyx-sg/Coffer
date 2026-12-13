@@ -1,35 +1,11 @@
 """Fernet-encrypted secrets as files, one per ref (ADR storage-is-five-classes-by-nature).
 
-A ref's ciphertext is ``vault/secret/<ref>.enc`` — the Fernet token and a
-trailing newline, the file name being the opaque ref (``ref_paths``). The
-vault is where the user's configuration lives, and ciphertext is safe to hold
-there because the key is not: it stays in the OS secret store or the
-``0600`` key file, never in the tree. Whether the files are committed is the
-repository's business, not this store's — ``secret/`` is in the vault's
-``info/exclude`` until a sync remote carries secrets (ADR
-secrets-cross-machines-only-as-ciphertext) — so every vault write still goes through the
-process's one vault writer (ADR every-vault-write-is-a-validated-commit-naming-its-writer),
-compare-and-swap against what was just read, and becomes a ``daemon`` commit
-naming the ref when the repository carries secrets.
-
-Machine-local refs (a proxy token) live in ``local/secret/`` instead,
-written atomically under this store's lock, and never enter the vault.
-
-Timestamps. ``updated_at`` is the token's own encryption time, which the
-ciphertext carries in clear (``coffer.domain.vault.fernet_time``), so it is
-right on every machine without a second file to keep in step. ``created_at``
-is when *this machine* first stored the ref, kept in
-``local/secret-boundary/times.json``; a ref that arrived from another
-machine by sync has no such moment, so ``created_at`` answers None
-for it and the secret boundary never counts it as a value a person here has
-just supplied (spec secret "Hold a secret for a new destination until a
-person approves it"). Listings show the encryption time in its place.
-
-Files are ``0600`` and the directories holding them ``0700``. Plaintext exists
-only in memory between decrypt and the spawn that consumes it; no ciphertext
-reaches logs or audit rows, and a commit summary names the ref only.
-
-Async callers go through the ``a*`` wrappers: a vault write runs git.
+Each ref's ciphertext is ``vault/secret/<ref>.enc`` (or ``local/secret/`` for
+machine-local refs like proxy tokens), encrypting a ref-bound envelope
+(``secret_envelope``) so swapping ``.enc`` files on disk fails at decrypt time.
+Vault writes go through the single vault writer; ``times.json`` is HMAC-sealed
+under the boundary-state key; files are ``0600`` and directories ``0700``.
+Async callers use the ``a*`` wrappers.
 """
 
 from __future__ import annotations
@@ -44,12 +20,14 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from coffer.domain.secret_envelope import decode_secret_payload, encode_secret_payload
 from coffer.domain.secret_errors import SecretUnreadable
 from coffer.domain.vault.fernet_time import encrypted_at
 from coffer.domain.vault.layout import SECRET
 from coffer.domain.vault.writers import WRITER_DAEMON, CommitMeta
 from coffer.domain.vault.writes import Expect
 from coffer.infrastructure.secret.ref_paths import is_local_ref, ref_to_relpath, relpath_to_ref
+from coffer.infrastructure.secret.sealed_json import SealedJsonStore
 from coffer.infrastructure.vault.atomic import atomic_write, remove_file
 from coffer.infrastructure.vault.home import local_root, vault_root
 from coffer.infrastructure.vault.instance import vault_writer
@@ -74,13 +52,21 @@ class EncryptedSecretStore:
     store with it.
     """
 
-    def __init__(self, key: bytes, *, home: Path | None = None) -> None:
+    def __init__(
+        self,
+        key: bytes,
+        *,
+        home: Path | None = None,
+        seal_key: Callable[[], bytes | None] = lambda: None,
+        development: bool = True,
+    ) -> None:
         self._fernet = Fernet(key)
         self._home = home
         self._local_lock = threading.RLock()
         self._removed_hooks: list[Callable[[str], None]] = []
         self._created_hooks: list[Callable[[str], None]] = []
-        self._times = JsonStore(lambda: local_root(self._home) / "secret-boundary" / "times.json")
+        times_store = JsonStore(lambda: local_root(self._home) / "secret-boundary" / "times.json")
+        self._times = SealedJsonStore(times_store, seal_key, development=development)
         self._used = JsonStore(
             lambda: local_root(self._home) / "secret-boundary" / "last-used.json"
         )
@@ -138,9 +124,10 @@ class EncryptedSecretStore:
         if data is None:
             return None
         try:
-            value = self._fernet.decrypt(data.strip()).decode()
+            raw = self._fernet.decrypt(data.strip())
         except InvalidToken as e:
             raise SecretUnreadable(ref) from e
+        value, _ = decode_secret_payload(raw, ref)
         if stamp:
             self._stamp_use(ref)
         return value
@@ -171,7 +158,16 @@ class EncryptedSecretStore:
 
     def set(self, ref: str, value: str) -> None:
         existed = bool(self._created_hooks) and self.exists(ref)
-        data = self._fernet.encrypt(value.encode()) + b"\n"
+        self._write_ciphertext(ref, self._fernet.encrypt(encode_secret_payload(ref, value)) + b"\n")
+
+        def first_seen(times: dict[str, object]) -> None:
+            times.setdefault(ref, _now())
+
+        self._times.update(first_seen)
+        for hook in self._created_hooks if not existed else ():
+            hook(ref)
+
+    def _write_ciphertext(self, ref: str, data: bytes) -> None:
         if is_local_ref(ref):
             path = self.path_of(ref)
             with self._local_lock:
@@ -180,12 +176,20 @@ class EncryptedSecretStore:
         else:
             self._write_vault(ref, data)
 
-        def first_seen(times: dict[str, object]) -> None:
-            times.setdefault(ref, _now())
-
-        self._times.update(first_seen)
-        for hook in self._created_hooks if not existed else ():
-            hook(ref)
+    def rebind_legacy(self) -> int:
+        """Re-encrypt legacy bare-value ciphertexts into ref-bound envelopes."""
+        rebound = 0
+        for ref, path in sorted(self._files().items()):
+            try:
+                raw = self._fernet.decrypt(path.read_bytes().strip())
+                value, is_bound = decode_secret_payload(raw, ref)
+            except (OSError, InvalidToken, SecretUnreadable):
+                continue
+            if not is_bound:
+                data = self._fernet.encrypt(encode_secret_payload(ref, value)) + b"\n"
+                self._write_ciphertext(ref, data)
+                rebound += 1
+        return rebound
 
     def exists(self, ref: str) -> bool:
         """Presence probe that never decrypts (another key's ciphertext is present)."""

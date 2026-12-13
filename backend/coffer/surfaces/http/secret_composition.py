@@ -14,8 +14,15 @@ import logging
 import pathlib
 from dataclasses import dataclass
 
+from coffer.application.secret.presence import derive_purpose_key
 from coffer.domain.secret_errors import MasterKeyMissing, SecretLocked
-from coffer.domain.secrets import ORIGIN_DIALOG, SecretNote, is_minted_ref
+from coffer.domain.secrets import (
+    BOUNDARY_STATE_KEY_CONTEXT,
+    ORIGIN_DIALOG,
+    SecretNote,
+    is_minted_ref,
+)
+from coffer.infrastructure.secret.build_identity import keychain_access_group
 from coffer.infrastructure.secret.encrypted_store import EncryptedSecretStore, ref_files
 from coffer.infrastructure.secret.master_key import MasterKeyManager
 from coffer.infrastructure.secret.notes_store import VaultSecretNotes
@@ -26,6 +33,7 @@ from coffer.surfaces.http.secret_boundary_wiring import (
     init_secret_boundary,
     make_master_key_manager,
     master_key_path,
+    optional_secret_boundary,
 )
 from coffer.surfaces.http.secret_notes_wiring import set_secret_notes
 
@@ -101,12 +109,23 @@ async def init_secret_store(*, home: pathlib.Path | None = None) -> SecretWiring
         ) from e
     if master_key is None:
         raise MasterKeyMissing(str(key_path))
+
+    def seal_key() -> bytes | None:
+        key = master_key_manager.current
+        return derive_purpose_key(key, BOUNDARY_STATE_KEY_CONTEXT) if key else None
+
     try:
-        secret_store = EncryptedSecretStore(master_key, home=home)
+        secret_store = EncryptedSecretStore(
+            master_key,
+            home=home,
+            seal_key=seal_key,
+            development=keychain_access_group() is None,
+        )
     except ValueError as e:
         # A present-but-corrupt key (e.g. truncated file) must fail loudly and
         # name its location — regenerating over live ciphertext is never safe.
         raise MasterKeyMissing(str(key_path)) from e
+    await asyncio.to_thread(secret_store.rebind_legacy)
     set_secret_store(secret_store)
     set_master_key_manager(master_key_manager)
     # The approval gate and the presence grants, before any consumer of a
@@ -130,6 +149,9 @@ async def init_secret_store(*, home: pathlib.Path | None = None) -> SecretWiring
         (which re-marks it), was written for the resource about to cite it."""
         if not is_minted_ref(ref):
             return
+        boundary = optional_secret_boundary()
+        if boundary is not None:
+            boundary.record_origin(ref, ORIGIN_DIALOG, None)
         try:
             notes.update(
                 ref,

@@ -149,6 +149,7 @@ Coffer 保留三类设计文本，各司其职：
 | 独立密钥是具名的 `coffer://secret/` 引用，只注入一个子进程 | [`standalone-secrets-are-named-references-injected-into-one-child`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/standalone-secrets-are-named-references-injected-into-one-child.md) |
 | 密钥类请求头只存凭据本身，由槽位声明认证方案 | [`a-secret-header-stores-the-credential-and-its-slot-names-the-scheme`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/a-secret-header-stores-the-credential-and-its-slot-names-the-scheme.md) |
 | 智能体可以配置 Coffer；只有在场的人能看到密钥明文或把它发往新的地方 | [`only-a-present-human-sees-a-secret-or-sends-it-somewhere-new`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/only-a-present-human-sees-a-secret-or-sends-it-somewhere-new.md) |
+| 密钥密文与供应来源均绑定并封印 | [`secret-ciphertext-and-provenance-are-bound-and-sealed`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/secret-ciphertext-and-provenance-are-bound-and-sealed.md) |
 
 ## 文档 {#documentation}
 

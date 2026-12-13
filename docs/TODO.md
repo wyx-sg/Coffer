@@ -168,31 +168,6 @@ threads appending at once rarely conflict:
 
 ## Secrets
 
-### Bind each secret's ciphertext to its ref
-
-- **Added:** 2026-11-06, from the thread "梳理密钥管理的缺口与缺陷"
-- **What:** a secret's encrypted file opens only as the secret it was written
-  for, and the "created for this resource, so no approval needed" record can't
-  be forged by editing files.
-- **Why later:** today two file edits get past the approval boundary. (1)
-  `vault/secret/<id>.enc` is a bare Fernet token that does not name its ref, so
-  copying one secret's file over another's sends the first secret's value to
-  wherever the second is already approved, for example a server an agent just
-  registered with a throwaway value. (2) `_supplied` in
-  `application/secret/boundary.py` trusts `origin`/`created_for` in
-  `state/secret-notes/notes.json` and the creation time in
-  `local/secret-boundary/times.json`, neither of them sealed. Neither attack adds
-  risk in a development build, where an agent can read `~/.coffer/master.key`
-  outright. Both must be fixed before the first signed release, because that
-  release is what makes the boundary hold.
-- **Sketch:** keep Fernet (principles fix it as the format), and encrypt
-  `{"ref": …, "v": …}` instead of the bare value, checking the ref on decrypt;
-  re-encrypt every file once. Store "created for" in the HMAC-sealed boundary
-  state (`sealed_json.py`) and drop the 5-minute window. Comparable products bind
-  ciphertext to its context the same way: AWS KMS encryption context, Vault
-  transit context. Needs an ADR. Draft: project file
-  `secret-gaps/讨论稿.md`, B1 and B2.
-
 ### Rotate the master key when it moves into the Keychain
 
 - **Added:** 2026-11-06, from the thread "梳理密钥管理的缺口与缺陷"

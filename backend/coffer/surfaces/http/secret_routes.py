@@ -1,21 +1,10 @@
 # backend/coffer/surfaces/http/secret_routes.py
 """/api/v1/secrets — read and write secrets in the encrypted secret store.
 
-Secrets are Fernet-encrypted into one file per ref; only ciphertext is persisted;
-audit rows carry the ref only — secret values never appear in the audit log.
-
-The UI uses this when importing MCP server JSON: any plaintext secret in the
-pasted `env` is lifted into the secret store here, so it never lands in
-Coffer's resource config unencrypted — the resource config only keeps a
-secret ref.
-
-Every lifecycle change is audited (spec resource-framework "Audit every lifecycle
-change"). The audit row records the `ref` only — secret values never appear in
-the audit log.
-
-No route here returns a value (spec secret "Return no plaintext on any
-route, command or tool"). A value leaves the daemon only through the
-presence-gated reveal in ``secret_boundary_routes``, for the desktop app.
+Secrets are stored as ref-bound Fernet ciphertext files; audit rows carry refs
+only. No route here returns plaintext (spec secret "Return no plaintext on any
+route, command or tool"): values leave only through presence-gated desktop
+reveal routes.
 """
 
 from __future__ import annotations
@@ -39,6 +28,7 @@ from coffer.domain.model_proxy.state import PROXY_TOKEN_REF_PREFIX
 from coffer.domain.resource import Resource
 from coffer.domain.secret_errors import SecretInUse
 from coffer.domain.secrets import (
+    ORIGIN_DIALOG,
     ORIGIN_PAGE,
     SecretNote,
     is_minted_ref,
@@ -59,7 +49,11 @@ from coffer.surfaces.http.dependencies import (
     get_resource_service,
 )
 from coffer.surfaces.http.errors import error_response
-from coffer.surfaces.http.secret_boundary_wiring import approval_applied, get_secret_boundary
+from coffer.surfaces.http.secret_boundary_wiring import (
+    approval_applied,
+    get_secret_boundary,
+    optional_secret_boundary,
+)
 from coffer.surfaces.http.secret_composition import get_secret_store
 from coffer.surfaces.http.secret_schemas import (
     SecretBindingOut,
@@ -136,6 +130,10 @@ async def set_secret(
         await asyncio.to_thread(
             notes.update, ref, merge, summary=f"describe secret {ref}", actor=actor
         )
+        boundary = optional_secret_boundary()
+        if boundary is not None and (minted or body.created_for):
+            origin = ORIGIN_PAGE if minted else ORIGIN_DIALOG
+            await asyncio.to_thread(boundary.record_origin, ref, origin, body.created_for)
     if not minted:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     name = standalone_name(ref)

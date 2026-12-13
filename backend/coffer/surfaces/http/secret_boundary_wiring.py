@@ -319,6 +319,11 @@ async def _claim_minted(resource: Resource, actor: str) -> None:
             summary=f"secret {ref} was minted for {resource.name}",
             actor=actor,
         )
+        boundary = optional_secret_boundary()
+        if boundary is not None:
+            # Claim only against the already-sealed origin in origins.json so
+            # hand-editing unsealed notes.json can never promote ORIGIN_PAGE.
+            await asyncio.to_thread(boundary.claim_origin, ref, resource.uid)
 
 
 class ResourceBindingSettler:
