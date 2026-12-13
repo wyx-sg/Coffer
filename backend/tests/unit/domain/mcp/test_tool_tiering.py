@@ -118,6 +118,23 @@ def test_zero_usage_falls_back_to_catalogue_order():
     assert _names(result) == ["jira__t0", "jira__t1", "jira__t2"]
 
 
+def test_equal_usage_spreads_remaining_slots_across_servers_round_robin():
+    """One large server first in the catalogue must not starve the rest to one tool each."""
+    tools = [*_catalogue("github", 40), *_catalogue("jira", 10), *_catalogue("slack", 10)]
+
+    result = select_listed_tools(tools, {}, builtin_prefix=PREFIX, budget=6)
+
+    listed = _names(result)
+    assert listed == [
+        "github__t0",
+        "github__t1",
+        "jira__t0",
+        "jira__t1",
+        "slack__t0",
+        "slack__t1",
+    ]
+
+
 def test_hidden_count_counts_only_upstream_tools():
     tools = [_tool("coffer__recall"), *_catalogue("jira", 60)]
 

@@ -58,15 +58,31 @@ def split_prefixed(name: str) -> tuple[str, str]:
 def _pick_by_use(
     auto: list[dict[str, Any]], usage: dict[tuple[str, str], int], slots: int
 ) -> set[int]:
-    """The ``slots`` best of ``auto`` by usage (catalogue order breaks ties),
-    after reserving each server's best-ranked tool so none disappears wholly."""
+    """The ``slots`` best of ``auto`` by usage, spreading equal-usage ties across
+    servers round-robin after reserving each server's best-ranked tool so no single
+    large server monopolises the remaining budget."""
     if slots <= 0:
         return set()
     order = {id(t): i for i, t in enumerate(auto)}
 
-    def _rank(tool: dict[str, Any]) -> tuple[int, int]:
+    def _usage_and_order(tool: dict[str, Any]) -> tuple[int, int]:
         server, bare = split_prefixed(str(tool.get("name", "")))
         return (-usage.get((server, bare), 0), order[id(tool)])
+
+    # Rank tools within each server first so equal-usage ties cycle across servers
+    # (server A's 2nd tool, server B's 2nd tool, ...) rather than handing every
+    # remaining slot to whichever server appears first in the catalogue.
+    per_server_seen: dict[str, int] = {}
+    per_server_rank: dict[int, int] = {}
+    for tool in sorted(auto, key=_usage_and_order):
+        server, _ = split_prefixed(str(tool.get("name", "")))
+        idx = per_server_seen.get(server, 0)
+        per_server_rank[id(tool)] = idx
+        per_server_seen[server] = idx + 1
+
+    def _rank(tool: dict[str, Any]) -> tuple[int, int, int]:
+        server, bare = split_prefixed(str(tool.get("name", "")))
+        return (-usage.get((server, bare), 0), per_server_rank[id(tool)], order[id(tool)])
 
     by_rank = sorted(auto, key=_rank)
     chosen: list[dict[str, Any]] = []

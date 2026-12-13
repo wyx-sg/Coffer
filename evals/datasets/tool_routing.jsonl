@@ -1,7 +1,30 @@
-{"request": "Please save that account.session is the service that owns login state.", "expected_tool": "write"}
-{"request": "Remember that I prefer dark mode in all my tools.", "expected_tool": "write"}
-{"request": "What do you already know about my deployment preferences?", "expected_tool": "recall"}
-{"request": "Have I written anything down about the phrase TODO(security)?", "expected_tool": "recall"}
-{"request": "Coffer's daemon is behaving strangely — show me its logs and audit trail.", "expected_tool": "diagnose"}
-{"request": "Is there a tool anywhere that can file a ticket for me?", "expected_tool": "search_tools"}
-{"request": "I need something that talks to a calendar; find me one.", "expected_tool": "search_tools"}
+{"request": "Open a new bug issue in wyx-sg/Coffer on GitHub titled 'Daemon startup race on cold boot' with body 'Observed duplicate spawn when lock wait exceeds 2s'.", "expected_tool": "github__create_issue", "tier": "warm"}
+{"request": "Add a comment 'Root cause confirmed in staging; fix rolling out now' to Jira ticket AUTH-482.", "expected_tool": "jira__add_comment", "tier": "warm"}
+{"request": "Create a Jira Bug ticket in project AUTH with summary 'Passkey login returns 500 on Safari 18'.", "expected_tool": "jira__create_issue", "tier": "warm"}
+{"request": "Post 'Deployment v1.0.0 completed with zero errors' to Slack channel C04DEPLOY99.", "expected_tool": "slack__post_message", "tier": "warm"}
+{"request": "Search Confluence using CQL 'type = page AND text ~ \"incident runbook\"' for our incident response docs.", "expected_tool": "confluence__search", "tier": "warm"}
+{"request": "Search Google Drive files matching 'name contains \"Q4 Architecture Review\"'.", "expected_tool": "gdrive__search_files", "tier": "warm"}
+{"request": "Send an email via Gmail to sre-team@example.com with subject 'Postmortem Draft Ready' and body 'Please review before Thursday.'", "expected_tool": "gmail__send_message", "tier": "warm"}
+{"request": "Read the local configuration file at /etc/nginx/nginx.conf.", "expected_tool": "filesystem__read_file", "tier": "warm"}
+{"request": "Run the SQL query 'SELECT status, count(*) FROM orders GROUP BY status;' against Postgres.", "expected_tool": "postgres__query", "tier": "warm"}
+{"request": "Evaluate the PromQL expression 'sum(rate(http_requests_total{status=~\"5..\"}[5m]))' in Prometheus.", "expected_tool": "prometheus__query", "tier": "warm"}
+{"request": "List all Kubernetes pods running in the 'payments-prod' namespace.", "expected_tool": "kubernetes__pods_list", "tier": "warm"}
+{"request": "按手机号 13800138000 查询正常状态（NORMAL）的账号列表。", "expected_tool": "account__get_account_list", "tier": "warm"}
+{"request": "查一下买家 user_88412 下所有已支付（PAID）状态的订单列表。", "expected_tool": "order__get_order_list", "tier": "warm"}
+{"request": "查询 core-account 团队未来 7 天的值班排班表。", "expected_tool": "release__get_oncall_schedule", "tier": "warm"}
+{"request": "把应用 trade-core 在 gray 环境下的配置项 feature.new_checkout 改成 'true'。", "expected_tool": "confcenter__set_config", "tier": "warm"}
+{"request": "在 GitHub 仓库 wyx-sg/Coffer 里把 feature/tiered-eval 分支向 main 提一个 PR，标题写 'Add multi-turn routing eval'。", "expected_tool": "github__create_pull_request", "tier": "cold"}
+{"request": "Reply 'Mitigation deployed; monitoring error rates now' in Slack channel C04INCIDENT to thread 1731120045.001200.", "expected_tool": "slack__reply_to_thread", "tier": "cold"}
+{"request": "List all child pages under Confluence page 9948120.", "expected_tool": "confluence__get_page_children", "tier": "cold"}
+{"request": "Read the full Gmail message with messageId '193a8f72c10e4b91'.", "expected_tool": "gmail__read_message", "tier": "cold"}
+{"request": "Delete the cancelled Google Calendar event with eventId 'evt_q4_sync_882'.", "expected_tool": "calendar__delete_event", "tier": "cold"}
+{"request": "Write 'export COFFER_EVAL_CAPTURE=1\n' into the file /tmp/coffer-env.sh.", "expected_tool": "filesystem__write_file", "tier": "cold"}
+{"request": "Create a new Linear issue titled 'Migrate master key to Keychain access group' in team 'Platform'.", "expected_tool": "linear__create_issue", "tier": "cold"}
+{"request": "Show the columns, types and constraints of the 'login_records' table in Postgres.", "expected_tool": "postgres__describe_table", "tier": "cold"}
+{"request": "Fetch the last 100 lines of container logs from Kubernetes pod 'api-gateway-7d8f9c-x2k' in namespace 'ingress'.", "expected_tool": "kubernetes__pods_log", "tier": "cold"}
+{"request": "Find all Sentry projects inside the 'acme-prod' organization.", "expected_tool": "sentry__find_projects", "tier": "cold"}
+{"request": "冻结违规用户账号 user_90311，冻结原因写 '异常高频撞库风险'，冻结 7 天。", "expected_tool": "account__freeze_account", "tier": "cold"}
+{"request": "取消未发货订单 ORD-20261213-009，取消原因填 '用户主动申请更换地址'。", "expected_tool": "order__cancel_order", "tier": "cold"}
+{"request": "查一下订单 ORD-20261210-518 目前的物流轨迹到哪了。", "expected_tool": "order__get_logistics_info", "tier": "cold"}
+{"request": "查一下微服务 payment-settlement 的负责人和所属团队。", "expected_tool": "release__get_service_owner", "tier": "cold"}
+{"request": "查看应用 account-service 下配置项 login.rate_limit 的历史变更记录。", "expected_tool": "confcenter__get_config_history", "tier": "cold"}

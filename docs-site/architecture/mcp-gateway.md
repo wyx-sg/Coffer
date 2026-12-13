@@ -146,7 +146,7 @@ The policy is a pure function in the MCP domain package; the gateway feeds it us
 
 1. Split the list into built-ins (names starting with `coffer__`) and upstream tools. Built-ins are always listed and do not count against the budget.
 2. If the number of upstream tools is at most the budget (50 by default, `COFFER_TOOL_TIERING_BUDGET`), list them all.
-3. Otherwise, rank the upstream tools by invocation count over the trailing window (90 days by default, `COFFER_TOOL_TIERING_WINDOW_DAYS`), highest first. Ties keep catalogue order: servers in listing order, and each server's tools in its own `tools/list` order.
+3. Otherwise, rank the upstream tools by invocation count over the trailing window (90 days by default, `COFFER_TOOL_TIERING_WINDOW_DAYS`), highest first. Equal-usage ties spread round-robin across servers (each server's second tool, then each server's third, in listing order) so the first large server in the catalogue does not monopolise the budget when most tools are uninvoked.
 4. Walk the ranking and take each server's first (best-ranked) tool, so every visible server keeps at least one listed tool. If there are more servers than budget slots, the budget wins, and the slice spans as many servers as fit.
 5. Fill any remaining slots from the ranking in order.
 6. Emit the chosen tools in their original catalogue order. The number left out is reported in the `initialize` instructions: the handshake estimates it from the tool lists discovery last saved (the listing that follows replaces the estimate with the real count).
