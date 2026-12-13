@@ -23,11 +23,8 @@ the substantive ones are declared as **core** dependencies in
 [`backend/pyproject.toml`](../backend/pyproject.toml), which is the list to read
 before assuming something is absent.
 
-- **`langgraph` + `langchain` + `langchain-anthropic` / `-openai` / `-ollama`** —
-  Coffer runs an **in-process LangGraph multi-LLM agent** for its own agent
-  turns. This is not an optional extra; it is how a turn executes.
-- **`claude-agent-sdk`** and **`openai`** — the external agent/model providers a
-  turn can run against instead.
+- **`claude-agent-sdk`** — drives Claude Code turns in `infrastructure/chat/` and native session management in `infrastructure/agent/claude_native_sessions.py` (Codex runs over `codex app-server`; Cursor, OpenCode and DeepSeek Harness run over their one-shot commands).
+- **`openai`** — OpenAI-compatible provider introspection (`infrastructure/provider/introspector.py`: `list_models` and connectivity `test_chat`).
 - **`mcp`** (≥ 2.2, plus **`httpx2`** its 2.x line builds on) — the MCP SDK
   behind the gateway, both as server and as client of upstream servers.
 - **`alembic`** — every schema change is a migration, never an implicit create.
