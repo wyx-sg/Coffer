@@ -5,13 +5,14 @@ person, and the boundary's own switches are true of this machine only — the
 approval happened here, in front of this machine's app (ADR
 only-a-present-human-sees-a-secret-or-sends-it-somewhere-new) — so they are
 ``local/`` state (ADR storage-is-five-classes-by-nature), never in the vault
-and never synced. Three JSON files under ``local/secret-boundary/``, each read whole
+and never synced. Four JSON files under ``local/secret-boundary/``, each read whole
 and changed under its file's lock (``JsonStore``):
 
 - ``bindings.json`` — ``{"bindings": [binding, ...]}``, unique on
   ``(ref, destination_kind, destination_uid, slot)``;
 - ``approvals.json`` — ``{"approvals": [approval, ...]}``;
-- ``settings.json`` — ``{key: value}``.
+- ``settings.json`` — ``{key: value}``;
+- ``origins.json`` — ``{ref: {"origin": ..., "created_for": ...}}``.
 
 The gate is consulted from the synchronous ``SecretResolver.materialize``
 path in worker threads; async callers go through ``asyncio.to_thread``. No
@@ -81,6 +82,7 @@ class FileBoundaryStore:
         self._bindings = at("bindings.json")
         self._approvals = at("approvals.json")
         self._settings = at("settings.json")
+        self._origins = at("origins.json")
 
     def _binding_rows(self) -> list[dict[str, Any]]:
         return list(self._bindings.read().get(_BINDINGS, []))
@@ -222,6 +224,51 @@ class FileBoundaryStore:
             doc[key] = value
 
         self._settings.update(put)
+
+    # --- sealed supply provenance -------------------------------------------
+
+    def get_origin(self, ref: str) -> tuple[str, str | None] | None:
+        entry = self._origins.read().get(ref)
+        if not isinstance(entry, dict):
+            return None
+        origin = entry.get("origin")
+        created_for = entry.get("created_for")
+        if not isinstance(origin, str):
+            return None
+        return origin, created_for if isinstance(created_for, str) else None
+
+    def set_origin(self, ref: str, origin: str, created_for: str | None = None) -> None:
+        def put(doc: dict[str, Any]) -> None:
+            row: dict[str, Any] = {"origin": origin}
+            if created_for is not None:
+                row["created_for"] = created_for
+            doc[ref] = row
+
+        self._origins.update(put)
+
+    def claim_origin(self, ref: str, expected_origin: str, dest_uid: str) -> bool:
+        """Atomically claim an unclaimed sealed origin matching ``expected_origin``."""
+        claimed = False
+
+        def claim(doc: dict[str, Any]) -> None:
+            nonlocal claimed
+            entry = doc.get(ref)
+            if (
+                isinstance(entry, dict)
+                and entry.get("origin") == expected_origin
+                and entry.get("created_for") is None
+            ):
+                doc[ref] = {"origin": expected_origin, "created_for": dest_uid}
+                claimed = True
+
+        self._origins.update(claim)
+        return claimed
+
+    def delete_origin(self, ref: str) -> None:
+        def drop(doc: dict[str, Any]) -> None:
+            doc.pop(ref, None)
+
+        self._origins.update(drop)
 
 
 __all__ = ["FileBoundaryStore"]

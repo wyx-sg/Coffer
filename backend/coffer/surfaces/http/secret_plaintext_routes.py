@@ -30,6 +30,7 @@ from coffer.infrastructure.secret.plaintext_ignore_store import JsonPlaintextIgn
 from coffer.infrastructure.skill.master_store import default_master_root as skills_root
 from coffer.infrastructure.vault.home import vault_root
 from coffer.surfaces.http.dependencies import get_actor, get_audit_service, get_resource_service
+from coffer.surfaces.http.secret_boundary_wiring import optional_secret_boundary
 from coffer.surfaces.http.secret_composition import get_master_key_manager, get_secret_store
 from coffer.surfaces.http.secret_notes_wiring import get_secret_notes
 from coffer.surfaces.http.secret_schemas import (
@@ -201,16 +202,20 @@ async def import_plaintext(
 
     def set_note(ref: str, note: SecretNote) -> None:
         label = note.label[:LABEL_MAX] if note.label else None
+        origin = ORIGIN_DIALOG if note.created_for else ORIGIN_PAGE
         notes.put(
             ref,
             SecretNote(
                 label=label,
                 created_for=note.created_for,
-                origin=ORIGIN_DIALOG if note.created_for else ORIGIN_PAGE,
+                origin=origin,
             ),
             summary=f"describe secret {ref}",
             actor=actor,
         )
+        boundary = optional_secret_boundary()
+        if boundary is not None:
+            boundary.record_origin(ref, origin, note.created_for)
 
     result = await plaintext_move.move(
         hits,

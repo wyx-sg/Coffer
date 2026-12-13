@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from cryptography.fernet import Fernet
 
+from coffer.domain.secret_envelope import decode_secret_payload
 from coffer.domain.vault.fernet_time import encrypted_at
 from coffer.infrastructure.secret.encrypted_store import EncryptedSecretStore
 from coffer.infrastructure.vault.home import local_root, vault_root
@@ -49,7 +50,7 @@ def test_a_stored_secret_is_only_ciphertext_in_its_file(tmp_path: pathlib.Path) 
     data = path.read_bytes()
     assert data.endswith(b"\n") and data.count(b"\n") == 1
     assert secret.encode() not in data
-    assert Fernet(key).decrypt(data.strip()).decode() == secret
+    assert decode_secret_payload(Fernet(key).decrypt(data.strip()), "svc/key") == (secret, True)
     # Nothing anywhere under ~/.coffer spells it either.
     for found in (tmp_path / ".coffer").rglob("*"):
         if found.is_file():
@@ -70,7 +71,10 @@ def test_writing_an_existing_ref_re_encrypts_it_in_place(tmp_path: pathlib.Path)
 
     cipher = path.read_bytes()
     assert cipher != first_cipher
-    assert Fernet(key).decrypt(cipher.strip()).decode() == "second-value"
+    assert decode_secret_payload(Fernet(key).decrypt(cipher.strip()), "svc/key") == (
+        "second-value",
+        True,
+    )
     assert store.get("svc/key") == "second-value"
     assert store.created_at("svc/key") == created
     [(ref, _created, updated)] = store.list_refs()

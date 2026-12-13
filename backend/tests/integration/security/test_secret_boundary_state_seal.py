@@ -10,10 +10,20 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
 
-from coffer.domain.secret_errors import SecretBindingPending
-from coffer.domain.secrets import SecretBinding
+from coffer.application.secret.boundary import SecretBoundary
+from coffer.domain.secret_errors import SecretBindingPending, SecretUnreadable
+from coffer.domain.secrets import (
+    ORIGIN_DIALOG,
+    ORIGIN_PAGE,
+    SecretBinding,
+    SecretDestination,
+    SecretNote,
+    secret_ref,
+)
 from coffer.infrastructure.secret.boundary_store import FileBoundaryStore
+from coffer.infrastructure.secret.encrypted_store import EncryptedSecretStore
 from coffer.infrastructure.vault.home import local_root
 from tests.support.boundary_daemon import BoundaryDaemon, prepare_home, running_daemon
 
@@ -149,3 +159,106 @@ def test_daemon_ignores_hand_edited_boundary_files(daemon: BoundaryDaemon) -> No
         d.resolve_for(second)
     with pytest.raises(SecretBindingPending):
         d.resolve_for(first)
+
+
+def test_ciphertext_file_swap_is_rejected_on_decrypt(tmp_path: pathlib.Path) -> None:
+    key = Fernet.generate_key()
+    store = EncryptedSecretStore(key, home=tmp_path, seal_key=lambda: KEY, development=False)
+    store.set("secret/alpha", "alpha-val")
+    store.set("secret/beta", "beta-val")
+    # Copy alpha's ciphertext file over beta's: valid Fernet MAC, wrong bound ref.
+    store.path_of("secret/beta").write_bytes(store.path_of("secret/alpha").read_bytes())
+    assert store.peek("secret/alpha") == "alpha-val"
+    with pytest.raises(SecretUnreadable):
+        store.peek("secret/beta")
+    with pytest.raises(SecretUnreadable):
+        store.get("secret/beta")
+
+
+def test_rebind_legacy_upgrades_bare_ciphertext_and_blocks_swap(tmp_path: pathlib.Path) -> None:
+    key = Fernet.generate_key()
+    fernet = Fernet(key)
+    store = EncryptedSecretStore(key, home=tmp_path, seal_key=lambda: KEY, development=False)
+    # Write two legacy bare Fernet tokens directly on disk.
+    for ref, val in (("secret/old1", "v1"), ("secret/old2", "v2")):
+        path = store.path_of(ref)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(fernet.encrypt(val.encode()) + b"\n")
+
+    assert store.peek("secret/old1") == "v1"
+    assert store.rebind_legacy() == 2
+    assert store.rebind_legacy() == 0
+    assert store.peek("secret/old1") == "v1"
+    # Swapping after rebind is now rejected.
+    store.path_of("secret/old2").write_bytes(store.path_of("secret/old1").read_bytes())
+    with pytest.raises(SecretUnreadable):
+        store.peek("secret/old2")
+
+
+def test_tampered_times_json_is_rejected_when_signed(tmp_path: pathlib.Path) -> None:
+    key = Fernet.generate_key()
+    store = EncryptedSecretStore(key, home=tmp_path, seal_key=lambda: KEY, development=False)
+    store.set("gh/token", "val-1")
+    assert store.created_at("gh/token") is not None
+    _edit(_file(tmp_path, "times.json"), lambda d: d.update({"gh/token": "2099-01-01T00:00:00Z"}))
+    assert store.created_at("gh/token") is None
+
+
+def test_unsealed_notes_cannot_auto_approve_minted_secret_when_signed(
+    tmp_path: pathlib.Path,
+) -> None:
+    key = Fernet.generate_key()
+    values = EncryptedSecretStore(key, home=tmp_path, seal_key=lambda: KEY, development=False)
+    boundary_store = _store(tmp_path, development=False)
+    ref = secret_ref("a" * 32)
+    values.set(ref, "minted-val")
+    dest = SecretDestination(
+        kind="mcp_server",
+        uid="srv-1",
+        label="srv",
+        target="cmd",
+    )
+    # Even if unsealed notes claim ORIGIN_DIALOG for srv-1, a signed boundary
+    # (default_on=True) ignores unsealed notes and requires sealed provenance.
+    unsealed_note = SecretNote(origin=ORIGIN_DIALOG, created_for="srv-1")
+    gate = SecretBoundary(boundary_store, values, default_on=True, note_of=lambda _: unsealed_note)
+    pending = gate.bind(dest, {"TOKEN": ref}, actor="agent")
+    assert len(pending) == 1
+
+    # With sealed provenance in origins.json, it auto-approves for its intended destination.
+    gate.record_origin(ref, ORIGIN_DIALOG, "srv-1")
+    assert gate.bind(dest, {"TOKEN": ref}, actor="ui") == []
+
+    # Hand-editing origins.json invalidates its HMAC seal and blocks auto-approval.
+    ref2 = secret_ref("b" * 32)
+    values.set(ref2, "minted-val-2")
+    _edit(
+        _file(tmp_path, "origins.json"),
+        lambda d: d.update({ref2: {"origin": ORIGIN_DIALOG, "created_for": "srv-1"}}),
+    )
+    pending2 = gate.bind(dest, {"TOKEN2": ref2}, actor="agent")
+    assert len(pending2) == 1
+
+
+def test_claim_origin_refuses_to_promote_page_secret_or_reclaim_claimed_dialog(
+    tmp_path: pathlib.Path,
+) -> None:
+    key = Fernet.generate_key()
+    values = EncryptedSecretStore(key, home=tmp_path, seal_key=lambda: KEY, development=False)
+    boundary_store = _store(tmp_path, development=False)
+    gate = SecretBoundary(boundary_store, values, default_on=True)
+
+    # A page-created secret cannot be promoted to dialog by claim_origin.
+    page_ref = secret_ref("c" * 32)
+    values.set(page_ref, "page-val")
+    gate.record_origin(page_ref, ORIGIN_PAGE, None)
+    assert gate.claim_origin(page_ref, "evil-srv") is False
+    assert boundary_store.get_origin(page_ref) == (ORIGIN_PAGE, None)
+
+    # An unclaimed dialog secret can be claimed once, and not re-claimed by another uid.
+    dialog_ref = secret_ref("d" * 32)
+    values.set(dialog_ref, "dialog-val")
+    gate.record_origin(dialog_ref, ORIGIN_DIALOG, None)
+    assert gate.claim_origin(dialog_ref, "good-srv") is True
+    assert gate.claim_origin(dialog_ref, "evil-srv") is False
+    assert boundary_store.get_origin(dialog_ref) == (ORIGIN_DIALOG, "good-srv")

@@ -21,6 +21,7 @@ class InMemoryBoundaryStore:
         self.bindings_by_key: dict[tuple[str, str, str, str], SecretBinding] = {}
         self.approvals: dict[str, SecretApproval] = {}
         self.settings: dict[str, str] = {}
+        self.origins: dict[str, tuple[str, str | None]] = {}
 
     def get_binding(self, ref: str, kind: str, uid: str, slot: str) -> SecretBinding | None:
         return self.bindings_by_key.get((ref, kind, uid, slot))
@@ -101,6 +102,22 @@ class InMemoryBoundaryStore:
 
     def set_setting(self, key: str, value: str) -> None:
         self.settings[key] = value
+
+    def get_origin(self, ref: str) -> tuple[str, str | None] | None:
+        return self.origins.get(ref)
+
+    def set_origin(self, ref: str, origin: str, created_for: str | None = None) -> None:
+        self.origins[ref] = (origin, created_for)
+
+    def claim_origin(self, ref: str, expected_origin: str, dest_uid: str) -> bool:
+        entry = self.origins.get(ref)
+        if entry is not None and entry[0] == expected_origin and entry[1] is None:
+            self.origins[ref] = (expected_origin, dest_uid)
+            return True
+        return False
+
+    def delete_origin(self, ref: str) -> None:
+        self.origins.pop(ref, None)
 
 
 def install_boundary(values: Any) -> SecretBoundary:

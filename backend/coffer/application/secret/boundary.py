@@ -1,35 +1,13 @@
 """The secret boundary: a secret goes somewhere new only with a person's approval.
 
-Spec secret "Hold a secret for a new destination until a person approves
-it"; ADR only-a-present-human-sees-a-secret-or-sends-it-somewhere-new, rules 2
-and 3. Every consumer that injects a secret — an MCP spawn, a channel adapter,
-the sync push, a provider connection — asks :meth:`SecretBoundary.require`
-before it resolves, naming the destination and the target that will receive
-the value. A binding is approved when:
-
-* a person approved it in the desktop app (with a presence grant the daemon
-  verified before calling :meth:`approve`);
-* the value was supplied for it — the destination was just registered or
-  changed (:meth:`bind`, called by the one post-register seam every resource
-  kind goes through), and the ref has never been bound anywhere, is not a
-  standalone ``secret/`` name and was written on this machine within
-  ``FRESH_WINDOW`` — because a caller that just typed the value already has it.
-  The binding is recorded right there, so a later destination citing the same
-  ref is a second destination and waits: the window only bounds how old an
-  unused value may be, it is no longer a race to the first use;
-* or the protection is switched off, which itself takes an approval.
-
-The local-process grant (``coffer run`` handing a standalone secret to a program
-on this machine) is the exception to the last two: a program an agent starts can
-read what it is given, so that grant is only ever a person's approval — never
-the build's default, never a value just supplied — and revoking it needs nobody.
-
-Everything else becomes a pending approval, and nothing is injected. A
-destination reached only at the moment of use (:meth:`require`, :meth:`refresh`)
-never counts as supplied: whatever arrived behind Coffer's back waits.
-
-Synchronous on purpose: it is consulted from the resolver, which already runs
-in a worker thread. Async callers use ``asyncio.to_thread``.
+Spec secret "Hold a secret for a new destination until a person approves it";
+ADR only-a-present-human-sees-a-secret-or-sends-it-somewhere-new. Every consumer
+asks :meth:`SecretBoundary.require` before resolving a ref. A binding is
+approved when a present human approves it, when the value was just supplied on
+this machine for that destination (within ``FRESH_WINDOW``, with sealed
+provenance), or when protection is switched off. Local-process grants
+(``coffer run``) always require a person's approval. Synchronous; async callers
+use ``asyncio.to_thread``.
 """
 
 from __future__ import annotations
@@ -142,18 +120,21 @@ class SecretBoundary:
     # --- the gate -----------------------------------------------------------
 
     def _supplied(self, ref: str, dest_uid: str = "") -> bool:
-        """Whether ``ref`` holds a value this machine was given for whichever
-        destination first cites it: never bound, not a standalone secret, and
-        written here a moment ago (a ciphertext that arrived from elsewhere was
-        supplied to nobody on this machine)."""
+        """Whether ``ref`` holds a value supplied on this machine for ``dest_uid``."""
         if is_minted_ref(ref):
-            # A minted id is every secret's. A value written for a resource (a
-            # dialog's) was given to it; one a person added on the page was not
-            # and needs a person the first time a resource cites it.
-            note = self._note_of(ref) if self._note_of else None
-            if note is None or note.origin != ORIGIN_DIALOG:
+            sealed = self._store.get_origin(ref)
+            if sealed is not None:
+                origin, created_for = sealed
+            elif not self.default_on and self._note_of is not None:
+                note = self._note_of(ref)
+                if note is None:
+                    return False
+                origin, created_for = note.origin or "", note.created_for
+            else:
                 return False
-            if note.created_for is not None and note.created_for != dest_uid:
+            if origin != ORIGIN_DIALOG:
+                return False
+            if created_for is not None and created_for != dest_uid:
                 return False
         elif is_standalone_ref(ref):
             return False
@@ -164,6 +145,14 @@ class SecretBoundary:
             return False
         created = created if created.tzinfo else created.replace(tzinfo=UTC)
         return self._now() - created <= FRESH_WINDOW
+
+    def record_origin(self, ref: str, origin: str, created_for: str | None = None) -> None:
+        """Record sealed supply provenance for ``ref`` in the boundary store."""
+        self._store.set_origin(ref, origin, created_for)
+
+    def claim_origin(self, ref: str, dest_uid: str) -> bool:
+        """Claim an unclaimed sealed dialog origin for ``dest_uid``."""
+        return self._store.claim_origin(ref, ORIGIN_DIALOG, dest_uid)
 
     def _approve_binding(
         self, ref: str, dest: SecretDestination, slot: str, approval_id: str | None
@@ -395,5 +384,6 @@ class SecretBoundary:
                 )
 
     def forget(self, ref: str) -> None:
-        """A deleted secret takes its bindings with it; a new value is a new secret."""
+        """A deleted secret takes its bindings and provenance with it."""
         self._store.delete_bindings(ref)
+        self._store.delete_origin(ref)

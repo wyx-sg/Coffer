@@ -149,6 +149,7 @@ Explained in: [Vault sync](/architecture/vault-sync), [Security model](/architec
 | Standalone Secrets Are Named `coffer://secret/` References, Injected Only Into One Child Process | [`standalone-secrets-are-named-references-injected-into-one-child`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/standalone-secrets-are-named-references-injected-into-one-child.md) |
 | A Secret Header Stores the Credential Alone, and Its Slot Names the Auth Scheme | [`a-secret-header-stores-the-credential-and-its-slot-names-the-scheme`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/a-secret-header-stores-the-credential-and-its-slot-names-the-scheme.md) |
 | Agents May Configure Coffer; Only a Present Human Sees a Secret's Plaintext or Sends It Somewhere New | [`only-a-present-human-sees-a-secret-or-sends-it-somewhere-new`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/only-a-present-human-sees-a-secret-or-sends-it-somewhere-new.md) |
+| Secret Ciphertext and Supply Provenance Are Bound and Sealed | [`secret-ciphertext-and-provenance-are-bound-and-sealed`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/secret-ciphertext-and-provenance-are-bound-and-sealed.md) |
 
 ## Documentation
 
