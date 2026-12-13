@@ -15,28 +15,32 @@ not a limitation: point it at a stronger model whenever you need to.
 
 ```
 evals/
-├── metrics.py         # pure ranking metrics: recall@k, MRR
-├── tool_search_eval.py # ranks the tool catalogue with the coffer__search_tools ranker -> recall@k/MRR
-├── routing_eval.py    # samples a pluggable model k× to pick a tool; accuracy + pass^k
-├── run.py             # runner: scorecard + regression gate vs baselines
-├── datasets/          # golden data (corpus, queries, tool catalog, routing cases)
-├── baselines/         # committed baseline scores (the regression floor)
-└── tests/             # unit tests for the harness itself
+├── metrics.py             # pure ranking metrics: recall@k, MRR
+├── tool_search_eval.py    # ranks the 285-tool catalogue with coffer__search_tools -> recall@5/MRR
+├── tiering_budget_eval.py # deterministic 285-tool schema token budget & server coverage gate
+├── chat_clients.py        # pluggable Ollama (/api/generate raw ChatML) & OpenAI-compatible clients
+├── agent_loop.py          # framework-free multi-turn loop: search -> schema promotion -> JSON Schema validation
+├── routing_eval.py        # multi-turn tool-use eval (tiered vs full 285-tool A/B); accuracy + pass^k
+├── run.py                 # runner: scorecard + regression gate vs baselines
+├── datasets/              # golden data (285-tool catalogue, 89 search queries, 30 multi-turn routing cases)
+├── baselines/             # committed baseline scores (the regression floor)
+└── tests/                 # unit tests for the harness itself
 ```
 
 ## Run it
 
 ```bash
-make eval            # tool-search suite (local, deterministic) + baseline gate
-make eval-routing    # also the tool-routing suite (needs a model endpoint; Ollama by default)
+make eval            # deterministic suites (tool_search + tiering_budget) + baseline gate
+make eval-routing    # also the multi-turn routing suite (needs a model endpoint; Ollama by default)
 ```
 
 Under the hood:
 
 ```bash
-python -m evals.run                    # tool-search (no model)
-python -m evals.run --routing          # + routing
-python -m evals.run --update-baseline  # record current scores as the new floor
+python -m evals.run                          # tool_search + tiering_budget (no model)
+python -m evals.run --routing                # + multi-turn tiered routing
+python -m evals.run --compare-full --samples 1  # A/B compare full 285-tool dump vs tiered top-50
+python -m evals.run --update-baseline        # record current scores as the new floor
 ```
 
 `run.py` exits non-zero if a suite scores below `baseline - tolerance`, so the
@@ -66,16 +70,34 @@ across servers, the kind of aggregated catalogue the live tool actually ranks)
 — does the right upstream tool land in the top 5, and how high? The 89 queries
 are English, Chinese and mixed, written blind to the ranker; the report gives
 recall on the Chinese queries on its own, and the gate holds both recall@5 and
-MRR. The
-ranker is pure, deterministic, and local (no model), so it is the whole of the
-default `python -m evals.run` — the only suite in the gate.
+MRR. The ranker is pure, deterministic, and local (no model), so it runs in the
+default `python -m evals.run` gate alongside `tiering_budget`.
 
-**Tool routing** (`routing_eval.py`) — gives the model the tool catalogue
-(`datasets/tool_catalog.jsonl`) plus a user request and asks for the single best
-tool, graded against `datasets/tool_routing.jsonl`. Because tool choice is
-non-deterministic, each case is sampled `k` times (default 3) and reported as
-**accuracy** (mean correctness), **pass^k** (correct on *every* attempt — the
-reliability bar for a production agent) and **pass@k** (correct at least once).
+**Tiering budget** (`tiering_budget_eval.py`) — deterministic gate over the
+same 285-tool / 22-server catalogue (`datasets/tool_search_catalog.jsonl`). It
+runs `select_tiered_tools(..., budget=50)` and checks:
+
+- **Turn-1 schema token reduction**: `28,241 → 5,278` tokens (**-81.3%**)
+- **Cold 2-turn cumulative schema tokens** (Turn 1 tiered + Turn 2 with
+  `coffer__search_tools` top-5 promoted): `11,480` tokens (**-59.4%** vs a
+  single-turn full 285-tool dump)
+- **Server coverage**: `100%` (`22/22` servers represented, 2–3 tools/server on
+  equal usage via cross-server round-robin tie-breaking)
+- **Cold direct-search recall**: `1.0` (`15/15` cold routing targets appear in
+  top-5 of `coffer__search_tools`)
+
+**Tool routing** (`routing_eval.py` + `agent_loop.py`) — a framework-free
+multi-turn function-calling loop over the 285-tool catalogue and 30
+argument-bearing English + Chinese cases (`datasets/tool_routing.jsonl`: 15
+`warm` tools listed in the initial 50-tool slice, 15 `cold` unlisted tools). In
+`tiered` mode, the model starts with the 50-tool slice plus
+`coffer__search_tools`; calling `coffer__search_tools` promotes the returned
+schemas into the next turn's tool list, and calling a target tool is graded on
+both tool name and argument validity (`coffer.domain.mcp.json_schema.validate`),
+with MCP-style `isError` feedback for in-loop self-correction (up to 4 turns).
+Each case is sampled `k` times and reported as **accuracy**, **pass^k**,
+**pass@k**, warm/cold accuracy, `cold_search_hop_rate`, `schema_valid_rate`,
+mean prompt tokens, and mean latency.
 
 The model is **pluggable** — local by default to keep it free, swappable to any
 model on demand:
@@ -83,12 +105,24 @@ model on demand:
 | env var | default | meaning |
 | --- | --- | --- |
 | `COFFER_EVAL_PROVIDER` | `ollama` | `ollama`, or `openai` for any OpenAI-compatible API |
-| `COFFER_EVAL_MODEL` | `qwen2.5:0.5b` | model name |
+| `COFFER_EVAL_MODEL` | `qwen2.5:7b` | model name |
 | `COFFER_EVAL_BASE_URL` | provider default | endpoint base URL (LM Studio, vLLM, OpenAI, …) |
 | `COFFER_EVAL_API_KEY` | — | bearer token for OpenAI-compatible endpoints |
 
-A small local model gets some cases wrong — an honest score; point
-`COFFER_EVAL_*` at a stronger model and the harness tracks the gain.
+Reference local A/B run (`python -m evals.run --compare-full --samples 1` on
+Ollama `qwen2.5:7b`, `num_ctx=32768`, 30 cases):
+
+| mode | accuracy | warm acc | cold acc | schema valid | mean prompt tokens | mean latency |
+| --- | --- | --- | --- | --- | --- | --- |
+| Full 285-tool dump | 1.000 | — | — | 1.000 | 33,988 | 12,347 ms |
+| Coffer Tiered (50 + `search_tools`) | 0.700 | 1.000 | 0.400 | 1.000 | **6,706 (-80.3%)** | **6,523 ms (-47.2%)** |
+
+Diagnostic note: on a small 7B model, warm tools hit **100% accuracy** with
+**80.3% fewer prompt tokens** and **47.2% lower latency**, while all 9 tiered
+misses were cold tools where `qwen2.5:7b` grabbed a near-miss warm tool instead
+of issuing a `coffer__search_tools` hop (`cold_search_hop_rate = 6.7%`, even
+though `cold_direct_search_recall = 100%`). Point `COFFER_EVAL_*` at a frontier
+model to measure cold-hop compliance on stronger tool-use models.
 
 ## Capturing real usage (the flywheel)
 

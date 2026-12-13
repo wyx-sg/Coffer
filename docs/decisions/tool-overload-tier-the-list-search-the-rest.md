@@ -54,11 +54,15 @@ Three things went wrong at that size:
 50 upstream tools (`select_listed_tools` in `domain/mcp/tool_tiering.py`, a
 pure function). The builtins never count against the budget. At or under the
 budget, every upstream tool is listed. Over it, upstream tools are ranked by
-invocation count over the last 90 days, with catalogue order breaking ties.
-Each server's best-ranked tool is reserved first, so no enabled server
-disappears; the remaining slots are filled in pure rank order. There are two
-builtins (`write`, `search_tools`), so
-a session lists at most 52 tools.
+invocation count over the last 90 days, with equal-usage ties broken round-robin
+across servers (each server's 2nd tool, then each server's 3rd, in catalogue
+order) after reserving each server's best-ranked tool first — so no enabled
+server disappears and the first server in the catalogue cannot monopolise every
+remaining slot when most tools are uninvoked. `coffer__search_tools`'s own
+description explicitly tells the model that each server lists only a partial
+slice (so it searches rather than substituting a listed read/list tool for an
+unlisted write/action). `coffer__search_tools` is the sole gateway builtin when
+experimental features are off, so a session lists at most 51 tools by default.
 
 **Hidden is not disabled.** `tools/call` gates on the capability preference
 (`check_capability_enabled` in `application/mcp/gateway_handlers.py`) and on

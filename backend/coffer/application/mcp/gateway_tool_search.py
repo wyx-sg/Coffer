@@ -23,11 +23,12 @@ _DEFAULT_TOP_K = 5
 _MAX_TOP_K = 20
 
 _DESCRIPTION = (
-    "Search Coffer's aggregated catalogue of upstream MCP tools by intent and "
-    "return the most relevant tool definitions (name, description, inputSchema). "
-    "Use this FIRST when you need a capability but don't know which tool provides "
-    "it, instead of scanning the full tool list; then call the returned tool "
-    "directly."
+    "Search Coffer's full catalogue of upstream MCP tools by intent and return "
+    "matching tool definitions (name, description, inputSchema). Your current tool "
+    "list shows only a partial slice per server — many create, update, delete and "
+    "action tools are hidden. Call this FIRST whenever no currently listed tool "
+    "performs the exact requested operation (never substitute a read/list tool for "
+    "a write/action), then call the returned tool directly."
 )
 
 _INPUT_SCHEMA: dict[str, Any] = {

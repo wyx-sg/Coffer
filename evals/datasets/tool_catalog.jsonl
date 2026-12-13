@@ -1,4 +1,0 @@
-{"name": "write", "description": "Record a durable fact about the user's working environment into Coffer's knowledge — a service's ownership, a convention they follow, a decision and its reason, a trap and how to avoid it."}
-{"name": "recall", "description": "Look up what Coffer already knows about the user and their projects by a distinctive word or phrase; matching is literal, not a question in your own words."}
-{"name": "diagnose", "description": "Return Coffer's own audit log and daemon logs, for when something has gone wrong with Coffer itself rather than with the user's work."}
-{"name": "search_tools", "description": "Search the full catalogue of upstream MCP tools Coffer aggregates, by a plain-language description of what you need; anything it returns is callable by name straight away."}

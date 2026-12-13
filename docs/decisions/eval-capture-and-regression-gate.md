@@ -13,7 +13,8 @@ intent, and whether a model reading Coffer's tool descriptions picks the right
 builtin. A change to the ranker, a tool description or the instructions text can
 quietly make either worse while every unit test still passes.
 
-`evals/` measures both (PR #75):
+`evals/` measures three aspects of tool discovery and routing (PR #75, upgraded
+to the 285-tool aggregated catalogue across all suites):
 
 - **`tool_search`** scores the real ranker (`domain/mcp/tool_search.py`) against
   hand-written queries over a fixed catalogue (`datasets/tool_search.jsonl`,
@@ -21,14 +22,26 @@ quietly make either worse while every unit test still passes.
   `tool_search_catalog.jsonl`, input schemas included). It is deterministic and
   needs no model. Its primary metric is recall@5; MRR is gated beside it, and
   recall on the Chinese queries is reported on its own.
-- **`routing`** asks a model to choose among Coffer's builtins for a request
-  (`datasets/tool_routing.jsonl`), samples each case k times, and reports
-  accuracy, pass@k and pass^k. It needs a model endpoint (a local Ollama model
-  by default) and is non-deterministic.
+- **`tiering_budget`** scores Coffer's 50-tool tiering policy
+  (`domain/mcp/tool_tiering.py`) and `coffer__search_tools` context cost over the
+  same 285-tool catalogue across 22 servers. Deterministic and model-free, it
+  gates Turn-1 prompt-token reduction (~81%) and per-server floor coverage (1.0)
+  in CI alongside `tool_search`, and reports cumulative 2-turn token cost for
+  cold unlisted tools (~59% below a single 285-tool turn).
+- **`routing`** drives a pluggable LLM through a framework-free multi-turn
+  function-calling loop (`evals/agent_loop.py`) over the 285-tool catalogue and
+  30 argument-bearing English and Chinese requests (`datasets/tool_routing.jsonl`,
+  split evenly across warm listed tools and cold unlisted tools), grading both
+  tool identity and JSON Schema argument validity (`domain/mcp/json_schema.py`),
+  with in-band `isError` feedback and head-to-head `--compare-full` A/B
+  benchmarking against dumping all 285 tools. It needs a model endpoint (a local
+  Ollama model by default, or any OpenAI-compatible endpoint such as Coffer's
+  local model proxy) and stays on-demand.
 
 `evals/run.py` compares each suite with a committed baseline
-(`evals/baselines/*.json`) and fails when the primary metric falls below
-`baseline − tolerance`: 0.05 for `tool_search`, 0.10 for `routing`.
+(`evals/baselines/*.json`) and fails when a gated metric falls below
+`baseline − tolerance`: 0.05 for `tool_search`, 0.03 for `tiering_budget`,
+0.10 for `routing`.
 
 The harder question is where new cases come from, and what runs where:
 
