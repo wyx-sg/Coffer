@@ -1,8 +1,10 @@
-//! Infrastructure adapters (filesystem, OS security tier, SQLite single-writer, Git CLI, secrets).
+//! Infrastructure adapters (filesystem, OS security tier, SQLite single-writer, Git CLI, secrets, tools).
 //! Only `coffer-infra` (and `coffer-desktop`) may contain `#[cfg(target_os = ...)]`.
 
 pub mod env_hardening;
+pub mod http_tools;
 pub mod paths;
+pub mod policy_store;
 pub mod secret_store;
 pub mod sqlite;
 pub mod vault_git;

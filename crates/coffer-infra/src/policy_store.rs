@@ -1,0 +1,106 @@
+//! HMAC-SHA256 sealed local risk policy store (`~/.coffer/local/policy/tools.sealed.json`).
+//! Any tampering or corruption fails closed to `PolicyStoreError::Tampered` (caller forces `Destructive`).
+
+use std::fs;
+use std::path::PathBuf;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use coffer_domain::{CryptoError, KeySet, PolicyDocument, seal_bytes, verify_seal};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+const POLICY_SEAL_PURPOSE: &str = "coffer-policy-seal/v1";
+
+#[derive(Debug, Error)]
+pub enum PolicyStoreError {
+    #[error("policy crypto error: {0}")]
+    Crypto(#[from] CryptoError),
+    #[error("policy file tampered or corrupted")]
+    Tampered,
+    #[error("i/o error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SealedEnvelope {
+    payload_b64: String,
+    hmac_b64: String,
+}
+
+pub struct PolicyStore {
+    file_path: PathBuf,
+    keys: KeySet,
+}
+
+impl PolicyStore {
+    pub fn new(policy_dir: PathBuf, master_ikm: &[u8]) -> Result<Self, PolicyStoreError> {
+        let keys = KeySet::derive(master_ikm)?;
+        Ok(Self {
+            file_path: policy_dir.join("tools.sealed.json"),
+            keys,
+        })
+    }
+
+    /// Load and verify the sealed policy document.
+    /// Returns default empty policy if the file does not yet exist; returns `Tampered` on any mismatch.
+    pub fn load(&self) -> Result<PolicyDocument, PolicyStoreError> {
+        if !self.file_path.exists() {
+            return Ok(PolicyDocument::default());
+        }
+        let raw = fs::read_to_string(&self.file_path)?;
+        let env: SealedEnvelope =
+            serde_json::from_str(&raw).map_err(|_| PolicyStoreError::Tampered)?;
+        let payload = URL_SAFE_NO_PAD
+            .decode(env.payload_b64.as_bytes())
+            .map_err(|_| PolicyStoreError::Tampered)?;
+        let tag = URL_SAFE_NO_PAD
+            .decode(env.hmac_b64.as_bytes())
+            .map_err(|_| PolicyStoreError::Tampered)?;
+        verify_seal(&self.keys, POLICY_SEAL_PURPOSE, &payload, &tag)
+            .map_err(|_| PolicyStoreError::Tampered)?;
+        serde_json::from_slice(&payload).map_err(|_| PolicyStoreError::Tampered)
+    }
+
+    pub fn save(&self, doc: &PolicyDocument) -> Result<(), PolicyStoreError> {
+        if let Some(parent) = self.file_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let payload = serde_json::to_vec(doc).map_err(|_| PolicyStoreError::Tampered)?;
+        let tag = seal_bytes(&self.keys, POLICY_SEAL_PURPOSE, &payload)?;
+        let env = SealedEnvelope {
+            payload_b64: URL_SAFE_NO_PAD.encode(&payload),
+            hmac_b64: URL_SAFE_NO_PAD.encode(tag),
+        };
+        let encoded = serde_json::to_vec_pretty(&env).map_err(|_| PolicyStoreError::Tampered)?;
+        fs::write(&self.file_path, encoded)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coffer_domain::RiskLevel;
+
+    #[test]
+    fn sealed_policy_roundtrips_and_detects_tampering() {
+        let dir = std::env::temp_dir().join(format!("coffer-pol-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = PolicyStore::new(dir.clone(), b"test-master-key-32-bytes-policy!").unwrap();
+
+        let mut doc = PolicyDocument::default();
+        doc.overrides
+            .insert("jira:delete_issue".to_owned(), RiskLevel::Destructive);
+        store.save(&doc).unwrap();
+        assert_eq!(store.load().unwrap(), doc);
+
+        // Simulate same-UID prompt-injected agent tampering with policy file.
+        let path = dir.join("tools.sealed.json");
+        let corrupted = fs::read_to_string(&path).unwrap().replace("A", "B");
+        fs::write(&path, corrupted).unwrap();
+        assert!(matches!(store.load(), Err(PolicyStoreError::Tampered)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

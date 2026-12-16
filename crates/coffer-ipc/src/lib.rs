@@ -1,7 +1,8 @@
 //! Wire contract types shared across daemon, CLI, and desktop shell.
 
-use coffer_domain::{RequestState, SecurityTier};
+use coffer_domain::{RequestState, RiskLevel, SecurityTier};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Structured status snapshot returned by `coffer status` and `GET /v1/status`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +45,81 @@ pub struct VaultSyncResponse {
     pub action: String,
     pub changed: bool,
     pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolSummary {
+    pub name: String,
+    pub group: String,
+    pub active_env: String,
+    pub available_envs: Vec<String>,
+    pub risk: RiskLevel,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_schema: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolListResponse {
+    pub tools: Vec<ToolSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolSearchRequest {
+    pub query: String,
+    #[serde(default)]
+    pub brief: bool,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolSearchResponse {
+    pub hits: Vec<ToolSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCallRequest {
+    pub name: String,
+    #[serde(default)]
+    pub args: Value,
+    pub env: Option<String>,
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DryRunPreview {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCallResponse {
+    pub ok: bool,
+    pub name: String,
+    pub env: String,
+    pub risk: RiskLevel,
+    pub request_state: RequestState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_code: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dry_run_preview: Option<DryRunPreview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnvSwitchRequest {
+    pub env: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnvSwitchResponse {
+    pub group: String,
+    pub active_env: String,
 }
 
 #[cfg(test)]

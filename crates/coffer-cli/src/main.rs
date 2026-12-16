@@ -1,5 +1,6 @@
 //! Zero-Keychain-entitlement `coffer` CLI entrypoint.
 
+mod tool_cmd;
 mod uds_client;
 
 use std::io::Read;
@@ -38,6 +39,16 @@ enum Command {
     Doctor,
     /// Run the local UDS daemon (dev/headless mode)
     Daemon,
+    /// Search and invoke tools (`coffer tool search|call`)
+    Tool {
+        #[command(subcommand)]
+        action: tool_cmd::ToolCommand,
+    },
+    /// Inspect tool groups and switch active environments (`coffer tools list|env`)
+    Tools {
+        #[command(subcommand)]
+        action: tool_cmd::ToolsAdminCommand,
+    },
     /// Manage encrypted `secret://<name>` credential references
     Secret {
         #[command(subcommand)]
@@ -108,6 +119,8 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<(), Ag
         Command::Status => cmd_status(paths, json).await,
         Command::Doctor => cmd_doctor(paths, json).await,
         Command::Daemon => cmd_daemon(paths).await,
+        Command::Tool { action } => tool_cmd::run_tool_cmd(action, paths, json).await,
+        Command::Tools { action } => tool_cmd::run_tools_admin_cmd(action, paths, json).await,
         Command::Secret { action } => cmd_secret(action, paths, json).await,
         Command::Vault { action } => cmd_vault(action, paths, json).await,
     }

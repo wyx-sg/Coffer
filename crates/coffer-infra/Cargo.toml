@@ -9,8 +9,12 @@ rust-version.workspace = true
 base64.workspace = true
 coffer-app = { path = "../coffer-app" }
 coffer-domain = { path = "../coffer-domain" }
+coffer-ipc = { path = "../coffer-ipc" }
 rand.workspace = true
+reqwest.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 

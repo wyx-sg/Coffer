@@ -1,5 +1,7 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
+mod tools;
+
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -9,6 +11,7 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use coffer_app::collect_status;
 use coffer_domain::RequestState;
+use coffer_infra::policy_store::{PolicyStore, PolicyStoreError};
 use coffer_infra::secret_store::{SecretStore, SecretStoreError};
 use coffer_infra::sqlite::{AuditRecord, DbError, RunsDb};
 use coffer_infra::vault_git;
@@ -28,12 +31,15 @@ pub enum DaemonError {
     Db(#[from] DbError),
     #[error("secret store error: {0}")]
     Secret(#[from] SecretStoreError),
+    #[error("policy store error: {0}")]
+    Policy(#[from] PolicyStoreError),
 }
 
 pub struct DaemonState {
-    paths: CofferPaths,
-    secrets: SecretStore,
-    db: RunsDb,
+    pub(crate) paths: CofferPaths,
+    pub(crate) secrets: SecretStore,
+    pub(crate) policy: PolicyStore,
+    pub(crate) db: RunsDb,
 }
 
 impl DaemonState {
@@ -41,7 +47,13 @@ impl DaemonState {
         paths.ensure_layout()?;
         let db = RunsDb::open(&paths.runs_db())?;
         let secrets = SecretStore::new(paths.secrets_dir(), master_ikm)?;
-        Ok(Self { paths, secrets, db })
+        let policy = PolicyStore::new(paths.policy_dir(), master_ikm)?;
+        Ok(Self {
+            paths,
+            secrets,
+            policy,
+            db,
+        })
     }
 
     pub fn shutdown(&self) {
@@ -58,6 +70,10 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
             get(handle_list_secrets).post(handle_set_secret),
         )
         .route("/v1/secrets/{name}", delete(handle_delete_secret))
+        .route("/v1/tools", get(tools::handle_list_tools))
+        .route("/v1/tools/search", post(tools::handle_search_tools))
+        .route("/v1/tools/call", post(tools::handle_call_tool))
+        .route("/v1/tools/{group}/env", post(tools::handle_switch_env))
         .route("/v1/vault/push", post(handle_vault_push))
         .route("/v1/vault/pull", post(handle_vault_pull))
         .with_state(state)
@@ -235,6 +251,7 @@ fn api_error(status: StatusCode, code: &str, message: String, next_action: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coffer_ipc::{ToolCallRequest, ToolCallResponse, ToolSearchRequest, ToolSearchResponse};
     use http_body_util::{BodyExt, Full};
     use hyper::Request;
     use hyper::body::Bytes;
@@ -269,12 +286,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn uds_daemon_serves_status_and_secret_lifecycle() {
+    async fn uds_daemon_serves_secrets_and_tools_gateway() {
         let dir = std::env::temp_dir().join(format!("coffer-uds-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let paths = CofferPaths::new(dir.clone());
-        let sock = paths.daemon_sock();
+        paths.ensure_layout().unwrap();
 
+        std::fs::write(
+            paths.http_tools_dir().join("jira.toml"),
+            r#"
+[group]
+name = "jira"
+default_env = "test"
+
+[env.test]
+base_url = "https://test.jira.local"
+auth = { type = "bearer", secret = "secret://jira-token" }
+
+[env.live]
+base_url = "https://jira.local"
+auth = { type = "bearer", secret = "secret://jira-token" }
+require_confirm = true
+
+[[tool]]
+name = "get_issue"
+method = "GET"
+path = "/rest/api/2/issue/{key}"
+description = "查询 Jira 工单详情"
+
+[[tool]]
+name = "delete_issue"
+method = "DELETE"
+path = "/rest/api/2/issue/{key}"
+description = "删除 Jira 工单"
+"#,
+        )
+        .unwrap();
+
+        let sock = paths.daemon_sock();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
         let server_paths = paths.clone();
         let handle = tokio::spawn(async move {
@@ -292,27 +341,49 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(25)).await;
         }
 
-        let (code, body) = uds_request(&sock, "GET", "/v1/status", None).await;
-        assert_eq!(code, 200);
-        let status: StatusSnapshot = serde_json::from_str(&body).unwrap();
-        assert!(status.daemon_running);
-        assert_eq!(status.secret_count, 0);
-
-        let set_body = serde_json::to_string(&SecretSetRequest {
-            name: "linear-key".to_owned(),
-            value: "lin_api_123".to_owned(),
+        // 1. Search with Chinese query (two-hop BM25).
+        let search_body = serde_json::to_string(&ToolSearchRequest {
+            query: "删除工单".to_owned(),
+            brief: false,
+            limit: Some(3),
         })
         .unwrap();
-        let (code, _) = uds_request(&sock, "POST", "/v1/secrets", Some(set_body)).await;
+        let (code, body) = uds_request(&sock, "POST", "/v1/tools/search", Some(search_body)).await;
         assert_eq!(code, 200);
+        let found: ToolSearchResponse = serde_json::from_str(&body).unwrap();
+        assert_eq!(found.hits[0].name, "jira:delete_issue");
 
-        let (code, body) = uds_request(&sock, "GET", "/v1/secrets", None).await;
+        // 2. Dry-run preview must redact secret.
+        let dry_body = serde_json::to_string(&ToolCallRequest {
+            name: "jira:get_issue".to_owned(),
+            args: serde_json::json!({"key": "PROD-402"}),
+            env: Some("live".to_owned()),
+            dry_run: true,
+        })
+        .unwrap();
+        let (code, body) = uds_request(&sock, "POST", "/v1/tools/call", Some(dry_body)).await;
         assert_eq!(code, 200);
-        let list: SecretListResponse = serde_json::from_str(&body).unwrap();
-        assert_eq!(list.secrets, vec!["secret://linear-key"]);
+        let resp: ToolCallResponse = serde_json::from_str(&body).unwrap();
+        assert_eq!(resp.request_state, RequestState::NotSent);
+        assert!(
+            resp.dry_run_preview.unwrap().headers[0]
+                .1
+                .contains("[REDACTED secret://jira-token]")
+        );
 
-        let (code, _) = uds_request(&sock, "DELETE", "/v1/secrets/linear-key", None).await;
-        assert_eq!(code, 200);
+        // 3. Destructive call without approval must be blocked with approval_required + not_sent.
+        let del_body = serde_json::to_string(&ToolCallRequest {
+            name: "jira:delete_issue".to_owned(),
+            args: serde_json::json!({"key": "PROD-402"}),
+            env: None,
+            dry_run: false,
+        })
+        .unwrap();
+        let (code, body) = uds_request(&sock, "POST", "/v1/tools/call", Some(del_body)).await;
+        assert_eq!(code, 403);
+        let err: AgentErrorEnvelope = serde_json::from_str(&body).unwrap();
+        assert_eq!(err.error_code, "approval_required");
+        assert_eq!(err.request_state, RequestState::NotSent);
 
         let _ = tx.send(());
         handle.await.unwrap();

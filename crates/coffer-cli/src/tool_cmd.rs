@@ -1,0 +1,245 @@
+//! CLI handlers for `coffer tool search|call` and `coffer tools list|env`.
+
+use std::io::Read;
+
+use clap::Subcommand;
+use coffer_domain::RequestState;
+use coffer_infra::CofferPaths;
+use coffer_ipc::{
+    AgentErrorEnvelope, EnvSwitchRequest, EnvSwitchResponse, ToolCallRequest, ToolCallResponse,
+    ToolListResponse, ToolSearchRequest, ToolSearchResponse,
+};
+
+use crate::uds_client;
+
+#[derive(Subcommand)]
+pub enum ToolCommand {
+    /// Search tools via CJK BM25 (returns Top-3 with schemas by default)
+    Search {
+        query: String,
+        /// Omit input schemas for compact listing
+        #[arg(long)]
+        brief: bool,
+        #[arg(long, default_value_t = 3)]
+        limit: usize,
+    },
+    /// Execute a tool (`--stdin` reads JSON args from stdin)
+    Call {
+        name: String,
+        #[arg(long)]
+        stdin: bool,
+        #[arg(long)]
+        args: Option<String>,
+        #[arg(long)]
+        env: Option<String>,
+        /// Render resolved URL & redacted headers without sending network traffic
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ToolsAdminCommand {
+    /// List all configured tools and their active environments
+    List,
+    /// Switch active environment (e.g. `test` / `live`) for a tool group
+    Env { group: String, env: String },
+}
+
+pub async fn run_tool_cmd(
+    action: ToolCommand,
+    paths: &CofferPaths,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let sock = paths.daemon_sock();
+    match action {
+        ToolCommand::Search {
+            query,
+            brief,
+            limit,
+        } => {
+            let payload = serde_json::to_string(&ToolSearchRequest {
+                query,
+                brief,
+                limit: Some(limit),
+            })
+            .map_err(|e| err("encode_failed", e.to_string(), "Retry search"))?;
+            let (code, body) =
+                uds_client::send_json(&sock, "POST", "/v1/tools/search", Some(payload))
+                    .await
+                    .map_err(offline)?;
+            ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<ToolSearchResponse>(&body) {
+                for hit in resp.hits {
+                    println!(
+                        "{}  [{} | {}]  {}",
+                        hit.name,
+                        hit.active_env,
+                        hit.risk.as_str(),
+                        hit.description
+                    );
+                }
+            }
+            Ok(())
+        }
+        ToolCommand::Call {
+            name,
+            stdin,
+            args,
+            env,
+            dry_run,
+        } => {
+            let parsed_args = read_tool_args(stdin, args)?;
+            let payload = serde_json::to_string(&ToolCallRequest {
+                name,
+                args: parsed_args,
+                env,
+                dry_run,
+            })
+            .map_err(|e| err("encode_failed", e.to_string(), "Check JSON arguments"))?;
+            let (code, body) =
+                uds_client::send_json(&sock, "POST", "/v1/tools/call", Some(payload))
+                    .await
+                    .map_err(offline)?;
+            ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<ToolCallResponse>(&body) {
+                if let Some(preview) = resp.dry_run_preview {
+                    println!(
+                        "DRY-RUN {} {} (env={})",
+                        preview.method, preview.url, resp.env
+                    );
+                    for (k, v) in preview.headers {
+                        println!("  {k}: {v}");
+                    }
+                } else {
+                    println!(
+                        "{} [{}] state={} status={}",
+                        resp.name,
+                        resp.env,
+                        resp.request_state.as_str(),
+                        resp.status_code.unwrap_or(0)
+                    );
+                    if let Some(out) = resp.output {
+                        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+pub async fn run_tools_admin_cmd(
+    action: ToolsAdminCommand,
+    paths: &CofferPaths,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let sock = paths.daemon_sock();
+    match action {
+        ToolsAdminCommand::List => {
+            let (code, body) = uds_client::send_json(&sock, "GET", "/v1/tools", None)
+                .await
+                .map_err(offline)?;
+            ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<ToolListResponse>(&body) {
+                if resp.tools.is_empty() {
+                    println!("No tools configured under ~/.coffer/vault/http-tools/.");
+                } else {
+                    for t in resp.tools {
+                        println!(
+                            "{}  [{} | {}]  {}",
+                            t.name,
+                            t.active_env,
+                            t.risk.as_str(),
+                            t.description
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
+        ToolsAdminCommand::Env { group, env } => {
+            let payload = serde_json::to_string(&EnvSwitchRequest { env })
+                .map_err(|e| err("encode_failed", e.to_string(), "Retry command"))?;
+            let (code, body) = uds_client::send_json(
+                &sock,
+                "POST",
+                &format!("/v1/tools/{group}/env"),
+                Some(payload),
+            )
+            .await
+            .map_err(offline)?;
+            ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<EnvSwitchResponse>(&body) {
+                println!("switched {} -> {}", resp.group, resp.active_env);
+            }
+            Ok(())
+        }
+    }
+}
+
+fn read_tool_args(
+    stdin: bool,
+    args: Option<String>,
+) -> Result<serde_json::Value, AgentErrorEnvelope> {
+    let raw = if stdin {
+        let mut buf = String::new();
+        std::io::stdin()
+            .read_to_string(&mut buf)
+            .map_err(|e| err("stdin_failed", e.to_string(), "Pipe valid JSON to stdin"))?;
+        buf
+    } else if let Some(s) = args {
+        s
+    } else {
+        return Ok(serde_json::json!({}));
+    };
+    if raw.trim().is_empty() {
+        return Ok(serde_json::json!({}));
+    }
+    serde_json::from_str(&raw).map_err(|e| {
+        err(
+            "invalid_json_args",
+            e.to_string(),
+            "Pass valid JSON via `--stdin` or `--args '{...}'`",
+        )
+    })
+}
+
+fn offline(e: uds_client::UdsClientError) -> AgentErrorEnvelope {
+    err(
+        "daemon_unreachable",
+        e.to_string(),
+        "Start Coffer.app or run `coffer daemon` first",
+    )
+}
+
+fn ensure_ok(status: u16, body: &str) -> Result<(), AgentErrorEnvelope> {
+    if (200..300).contains(&status) {
+        return Ok(());
+    }
+    if let Ok(env) = serde_json::from_str::<AgentErrorEnvelope>(body) {
+        return Err(env);
+    }
+    Err(err(
+        "daemon_http_error",
+        format!("daemon returned HTTP {status}: {body}"),
+        "Run `coffer doctor --json` for diagnostics",
+    ))
+}
+
+fn err(code: &str, message: String, next_action: &str) -> AgentErrorEnvelope {
+    AgentErrorEnvelope {
+        error_code: code.to_owned(),
+        message,
+        request_state: RequestState::NotSent,
+        next_action: next_action.to_owned(),
+    }
+}
