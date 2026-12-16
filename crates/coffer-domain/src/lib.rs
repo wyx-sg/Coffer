@@ -7,6 +7,7 @@ pub mod bm25;
 pub mod crypto;
 pub mod http_tool;
 pub mod policy;
+pub mod sse_usage;
 pub mod types;
 
 pub use bm25::{Bm25Document, Bm25Hit, rank_bm25, tokenize_cjk};
@@ -19,4 +20,5 @@ pub use http_tool::{
     render_path_template,
 };
 pub use policy::{PolicyDecision, PolicyDocument, canonical_call_digest, evaluate_risk};
+pub use sse_usage::{ParsedUsage, SseUsageAccumulator};
 pub use types::{RequestState, RiskLevel, SecretRef, SecretRefError, SecurityTier};

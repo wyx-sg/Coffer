@@ -11,6 +11,8 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
+use coffer_domain::SseUsageAccumulator;
+use futures_util::StreamExt;
 use tokio::net::TcpListener;
 
 use crate::sqlite::{ProxyUsageRecord, RunsDb};
@@ -124,21 +126,6 @@ async fn handle_proxy(
     };
 
     let status = upstream.status();
-    let latency_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
-    if let Some(db) = &state.db {
-        let _ = db.record_usage(ProxyUsageRecord {
-            provider: route.name.clone(),
-            model: "passthrough".to_owned(),
-            input_tokens: 0,
-            output_tokens: 0,
-            cache_read_tokens: 0,
-            cache_write_tokens: 0,
-            ttft_ms: Some(latency_ms),
-            latency_ms,
-            status_code: i64::from(status.as_u16()),
-        });
-    }
-
     let mut resp_builder = Response::builder().status(status);
     for (name, val) in upstream.headers() {
         if let (Ok(hn), Ok(hv)) = (
@@ -149,10 +136,61 @@ async fn handle_proxy(
         }
     }
 
-    // Stream upstream bytes zero-copy without buffering SSE chunks.
-    let stream = upstream.bytes_stream();
+    // Zero-copy streaming passthrough with sideband SSE token/cache/TTFT accumulator.
+    let db_opt = state.db.clone();
+    let provider_name = route.name.clone();
+    let status_code = i64::from(status.as_u16());
+    let mut upstream_stream = upstream.bytes_stream();
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::io::Error>>(16);
+
+    tokio::spawn(async move {
+        let mut acc = SseUsageAccumulator::default();
+        let mut ttft_ms: Option<i64> = None;
+        while let Some(chunk) = upstream_stream.next().await {
+            match chunk {
+                Ok(bytes) => {
+                    if ttft_ms.is_none() {
+                        ttft_ms =
+                            Some(i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX));
+                    }
+                    acc.push_chunk(&bytes);
+                    if tx.send(Ok(bytes)).await.is_err() {
+                        break;
+                    }
+                }
+                Err(err) => {
+                    let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
+                    break;
+                }
+            }
+        }
+        acc.finish();
+        if let Some(db) = db_opt {
+            let latency_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+            let model = if acc.usage.model.is_empty() {
+                "passthrough".to_owned()
+            } else {
+                acc.usage.model
+            };
+            let _ = db.record_usage(ProxyUsageRecord {
+                provider: provider_name,
+                model,
+                input_tokens: acc.usage.input_tokens,
+                output_tokens: acc.usage.output_tokens,
+                cache_read_tokens: acc.usage.cache_read_tokens,
+                cache_write_tokens: acc.usage.cache_write_tokens,
+                ttft_ms,
+                latency_ms,
+                status_code,
+            });
+        }
+    });
+
+    let body_stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
     resp_builder
-        .body(Body::from_stream(stream))
+        .body(Body::from_stream(body_stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 

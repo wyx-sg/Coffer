@@ -343,6 +343,7 @@ dependencies = [
  "coffer-app",
  "coffer-domain",
  "coffer-ipc",
+ "futures-util",
  "libc",
  "rand 0.8.8",
  "reqwest",

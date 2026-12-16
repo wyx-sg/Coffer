@@ -10,6 +10,7 @@ pub mod mcp_config;
 pub mod paths;
 pub mod platform_security;
 pub mod policy_store;
+pub mod providers;
 pub mod proxy;
 pub mod reconciler;
 pub mod secret_store;

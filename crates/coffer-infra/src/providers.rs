@@ -1,0 +1,116 @@
+//! Declarative `~/.coffer/vault/providers.toml` loader for Anthropic, OpenAI, and Gemini.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+use coffer_domain::SecretRef;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::proxy::{ProviderAuthMode, ProviderRoute};
+use crate::secret_store::{SecretStore, SecretStoreError};
+
+#[derive(Debug, Error)]
+pub enum ProviderConfigError {
+    #[error("failed to parse providers.toml: {0}")]
+    Parse(String),
+    #[error("secret error: {0}")]
+    Secret(#[from] SecretStoreError),
+    #[error("invalid secret ref: {0}")]
+    SecretRef(#[from] coffer_domain::SecretRefError),
+    #[error("i/o error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderKind {
+    Anthropic,
+    Openai,
+    Gemini,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderEntry {
+    pub name: String,
+    pub kind: ProviderKind,
+    pub base_url: String,
+    pub secret: String,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProvidersFile {
+    #[serde(default)]
+    pub provider: Vec<ProviderEntry>,
+}
+
+pub fn load_provider_routes(
+    vault_dir: &Path,
+    secrets: &SecretStore,
+) -> Result<HashMap<String, ProviderRoute>, ProviderConfigError> {
+    let path = vault_dir.join("providers.toml");
+    if !path.exists() {
+        return Ok(HashMap::new());
+    }
+    let raw = fs::read_to_string(&path)?;
+    let parsed: ProvidersFile =
+        toml::from_str(&raw).map_err(|e| ProviderConfigError::Parse(e.to_string()))?;
+
+    let mut routes = HashMap::new();
+    for entry in parsed.provider {
+        if !entry.enabled.unwrap_or(true) {
+            continue;
+        }
+        let secret_ref = SecretRef::parse(&entry.secret)?;
+        let bytes = secrets.get(secret_ref.name())?;
+        let api_key = String::from_utf8_lossy(&bytes).into_owned();
+        let auth_mode = match entry.kind {
+            ProviderKind::Anthropic => ProviderAuthMode::AnthropicApiKey,
+            ProviderKind::Openai => ProviderAuthMode::OpenAiBearer,
+            ProviderKind::Gemini => ProviderAuthMode::GeminiApiKey,
+        };
+        routes.insert(
+            entry.name.clone(),
+            ProviderRoute {
+                name: entry.name,
+                upstream_base: entry.base_url,
+                api_key,
+                auth_mode,
+            },
+        );
+    }
+    Ok(routes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_provider_routes_and_resolves_encrypted_keys() {
+        let dir = std::env::temp_dir().join(format!("coffer-prov-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let store =
+            SecretStore::new(dir.join("secrets"), b"provider-test-key-32-bytes-long!").unwrap();
+        store.set("anthropic-key", b"sk-ant-real").unwrap();
+        fs::write(
+            dir.join("providers.toml"),
+            r#"
+[[provider]]
+name = "anthropic"
+kind = "anthropic"
+base_url = "https://api.anthropic.com"
+secret = "secret://anthropic-key"
+"#,
+        )
+        .unwrap();
+
+        let routes = load_provider_routes(&dir, &store).unwrap();
+        assert_eq!(routes.get("anthropic").unwrap().api_key, "sk-ant-real");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

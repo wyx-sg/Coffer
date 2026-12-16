@@ -11,6 +11,7 @@ base64.workspace = true
 coffer-app = { path = "../coffer-app" }
 coffer-domain = { path = "../coffer-domain" }
 coffer-ipc = { path = "../coffer-ipc" }
+futures-util = "0.3"
 libc.workspace = true
 rand.workspace = true
 reqwest.workspace = true
