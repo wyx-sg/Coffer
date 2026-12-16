@@ -45,6 +45,9 @@ Three scenarios keep names that no longer fit after their steps change: experime
 - [The person relied on the session-start text] → No memory file was created after 2026-11-20 and the hub is empty on the owner's Mac; each agent's own memory still loads at every session.
 - [The scenario renames are done by hand at archive time and can be forgotten] → `scripts/audit_acceptance.py` fails on a marker naming a scenario that does not exist, so a half-done rename fails `make verify`.
 
+- [Two machines both run the new build before either has synced] → Each moves its own non-empty hub, and the two `resources/knowledge/memory.json` files differ (uid, creation time), so the first sync stops on a conflict there; the collection's files themselves are identical and merge cleanly. Keeping either side loses nothing. An empty hub, as on the owner's Mac, is only removed and cannot conflict.
+- [A hidden file in the hub] → The hub only ever held Markdown; hidden files (`.DS_Store`) are not moved and go with the hub, and a tracked one stays in History.
+
 ## Migration Plan
 
 1. Ship the removal and the two startup steps in one release.

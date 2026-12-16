@@ -58,7 +58,9 @@ def _hidden(relpath: str) -> bool:
 
 def hub_files(vault: pathlib.Path) -> list[str]:
     """Every file under the hub a collection would carry, hub-relative and
-    sorted; hidden files and folders are left out."""
+    sorted. Hidden files and folders are left out: the hub only ever held
+    Markdown, so they are OS litter (``.DS_Store``); they go with the hub, and
+    a tracked one stays in the vault's History."""
     hub = vault / HUB
     found: list[str] = []
     for root, dirs, files in os.walk(hub):
