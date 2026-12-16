@@ -12,10 +12,9 @@ use clap::{Parser, Subcommand};
 use coffer_app::collect_status;
 use coffer_domain::RequestState;
 use coffer_infra::env_hardening::detect_untrusted_proxy_env;
-use coffer_infra::{CofferPaths, HostEnvironment, vault_git};
+use coffer_infra::{CofferPaths, HostEnvironment};
 use coffer_ipc::{
     AgentErrorEnvelope, SecretListResponse, SecretMutateResponse, SecretSetRequest, StatusSnapshot,
-    VaultSyncResponse,
 };
 
 #[derive(Parser)]
@@ -39,8 +38,11 @@ enum Command {
     Status,
     /// Run environment and security boundary diagnostics
     Doctor,
-    /// Run the local UDS daemon (dev/headless mode)
-    Daemon,
+    /// Run the local UDS daemon (in debug builds, optionally pass `--dev-http 127.0.0.1:38479`)
+    Daemon {
+        #[arg(long)]
+        dev_http: Option<String>,
+    },
     /// Search and invoke tools (`coffer tool search|call`)
     Tool {
         #[command(subcommand)]
@@ -85,7 +87,7 @@ enum Command {
     /// Back up or restore `~/.coffer/vault/` via Git
     Vault {
         #[command(subcommand)]
-        action: VaultCommand,
+        action: extra_cmd::VaultCommand,
     },
 }
 
@@ -103,19 +105,6 @@ enum SecretCommand {
     },
     /// Delete a stored secret reference
     Rm { name: String },
-}
-
-#[derive(Subcommand)]
-enum VaultCommand {
-    /// Initialize `~/.coffer/vault/` locally or clone from a Git remote
-    Init {
-        #[arg(long)]
-        from: Option<String>,
-    },
-    /// Commit and push vault snapshot to configured Git remote
-    Push,
-    /// Fast-forward pull vault updates from Git remote
-    Pull,
 }
 
 #[tokio::main]
@@ -146,7 +135,7 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<(), Ag
     match command {
         Command::Status => cmd_status(paths, json).await,
         Command::Doctor => cmd_doctor(paths, json).await,
-        Command::Daemon => cmd_daemon(paths).await,
+        Command::Daemon { dev_http } => cmd_daemon(paths, dev_http).await,
         Command::Tool { action } => tool_cmd::run_tool_cmd(action, paths, json).await,
         Command::Tools { action } => tool_cmd::run_tools_admin_cmd(action, paths, json).await,
         Command::McpShim => mcp_shim::run_mcp_shim(&paths.daemon_sock())
@@ -159,7 +148,7 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<(), Ag
         Command::Agents { action } => extra_cmd::cmd_agents(action, paths, json),
         Command::Resume { session_id } => extra_cmd::cmd_resume(paths, session_id, json).await,
         Command::Secret { action } => cmd_secret(action, paths, json).await,
-        Command::Vault { action } => cmd_vault(action, paths, json).await,
+        Command::Vault { action } => extra_cmd::cmd_vault(action, paths, json),
     }
 }
 
@@ -228,9 +217,29 @@ async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnv
     Ok(())
 }
 
-async fn cmd_daemon(paths: &CofferPaths) -> Result<(), AgentErrorEnvelope> {
+async fn cmd_daemon(
+    paths: &CofferPaths,
+    dev_http: Option<String>,
+) -> Result<(), AgentErrorEnvelope> {
     // Dev/standalone ephemeral master key placeholder; macOS Tier 1 Keychain / Linux Tier 2-3 land next.
     let dev_key = b"coffer-v2-dev-ephemeral-key-32b!";
+    #[cfg(debug_assertions)]
+    if let Some(addr) = dev_http {
+        return coffer_daemon::serve_dev_tcp(paths.clone(), dev_key, &addr, async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .map_err(|err| {
+            make_err(
+                "daemon_failed",
+                err.to_string(),
+                "Check port availability and ~/.coffer-v2 permissions",
+            )
+        });
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = dev_http;
+
     coffer_daemon::serve_uds(paths.clone(), dev_key, async {
         let _ = tokio::signal::ctrl_c().await;
     })
@@ -315,45 +324,6 @@ async fn cmd_secret(
             Ok(())
         }
     }
-}
-
-async fn cmd_vault(
-    action: VaultCommand,
-    paths: &CofferPaths,
-    json: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    let outcome = match action {
-        VaultCommand::Init { from: Some(url) } => {
-            vault_git::init_from_remote(&paths.vault_dir(), &url).map(|o| ("init", o))
-        }
-        VaultCommand::Init { from: None } => {
-            vault_git::init_local(&paths.vault_dir()).map(|o| ("init", o))
-        }
-        VaultCommand::Push => vault_git::vault_push(&paths.vault_dir()).map(|o| ("push", o)),
-        VaultCommand::Pull => vault_git::vault_pull(&paths.vault_dir()).map(|o| ("pull", o)),
-    }
-    .map_err(|err| {
-        make_err(
-            "vault_git_failed",
-            err.to_string(),
-            "Verify git is installed and check ~/.coffer/vault",
-        )
-    })?;
-
-    let resp = VaultSyncResponse {
-        action: outcome.0.to_owned(),
-        changed: outcome.1.changed,
-        detail: outcome.1.detail,
-    };
-    if json {
-        println!(
-            "{}",
-            serde_json::to_string(&resp).unwrap_or_else(|_| "{}".to_owned())
-        );
-    } else {
-        println!("{}: {}", resp.action, resp.detail);
-    }
-    Ok(())
 }
 
 fn daemon_offline_err(err: uds_client::UdsClientError) -> AgentErrorEnvelope {

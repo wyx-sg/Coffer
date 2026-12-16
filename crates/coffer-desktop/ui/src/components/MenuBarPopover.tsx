@@ -1,101 +1,136 @@
 import { ArrowUpRight, Fingerprint, Upload } from "lucide-react";
-import type { PendingApproval, RemoteSessionRow } from "../types";
+import type { PendingApproval, RemoteSessionItem, StatusSnapshot, UsageSummary } from "../types";
 
 interface Props {
-  approval: PendingApproval | null;
-  sessions: RemoteSessionRow[];
-  onApprove: () => void;
-  onDeny: () => void;
+  status: StatusSnapshot | null;
+  usage: UsageSummary | null;
+  approvals: PendingApproval[];
+  sessions: RemoteSessionItem[];
+  onResolve: (id: string, approved: boolean) => void;
+  onVaultPush: () => void;
   onClose: () => void;
 }
 
 export function MenuBarPopover({
-  approval,
+  status,
+  usage,
+  approvals,
   sessions,
-  onApprove,
-  onDeny,
+  onResolve,
+  onVaultPush,
   onClose,
 }: Props) {
+  const totalTok = (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
+  const hitPct = Math.round(usage?.cache_hit_ratio_pct ?? 0);
+
   return (
     <div className="popover-overlay" role="dialog" aria-label="Coffer Menu Bar">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <strong style={{ fontSize: 13.5 }}>Coffer</strong>
-          <span className="badge emerald">Running</span>
+          <span className={`badge ${status?.daemon_running ? "emerald" : "red"}`}>
+            {status?.daemon_running ? "Running" : "Offline"}
+          </span>
         </div>
-        <button className="btn" onClick={onClose} style={{ padding: "3px 7px" }}>
+        <button className="btn sm" onClick={onClose}>
           Esc
         </button>
       </div>
       <div className="row-sub" style={{ marginTop: 4, marginBottom: 12 }}>
-        Today · 142k tokens · 88% cache hit
+        {usage?.requests ?? 0} reqs · {totalTok.toLocaleString()} tokens · {hitPct}% cache hit
       </div>
 
-      {approval && (
-        <div className="approval-card" style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: "var(--amber-fg)" }}>
-            Touch ID Approval Required
-          </div>
-          <div className="mono" style={{ marginTop: 4 }}>
-            {approval.tool} ({approval.env})
-          </div>
-          <div className="mono row-sub">{approval.summary}</div>
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button className="btn" onClick={onDeny} style={{ flex: 1, justifyContent: "center" }}>
-              Deny
-            </button>
-            <button
-              className="btn primary"
-              onClick={onApprove}
-              style={{ flex: 2, justifyContent: "center" }}
-            >
-              <Fingerprint size={14} /> Touch ID
-            </button>
-          </div>
+      {approvals.length > 0 ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+          {approvals.map((apr) => (
+            <div key={apr.id} className="approval-card">
+              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--amber-fg)" }}>
+                Touch ID Approval Required ({apr.id})
+              </div>
+              <div className="mono" style={{ marginTop: 4 }}>
+                {apr.tool} ({apr.env})
+              </div>
+              <div className="mono row-sub">{apr.summary}</div>
+              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                <button
+                  className="btn sm"
+                  onClick={() => onResolve(apr.id, false)}
+                  style={{ flex: 1, justifyContent: "center" }}
+                >
+                  Deny
+                </button>
+                <button
+                  className="btn sm primary"
+                  onClick={() => onResolve(apr.id, true)}
+                  style={{ flex: 2, justifyContent: "center" }}
+                >
+                  <Fingerprint size={14} /> Approve
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div
+          className="row-sub"
+          style={{
+            padding: "9px 11px",
+            borderRadius: 8,
+            background: "var(--bg-subtle)",
+            marginBottom: 12,
+          }}
+        >
+          No pending Touch ID approvals.
         </div>
       )}
 
-      <div className="section-label" style={{ marginTop: 6 }}>
+      <div className="section-label" style={{ marginTop: 4 }}>
         Recent Remote Sessions
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {sessions.map((s) => (
-          <div
-            key={s.id}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              padding: "6px 8px",
-              borderRadius: 7,
-              background: "var(--bg-canvas)",
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 12.5, fontWeight: 500 }}>
-                {s.source} · {s.title}
+      {sessions.length === 0 ? (
+        <div className="row-sub" style={{ padding: "6px 2px" }}>
+          No remote sessions recorded yet.
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {sessions.map((s) => (
+            <div
+              key={s.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "7px 9px",
+                borderRadius: 8,
+                background: "var(--bg-subtle)",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 550 }}>
+                  {s.source} · {s.title}
+                </div>
+                <div className="mono row-sub">{s.cwd}</div>
               </div>
-              <div className="mono row-sub">{s.cwd}</div>
+              <ArrowUpRight size={14} color="var(--text-secondary)" />
             </div>
-            <ArrowUpRight size={14} color="var(--text-secondary)" />
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
+          alignItems: "center",
           marginTop: 12,
           paddingTop: 10,
-          borderTop: "1px solid var(--border-hairline)",
-          fontSize: 12,
+          borderTop: "1px solid var(--border)",
         }}
       >
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "var(--text-secondary)" }}>
-          <Upload size={13} /> Vault Push
-        </span>
-        <span style={{ color: "var(--text-secondary)" }}>⌘K Palette</span>
+        <button className="btn sm" onClick={onVaultPush}>
+          <Upload size={12} /> Vault Push
+        </button>
+        <span className="row-sub">{status?.security_tier ?? "unknown"}</span>
       </div>
     </div>
   );

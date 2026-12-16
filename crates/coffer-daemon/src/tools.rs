@@ -17,8 +17,89 @@ use coffer_ipc::{
     AgentErrorEnvelope, EnvSwitchRequest, EnvSwitchResponse, ToolCallRequest, ToolCallResponse,
     ToolListResponse, ToolSearchRequest, ToolSearchResponse,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::DaemonState;
+
+#[derive(Debug, Deserialize)]
+pub struct CreateToolGroupRequest {
+    pub filename: String,
+    pub toml_content: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CreateToolGroupResponse {
+    pub path: String,
+    pub group: String,
+    pub tool_count: usize,
+}
+
+pub async fn handle_create_tool_group(
+    State(state): State<Arc<DaemonState>>,
+    Json(req): Json<CreateToolGroupRequest>,
+) -> Response {
+    let parsed = match coffer_domain::HttpToolGroup::parse_toml(&req.toml_content) {
+        Ok(g) => g,
+        Err(err) => {
+            return tool_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_toml",
+                err.to_string(),
+                RequestState::NotSent,
+                "Fix TOML syntax and retry",
+            );
+        }
+    };
+    let clean_name: String = req
+        .filename
+        .trim()
+        .trim_end_matches(".toml")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .collect();
+    if clean_name.is_empty() {
+        return tool_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_filename",
+            "filename must contain ASCII letters or digits".to_owned(),
+            RequestState::NotSent,
+            "Use a simple filename like `jira` or `linear`",
+        );
+    }
+    let dir = state.paths.http_tools_dir();
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        return tool_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            err.to_string(),
+            RequestState::NotSent,
+            "Check vault permissions",
+        );
+    }
+    let path = dir.join(format!("{clean_name}.toml"));
+    if let Err(err) = std::fs::write(&path, &req.toml_content) {
+        return tool_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            err.to_string(),
+            RequestState::NotSent,
+            "Check vault permissions",
+        );
+    }
+    let _ = state.db.record_audit(AuditRecord {
+        actor: "ui".to_owned(),
+        action: "tools.save_toml".to_owned(),
+        target: parsed.group.name.clone(),
+        outcome: "ok".to_owned(),
+        detail: format!("{} tools", parsed.tool.len()),
+    });
+    Json(CreateToolGroupResponse {
+        path: path.display().to_string(),
+        group: parsed.group.name,
+        tool_count: parsed.tool.len(),
+    })
+    .into_response()
+}
 
 pub async fn handle_list_tools(State(state): State<Arc<DaemonState>>) -> Response {
     match resolve_catalog(&state.paths.http_tools_dir(), &state.paths.local_dir()) {

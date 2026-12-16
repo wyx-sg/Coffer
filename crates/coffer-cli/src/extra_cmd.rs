@@ -2,13 +2,64 @@
 
 use clap::Subcommand;
 use coffer_domain::RequestState;
-use coffer_infra::{CofferPaths, channels, reconciler};
+use coffer_infra::{CofferPaths, channels, reconciler, vault_git};
 use coffer_ipc::{
     AgentErrorEnvelope, AuditLogResponse, KnowledgeListResponse, RemoteSessionListResponse,
-    SkillListResponse, UsageSummary,
+    SkillListResponse, UsageSummary, VaultSyncResponse,
 };
 
 use crate::uds_client;
+
+#[derive(Subcommand)]
+pub enum VaultCommand {
+    /// Initialize `~/.coffer/vault/` locally or clone from a Git remote
+    Init {
+        #[arg(long)]
+        from: Option<String>,
+    },
+    /// Commit and push vault snapshot to configured Git remote
+    Push,
+    /// Fast-forward pull vault updates from Git remote
+    Pull,
+}
+
+pub fn cmd_vault(
+    action: VaultCommand,
+    paths: &CofferPaths,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let outcome = match action {
+        VaultCommand::Init { from: Some(url) } => {
+            vault_git::init_from_remote(&paths.vault_dir(), &url).map(|o| ("init", o))
+        }
+        VaultCommand::Init { from: None } => {
+            vault_git::init_local(&paths.vault_dir()).map(|o| ("init", o))
+        }
+        VaultCommand::Push => vault_git::vault_push(&paths.vault_dir()).map(|o| ("push", o)),
+        VaultCommand::Pull => vault_git::vault_pull(&paths.vault_dir()).map(|o| ("pull", o)),
+    }
+    .map_err(|e| {
+        err(
+            "vault_git_failed",
+            e.to_string(),
+            "Verify git is installed and check ~/.coffer/vault",
+        )
+    })?;
+    let resp = VaultSyncResponse {
+        action: outcome.0.to_owned(),
+        changed: outcome.1.changed,
+        detail: outcome.1.detail,
+    };
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string(&resp).unwrap_or_else(|_| "{}".to_owned())
+        );
+    } else {
+        println!("{}: {}", resp.action, resp.detail);
+    }
+    Ok(())
+}
 
 #[derive(Subcommand)]
 pub enum AgentsCommand {

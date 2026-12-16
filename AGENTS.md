@@ -6,7 +6,8 @@ Operating manual for AI coding agents working on Coffer (`v2` Rust architecture 
 
 1. [`docs-site/architecture/principles.md`](./docs-site/architecture/principles.md) — lasting constitution (Local-First · Capabilities Never Keys · AI-Native · Non-Invasive · Small & Pure). **If anything disagrees, principles win.**
 2. [`docs-site/architecture/design-principles.md`](./docs-site/architecture/design-principles.md) — Calm Control Center UI/UX bar (Menu Bar first, 6 single-word sidebar items + bottom Settings, Linear/OrbStack craft).
-3. `openspec/specs/<capability>/spec.md` — concise behavioral contracts (8 core specs, each Requirement `<= 400` chars).
+3. [`docs-site/architecture/v2-blueprint.md`](./docs-site/architecture/v2-blueprint.md) — complete v2 architecture spec, scope decisions, and honest remaining-work checklist for agents & reviewers.
+4. `openspec/specs/<capability>/spec.md` — concise behavioral contracts (8 core specs, each Requirement `<= 400` chars).
 
 ## 2. Architecture & Crate Layering
 

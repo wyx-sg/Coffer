@@ -75,6 +75,7 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         )
         .route("/v1/secrets/{name}", delete(handle_delete_secret))
         .route("/v1/tools", get(tools::handle_list_tools))
+        .route("/v1/tools/group", post(tools::handle_create_tool_group))
         .route("/v1/tools/search", post(tools::handle_search_tools))
         .route("/v1/tools/call", post(tools::handle_call_tool))
         .route("/v1/tools/{group}/env", post(tools::handle_switch_env))
@@ -117,6 +118,29 @@ where
 
     state.shutdown();
     let _ = std::fs::remove_file(&sock_path);
+    serve_result.map_err(DaemonError::from)
+}
+
+/// Dev-only loopback TCP bridge (e.g. `127.0.0.1:38479`) alongside UDS so the local
+/// Vite dev server can proxy `/v1/*` to the real Rust daemon with zero mock data.
+/// Never compiled into signed release binaries.
+#[cfg(debug_assertions)]
+pub async fn serve_dev_tcp<F>(
+    paths: CofferPaths,
+    master_ikm: &[u8],
+    bind_addr: &str,
+    shutdown: F,
+) -> Result<(), DaemonError>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let state = Arc::new(DaemonState::open(paths, master_ikm)?);
+    let listener = tokio::net::TcpListener::bind(bind_addr).await?;
+    let app = build_router(Arc::clone(&state));
+    let serve_result = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown)
+        .await;
+    state.shutdown();
     serve_result.map_err(DaemonError::from)
 }
 
