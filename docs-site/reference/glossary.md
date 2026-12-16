@@ -128,8 +128,7 @@ name and the experimental-feature switches. See [Files and directories](/referen
 
 ### Delivery
 
-Getting something Coffer holds into an agent: a [skill](#skill) by [binding](#binding). Memory
-is handed to each session at start by the [memory hook](#memory-hook). See [Skills](/guides/skills).
+Getting something Coffer holds into an agent: a [skill](#skill) by [binding](#binding). See [Skills](/guides/skills).
 
 ### Destination
 
@@ -150,16 +149,8 @@ daemon if none answers, under a lock so two clients never start two daemons. See
 ### Experimental feature
 
 A capability that ships switched off and can be switched on per machine. Two are: `knowledge`
-(Knowledge) and `memory` (Memory). Vault sync and model providers graduated and are always on. While a feature is off its routes answer `404 FEATURE_DISABLED` and its UI looks absent; its data is kept. See [Experimental features](/guides/experimental-features) and
+(Knowledge) and `scheduled_tasks` (Scheduled tasks). Vault sync and model providers graduated and are always on. While a feature is off its routes answer `404 FEATURE_DISABLED` and its UI looks absent; its data is kept. See [Experimental features](/guides/experimental-features) and
 [Configuration](/reference/configuration#experimental-features).
-
-## H
-
-### Hub
-
-The folder `memory/projects/` in the [vault](#vault) that holds the memory every agent shares:
-one folder per project (named by its repository's remote) and one Markdown file per topic,
-written by the agents themselves. [Vault sync](#vault-sync) carries it between machines. See [Memory](/guides/memory#the-hub).
 
 ## I
 
@@ -227,20 +218,12 @@ An upstream Model Context Protocol server you register with Coffer, over stdio o
 is a [resource](#resource) of kind `mcp_server`, and its tools reach agents as
 `<server>__<tool>`. See [MCP servers](/guides/mcp-servers).
 
-### Memory hook
-
-The one `SessionStart` hook Coffer keeps in each registered agent while memory is on. It runs
-`coffer memory session-start`, which prints the session's project memories from the [hub](#hub),
-up to about 4 KB. Coffer adds it beside the agent's own hooks and removes only its own.
-See [Memory](/guides/memory).
-
 ## N
 
 ### Native memory
 
 The memory an agent keeps in its own files, such as Claude Code's auto memory. Coffer neither
-reads nor writes it; whether to keep it on beside the [hub](#hub) is your choice.
-See [Memory](/guides/memory#your-agents-own-memory).
+reads nor writes it, and it works beside any [knowledge](/guides/knowledge) you keep.
 
 ## O
 
@@ -376,11 +359,11 @@ the target asks again. See [Secrets](/guides/secrets#approvals).
 ### Tidy
 
 The button on a knowledge [collection](#collection) (and
-**Tidy all** on the list page), and on the Memory page, that starts your default hand-off agent in your preferred terminal,
+**Tidy all** on the list page) that starts your default hand-off agent in your preferred terminal,
 with a prompt to tidy the collection by its own [rules file](#rules-file) and fix its broken links, following the `coffer-guide`
 skill, sent as the session's first message. When no managed agent is available, it offers the prompt to copy. The agent's edits land as
 one change carrying its report, which **Undo this tidy…** puts back. Coffer does the
-tidying through your agent, never on its own. Memory's Tidy works the same way over the [hub](#hub). See [Knowledge](/guides/knowledge) and [Memory](/guides/memory#tidying).
+tidying through your agent, never on its own. See [Knowledge](/guides/knowledge).
 
 ### Tiering
 
@@ -430,7 +413,7 @@ unless the collection's `README.md` names another in `uploads`. Links in it are 
 ### Vault
 
 The git repository at `~/.coffer/vault/` that holds your configuration and authored
-content: resource files, state documents, knowledge collections, skill folders, the memory [hub](#hub), secret ciphertext and machine descriptors. It is a repository from the first use,
+content: resource files, state documents, knowledge collections, skill folders, secret ciphertext and machine descriptors. It is a repository from the first use,
 and every accepted change is a commit naming its [writer](#writer). More loosely, everything
 Coffer keeps under `~/.coffer/`, in its five [storage classes](#storage-class). See
 [Editing the vault by hand](/guides/vault-files) and [Files and directories](/reference/filesystem).

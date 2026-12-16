@@ -118,9 +118,9 @@ Explained in: [Chat and turns](/architecture/chat), [Channels](/guides/channels)
 | SeaTalk Inbound Is One Outbound WebSocket, Through an Operator-Supplied SDK | [`seatalk-websocket-inbound`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/seatalk-websocket-inbound.md) |
 | Telegram Inbound Is a Long Poll That Commits the Offset After Dispatch | [`telegram-long-polling`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/telegram-long-polling.md) |
 
-## Skills, knowledge & memory
+## Skills & knowledge
 
-Explained in: [Knowledge](/architecture/knowledge), [Memory](/architecture/memory), [Skills](/guides/skills).
+Explained in: [Knowledge](/architecture/knowledge), [Skills](/guides/skills).
 
 | Decision | Record |
 | --- | --- |
@@ -131,7 +131,7 @@ Explained in: [Knowledge](/architecture/knowledge), [Memory](/architecture/memor
 | Knowledge Collections Own Their Format; Coffer Checks Only Links | [`knowledge-collections-own-their-format`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/knowledge-collections-own-their-format.md) |
 | Knowledge Sources Keep Their Images; Originals Stay on This Mac | [`knowledge-sources-keep-their-images-and-originals-stay-on-this-mac`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/knowledge-sources-keep-their-images-and-originals-stay-on-this-mac.md) |
 | A Linked Knowledge Folder Is Shared in Place, Read-Only to Coffer, and Recorded Machine-Local | [`linked-knowledge-folders-are-read-only-and-machine-local`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/linked-knowledge-folders-are-read-only-and-machine-local.md) |
-| Keep Memory in One Place in the Vault, Written by the Agents Themselves | [`keep-memory-in-one-place-agents-write-themselves`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/keep-memory-in-one-place-agents-write-themselves.md) |
+| Coffer Keeps No Memory Layer of Its Own; Notes Worth Sharing Go in a Knowledge Collection | [`coffer-keeps-no-memory-layer-of-its-own`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/coffer-keeps-no-memory-layer-of-its-own.md) |
 
 ## Sync & secrets
 

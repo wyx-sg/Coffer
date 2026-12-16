@@ -1,11 +1,11 @@
 ---
 title: Coffer 是什么？
-description: Coffer 是一个本地守护进程加保险库，本机所有 AI 编程智能体都连到它上面，MCP 服务器、技能、知识、记忆和模型提供商只需配置一次，所有智能体共用。
+description: Coffer 是一个本地守护进程加保险库，本机所有 AI 编程智能体都连到它上面，MCP 服务器、技能、知识和模型提供商只需配置一次，所有智能体共用。
 ---
 
 # Coffer 是什么？ {#what-is-coffer}
 
-Coffer 是一个面向 AI 编程智能体的本地优先保险库。它是你机器上的一个守护进程，Claude Code 和 Codex 都连到它上面。这样 MCP 服务器、技能、知识、记忆和模型提供商只需配置一次，而不是每个智能体各配一遍。本页写给正在判断 Coffer 是否适合自己工作方式的人，介绍 Coffer 解决什么问题、管理哪些东西、在哪里使用，以及它不是什么。
+Coffer 是一个面向 AI 编程智能体的本地优先保险库。它是你机器上的一个守护进程，Claude Code 和 Codex 都连到它上面。这样 MCP 服务器、技能、知识和模型提供商只需配置一次，而不是每个智能体各配一遍。本页写给正在判断 Coffer 是否适合自己工作方式的人，介绍 Coffer 解决什么问题、管理哪些东西、在哪里使用，以及它不是什么。
 
 ## 问题所在 {#the-problem}
 
@@ -13,7 +13,7 @@ Coffer 是一个面向 AI 编程智能体的本地优先保险库。它是你机
 
 - **MCP 服务器。** Claude Code 从 `~/.claude.json` 读取，Codex 从 `~/.codex/config.toml` 读取。你给一个智能体加了服务器，忘了另一个，两边的列表就慢慢对不上了。
 - **技能。** 每个智能体有自己的 `skills/` 目录。你在一个目录里改进了某个技能，另一个目录里的还是旧的。
-- **记忆。** Claude Code 把关于你项目的笔记写进自己的记忆，Codex 也一样。两者互相读不到，也都不会带到你的其他机器上，同一件事你得分别教每个智能体一遍。
+- **关于你和你项目的笔记。** Claude Code 把笔记写进自己的记忆，Codex 也一样。两者互相读不到，也都不会带到你的其他机器上，同一件事你得分别教每个智能体一遍。把它们在一个[知识](/zh/guides/knowledge)集里写一次，每个智能体都能读到。
 - **密钥和提供商。** 换一个模型网关，就得手动改每个智能体的配置，API 密钥 也要粘贴进好几个文件。
 
 这些都存在各智能体自己的文件里，彼此之间没有任何联系。你用的智能体越多，副本就越多。
@@ -41,7 +41,7 @@ Coffer 管理的一切都是**资源**，共六种**类型**。每个资源都�
 | `channel` | 一个 Telegram 或 SeaTalk 机器人，让你在手机上和智能体聊天 | [消息渠道](/zh/guides/channels) |
 | `provider` | 一份模型提供商配置（协议、base URL、密钥），由 Coffer 写入每个智能体的配置 | [模型提供商](/zh/guides/providers) |
 
-Coffer 还提供一些不属于资源类型的能力：加密的[密钥存储](/zh/guides/secret-store)、一个 Web 版[对话](/zh/guides/chat)页面、[活动与审计](/zh/guides/activity)记录、你所有智能体共用的一份[记忆](/zh/guides/memory)，以及通过你自己的 git 远端进行的[保险库同步](/zh/guides/vault-sync)。
+Coffer 还提供一些不属于资源类型的能力：加密的[密钥存储](/zh/guides/secret-store)、一个 Web 版[对话](/zh/guides/chat)页面、[活动与审计](/zh/guides/activity)记录，以及通过你自己的 git 远端进行的[保险库同步](/zh/guides/vault-sync)。
 
 ## 在哪里使用 {#where-you-use-it}
 

@@ -68,7 +68,7 @@ acceptance(
     const pane = page.getByTestId("settings-pane-features");
     for (const [key, name] of [
       ["knowledge", "Knowledge"],
-      ["memory", "Memory"],
+      ["scheduled_tasks", "Scheduled tasks"],
     ]) {
       const row = pane.getByTestId(`feature-${key}`);
       await expect(row).toContainText("Experimental");

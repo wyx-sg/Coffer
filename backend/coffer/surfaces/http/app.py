@@ -82,7 +82,6 @@ from coffer.surfaces.http.guide_wiring import follow_guide_features, run_builtin
 from coffer.surfaces.http.kind_wiring import wire_resource_kinds
 from coffer.surfaces.http.mcp.protocol_routes import start_session_reaper
 from coffer.surfaces.http.mcp.session_registry import tools_changed_sink
-from coffer.surfaces.http.memory_wiring import wire_memory
 from coffer.surfaces.http.openapi_route import include_openapi_route
 from coffer.surfaces.http.provider_health_wiring import wire_provider_health
 from coffer.surfaces.http.reconcile_wiring import (
@@ -92,6 +91,7 @@ from coffer.surfaces.http.reconcile_wiring import (
     wire_attention,
 )
 from coffer.surfaces.http.release_check_wiring import wire_release_check
+from coffer.surfaces.http.retired_layer_wiring import retire_memory_layer
 from coffer.surfaces.http.routing import include_all_routers
 from coffer.surfaces.http.schedule_wiring import wire_scheduled_tasks
 from coffer.surfaces.http.secret_boundary_wiring import remember_destination_sources
@@ -255,10 +255,11 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # One boot pass converges every target (MCP, skills, providers) before ready.
     await migrate_saved_connections(kinds.provider.service)
-    # Memory: the hub's services, Coffer's session-start hook as a target,
-    # and the clean-up of what an older build wrote into the agents.
-    memory = await wire_memory(
-        reconciler=reconciler, agents=kinds.agent_skill.agent_service, features=features
+    # ONE-TIME (remove-memory): retired hook out, memory hub into knowledge.
+    await retire_memory_layer(
+        agents=kinds.agent_skill.agent_service,
+        resources=resource_svc,
+        files=vault.resources.files,
     )
     await run_boot_pass(reconciler)
     follow_guide_features(kinds.guide, features)
@@ -285,7 +286,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         guide=kinds.guide,
         resource_svc=resource_svc,
         audit=audit,
-        memory_tidy=memory.tidy,
         sm=sm,
         secret_store=secret_store,
         master_key=secrets.master_key,

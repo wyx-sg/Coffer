@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router-dom";
 import { Layout } from "./components/Layout";
-import { MemoryScopeRedirect, SettingsIndexRedirect } from "./components/shell/redirects";
+import { SettingsIndexRedirect } from "./components/shell/redirects";
 import { FeatureGate } from "./components/FeatureGate";
 import { PageFallback } from "./components/PageFallback";
 import type { FeatureKey } from "./lib/hooks/useFeatures";
@@ -17,7 +17,7 @@ import { OverviewPage } from "./pages/OverviewPage";
 // Page-level code splitting. The list pages a user lands on stay in the main
 // bundle so the first paint needs one request; every detail page and every
 // surface that pulls in the editor, the highlighter or the markdown pipeline
-// (chat, activity, settings, sync, knowledge, memory) is loaded on first
+// (chat, activity, settings, sync, knowledge) is loaded on first
 // visit. `lazy()` wants a default export and §6 forbids them, so the loader
 // picks the named export out of the module.
 function lazyPage<K extends string>(
@@ -151,13 +151,6 @@ const pageRoutes: RouteObject[] = gateRoutes([
   { path: "knowledge", element: knowledgePage },
   { path: "knowledge/:uid", element: knowledgePage },
   { path: "knowledge/:uid/:tab", element: knowledgePage },
-  {
-    path: "memory",
-    element: lazyPage(() => import("./pages/MemoryPage"), "MemoryPage"),
-  },
-  // The old per-project addresses open that scope on the Memory page.
-  { path: "memory/global", element: <MemoryScopeRedirect /> },
-  { path: "memory/projects/:folder", element: <MemoryScopeRedirect /> },
   {
     path: "sync",
     element: lazyPage(() => import("./pages/sync/SyncPage"), "SyncPage"),

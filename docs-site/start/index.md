@@ -1,11 +1,11 @@
 ---
 title: What is Coffer?
-description: Coffer is a local daemon and vault that every AI coding agent on your machine connects to, so MCP servers, skills, knowledge, memory and model providers are set up once and shared.
+description: Coffer is a local daemon and vault that every AI coding agent on your machine connects to, so MCP servers, skills, knowledge and model providers are set up once and shared.
 ---
 
 # What is Coffer?
 
-Coffer is a local-first vault for AI coding agents. It is one daemon on your machine that Claude Code and Codex both connect to, so you set up MCP servers, skills, knowledge, memory and model providers once instead of once per agent. This page is for anyone deciding whether Coffer fits how they work. It covers the problem Coffer solves, what it manages, where you use it, and what it is not.
+Coffer is a local-first vault for AI coding agents. It is one daemon on your machine that Claude Code and Codex both connect to, so you set up MCP servers, skills, knowledge and model providers once instead of once per agent. This page is for anyone deciding whether Coffer fits how they work. It covers the problem Coffer solves, what it manages, where you use it, and what it is not.
 
 ## The problem
 
@@ -13,7 +13,7 @@ Each AI coding agent keeps its own copy of everything:
 
 - **MCP servers.** Claude Code reads them from `~/.claude.json`, and Codex from `~/.codex/config.toml`. You add a server to one agent, forget the other, and the two lists drift apart.
 - **Skills.** Each agent has its own `skills/` directory. A skill you improve in one directory stays out of date in the other.
-- **Memory.** Claude Code writes notes about your projects to its own memory, and so does Codex. Neither can read the other's, and neither carries it to your other machines, so you teach each agent the same thing again.
+- **Notes about you and your projects.** Claude Code writes notes to its own memory, and so does Codex. Neither can read the other's, and neither carries it to your other machines, so you teach each agent the same thing again. Write them once in a [knowledge](/guides/knowledge) collection and every agent can read them.
 - **Keys and providers.** Moving to a different model gateway means editing each agent's config by hand, with the API key pasted into several files.
 
 All of this lives in files the agents own and nothing connects. The more agents you use, the more copies there are.
@@ -41,7 +41,7 @@ Everything Coffer manages is a **resource** of one of six **kinds**. Every resou
 | `channel` | A Telegram or SeaTalk bot you use to chat with your agents from your phone | [Channels](/guides/channels) |
 | `provider` | A model-provider profile (protocol, base URL, key) that Coffer writes into each agent's config | [Model providers](/guides/providers) |
 
-Coffer also provides some capabilities that are not resource kinds: an encrypted [secret store](/guides/secret-store), a web [Conversations](/guides/chat) page, an [activity and audit](/guides/activity) record, one [memory](/guides/memory) shared by your agents, and [vault sync](/guides/vault-sync) with a git remote you own.
+Coffer also provides some capabilities that are not resource kinds: an encrypted [secret store](/guides/secret-store), a web [Conversations](/guides/chat) page, an [activity and audit](/guides/activity) record, and [vault sync](/guides/vault-sync) with a git remote you own.
 
 ## Where you use it
 

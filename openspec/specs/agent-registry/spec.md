@@ -1,15 +1,15 @@
 # Agent Registry
 
 ## Purpose
-The agent registry decides which locally-installed AI coding agents Coffer knows about, so that later features — skills, memory, knowledge, channels, chat — can deliver assets to them. Each agent is a Resource of kind `agent` in the kind-agnostic Resource framework. The supported products are **Claude Code** (`claude_code`) and **OpenAI Codex** (`codex`); each spans its CLI and its app/IDE form, because both forms read one shared config directory, so Coffer manages one config set per agent. The separate **Claude Desktop** chat app (its own `~/Library/Application Support/Claude/` config) and web-only agents such as claude.ai are not agents here. The registry holds only **managed** agents — external coding agents Coffer delivers to; the former built-in "Coffer Assistant" is not a registered agent ([Chat Is a Single-Owner Live Mirror](../../../docs/decisions/chat-single-owner-live-mirror.md)).
+The agent registry decides which locally-installed AI coding agents Coffer knows about, so that later features — skills, knowledge, channels, chat — can deliver assets to them. Each agent is a Resource of kind `agent` in the kind-agnostic Resource framework. The supported products are **Claude Code** (`claude_code`) and **OpenAI Codex** (`codex`); each spans its CLI and its app/IDE form, because both forms read one shared config directory, so Coffer manages one config set per agent. The separate **Claude Desktop** chat app (its own `~/Library/Application Support/Claude/` config) and web-only agents such as claude.ai are not agents here. The registry holds only **managed** agents — external coding agents Coffer delivers to; the former built-in "Coffer Assistant" is not a registered agent ([Chat Is a Single-Owner Live Mirror](../../../docs/decisions/chat-single-owner-live-mirror.md)).
 
-This spec holds what the two types share. Everything that differs by type — where the config directory is, which files are allowlisted, the MCP entry shape, the plugin inventory, the model catalogue's sources, where its session-start hook goes, the transcript location — lives in a child spec: [`agent-registry/claude-code`](claude-code/spec.md) and [`agent-registry/codex`](codex/spec.md), each the reading of one `AGENT_DESCRIPTORS` record, the single per-type table in the code. Adding a product is one enum value, one descriptor record and one child spec.
+This spec holds what the two types share. Everything that differs by type — where the config directory is, which files are allowlisted, the MCP entry shape, the plugin inventory, the model catalogue's sources, the transcript location — lives in a child spec: [`agent-registry/claude-code`](claude-code/spec.md) and [`agent-registry/codex`](codex/spec.md), each the reading of one `AGENT_DESCRIPTORS` record, the single per-type table in the code. Adding a product is one enum value, one descriptor record and one child spec.
 
 Beyond registering agents, the user lists and previews each agent's known config files read-only and opens them in their own editor to change them, installs Coffer's own MCP server into an agent with one click, and sees which models that agent can be put on. The registry also reaches into the agent's real on-disk workspace — the MCP servers configured in its own files, its installed plugins, directory-type config entries and its session transcripts — following **ingest → hub → deliver**: anything shareable found in an agent's workspace can be adopted into Coffer's hub (the MCP gateway; the master skill store of skill-manager) and delivered back to any agent, instead of living as per-agent one-off config. All writes go through each agent's documented configuration paths only; the agents' internal state files are read as inputs where needed and never written. Config files are shown as raw text, read-only; a person edits them in their own editor, Coffer's own writes into them keep an atomic write and a backup, and recurring structured needs graduate into facets.
 
-The user runs Coffer on their own machine; there is no multi-tenant or remote-access requirement. The registry relies on the Resource framework, audit log and immutable-`uid` identity of resource-framework, and renders inside the web-ui application shell. A `coffer-hook` binary with a session-context rules route and a `disable_native_memory` switch once lived here and was removed because it was never installed; Coffer installs one hook into an agent, the memory session-start hook, in the file the agent's record names for it ([memory](../memory/spec.md) "Hand a session its project's memories at start"); it reads and writes no agent's own memory.
+The user runs Coffer on their own machine; there is no multi-tenant or remote-access requirement. The registry relies on the Resource framework, audit log and immutable-`uid` identity of resource-framework, and renders inside the web-ui application shell. A `coffer-hook` binary with a session-context rules route and a `disable_native_memory` switch once lived here and was removed because it was never installed; Coffer installs no hook into an agent and reads and writes no agent's own memory.
 
-An agent's connection has one part, the `mcp` gateway entry; it carries no memory part whatever the features say.
+An agent's connection has one part, the `mcp` gateway entry.
 
 ## Requirements
 
@@ -117,7 +117,7 @@ The system MUST reject registration that would create a duplicate agent name (40
 - **THEN** the request is rejected with a clear error and nothing is persisted — only one agent may exist per config directory
 
 ### Requirement: Define a curated config-file allowlist per type
-Each supported agent type MUST define a curated allowlist of config files in its capability-manifest record, enumerated by that type's child spec, each entry carrying a stable `key`, a display name, a resolved absolute path, and a `format` (`json`, `toml`, `yaml` or `markdown`). A type's human-authored instructions file, when the product keeps one on disk (Cursor keeps its rules in the editor's settings), carries the key `instructions` — those files are instructions a person wrote, distinct from agent-written memory (memory's domain). The allowlist is what Coffer lists and the only files Coffer's own writers may touch; config files are not persisted in SQLite — the file on disk is the source of truth.
+Each supported agent type MUST define a curated allowlist of config files in its capability-manifest record, enumerated by that type's child spec, each entry carrying a stable `key`, a display name, a resolved absolute path, and a `format` (`json`, `toml`, `yaml` or `markdown`). A type's human-authored instructions file, when the product keeps one on disk (Cursor keeps its rules in the editor's settings), carries the key `instructions` — those files are instructions a person wrote, distinct from the notes an agent writes itself. The allowlist is what Coffer lists and the only files Coffer's own writers may touch; config files are not persisted in SQLite — the file on disk is the source of truth.
 
 #### Scenario: key each type's instructions file as instructions
 - **GIVEN** the capability manifest for every supported agent type
@@ -731,7 +731,7 @@ On **Skills** and **MCP servers**, Coffer's part MUST be one **From Coffer** row
 - **Skills** — **Adopt** an agent's own skill ([skill-manager](../skill-manager/spec.md) "Adopt an unmanaged skill into the master store"), which opens a form asking for the skill's **name in Coffer** and its **reach** (every agent by default, only chosen agents with at least one ticked, or off), and **Delete duplicate** on a skill folder that has the same name as a skill Coffer delivers to that agent, which deletes the agent's copy behind a confirmation. A row opens the unmanaged skill's own page, with its properties and its files in the shared file tree and viewer.
 - **MCP servers** — **Adopt** a direct entry ("Adopt a direct MCP entry into Coffer"), and **Remove duplicate** on a direct entry that `matches_resource` a registered MCP server, which removes it from its source file ("Remove a direct MCP entry from its source file") because Coffer's gateway already serves it; any entry can be taken out of its file from its ⋯ menu. A config file that does not parse is named above the list, and its entries stay read-only.
 
-The **Plugins** tab has only the agent's own part: Coffer installs no plugin. The **Hooks** tab lists the agent's hooks as they are, Coffer's one session-start hook among them while the memory feature is on ([memory](../memory/spec.md) "Hand a session its project's memories at start").
+The **Plugins** tab has only the agent's own part: Coffer installs no plugin. The **Hooks** tab lists the agent's hooks as they are, Coffer installs none.
 
 #### Scenario: Coffer's part is one row and the agent's own items follow
 - **GIVEN** an agent with one Coffer-managed skill and two of its own skill folders
@@ -810,8 +810,7 @@ tie-break, alongside the matched `total` ([resource-framework](../resource-frame
 because an agent accumulates thousands of sessions and the surface cannot load them all.
 
 The listing carries no session text, Coffer stores none, and nothing is written:
-it emits no audit event. Coffer does not distil sessions into memory:
-[memory](../memory/spec.md) "Add no table, resource kind or agent mechanism" leaves memory to the agents themselves.
+it emits no audit event. Coffer does not distil sessions into anything.
 
 #### Scenario: browse an agent's native sessions with title and search
 - **GIVEN** a registered agent with several native sessions across more than one project
@@ -1123,7 +1122,7 @@ elsewhere appears within one refresh.
 ### Requirement: List every hook in the agent's native config
 The system MUST list, read only, every command hook the agent will run. That covers the hooks in the agent's own hook-carrying files (the type's child spec names them) and those in each enabled plugin's hook file. Each is listed with its event, matcher, command, timeout, source (`user` or `plugin`, with the plugin's id) and the file that declares it. Project-level settings are not read, because Coffer does not know which repositories the agent is used in.
 
-The listing MUST be served by `GET /api/v1/agents/{uid}/hooks` as the hooks (`items`) and the files that did not parse (`parse_errors`), and MUST write nothing and record no audit event. A file that does not parse MUST be reported as a parse error beside the hooks the other files yield. Coffer's one memory hook is listed like any other hook: no hook is marked as Coffer's and the listing carries no health, trust or last fire.
+The listing MUST be served by `GET /api/v1/agents/{uid}/hooks` as the hooks (`items`) and the files that did not parse (`parse_errors`), and MUST write nothing and record no audit event. A file that does not parse MUST be reported as a parse error beside the hooks the other files yield. Every hook is the agent's own: no hook is marked as Coffer's and the listing carries no health, trust or last fire.
 
 Each listed hook MUST also carry where it sits in its file — `group_index` and `hook_index`, the positions in `hooks.<event>[group_index].hooks[hook_index]` — so a person can find the entry, and the REST listing reports them.
 
@@ -1154,3 +1153,16 @@ The system MUST report an agent's Coffer connection (`GET /api/v1/agents/{uid}/c
 - **WHEN** the user reads its Coffer connection, connects it, and reads it again
 - **THEN** the first read reports `disconnected` with the `mcp` part not installed, and the second `connected` with the `mcp` part installed and its shim command
 - **AND** neither read writes a file or records an audit event
+
+### Requirement: Remove the retired session-start hook once
+
+On the first start after upgrading, the daemon SHALL remove from every registered agent's own hook files each hook whose command runs the CLI's retired `memory session-start` subcommand, under any path to the CLI, before it serves any request. It SHALL find those files through the agent's descriptor, with no branch on the agent's type. It SHALL edit each file surgically: only Coffer's entry goes, a hook event or the `hooks` key is emptied only when Coffer's entry was the last thing in it, and every other hook the person or a plugin wrote stays as it was. A file that holds no such entry SHALL NOT be rewritten; a file that is rewritten SHALL be backed up first through the same writer as every other agent-native config write. The step SHALL be idempotent: once no entry is left it changes nothing, and a failure leaves the files as they were for the next start to try again. Coffer SHALL install no hook in any agent from this build on.
+
+#### Scenario: the retired memory hook is removed beside the agent's own hooks
+
+- **GIVEN** a registered Claude Code agent whose `settings.json` holds, under `SessionStart`, a hook the person wrote next to one running the CLI's retired `memory session-start`, plus a `Stop` hook, and a registered Codex agent whose `hooks.json` holds only the Coffer hook
+- **WHEN** the daemon starts
+- **THEN** Claude Code's `settings.json` holds the person's `SessionStart` and `Stop` hooks unchanged and no other hook
+- **AND** Codex's `hooks.json` holds no hook
+- **AND** a backup of each rewritten file exists
+- **AND** starting the daemon again rewrites neither file

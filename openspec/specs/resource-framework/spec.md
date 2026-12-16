@@ -22,7 +22,7 @@ a provider connection — belongs to that kind's own spec: transport,
 discovery, delivery, projection and conversation are absorbed here in no part. The six
 kinds that exist are contributed by mcp-gateway (`mcp_server`), agent-registry
 (`agent`), skill-manager (`skill`), knowledge (`knowledge`), channels (`channel`)
-and provider-switching (`provider`); `chat`, `sync` and `memory` are code
+and provider-switching (`provider`); `chat` and `sync` are code
 packages, not registered kinds. With no kind registered every lifecycle route is a
 refusal or an empty list and the audit log is empty, which is what a framework with
 nothing to manage should do. *Enforcing* reach is each kind's own seam at its own choke
@@ -314,8 +314,7 @@ the name is the resource's type. None of these kinds carries a title: the fixed 
 The system MUST record an audit entry for every lifecycle change to any resource or
 capability, including the actor — the originating surface (CLI / API / UI), `system` for the
 daemon's own work, `sync` for a change applied from the sync remote, `human` for an edit a person or an agent made to
-a vault file on disk that Coffer found and committed, a named background worker
-such as `system:memory-sync-worker`, or a domain actor a kind names itself, such as `user`,
+a vault file on disk that Coffer found and committed, a domain actor a kind names itself, such as `user`,
 `channel`, an agent's name, or `agent` for a knowledge write whose session reported no agent. Every lifecycle change made
 through any surface — REST, CLI, or a kind's own command — MUST appear in the audit log
 with the originating actor, and no surface can mutate a resource without one. Entries
@@ -982,7 +981,7 @@ Every management operation a person can do on a web UI page or in the desktop
 app MUST have a `coffer` command, so an agent can do it as well: creating,
 reading, changing and deleting resources, switching them on and off, their
 reach, connecting agents, model providers, MCP servers, custom tools, channels,
-managed CLIs, skills, knowledge and memory management, secrets and approvals,
+managed CLIs, skills, knowledge management, secrets and approvals,
 activity, sync and settings. A command MUST call the same REST route the page
 calls, so the daemon's validation, audit and lifecycle are the same whoever
 acts; it MUST NOT reimplement a route or reach the vault's files, `runs.db` or

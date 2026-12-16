@@ -51,7 +51,6 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 ├── state/cli-tools/tools.json
 ├── knowledge/<collection>/             # README.md, its rules file, sources/
 ├── skills/<name>/                      # skill master folders
-├── memory/                             # the memory hub: projects/<project>/
 ├── secret/<ref>.enc
 ├── machines/<machine id>.json
 └── .git/
@@ -70,7 +69,6 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 | `knowledge/<collection>/sources/` | 上传文件夹（默认 `sources/`，README 的 `uploads` 可以另指）：每次上传，转换成 Markdown；带图片或附件的上传是一个放着文件和图片的文件夹。 | 守护进程 | 是 | **不能。** 其他文件可能引用它们，它们也要显示这些图片。 |
 
 | `skills/<name>/` | 托管技能的主副本：`SKILL.md`、其他文件，以及 `.coffer.meta.json`（Coffer 的元数据）。智能体拿到的是指向这个目录的符号链接。 | 你、守护进程 | 是 | **不能。** 删掉目录会让投递给智能体的链接失效。 |
-| `memory/` | [记忆](/zh/guides/memory)中心库：`projects/<project>/` 下每个主题一个 Markdown 文件（项目是仓库的远端，`[A-Za-z0-9._-]` 之外的字符都换成 `-`），frontmatter 有 `title`、`type` 和 `updated`，正文每行一条记忆。 | 你的智能体、你在记忆页上 | 是 | 没了，除非另一台机器还有：那样下次同步会把它带回来。 |
 | `secret/<ref>.enc` | 一个密钥的 Fernet 密文，权限 `0600`。从不包含主密钥本身。除非同步远端允许携带密钥，否则不进仓库。 | 守护进程 | 仅在 `--with-secret` 时 | **不能。** 密钥就没了。 |
 | `machines/<machine id>.json` | 每台参与同步的机器一个描述文件：名称、操作系统、主机名、Coffer 版本、上一轮同步、上次收敛的提交、密钥指纹、智能体及其插件。 | 同步（每台机器只写自己的） | 是 | 在**同步**页面的机器列表里用**退役**移除另一台机器。 |
 | `.git/` | 上面所有文件的历史。每轮同步前的快照是 `refs/tags/coffer/pre-apply/` 下的标签。`.git/info/exclude` 列出仓库忽略的内容。 | 守护进程 | 同步的就是这些提交 | **不能。** 所有版本和回滚能力都会丢失。 |
@@ -163,7 +161,7 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 
 | 路径 | 用途 | 所有者 | 是否同步 | 可否安全删除 |
 | --- | --- | --- | --- | --- |
-| `config-backups/<file>-<hash>/<name>.coffer-backup-<UTC time>` | 智能体配置文件（`~/.codex/config.toml`、`~/.claude/settings.json`、`~/.claude.json`、记忆或子智能体文件）在 Coffer 改写或删除之前的内容副本。每个文件一个文件夹，以文件名加其完整路径的短哈希命名；每份备份以生成时的 UTC 时间命名。它在保险库之外，所以都不会同步。早于**配置备份**保留窗口（默认 30 天）的备份会被删除，但**每个文件最新的一份备份始终保留**，这样最近一次写入总能撤销。 | 守护进程（配置写入方）；守护进程负责清理 | 否 | 可以，但会失去撤销的可能。 |
+| `config-backups/<file>-<hash>/<name>.coffer-backup-<UTC time>` | 智能体配置文件（`~/.codex/config.toml`、`~/.claude/settings.json`、`~/.claude.json`或子智能体文件）在 Coffer 改写或删除之前的内容副本。每个文件一个文件夹，以文件名加其完整路径的短哈希命名；每份备份以生成时的 UTC 时间命名。它在保险库之外，所以都不会同步。早于**配置备份**保留窗口（默认 30 天）的备份会被删除，但**每个文件最新的一份备份始终保留**，这样最近一次写入总能撤销。 | 守护进程（配置写入方）；守护进程负责清理 | 否 | 可以，但会失去撤销的可能。 |
 
 ### 日志 {#logs}
 
@@ -194,7 +192,7 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 
 ## 智能体配置目录里的内容 {#inside-an-agent-s-config-directory}
 
-Coffer 只会为你要求的事写入已注册智能体自己的配置目录：把它连接到 Coffer、投递技能、切换模型提供商、安装或移除 MCP 条目、切换插件，或同步记忆。每次写入都是原子的，如果文件在 Coffer 读取之后变了就会被拒绝，文件的上一版会先复制到 `~/.coffer/config-backups`，从不放在文件旁边（见[配置备份](#config-backups)）。
+Coffer 只会为你要求的事写入已注册智能体自己的配置目录：把它连接到 Coffer、投递技能、切换模型提供商、安装或移除 MCP 条目，或切换插件。每次写入都是原子的，如果文件在 Coffer 读取之后变了就会被拒绝，文件的上一版会先复制到 `~/.coffer/config-backups`，从不放在文件旁边（见[配置备份](#config-backups)）。
 
 配置目录默认是 Claude Code 的 `~/.claude` 和 Codex 的 `~/.codex`。如果智能体注册在别的目录，Coffer 为它启动的每个进程都会设置 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`。
 
@@ -204,7 +202,6 @@ Coffer 只会为你要求的事写入已注册智能体自己的配置目录：�
 | --- | --- | --- |
 | `~/.claude.json`（非默认目录时在配置目录内） | `mcpServers.coffer`：`{"command": "~/.coffer/bin/coffer-mcp-shim", "args": ["--agent-uid", "<uid>"]}`，shim 路径为绝对路径。 | 把智能体连接到 Coffer 时。见[智能体](/zh/guides/agents#connect-an-agent-to-coffer)。 |
 | `settings.json` | `apiKeyHelper` 设为 `<absolute path to coffer> proxy token --agent-uid <agent uid>`（例如 `/Users/you/.coffer/bin/coffer …`；只有找不到 CLI 时才用裸的 `coffer`），它会打印该智能体的本地代理令牌；`env.ANTHROPIC_BASE_URL` 设为模型代理的 `http://127.0.0.1:<proxy port>/anthropic`；把 `127.0.0.1,localhost` 追加到 `env.NO_PROXY`；以及模型相关的键（`model`、`env.ANTHROPIC_DEFAULT_<TIER>_MODEL`、`modelPicker`）。从不写入提供商的 API 密钥。 | 把智能体切换到某个模型提供商时。见[模型提供商](/zh/guides/providers)。 |
-| `settings.json` | `hooks.SessionStart`：一个运行 `<coffer 的绝对路径> memory session-start` 的钩子，放在你自己的钩子旁边。 | [记忆](/zh/guides/memory)开启时，对每个已注册智能体。关闭记忆时移除。 |
 | `skills/<name>` | 指向 `~/.coffer/vault/skills/<name>` 的符号链接（不支持符号链接时为副本）。 | 向智能体投递技能时。见[技能](/zh/guides/skills)。 |
 
 ### Codex {#codex}
@@ -214,13 +211,12 @@ Coffer 只会为你要求的事写入已注册智能体自己的配置目录：�
 | `config.toml` | `[mcp_servers.coffer]`，`command` 设为 shim，`args = ["--agent-uid", "<uid>"]`。 | 把智能体连接到 Coffer 时。 |
 | `config.toml` | `model_provider = "coffer"`；一个 `[model_providers.coffer]` 表，其中 `base_url` 设为模型代理的 `http://127.0.0.1:<proxy port>/openai/v1`，`supports_websockets = false`，`requires_openai_auth = false`，以及一条 `auth` 命令（以绝对路径调用 `coffer`，`args = ["proxy", "token", "--agent-uid", "<agent uid>"]`）；还有指向下面模型目录的 `model_catalog_json`。从不写入提供商的 API 密钥。 | 把智能体切换到某个模型提供商时。 |
 | `coffer-model-catalog.json` | 提供商精选的模型列表，让 Codex 自己的模型选择器能显示它。关闭提供商时删除。 | 把智能体切换到某个模型提供商时。 |
-| `hooks.json` | `hooks.SessionStart`：一个运行 `<coffer 的绝对路径> memory session-start` 的钩子，放在你自己的钩子旁边。Codex 会请你审核一次。 | [记忆](/zh/guides/memory)开启时。关闭记忆时移除。 |
 | `skills/<name>` | 指向 `~/.coffer/vault/skills/<name>` 的符号链接。 | 向智能体投递技能时。 |
 
-Coffer 通过 `coffer` 服务器键，以及运行 `coffer` CLI（裸名或任意路径）加 `proxy token` 的 `apiKeyHelper` 来识别自己的条目，并且只删除这些。它的记忆钩子就是命令里运行 `memory session-start` 的那个。其他条目——你自己的 MCP 服务器、你的 Hook、你的 `env`——保持原样。Coffer 从不读写智能体自己的记忆。
+Coffer 通过 `coffer` 服务器键，以及运行 `coffer` CLI（裸名或任意路径）加 `proxy token` 的 `apiKeyHelper` 来识别自己的条目，并且只删除这些。其他条目——你自己的 MCP 服务器、你的 Hook、你的 `env`——保持原样。Coffer 从不读写智能体自己的记忆。
 
 ::: tip 清理智能体
-要移除 Coffer，运行 `coffer uninstall`（桌面应用里是**设置 › 关于 › 卸载 Coffer**）。它会断开每个智能体与 Coffer 的连接、移除每个智能体上的提供商投影，并删除技能链接、记忆钩子、开机自启动、终端启动文件、安装脚本加的 `PATH` 行和 `~/.coffer/bin`；`~/.coffer` 会保留，除非加上 `--delete-data`。先手动删 `~/.coffer` 的话，智能体会指向一个已经不存在的 shim。见[安装 → 卸载](/zh/start/install#uninstall)。
+要移除 Coffer，运行 `coffer uninstall`（桌面应用里是**设置 › 关于 › 卸载 Coffer**）。它会断开每个智能体与 Coffer 的连接、移除每个智能体上的提供商投影，并删除技能链接、开机自启动、终端启动文件、安装脚本加的 `PATH` 行和 `~/.coffer/bin`；`~/.coffer` 会保留，除非加上 `--delete-data`。先手动删 `~/.coffer` 的话，智能体会指向一个已经不存在的 shim。见[安装 → 卸载](/zh/start/install#uninstall)。
 :::
 
 ## 相关页面 {#related}

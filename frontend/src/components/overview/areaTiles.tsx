@@ -4,7 +4,7 @@
 // loads and fails on its own; HealthTiles decides which of them are shown.
 // The numbers and detail lines follow Overview board 1.2.09 (every tile in its
 // normal state): "1 of 2 connected" for Agents and Channels. Knowledge,
-// Memory and Sync, which show when they last changed, are in contextTiles.tsx.
+// Sync, which show when they last changed, are in contextTiles.tsx.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,7 +24,7 @@ import {
   type Area,
 } from "@/lib/overview/health";
 import { joinNames, reconnectingText } from "@/lib/overview/tileText";
-import { KnowledgeTile, MemoryTile, SyncTile } from "./contextTiles";
+import { KnowledgeTile, SyncTile } from "./contextTiles";
 import { QueryTile } from "./QueryTile";
 import { ClisTile, CustomToolsTile, SecretsTile, UsageTile } from "./systemTiles";
 
@@ -182,7 +182,6 @@ const TILES: Record<Area["id"], (props: AreaProps) => JSX.Element> = {
   mcpServers: McpServersTile,
   skills: SkillsTile,
   knowledge: KnowledgeTile,
-  memory: MemoryTile,
   sync: SyncTile,
   customTools: CustomToolsTile,
   clis: ClisTile,

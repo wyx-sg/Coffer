@@ -107,6 +107,23 @@ threads appending at once rarely conflict:
   one thread each. Comparable bridges support 13 to 20 platforms (OpenClaw,
   Hermes, cc-connect).
 
+## Daemon and startup
+
+### Delete the two startup steps the memory layer's removal left
+
+- **Added:** 2026-12-16, from the OpenSpec change `remove-memory`
+- **What:** delete the one-time step that removes Coffer's retired memory
+  session-start hook from each agent (`infrastructure/agent/retired_memory_hook.py`,
+  spec agent-registry "Remove the retired session-start hook once") and the one
+  that moves `vault/memory/` into a `memory` knowledge collection
+  (`infrastructure/knowledge/memory_hub_move.py`, spec knowledge "Move the memory
+  hub into a knowledge collection once"), with `surfaces/http/retired_layer_wiring.py`,
+  their tests and both requirements.
+- **Why later:** each machine must start a build that carries them once first;
+  they are idempotent and cost nothing until then.
+- **Sketch:** one release after `remove-memory` ships, remove both modules and
+  the call in the lifespan, and the two requirements with their scenarios.
+
 ## MCP servers and custom tools
 
 ### Refresh custom-tool tokens with OAuth2 client credentials

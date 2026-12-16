@@ -15,7 +15,6 @@ Everything Coffer keeps that you would want on another machine — MCP servers, 
 ├── state/mcp-preferences/<server>.json the tools, prompts and resources you switched off on a server
 ├── state/settings/internal-engine.json speech-to-text model
 ├── knowledge/<collection>/…            knowledge collections (README.md, sources/, pages/)
-├── memory/projects/<project>/<topic>.md the memory hub, written by your agents
 ├── skills/<name>/…                     skill folders (SKILL.md and the rest)
 ├── secret/<ref>.enc                    encrypted secrets (never edit these)
 └── machines/<id>.json                  one descriptor per machine that syncs

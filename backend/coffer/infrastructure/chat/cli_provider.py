@@ -5,7 +5,7 @@ Harness.
 The same contract as the Claude Code and Codex providers: the working directory
 is checked and stored when a conversation starts, and each turn is built on the
 type's one managed agent, with its config directory, the user's PATH, the
-turn's token for the turn-scoped tools, and the system context (memories,
+turn's token for the turn-scoped tools, and the system context (the
 channel note, model note) every provider owes its agent.
 """
 
@@ -23,11 +23,9 @@ from coffer.application.chat.service import ConversationRepo
 from coffer.domain.chat.agent_config import AgentConfig
 from coffer.domain.chat.errors import AgentConfigRejected, ConversationNotFound
 from coffer.infrastructure.chat.adapter_support import (
-    MEMORY_IN_PROMPT_ENV,
     ChannelNoteResolver,
     HomeEnvResolver,
     ManagedCheck,
-    MemoryResolver,
     ModelLister,
     compose_system_context,
     require_managed,
@@ -55,7 +53,6 @@ class CliProvider:
         resolve_channel: ChannelNoteResolver | None = None,
         resolve_home_env: HomeEnvResolver | None = None,
         is_managed: ManagedCheck | None = None,
-        resolve_memory: MemoryResolver | None = None,
     ) -> None:
         self._agent = agent
         self.agent_key = agent.agent_key
@@ -67,7 +64,6 @@ class CliProvider:
         self._resolve_channel = resolve_channel
         self._resolve_home_env = resolve_home_env
         self._is_managed = is_managed
-        self._resolve_memory = resolve_memory
 
     async def init_conversation(self, conversation_id: str, agent_config: dict[str, Any]) -> None:
         cwd = agent_config.get("cwd")
@@ -114,9 +110,6 @@ class CliProvider:
         )
         overrides.update(turn_tokens.turn_env(conversation_id))
         overrides.update(await asyncio.to_thread(user_path_env))
-        memory = await self._resolve_memory(config.cwd) if self._resolve_memory else ""
-        if memory:
-            overrides[MEMORY_IN_PROMPT_ENV] = "1"
         system_context = await compose_system_context(
             agent_key=self.agent_key,
             channel_uid=conv.channel_uid or "",
@@ -124,7 +117,6 @@ class CliProvider:
             list_models=self._list_models,
             resolve_channel=self._resolve_channel,
             conversation_id=conversation_id,
-            memory=memory,
         )
         transcriber = await self._transcriber_factory() if self._transcriber_factory else None
         return CliTurnAdapter(

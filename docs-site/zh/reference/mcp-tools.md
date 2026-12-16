@@ -18,9 +18,9 @@ schema 和返回结果，Coffer 聚合的上游工具、资源和提示词的命
 | [`coffer__channel_read_thread`](#coffer-channel-read-thread) | 一页一页地读取聊天会话串里较早的消息。 | 仅在 Coffer 运行的对话轮次内。 |
 | [`coffer__channel_notify`](#coffer-channel-notify) | 给所有者在渠道私聊里发一条消息，可以附带文件。 | 始终存在。 |
 
-完整列表就这三个。没有向所有者提问的工具：智能体在回复里问，所有者的下一条消息就是答案。Coffer 的知识、记忆和它自己的记录都没有对应工具：
-智能体用自己的文件工具修改和读取知识和记忆，用 `coffer` 命令行读记录。见
-[不用工具处理知识、记忆和日志](#memory-and-logs-without-a-tool)。
+完整列表就这三个。没有向所有者提问的工具：智能体在回复里问，所有者的下一条消息就是答案。Coffer 的知识和它自己的记录都没有对应工具：
+智能体用自己的文件工具修改和读取知识，用 `coffer` 命令行读记录。见
+[不用工具处理知识和日志](#knowledge-and-logs-without-a-tool)。
 
 ::: tip 智能体里的名称
 Coffer 以名为 `coffer` 的 MCP 服务器装进智能体的配置，所以大多数客户端会在这些工具前面加上
@@ -230,11 +230,11 @@ written down.
 Your tool list is a budgeted slice: 88 more upstream tools are unlisted, all callable.
 ```
 
-## 不用工具处理知识、记忆和日志 {#memory-and-logs-without-a-tool}
+## 不用工具处理知识和日志 {#knowledge-and-logs-without-a-tool}
 
-Coffer 没有用于知识、记忆或自身记录的工具，因为智能体用已有的能力就都能做到。
+Coffer 没有用于知识或自身记录的工具，因为智能体用已有的能力就都能做到。
 要新增知识，就按 `coffer-guide` 技能的说明，往某个知识集里它的规则文件说的地方写一个 Markdown 文件。Coffer 不移动任何文件：文档留在它被写入的位置。
-要修改文档，直接就地编辑文件。记忆也一样：智能体在记忆中心库的主题文件里加一行，每个会话开始时由钩子把该项目的记忆交给它。
+要修改文档，直接就地编辑文件。
 
 | 要找 | 做法 |
 | --- | --- |
@@ -244,7 +244,7 @@ Coffer 没有用于知识、记忆或自身记录的工具，因为智能体用�
 | 守护进程记录了什么，包括 traceback | `coffer log daemon --errors --since 1h`，或 grep `coffer path logs` 指明的文件 |
 
 每个 `coffer log` 读取命令都支持 `--json`，方便脚本使用。见
-[活动与审计](/zh/guides/activity)、[知识](/zh/guides/knowledge)和[记忆](/zh/guides/memory)。
+[活动与审计](/zh/guides/activity)、和[知识](/zh/guides/knowledge)。
 
 ## 相关页面 {#related}
 

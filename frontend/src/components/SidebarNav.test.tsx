@@ -15,12 +15,11 @@ import { SidebarNav } from "./SidebarNav";
 import { forgetKnowledgeLocation, rememberKnowledgeLocation } from "@/lib/knowledge/lastLocation";
 import { appRoutes } from "@/router";
 
-// The two experimental features (knowledge, memory) own two of the fifteen
-// entries. Both are on unless a test says otherwise, so every other assertion
-// here is about the full fifteen.
+// The two experimental features (knowledge, scheduled tasks) own two of the
+// fourteen entries. Both are on unless a test says otherwise, so every other
+// assertion here is about the full fourteen.
 const ALL_ON: Record<string, boolean> = {
   knowledge: true,
-  memory: true,
   scheduled_tasks: true,
 };
 const features = vi.fn((): Record<string, boolean> | null => ALL_ON);
@@ -93,7 +92,6 @@ describe("SidebarNav", () => {
       "Custom tools",
       "Skills",
       "Knowledge",
-      "Memory",
       "Model providers",
       "Channels",
     ]) {
@@ -102,7 +100,7 @@ describe("SidebarNav", () => {
     expect(group("Capabilities").map(([name]) => name)).toEqual(
       expect.arrayContaining(["MCP servers", "Custom tools", "Skills"]),
     );
-    expect(group("Context").map(([name]) => name)).toEqual(["Knowledge", "Memory"]);
+    expect(group("Context").map(([name]) => name)).toEqual(["Knowledge"]);
     expect(group("Agents").map(([name]) => name)).toContain("Model providers");
     expect(group("Run").map(([name]) => name)).toContain("Channels");
     // MCP servers and Custom tools are two entries opening two pages.
@@ -150,7 +148,7 @@ describe("SidebarNav", () => {
         "技能",
         "命令行工具",
       ]);
-      expect(group("上下文").map(([name]) => name)).toEqual(["知识", "记忆"]);
+      expect(group("上下文").map(([name]) => name)).toEqual(["知识"]);
       expect(group("系统").map(([name]) => name)).toEqual(["密钥", "活动", "同步"]);
     } finally {
       await i18n.changeLanguage("en");
@@ -193,7 +191,7 @@ acceptance("web-ui", "the sidebar groups entries by what the user comes to do", 
     "Skills",
     "CLIs",
   ]);
-  expect(group("Context").map(([name]) => name)).toEqual(["Knowledge", "Memory"]);
+  expect(group("Context").map(([name]) => name)).toEqual(["Knowledge"]);
   expect(group("System").map(([name]) => name)).toEqual(["Secrets", "Activity", "Sync"]);
 });
 
@@ -201,7 +199,7 @@ acceptance("web-ui", "every resource entry opens a list page of its own", () => 
   renderNav();
 
   const hrefs = Array.from(document.querySelectorAll("nav a")).map((a) => a.getAttribute("href")!);
-  expect(hrefs).toHaveLength(15);
+  expect(hrefs).toHaveLength(14);
   const resolved = hrefs.map((href) => leafRoute(href));
   // Each entry is its own route — the path itself, never the catch-all.
   resolved.forEach((route, i) => {
@@ -217,7 +215,7 @@ acceptance("web-ui", "the sidebar carries no placeholder entries", () => {
   renderNav();
 
   const links = Array.from(document.querySelectorAll("nav a"));
-  expect(links.length).toBe(15);
+  expect(links.length).toBe(14);
   for (const link of links) {
     const href = link.getAttribute("href");
     expect(href).toBeTruthy();
@@ -240,7 +238,6 @@ const hrefs = () =>
 /** Which addresses each feature owns. */
 const OWNED: Record<string, string[]> = {
   knowledge: ["/knowledge"],
-  memory: ["/memory"],
   scheduled_tasks: ["/scheduled-tasks"],
 };
 
@@ -259,14 +256,14 @@ describe("a switched-off experimental feature", () => {
         for (const [other, entries] of Object.entries(OWNED)) {
           if (other !== feature) for (const to of entries) expect(shown).toContain(to);
         }
-        expect(shown).toHaveLength(15 - owned.length);
+        expect(shown).toHaveLength(14 - owned.length);
         view.unmount();
       }
     },
   );
 
   acceptance("web-ui", "a switched-off feature leaves the sidebar", () => {
-    features.mockReturnValue({ knowledge: false, memory: false, scheduled_tasks: false });
+    features.mockReturnValue({ knowledge: false, scheduled_tasks: false });
     renderNav();
 
     expect(hrefs()).toEqual([
@@ -286,16 +283,11 @@ describe("a switched-off experimental feature", () => {
   });
 
   acceptance("web-ui", "a group with every entry switched off leaves the sidebar", () => {
-    features.mockReturnValue({ ...ALL_ON, knowledge: false, memory: false });
+    features.mockReturnValue({ ...ALL_ON, knowledge: false });
     renderNav();
 
-    // Context holds only Knowledge and Memory: its heading goes with them.
+    // Context holds only Knowledge: its heading goes with it.
     expect(groupLabels()).toEqual(["Agents", "Run", "Capabilities", "System"]);
-    // A group with an entry left keeps its heading, even when one of its two is off.
-    features.mockReturnValue({ ...ALL_ON, knowledge: false });
-    const one = renderNav();
-    expect(group("Context").map(([name]) => name)).toEqual(["Memory"]);
-    one.unmount();
   });
 
   test("an entry whose feature is not known yet is left out rather than flashed in", () => {
@@ -316,7 +308,7 @@ describe("an experimental feature's entry", () => {
     async () => {
       const expanded = renderNav();
       // The expanded row stays plain: no tag beside the label.
-      for (const name of ["Knowledge", "Memory", "Sync", "Model providers"]) {
+      for (const name of ["Knowledge", "Sync", "Model providers"]) {
         expect(expanded.getByRole("link", { name })).toHaveTextContent(new RegExp(`^${name}$`));
       }
       expanded.unmount();

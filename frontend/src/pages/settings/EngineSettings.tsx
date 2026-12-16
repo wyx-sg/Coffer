@@ -2,8 +2,7 @@
 //
 // The Speech-to-text section of Settings › General (spec internal-engine "Show
 // the speech-to-text pair in Settings › General"): the connection and model
-// Coffer transcribes voice with, and the price-list refresh switch. The passes Coffer runs unattended
-// are switched on the Memory page, not here.
+// Coffer transcribes voice with, and the price-list refresh switch.
 import { useTranslation } from "react-i18next";
 
 import { SettingsSection } from "@/components/settings/SettingsLayout";

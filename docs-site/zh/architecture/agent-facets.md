@@ -5,7 +5,7 @@ description: Coffer 如何把编程智能体之间的所有差异放在每个智
 
 # 智能体切面 {#agent-facets}
 
-Coffer 管理的编程智能体并不归它所有：目前是 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepSeek Harness。Coffer 做的几乎每件事最终都落在其中一个上——写进其配置的 MCP 条目、链接到其技能目录的技能、投影到其设置里的模型提供商、加在它自己钩子旁边的记忆钩子、通过它驱动的一轮对话。本页说明 Coffer 如何把智能体之间的差异集中在一处，让支持一个新智能体，或把一种新资产放进已有智能体，变成一次添加而不是一次全局搜索。在写任何按智能体表现不同的代码之前，先读这一页。这个决定以及权衡过的备选方案记录在决策记录（ADR）[Agent Mechanisms Are Optional Facets on the Descriptor](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md) 中。
+Coffer 管理的编程智能体并不归它所有：目前是 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepSeek Harness。Coffer 做的几乎每件事最终都落在其中一个上——写进其配置的 MCP 条目、链接到其技能目录的技能、投影到其设置里的模型提供商、通过它驱动的一轮对话。本页说明 Coffer 如何把智能体之间的差异集中在一处，让支持一个新智能体，或把一种新资产放进已有智能体，变成一次添加而不是一次全局搜索。在写任何按智能体表现不同的代码之前，先读这一页。这个决定以及权衡过的备选方案记录在决策记录（ADR）[Agent Mechanisms Are Optional Facets on the Descriptor](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md) 中。
 
 ## 问题 {#the-problem}
 
@@ -75,11 +75,9 @@ Coffer 通过各厂商提供的结构化协议驱动每个智能体：Claude Cod
 
 每种类型只有一个智能体，并以类型命名（规格 agent-registry “Keep one agent per type, named by it”），所以检测按类型而不是按目录报告（规格 agent-registry “Report every supported type's detection state”）。每种支持的类型都有一行，无论是否已注册，包含它的状态、版本、它所在或将要注册的目录、它的标准目录，以及能否添加。对每种类型，发现过程只查看标准目录，以及守护进程环境中该类型自身环境变量（`CLAUDE_CONFIG_DIR`、`CODEX_HOME`）在已设置时所指的目录，别处都不看。第二个目录永远不会成为第二个候选：它作为该智能体的“使用其他配置目录”选项出现，或者在只有它存在时成为“添加”所注册的目录。一个未注册、但被任一信号看到的类型就是候选，每种类型最多一个。这些都不存储：每次显示智能体或候选时现读状态。
 
-Coffer 的[记忆](/zh/architecture/memory)钩子放在哪里是一个值，不是切面：`session_hook` 写明配置目录里的 JSON 文件和事件名。装它不需要智能体自己的代码，所以一个智能体只要声明它就能参与记忆，没有声明的智能体只在 Coffer 自己的轮次里拿到记忆。
+## Hook 只读取 {#hooks-are-read}
 
-## Hook 只读取，Coffer 只写一个 {#hooks-are-read}
-
-智能体会运行来自自身设置文件和插件的 Hook。Coffer 只在它们旁边写一个自己的 Hook，也就是记忆钩子，并且只移除它自己；其他 Hook 都只读取。Coffer 以只读方式读取所有这些 Hook：每个 Hook 的事件、matcher、命令以及声明它的文件。Claude Code 和 Codex 保存 Hook 的格式相同，所以一个读取器就能同时服务两者；哪些文件带 Hook 是每个智能体记录上的一个值，每个已启用插件的 Hook 文件则通过插件列表找到。项目自己的设置不读，因为 Coffer 不知道智能体在哪些仓库里使用。
+智能体会运行来自自身设置文件和插件的 Hook。Coffer 不写任何 Hook，只以只读方式读取所有这些 Hook：每个 Hook 的事件、matcher、命令以及声明它的文件。Claude Code 和 Codex 保存 Hook 的格式相同，所以一个读取器就能同时服务两者；哪些文件带 Hook 是每个智能体记录上的一个值，每个已启用插件的 Hook 文件则通过插件列表找到。项目自己的设置不读，因为 Coffer 不知道智能体在哪些仓库里使用。
 
 ## 这条规则如何受保护 {#how-the-rule-is-protected}
 

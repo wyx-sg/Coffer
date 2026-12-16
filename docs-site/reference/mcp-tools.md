@@ -20,10 +20,10 @@ integrations against Coffer. For how the gateway works internally, see
 | [`coffer__channel_read_thread`](#coffer-channel-read-thread) | Read a chat thread's earlier messages, page by page. | Only inside a turn Coffer runs. |
 | [`coffer__channel_notify`](#coffer-channel-notify) | Send the owner a message, and files, in their direct chat with a channel. | Always. |
 
-Those three are the whole list. There is no tool for asking the owner a question: an agent asks in its reply, and the owner's next message is the answer. Coffer's knowledge, memory and its own records have no
-tool: agents change and read knowledge and memory with their own file tools, and read the
+Those three are the whole list. There is no tool for asking the owner a question: an agent asks in its reply, and the owner's next message is the answer. Coffer's knowledge and its own records have no
+tool: agents change and read knowledge with their own file tools, and read the
 records with the `coffer` command line. See
-[Knowledge, memory and logs without a tool](#memory-and-logs-without-a-tool).
+[Knowledge and logs without a tool](#knowledge-and-logs-without-a-tool).
 
 ::: tip Names inside your agent
 Coffer is installed into an agent's config as an MCP server named `coffer`, so most clients
@@ -277,14 +277,13 @@ appended:
 Your tool list is a budgeted slice: 88 more upstream tools are unlisted, all callable.
 ```
 
-## Knowledge, memory and logs without a tool {#memory-and-logs-without-a-tool}
+## Knowledge and logs without a tool {#knowledge-and-logs-without-a-tool}
 
-Coffer has no tool for knowledge, memory or its own records, because an agent can
+Coffer has no tool for knowledge or its own records, because an agent can
 already do all of them with what it has. To add knowledge, write a Markdown file into a
 collection where its rules file says, as the `coffer-guide` skill describes. Coffer
 moves no file: a document stays where it was written. To change a document,
-edit the file in place. Memory is the same: an agent writes a line into a topic file
-in the memory hub, and each session is handed its project's memories at start by a hook.
+edit the file in place.
 
 | To find | Do this |
 | --- | --- |
@@ -294,7 +293,7 @@ in the memory hub, and each session is handed its project's memories at start by
 | What the daemon logged, including tracebacks | `coffer log daemon --errors --since 1h`, or grep the file `coffer path logs` names |
 
 Every `coffer log` reader takes `--json` for scripts. See
-[Activity and audit](/guides/activity), [Knowledge](/guides/knowledge) and [Memory](/guides/memory).
+[Activity and audit](/guides/activity) and [Knowledge](/guides/knowledge).
 
 ## Related
 

@@ -14,7 +14,6 @@ from coffer.application.sync.attention import SyncAttentionSource
 from coffer.domain.features import (
     EXPERIMENTAL_FEATURES,
     KNOWLEDGE,
-    MEMORY,
     SCHEDULED_TASKS,
     feature_keys,
 )
@@ -42,4 +41,4 @@ def test_every_registered_feature_owns_a_surface() -> None:
     """A feature with neither a route prefix nor a kind would close nothing."""
     for feature in EXPERIMENTAL_FEATURES:
         assert feature.route_prefixes, feature.key
-    assert feature_keys() == (KNOWLEDGE, MEMORY, SCHEDULED_TASKS)
+    assert feature_keys() == (KNOWLEDGE, SCHEDULED_TASKS)

@@ -81,7 +81,7 @@ Coffer 自带并自行维护的技能。它是 Coffer 给智能体的说明书�
 
 ### 投递（Delivery） {#delivery}
 
-把 Coffer 保存的东西送进智能体：[技能](#skill)通过[绑定](#binding)送达。记忆在每个会话开始时由[记忆钩子](#memory-hook)交给会话。见[技能](/zh/guides/skills)。
+把 Coffer 保存的东西送进智能体：[技能](#skill)通过[绑定](#binding)送达。见[技能](/zh/guides/skills)。
 
 ### 目的地（Destination） {#destination}
 
@@ -95,13 +95,7 @@ Coffer 发送密钥明文的地方：MCP 服务器的环境变量或 HTTP 请求
 
 ### 实验功能（Experimental feature） {#experimental-feature}
 
-默认关闭、可按机器开启的能力。目前有两个：`knowledge`（知识）和 `memory`（记忆）。保险库同步和模型提供商已经转正，始终开启。功能关闭期间，它的路由返回 `404 FEATURE_DISABLED`，它的界面看起来就像不存在；数据会保留。见[实验功能](/zh/guides/experimental-features)和[配置](/zh/reference/configuration#experimental-features)。
-
-## H {#h}
-
-### 中心库（Hub） {#hub}
-
-[保险库](#vault)里的 `memory/projects/` 文件夹，保存所有智能体共用的记忆：每个项目（以仓库的远端命名）一个文件夹，每个主题一个 Markdown 文件，由智能体自己写。[保险库同步](#vault-sync)在机器之间传送它。见[记忆](/zh/guides/memory#the-hub)。
+默认关闭、可按机器开启的能力。目前有两个：`knowledge`（知识）和 `scheduled_tasks`（定时任务）。保险库同步和模型提供商已经转正，始终开启。功能关闭期间，它的路由返回 `404 FEATURE_DISABLED`，它的界面看起来就像不存在；数据会保留。见[实验功能](/zh/guides/experimental-features)和[配置](/zh/reference/configuration#experimental-features)。
 
 ## I {#i}
 
@@ -147,15 +141,11 @@ Coffer 发送密钥明文的地方：MCP 服务器的环境变量或 HTTP 请求
 
 你在 Coffer 中注册的上游 Model Context Protocol 服务器，通过 stdio 或 HTTP 连接。它是类型为 `mcp_server` 的[资源](#resource)，它的工具以 `<server>__<tool>` 的形式到达智能体。见 [MCP 服务器](/zh/guides/mcp-servers)。
 
-### 记忆钩子（Memory hook） {#memory-hook}
-
-记忆开启时，Coffer 在每个已注册智能体里保留的那一个 `SessionStart` 钩子。它运行 `coffer memory session-start`，把会话所在项目的记忆从[中心库](#hub)打印出来，最多约 4 KB。Coffer 把它加在智能体自己的钩子旁边，只移除自己的那个。见[记忆](/zh/guides/memory)。
-
 ## N {#n}
 
 ### 原生记忆（Native memory） {#native-memory}
 
-智能体保存在自己文件里的记忆，比如 Claude Code 的自动记忆。Coffer 不读也不写它；是否在[中心库](#hub)之外继续开着它，由你决定。见[记忆](/zh/guides/memory#your-agents-own-memory)。
+智能体保存在自己文件里的记忆，比如 Claude Code 的自动记忆。Coffer 不读也不写它，它与你保存的[知识](/zh/guides/knowledge)并行工作。
 
 ## O {#o}
 
@@ -237,7 +227,7 @@ Coffer 保存的五类状态之一，每类在 `~/.coffer` 下有自己的位置
 
 ### 整理（Tidy） {#tidy}
 
-[知识集](#collection)上的按钮（列表页上还有**整理全部**），以及记忆页上的按钮，它会在你的首选终端里启动默认的交接智能体，并把一条提示作为第一条消息发给它，让它按 `coffer-guide` 技能，依照知识集自己的[规则文件](#rules-file)整理它，并修好失效链接。没有可用的托管智能体时，它提供可复制的提示。智能体的编辑记成一次带着汇报的改动，**撤销这次整理…**可以把它放回去。整理由你的智能体来做，Coffer 自己从不主动整理。记忆的整理以同样的方式作用于[中心库](#hub)。见[知识](/zh/guides/knowledge)和[记忆](/zh/guides/memory#tidying)。
+[知识集](#collection)上的按钮（列表页上还有**整理全部**），它会在你的首选终端里启动默认的交接智能体，并把一条提示作为第一条消息发给它，让它按 `coffer-guide` 技能，依照知识集自己的[规则文件](#rules-file)整理它，并修好失效链接。没有可用的托管智能体时，它提供可复制的提示。智能体的编辑记成一次带着汇报的改动，**撤销这次整理…**可以把它放回去。整理由你的智能体来做，Coffer 自己从不主动整理。见[知识](/zh/guides/knowledge)。
 
 ### 分层（Tiering） {#tiering}
 
@@ -273,7 +263,7 @@ Coffer 按定时器、无需要求就做的机械性工作：知识的扫描（�
 
 ### 保险库（Vault） {#vault}
 
-位于 `~/.coffer/vault/` 的 git 仓库，保存你的配置和亲手编写的内容：资源文件、状态文档、知识集、技能文件夹、记忆[中心库](#hub)、密钥密文和机器描述文件。从第一次使用起它就是一个仓库，每次被接受的改动都是一个注明其[写入者](#writer)的提交。更宽泛地说，也指 Coffer 在 `~/.coffer/` 下以五种[存储类别](#storage-class)保存的一切。见[手动编辑保险库](/zh/guides/vault-files)和[文件与目录](/zh/reference/filesystem)。
+位于 `~/.coffer/vault/` 的 git 仓库，保存你的配置和亲手编写的内容：资源文件、状态文档、知识集、技能文件夹、密钥密文和机器描述文件。从第一次使用起它就是一个仓库，每次被接受的改动都是一个注明其[写入者](#writer)的提交。更宽泛地说，也指 Coffer 在 `~/.coffer/` 下以五种[存储类别](#storage-class)保存的一切。见[手动编辑保险库](/zh/guides/vault-files)和[文件与目录](/zh/reference/filesystem)。
 
 ### 保险库同步（Vault sync） {#vault-sync}
 

@@ -5,7 +5,7 @@ description: How Coffer keeps everything that differs between coding agents in o
 
 # Agent facets
 
-Coffer manages coding agents it does not own: today Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness. Almost everything Coffer does ends in one of them — an MCP entry written into its config, a skill linked into its skills folder, a model provider projected into its settings, a memory hook added beside its own hooks, a chat turn driven through it. This page explains how Coffer keeps the differences between agents in one place, so that supporting another agent, or placing another kind of asset into the agents it has, is an addition rather than a search. Read it before writing anything that behaves differently per agent. The decision and the alternatives weighed are recorded in the ADR [Agent Mechanisms Are Optional Facets on the Descriptor](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md).
+Coffer manages coding agents it does not own: today Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness. Almost everything Coffer does ends in one of them — an MCP entry written into its config, a skill linked into its skills folder, a model provider projected into its settings, a chat turn driven through it. This page explains how Coffer keeps the differences between agents in one place, so that supporting another agent, or placing another kind of asset into the agents it has, is an addition rather than a search. Read it before writing anything that behaves differently per agent. The decision and the alternatives weighed are recorded in the ADR [Agent Mechanisms Are Optional Facets on the Descriptor](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md).
 
 ## The problem
 
@@ -75,11 +75,9 @@ The combination is one state:
 
 There is one agent per type, named by it (spec agent-registry "Keep one agent per type, named by it"), so detection is reported per type rather than per directory (spec agent-registry "Report every supported type's detection state"). Every supported type gets one row, registered or not, carrying its state, version, the directory it has or would be registered at, its standard directory and whether it can be added. For each type discovery looks at the standard directory and at the directory the type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) names in the daemon's environment, when one is set, and nowhere else. That second directory never becomes a second candidate: it is offered as "use a different config directory" for the one agent, or is the directory Add registers when only it exists. A type that is not registered and is seen by either signal is a candidate, at most one per type. Nothing is stored: the state is read whenever an agent or a candidate is shown.
 
-Where Coffer's [memory](/architecture/memory) hook goes is a value, not a facet: `session_hook` names the JSON file in the config directory and the event. Installing it needs no code of the agent's own, so an agent takes part in memory by declaring it, and an agent with none is handed memories only in Coffer's own turns.
+## Hooks are read {#hooks-are-read}
 
-## Hooks are read; Coffer writes one {#hooks-are-read}
-
-An agent runs hooks from its own settings files and from its plugins. Coffer writes one of its own, the memory hook, beside them and removes it alone; every other hook it only reads. Coffer reads all of them, read only: each hook's event, matcher, command and the file that declares it. Claude Code and Codex keep hooks in the same shape, so one reader serves both; which files carry hooks is a value on each agent's record, and each enabled plugin's hook file is found through the plugin listing. A project's own settings are not read, because Coffer does not know which repositories the agent is used in.
+An agent runs hooks from its own settings files and from its plugins. Coffer writes none; it reads all of them, read only: each hook's event, matcher, command and the file that declares it. Claude Code and Codex keep hooks in the same shape, so one reader serves both; which files carry hooks is a value on each agent's record, and each enabled plugin's hook file is found through the plugin listing. A project's own settings are not read, because Coffer does not know which repositories the agent is used in.
 
 ## How the rule is protected
 

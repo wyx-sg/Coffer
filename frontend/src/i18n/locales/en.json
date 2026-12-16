@@ -226,7 +226,6 @@
     "mcpServers": "MCP servers",
     "skills": "Skills",
     "knowledge": "Knowledge",
-    "memory": "Memory",
     "settings": "Settings",
     "collapse": "Hide sidebar",
     "expand": "Show sidebar",
@@ -1368,12 +1367,10 @@
       "saveFailed": "Couldn’t save the change: {{reason}}",
       "names": {
         "knowledge": "Knowledge",
-        "memory": "Memory",
         "scheduled_tasks": "Scheduled tasks"
       },
       "descriptions": {
         "knowledge": "Notes and documents that agents can look up, kept as plain files you can edit.",
-        "memory": "What each agent remembers, synced into your other agents' own memory.",
         "scheduled_tasks": "Prompts Coffer sends an agent on a schedule, each run in a new conversation of its own."
       },
       "source": {
@@ -1536,7 +1533,6 @@
           "provider_routing": "Model routing taken out of the agents",
           "agent_connections": "Agents disconnected",
           "skill_links": "Skill links removed",
-          "memory_hooks": "Memory hook removed",
           "login_job": "Start at login turned off",
           "terminal_files": "Terminal launch files removed",
           "path_lines": "Installer's PATH lines removed",
@@ -1899,12 +1895,6 @@
         "notFoundBody": "No collection is registered as <mono>{{id}}</mono>. It was removed or renamed.",
         "back": "Back to Knowledge"
       },
-      "memory": {
-        "plural": "projects",
-        "notFoundTitle": "This project has no memories",
-        "notFoundBody": "No memory in the hub is filed under <mono>{{id}}</mono>.",
-        "back": "Back to Memory"
-      },
       "secrets": {
         "plural": "secrets",
         "singular": "secret",
@@ -1988,7 +1978,6 @@
     "MCP_ENTRY_NOT_EDITABLE": "This entry is kept in a file Coffer reads but doesn't rewrite. Edit or remove it in the agent's own file.",
     "MCP_ENTRY_SOURCE_AMBIGUOUS": "The MCP entry's source is ambiguous — specify which one",
     "MCP_INSTALL_UNSUPPORTED": "This agent does not support installing Coffer's MCP entry",
-    "MEMORY_UNSAFE_PATH": "That path isn't allowed in the memory store",
     "NAME_IMMUTABLE": "This name is fixed once added, because agents quote it. Delete it and add it again under the new name",
     "NOT_FOUND": "Not found.",
     "ORIGIN_NOT_ALLOWED": "Coffer does not accept requests from pages on other sites.",
@@ -2093,9 +2082,7 @@
     "KNOWLEDGE_UNDO_CONFLICT": "Not undone: files were edited since. Undo anyway to discard those edits.",
     "KNOWLEDGE_NOT_A_CHANGE": "That change touched no knowledge file, so there is nothing to undo.",
     "KNOWLEDGE_COLLECTION_LINKED": "This is a linked folder. Coffer only shares it with agents and doesn't change it.",
-    "KNOWLEDGE_FOLDER_REFUSED": "This folder can't be linked. Pick an existing folder outside Coffer's own folder.",
-    "MEMORY_FILE_NOT_FOUND": "That memory file is not there any more",
-    "MEMORY_FILE_STALE": "That memory file changed since you opened it. Close it and open it again."
+    "KNOWLEDGE_FOLDER_REFUSED": "This folder can't be linked. Pick an existing folder outside Coffer's own folder."
   },
   "pagination": {
     "showing": "Showing {{shown}} of {{total}}",
@@ -2532,7 +2519,6 @@
           "skills": "Skills",
           "plugins": "Plugins",
           "hooks": "Hooks",
-          "memory": "Memory",
           "config": "Config files"
         },
         "toReview": "{{count}} to review",
@@ -3433,82 +3419,6 @@
       "done": "Disconnected {{name}}. Its files are untouched."
     }
   },
-  "memory": {
-    "title": "Memory",
-    "subtitle": "What your agents remember about you and your projects, one file per topic.",
-    "loadFailed": "Couldn't read memory",
-    "moreActions": "More memory actions",
-    "folder": "Folder: {{path}}",
-    "tidy": {
-      "button": "Tidy",
-      "running": "An agent is tidying memory. Its edits show in History as one change when it finishes.",
-      "periodic": "Set up periodic tidy…",
-      "periodicDescription": "A scheduled task that hands the Tidy prompt to an agent",
-      "taskName": "Tidy memory"
-    },
-    "history": {
-      "menu": "History",
-      "menuDescription": "Every change to memory, and restore",
-      "title": "History",
-      "label": "History of memory",
-      "close": "Close history"
-    },
-    "empty": {
-      "title": "No memories yet",
-      "body": "Agents write memories here as they learn about you and your projects. Start a session in a repository and tell the agent something worth remembering."
-    },
-    "scopes": {
-      "label": "Projects",
-      "search": "Search projects",
-      "problems_one": "{{count}} file breaks the format",
-      "problems_other": "{{count}} files break the format"
-    },
-    "topics": {
-      "files_one": "{{count}} file",
-      "files_other": "{{count}} files",
-      "search": "Search memories",
-      "empty": "No memory files in this project.",
-      "cols": {
-        "topic": "Topic",
-        "type": "Type",
-        "updated": "Updated"
-      },
-      "filters": {
-        "type": "Type"
-      }
-    },
-    "type": {
-      "user": "About you",
-      "feedback": "How to work",
-      "project": "Project",
-      "none": "No type"
-    },
-    "problem": {
-      "title": "Doesn't follow the memory format",
-      "hint": "The next tidy fixes it, or edit it yourself.",
-      "no_title": "No title",
-      "bad_type": "The type is not user, feedback or project",
-      "no_updated": "No updated date",
-      "no_memories": "No memories in it",
-      "long_line": "A line longer than 400 characters"
-    },
-    "drawer": {
-      "edit": "Edit",
-      "delete": "Delete",
-      "lines_one": "{{count}} memory",
-      "lines_other": "{{count}} memories"
-    },
-    "edit": {
-      "title": "Edit {{name}}",
-      "body": "The whole file, its frontmatter included. Keep one memory per line.",
-      "failed": "Couldn't save {{name}}"
-    },
-    "delete": {
-      "title": "Delete {{name}}?",
-      "body": "Every memory in this file goes. You can bring it back from History.",
-      "failed": "Couldn't delete {{name}}"
-    }
-  },
   "conversations": {
     "subtitle": "Every session of every agent, wherever it was started.",
     "title": "Conversations",
@@ -4192,8 +4102,7 @@
         "skills": "Skills",
         "resources": "MCP servers & tools",
         "secret": "Encrypted secrets",
-        "machines": "Machines",
-        "memory": "Memory"
+        "machines": "Machines"
       }
     },
     "resolve": {
@@ -4728,7 +4637,6 @@
       "cli": "Command-line tools",
       "skill": "Skills",
       "knowledge": "Knowledge",
-      "memory": "Memory",
       "provider": "Model providers",
       "custom_tool": "Custom tools"
     },
@@ -4800,15 +4708,6 @@
         "unit_other": "pages",
         "collections_one": "{{count}} collection",
         "collections_other": "{{count}} collections"
-      },
-      "memory": {
-        "ok": "Up to date",
-        "warn_one": "{{count}} needs attention",
-        "warn_other": "{{count}} need attention",
-        "unit_one": "file",
-        "unit_other": "files",
-        "projects_one": "{{count}} project",
-        "projects_other": "{{count}} projects"
       },
       "sync": {
         "ok": "In sync",
@@ -5528,7 +5427,6 @@
       "provider": "Model provider",
       "channel": "Channel",
       "knowledge": "Knowledge",
-      "memory": "Memory",
       "agent": "Agent",
       "sync_remote": "Sync"
     },
@@ -5910,7 +5808,6 @@
       "provider": "Model provider",
       "channel": "Channel",
       "knowledge": "Knowledge",
-      "memory": "Memory",
       "customTool": "Custom tool",
       "cli": "CLI",
       "page": "Page",

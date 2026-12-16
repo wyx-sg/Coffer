@@ -1,6 +1,6 @@
 # Agent memory: how other products do it
 
-**Feature**: long-term memory for coding agents — capturing what an agent learned across sessions, consolidating it, and handing it back at session start · **Coffer spec**: [memory](../../openspec/specs/memory/spec.md) · **Related ADRs**: [keep-memory-in-one-place-agents-write-themselves](../decisions/keep-memory-in-one-place-agents-write-themselves.md)
+**Feature**: long-term memory for coding agents — capturing what an agent learned across sessions, consolidating it, and handing it back at session start · **Coffer spec**: none — the memory layer was removed ([remove-memory](../../openspec/changes/archive/2026-12-16-remove-memory/proposal.md), ADR [coffer-keeps-no-memory-layer-of-its-own](../decisions/coffer-keeps-no-memory-layer-of-its-own.md)) · **Related ADRs**: [keep-memory-in-one-place-agents-write-themselves](../decisions/keep-memory-in-one-place-agents-write-themselves.md)
 **Researched**: 2026-09 · **Method**: web research, primary sources (official docs, repository source and READMEs); star counts from the GitHub API on 2026-09-24
 
 ---

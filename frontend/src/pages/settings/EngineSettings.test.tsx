@@ -1,8 +1,8 @@
 // frontend/src/pages/settings/EngineSettings.test.tsx
 //
 // The Speech-to-text section of Settings › General: the speech-to-text picker
-// (connection + model) with a Test and a state line, and the price-list switch. The unattended passes are switched
-// on the Memory page, and none of this sits on the Model providers page.
+// (connection + model) with a Test and a state line, and the price-list switch. None of this sits
+// on the Model providers page.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";

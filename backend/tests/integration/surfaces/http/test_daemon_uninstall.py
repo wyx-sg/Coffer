@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import pathlib
-import time
 from collections.abc import Iterator
 
 import pytest
@@ -99,10 +98,6 @@ def test_uninstall_removes_coffers_footprint_and_keeps_the_vault(
     with _client() as c:
         uid = _connected_agent(c)
         assert _gateway(home) is not None
-        deadline = time.monotonic() + 10
-        while "memory session-start" not in settings.read_text() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert "memory session-start" in settings.read_text()
         vault = sorted(p.name for p in (home / ".coffer" / "vault").iterdir())
         r = c.post("/api/v1/daemon/uninstall", json={})
         assert r.status_code == 200, r.text
@@ -110,7 +105,9 @@ def test_uninstall_removes_coffers_footprint_and_keeps_the_vault(
         status = c.get(f"/api/v1/agents/{uid}/coffer-connection").json()
     steps = {s["key"]: s["outcome"] for s in body["steps"]}
     assert steps["agent_connections"] == "done"
-    assert steps["memory_hooks"] == "done"
+    # Coffer installs no hook, so the uninstall removes none: the agent's own
+    # hooks are as they were.
+    assert "memory_hooks" not in steps
     assert json.loads(settings.read_text())["hooks"] == {
         "Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]
     }

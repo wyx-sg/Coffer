@@ -32,8 +32,7 @@
         { "text": { "en": "Skills", "zh": "技能" }, "link": "/guides/skills" },
         { "text": { "en": "CLIs", "zh": "命令行工具" }, "link": "/guides/clis" },
         { "text": { "en": "Writing skill libraries", "zh": "编写技能库" }, "link": "/guides/writing-skill-libraries" },
-        { "text": { "en": "Knowledge", "zh": "知识" }, "link": "/guides/knowledge" },
-        { "text": { "en": "Memory", "zh": "记忆" }, "link": "/guides/memory" }
+        { "text": { "en": "Knowledge", "zh": "知识" }, "link": "/guides/knowledge" }
       ]
     },
     {
@@ -96,7 +95,6 @@
       "items": [
         { "text": { "en": "Skills", "zh": "技能" }, "link": "/architecture/skills" },
         { "text": { "en": "Knowledge", "zh": "知识" }, "link": "/architecture/knowledge" },
-        { "text": { "en": "Memory", "zh": "记忆" }, "link": "/architecture/memory" },
         { "text": { "en": "Skill requirements", "zh": "技能依赖" }, "link": "/architecture/skill-requirements" },
         { "text": { "en": "Vault sync", "zh": "保险库同步" }, "link": "/architecture/vault-sync" }
       ]

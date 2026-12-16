@@ -6,16 +6,15 @@
 //
 // The sidebar is grouped by what the person comes to do (ADR
 // sidebar-grouped-by-what-the-person-comes-to-do): Overview under no heading,
-// then Agents · Run · Capabilities · Context · System — fifteen entries, and no
-// sixteenth without a spec change (spec web-ui "Keep the sidebar to its
-// fifteen entries"). Settings is not an entry: it is a modal opened from the
+// then Agents · Run · Capabilities · Context · System — fourteen entries, and no
+// fifteenth without a spec change (spec web-ui "Keep the sidebar to its
+// fourteen entries"). Settings is not an entry: it is a modal opened from the
 // labelled row in the sidebar footer, from ⌘, and from the palette.
 import {
   Activity,
   Book,
   Bot,
   Box,
-  Brain,
   CalendarClock,
   Database,
   FlaskConical,
@@ -96,7 +95,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     labelKey: "nav.group.context",
     entries: [
       { to: "/knowledge", labelKey: "nav.knowledge", icon: Book, feature: "knowledge" },
-      { to: "/memory", labelKey: "nav.memory", icon: Brain, feature: "memory" },
     ],
   },
   {

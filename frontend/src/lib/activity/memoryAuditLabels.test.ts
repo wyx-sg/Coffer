@@ -1,19 +1,17 @@
 // frontend/src/lib/activity/memoryAuditLabels.test.ts
 //
-// The memory layer has no audit surface of its own: its events are read on
-// the vault-wide Activity page, through `describeActivity`. Every event type
-// the layer records — the sync's, and the old partition events still in the
-// log — must read there as a sentence in both interface languages, never as
+// The memory layer is gone, but its events stay in older audit logs and are
+// read on the vault-wide Activity page, through `describeActivity`. Every event
+// type it recorded must still read there as a sentence in both interface languages, never as
 // its raw event code. The event types come from the backend's own enum,
 // dumped into `backend-keys.fixture.json`.
-import { expect } from "vitest";
+import { expect, test } from "vitest";
 import type { TFunction } from "i18next";
 
 import i18next from "@/i18n";
 import backendKeys from "@/i18n/backend-keys.fixture.json";
 import type { components } from "@/lib/api/types";
 import { describeActivity } from "@/lib/activity/activityText";
-import { acceptance } from "@/test/acceptance";
 
 type AuditEntry = components["schemas"]["AuditEntryOut"];
 
@@ -31,7 +29,7 @@ function entry(eventType: string): AuditEntry {
   } as AuditEntry;
 }
 
-acceptance("memory", "label every memory event type on the audit surface", () => {
+test("an older log's memory events still read as sentences", () => {
   // The hook's install and removal are among them, and the retired types old rows carry.
   expect(MEMORY_EVENTS).toEqual(
     expect.arrayContaining(["memory_hook_installed", "memory_hook_removed", "memory_synced"]),

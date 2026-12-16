@@ -36,7 +36,7 @@ flowchart TB
 | 层 | 放什么 | 可以导入 |
 | --- | --- | --- |
 | `domain/` | 实体、值对象和纯规则：资源、类型、范围、审计事件名、错误码、每种类型的配置 schema 和领域逻辑。 | 标准库和 Pydantic。项目里的其他东西都不行，FastAPI、SQLAlchemy、`sqlite3`、httpx、`keyring`、anyio 也都不行。 |
-| `application/` | 用例服务、它们需要的端口（带类型的 Python protocol）、后台 worker、类型工厂。 | `domain/`。不能导入 `surfaces/`，也不能导入 `infrastructure/`，但有三个指名的例外：知识和记忆的文件底层，以及二进制部署器对保险库主目录的那一次读取。 |
+| `application/` | 用例服务、它们需要的端口（带类型的 Python protocol）、后台 worker、类型工厂。 | `domain/`。不能导入 `surfaces/`，也不能导入 `infrastructure/`，但有两个指名的例外：知识的文件底层，以及二进制部署器对保险库主目录的那一次读取。 |
 | `infrastructure/` | 适配器：持久化、密钥存储、子进程和 HTTP 客户端、git、文件树 I/O、LLM 和智能体 SDK 的封装。 | `domain/`、`application/` 的端口。不能导入 `surfaces/`。 |
 | `surfaces/` | 入口：FastAPI 应用和路由、Typer CLI、stdio shim，以及把一切接起来的组合根。 | 下面所有层。 |
 
@@ -54,12 +54,12 @@ flowchart TB
 | --- | --- |
 | 分层架构：surfaces > application > domain | 导入只能向内。领域模块从不导入应用模块；应用模块从不导入界面模块。 |
 | 基础设施不导入界面层 | 适配器从不反过来伸手进路由或 CLI 命令。比如守护进程入口之所以自己读 `daemon.json`，而不是去问某个路由模块，就是这个原因。 |
-| 应用层不导入基础设施 | 应用代码依赖它自己定义的端口。例外：`application.knowledge` 可以导入 `infrastructure.knowledge`，`application.memory` 可以导入 `infrastructure.memory`，因为这两个底层都只是很薄的文件 I/O 辅助代码，背后没有引擎，加一个端口纯属形式主义；以及 `application.binary_deploy` 可以读 `infrastructure.vault.home`，它是唯一列出 `~/.coffer` 下所有路径的模块。 |
+| 应用层不导入基础设施 | 应用代码依赖它自己定义的端口。例外：`application.knowledge` 可以导入 `infrastructure.knowledge`，因为这个底层只是很薄的文件 I/O 辅助代码，背后没有引擎，加一个端口纯属形式主义；以及 `application.binary_deploy` 可以读 `infrastructure.vault.home`，它是唯一列出 `~/.coffer` 下所有路径的模块。 |
 | 领域层是纯的 | 领域层不导入项目的其他层，也不导入 `fastapi`、`sqlalchemy`、`sqlite3`、`httpx`、`keyring` 或 `anyio`。 |
 | keyring 只限于基础设施 | 界面层和应用层从不直接导入 `keyring`。 |
 | CLI 不导入 HTTP 界面层 | `surfaces.cli` 不能导入 `surfaces.http`。CLI 是守护进程 HTTP API 的客户端，不是它路由的同级模块。 |
 | CLI 不直接访问钥匙串 | `surfaces.cli` 完全不能导入 `infrastructure.secret`。CLI 只能通过守护进程的 HTTP API 接触密钥，所以在每台机器上，守护进程是主密钥唯一的读取者。 |
-| 禁止跨类型导入（每种类型一条） | 九条对称的契约：`mcp`、`agent`、`skill`、`knowledge`、`channel`、`chat`、`provider`、`memory`、`sync`，每条都禁止该领域的模块导入其他领域的模块。指名的例外只涉及纯领域词汇：`provider` 和 `memory` 可以读 `domain.agent`，`channel` 可以读 `domain.chat`。`domain.knowledge` 和 `infrastructure.knowledge` 是共享底层。 |
+| 禁止跨类型导入（每种类型一条） | 八条对称的契约：`mcp`、`agent`、`skill`、`knowledge`、`channel`、`chat`、`provider`、`sync`，每条都禁止该领域的模块导入其他领域的模块。指名的例外只涉及纯领域词汇：`provider` 可以读 `domain.agent`，`channel` 可以读 `domain.chat`。`domain.knowledge` 和 `infrastructure.knowledge` 是共享底层。 |
 | 与类型无关的核心不导入类型专属代码 | 资源服务及其范围、启停、删除、重命名、标题和类型辅助模块、仓库端口、调和器、关注列表和事件流、审计服务、保留期服务和 worker、内置工具注册表、Coffer 自己的引擎模块、领域层的资源、调和、范围和审计模块、共享的基础设施包、通用的依赖提供者和通用路由，都不能导入任何类型。获准的例外有两个：Alembic 的迁移环境（它把每种类型的 ORM 模型导入到同一份 metadata 里），以及一次性的保险库迁移（它要读遍每个领域才能搬数据）。 |
 | 引擎限定：markitdown | 只有知识上传转换器可以导入 `markitdown`（或 `docling`）。 |
 | 已弃用的引擎处处禁止 | `llama_index`、`mem0`、`chromadb`、`sentence_transformers`、`sqlite_vec`、`fastembed`、`langgraph` 和 `langchain*` 系列包在任何地方都不能导入。Coffer 不做任何 embedding，也不运行自己的对话模型（它唯一的模型调用是一次普通的 HTTP 语音转文字请求），要重新引入就必须有意地修改这条契约。 |
@@ -73,7 +73,7 @@ flowchart TB
 
 ### 按类型显式接线 {#explicit-per-kind-wiring}
 
-没有插件发现，没有全局注册表，也没有导入时的副作用。每种注册的类型在它自己的应用层包里有一个以包名命名的工厂，它接收这个类型需要的服务，返回一个冻结的 [类型](/zh/architecture/resource-framework#kind)。注册表的键可以和包名不同：MCP 类型注册为 `"mcp_server"`。对话、记忆和同步不注册类型。`surfaces/http/` 里每种类型有一个接线模块，负责构建这个类型的服务、调用工厂，并把结果存进应用级的类型表。一个接线模块同时注册 `"agent"` 和 `"skill"`；`"provider"`、`"knowledge"`、`"mcp_server"` 和 `"channel"` 各有自己的接线模块；记忆有它自己的接线模块，把它的钩子注册到协调器。
+没有插件发现，没有全局注册表，也没有导入时的副作用。每种注册的类型在它自己的应用层包里有一个以包名命名的工厂，它接收这个类型需要的服务，返回一个冻结的 [类型](/zh/architecture/resource-framework#kind)。注册表的键可以和包名不同：MCP 类型注册为 `"mcp_server"`。对话和同步不注册类型。`surfaces/http/` 里每种类型有一个接线模块，负责构建这个类型的服务、调用工厂，并把结果存进应用级的类型表。一个接线模块同时注册 `"agent"` 和 `"skill"`；`"provider"`、`"knowledge"`、`"mcp_server"` 和 `"channel"` 各有自己的接线模块。
 
 资源服务在构建时拿到同一张表的引用，每次分发都读它。
 
@@ -120,7 +120,6 @@ backend/coffer/
 │   ├── knowledge/          # catalogue and file values
 │   ├── channel/            # channel config, envelopes
 │   ├── chat/               # conversation, message, attachment, turn events
-│   ├── memory/             # project keys, the topic format, the session text
 │   ├── provider/           # provider config, projection rules, local runtimes
 │   ├── model_proxy/        # the state the daemon pushes the model proxy
 │   ├── usage/              # usage records, stream usage readers, prices, ranges
@@ -145,7 +144,6 @@ backend/coffer/
 │   ├── knowledge/          # intake and upload ingest, wiki layout, change history, tidy hand-off, sweep, guide rendering
 │   ├── channel/            # adapter protocol, pairing, inbound, runtime
 │   ├── chat/               # turn orchestrator, runner, conversation service
-│   ├── memory/             # the hub, the tidy, a turn's memory text, the hook reconcile target
 │   ├── provider/           # provider service, projection, projection target, proxy tokens and state
 │   ├── usage/              # usage ingest and reports
 │   ├── vault/              # validation rules, problems
@@ -166,14 +164,13 @@ backend/coffer/
 │   ├── knowledge/          # paths, file tree, frontmatter, ripgrep
 │   ├── channel/            # Telegram and SeaTalk transports
 │   ├── chat/               # Claude SDK and Codex adapters, persistence
-│   ├── memory/             # hub store, frontmatter, repository resolution, upgrade clean-up
 │   ├── provider/           # provider introspector, local-runtime detection
 │   ├── model_proxy/        # the local model proxy process and its supervisor
 │   ├── usage/              # the proxy's usage spool, as the daemon reads it
 │   └── sync/               # git over the vault, machine id and descriptor, local sync state
 └── surfaces/
     ├── http/               # FastAPI app, composition root, routes, *_wiring.py
-    │   └── chat/ knowledge/ mcp/ memory/
+    │   └── chat/ knowledge/ mcp/
     ├── cli/                # Typer app and one module per command group
     └── shim/               # coffer-mcp-shim
 ```

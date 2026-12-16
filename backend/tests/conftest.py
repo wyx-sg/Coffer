@@ -77,7 +77,7 @@ os.environ.setdefault("COFFER_PROVIDER_HEALTH", "off")
 # of the feature mechanism itself, and the gate tests of each feature's off
 # state replace the pin with ``tests.support.features.pin_features`` /
 # ``monkeypatch``.
-os.environ.setdefault("COFFER_FEATURES", "knowledge=on,memory=off,scheduled_tasks=on")
+os.environ.setdefault("COFFER_FEATURES", "knowledge=on,scheduled_tasks=on")
 
 
 @pytest.fixture(autouse=True)

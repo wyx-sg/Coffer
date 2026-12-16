@@ -34,7 +34,6 @@ GROUP_HELP: dict[str, str] = {
     "knowledge": "Knowledge collections (documents are plain files you edit directly).",
     "log": "Read Coffer's audit, MCP and daemon logs.",
     "mcp": "MCP servers: register, change, test, their tools and logs.",
-    "memory": "Memory, one Markdown file per topic in the vault: projects, topics, tidy.",
     "model": "Ask a model endpoint which models it serves, or test it.",
     "path": "Where Coffer keeps files you read directly.",
     "provider": "Model providers: connections, prices, switching agents' models.",

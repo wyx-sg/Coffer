@@ -29,8 +29,8 @@ const MCP: Row[] = [{ uid: "u-gh", name: "octo-bridge" }];
 const SKILLS = [{ uid: "s-pdf", name: "pdf", bindings: [] }];
 const COLLECTIONS: Row[] = [{ uid: "k-notes", name: "team-notes" }];
 
-const ALL_ON = { knowledge: true, memory: true, scheduled_tasks: true };
-const ALL_OFF = { knowledge: false, memory: false };
+const ALL_ON = { knowledge: true, scheduled_tasks: true };
+const ALL_OFF = { knowledge: false, scheduled_tasks: false };
 let features: Record<string, boolean>;
 let daemonUp: boolean;
 /** Per path: what the list route answers. A function lets a test hang or reject. */
@@ -155,7 +155,7 @@ describe("CommandPalette", () => {
     const pages = () => within(group("Pages")).getAllByRole("option");
     // An empty query lists every page: 15 sidebar entries + 6 Settings tabs.
     const count = pages().length;
-    expect(count).toBe(21);
+    expect(count).toBe(20);
     const seen: string[] = [];
     for (let i = 0; i < count; i += 1) {
       fireEvent.click(screen.getByText("reopen"));
@@ -186,13 +186,13 @@ describe("CommandPalette", () => {
     renderPalette();
     await settled();
     // Their pages are not listed, and nothing of theirs is asked for: no
-    // knowledge or memory list is read.
-    for (const name of ["Knowledge", "Memory"]) {
+    // knowledge or scheduled-task list is read.
+    for (const name of ["Knowledge", "Scheduled tasks"]) {
       type(name);
       expect(options()).toEqual([]);
     }
     const asked = call.mock.calls.map(([path]) => path as string);
-    expect(asked.filter((p) => /^\/(knowledge|memory)/.test(p))).toEqual([]);
+    expect(asked.filter((p) => /^\/(knowledge|scheduled-tasks)/.test(p))).toEqual([]);
     // The always-on pages stay: Model providers, Sync, Activity, Conversations
     // and Channels.
     type("model providers");
@@ -214,8 +214,8 @@ describe("CommandPalette", () => {
     await settled();
     type("knowledge");
     expect(options()).toContain("Knowledge");
-    type("memory");
-    expect(options()).toContain("Memory");
+    type("scheduled tasks");
+    expect(options()).toContain("Scheduled tasks");
   });
 
   acceptance("web-ui", "the palette lists pages while objects load", async () => {
@@ -232,7 +232,7 @@ describe("CommandPalette", () => {
     callAnswers["/skills"] = () => Promise.reject(new ApiError("INTERNAL_ERROR", "boom"));
     renderPalette();
     await settled();
-    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(21);
+    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(20);
     type("o");
     expect(within(group("Skills")).getByText("Skill: couldn't load the list")).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /pdf/ })).not.toBeInTheDocument();
@@ -300,7 +300,7 @@ describe("CommandPalette", () => {
       "Secrets",
       "octo-bridge",
     ]);
-    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(21);
+    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(20);
   });
 
   acceptance("web-ui", "a skill result names the agents that get it", async () => {

@@ -51,7 +51,6 @@ State is kept in five [storage classes](/architecture/persistence), one director
 ├── state/cli-tools/tools.json
 ├── knowledge/<collection>/             # README.md, its rules file, sources/
 ├── skills/<name>/                      # skill master folders
-├── memory/                             # the memory hub: projects/<project>/
 ├── secret/<ref>.enc
 ├── machines/<machine id>.json
 └── .git/
@@ -70,7 +69,6 @@ State is kept in five [storage classes](/architecture/persistence), one director
 | `knowledge/<collection>/sources/` | The uploads folder (`sources/` unless the README's `uploads` names another): each upload, converted to Markdown; an upload with pictures or attachments is a folder holding the file and its pictures. | daemon | Yes | **No.** Its files may be cited by others, and show these pictures. |
 
 | `skills/<name>/` | The master copy of a managed skill: `SKILL.md`, its other files, and `.coffer.meta.json` (Coffer's metadata). Agents receive a symlink to this folder. | you, daemon | Yes | **No.** Deleting a folder breaks the links delivered to agents. |
-| `memory/` | The [memory](/guides/memory) hub: one Markdown file per topic under `projects/<project>/` (the project's repository remote, with every character outside `[A-Za-z0-9._-]` turned into `-`), with frontmatter `title`, `type` and `updated` and one memory per line. | your agents, you on the Memory page | Yes | Gone, unless another machine still has it: then the next sync brings it back. |
 | `secret/<ref>.enc` | One secret's Fernet ciphertext, mode `0600`. Never the key. Excluded from the repository unless the sync remote carries secrets. | daemon | Only with `--with-secret` | **No.** The secret is gone. |
 | `machines/<machine id>.json` | One descriptor per machine that syncs: name, OS, hostname, Coffer version, last round, last converged commit, key fingerprint, agents and their plugins. | sync (each machine writes only its own) | Yes | Retire another machine with **Retire** in the **Sync** page's machine list. |
 | `.git/` | The history of every file above. Snapshots before sync rounds are tags under `refs/tags/coffer/pre-apply/`. `.git/info/exclude` lists what the repository ignores. | daemon | The commits are what syncs | **No.** Every version and every rollback is lost. |
@@ -163,7 +161,7 @@ To undo an upgrade by hand, point the symlinks back at the previous version dire
 
 | Path | Purpose | Owner | Syncs | Safe to delete |
 | --- | --- | --- | --- | --- |
-| `config-backups/<file>-<hash>/<name>.coffer-backup-<UTC time>` | The previous content of an agent's config file (`~/.codex/config.toml`, `~/.claude/settings.json`, `~/.claude.json`, a memory or subagent file), copied here before Coffer rewrites or deletes it. One folder per file, named for the file and a short hash of its full path; each backup is named by the UTC time it was taken. It sits outside the vault, so none of it syncs. Backups older than the **Config backups** retention window (30 days by default) are deleted, except that **the newest backup of each file is always kept**, so the last write can always be undone. | daemon (the config writer); daemon prunes | No | Yes, but you lose the undo. |
+| `config-backups/<file>-<hash>/<name>.coffer-backup-<UTC time>` | The previous content of an agent's config file (`~/.codex/config.toml`, `~/.claude/settings.json`, `~/.claude.json`, a subagent file), copied here before Coffer rewrites or deletes it. One folder per file, named for the file and a short hash of its full path; each backup is named by the UTC time it was taken. It sits outside the vault, so none of it syncs. Backups older than the **Config backups** retention window (30 days by default) are deleted, except that **the newest backup of each file is always kept**, so the last write can always be undone. | daemon (the config writer); daemon prunes | No | Yes, but you lose the undo. |
 
 ### Logs
 
@@ -194,7 +192,7 @@ To undo an upgrade by hand, point the symlinks back at the previous version dire
 
 ## Inside an agent's config directory
 
-Coffer writes into a registered agent's own config directory only for things you asked for: connecting it to Coffer, delivering a skill, switching a model provider, installing or removing an MCP entry, switching a plugin, or syncing memory. Every write is atomic, refused if the file changed since Coffer read it, and the previous version of the file is first copied to `~/.coffer/config-backups`, never next to the file (see [Config backups](#config-backups)).
+Coffer writes into a registered agent's own config directory only for things you asked for: connecting it to Coffer, delivering a skill, switching a model provider, installing or removing an MCP entry, or switching a plugin. Every write is atomic, refused if the file changed since Coffer read it, and the previous version of the file is first copied to `~/.coffer/config-backups`, never next to the file (see [Config backups](#config-backups)).
 
 The config directory is `~/.claude` for Claude Code and `~/.codex` for Codex by default. An agent registered with another directory gets `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set on every process Coffer starts for it.
 
@@ -204,7 +202,6 @@ The config directory is `~/.claude` for Claude Code and `~/.codex` for Codex by 
 | --- | --- | --- |
 | `~/.claude.json` (inside the config dir for a non-default one) | `mcpServers.coffer`: `{"command": "~/.coffer/bin/coffer-mcp-shim", "args": ["--agent-uid", "<uid>"]}` with the absolute shim path. | Connecting the agent to Coffer. See [Agents](/guides/agents#connect-an-agent-to-coffer). |
 | `settings.json` | `apiKeyHelper` set to `<absolute path to coffer> proxy token --agent-uid <agent uid>` (for example `/Users/you/.coffer/bin/coffer …`; the bare `coffer` only when no CLI can be found), which prints the agent's local proxy token; `env.ANTHROPIC_BASE_URL` set to the model proxy's `http://127.0.0.1:<proxy port>/anthropic`; `127.0.0.1,localhost` appended to `env.NO_PROXY`; and the model keys (`model`, `env.ANTHROPIC_DEFAULT_<TIER>_MODEL`, `modelPicker`). No provider key is ever written. | Switching the agent to a model provider. See [Model providers](/guides/providers). |
-| `settings.json` | `hooks.SessionStart`: one hook running `<absolute path to coffer> memory session-start`, beside your own hooks. | While [memory](/guides/memory) is on, for every registered agent. Removed when memory is off. |
 | `skills/<name>` | A symlink to `~/.coffer/vault/skills/<name>` (a copy where symlinks are unavailable). | Delivering a skill to the agent. See [Skills](/guides/skills). |
 
 ### Codex
@@ -214,13 +211,12 @@ The config directory is `~/.claude` for Claude Code and `~/.codex` for Codex by 
 | `config.toml` | `[mcp_servers.coffer]` with `command` set to the shim and `args = ["--agent-uid", "<uid>"]`. | Connecting the agent to Coffer. |
 | `config.toml` | `model_provider = "coffer"`, a `[model_providers.coffer]` table with `base_url` set to the model proxy's `http://127.0.0.1:<proxy port>/openai/v1`, `supports_websockets = false`, `requires_openai_auth = false` and an `auth` command (`coffer` by absolute path, `args = ["proxy", "token", "--agent-uid", "<agent uid>"]`), and `model_catalog_json` pointing at the catalogue below. No provider key is ever written. | Switching the agent to a model provider. |
 | `coffer-model-catalog.json` | The provider's curated model list, so Codex's own model picker shows it. Removed when the provider is switched off. | Switching the agent to a model provider. |
-| `hooks.json` | `hooks.SessionStart`: one hook running `<absolute path to coffer> memory session-start`, beside your own hooks. Codex asks you to review it once. | While [memory](/guides/memory) is on. Removed when memory is off. |
 | `skills/<name>` | A symlink to `~/.coffer/vault/skills/<name>`. | Delivering a skill to the agent. |
 
-Coffer recognises its own entries by the `coffer` server key and an `apiKeyHelper` that runs the `coffer` CLI (bare or by any path) with `proxy token`, and removes only those. Its memory hook is the one whose command runs `memory session-start`. Every other entry — your own MCP servers, your hooks, your `env` — is left as it was. Coffer never reads or writes an agent's own memory.
+Coffer recognises its own entries by the `coffer` server key and an `apiKeyHelper` that runs the `coffer` CLI (bare or by any path) with `proxy token`, and removes only those. Every other entry — your own MCP servers, your hooks, your `env` — is left as it was. Coffer never reads or writes an agent's own memory.
 
 ::: tip Cleaning up an agent
-To remove Coffer, run `coffer uninstall` (in the desktop app, **Settings › About › Uninstall Coffer**). It disconnects every agent from Coffer, takes the provider projection out of each, and removes the skill links, the memory hook, start at login, the terminal launch files, the installer's `PATH` lines and `~/.coffer/bin`; `~/.coffer` stays unless you add `--delete-data`. Deleting `~/.coffer` by hand first leaves the agents pointing at a shim that no longer exists. See [Install → Uninstall](/start/install#uninstall).
+To remove Coffer, run `coffer uninstall` (in the desktop app, **Settings › About › Uninstall Coffer**). It disconnects every agent from Coffer, takes the provider projection out of each, and removes the skill links, start at login, the terminal launch files, the installer's `PATH` lines and `~/.coffer/bin`; `~/.coffer` stays unless you add `--delete-data`. Deleting `~/.coffer` by hand first leaves the agents pointing at a shim that no longer exists. See [Install → Uninstall](/start/install#uninstall).
 :::
 
 ## Related

@@ -112,7 +112,7 @@ in the code or spec the decision is enforced.>
 
 ## Index
 
-Grouped by area. Every ADR here is `Accepted` and states the live design.
+Grouped by area. Every ADR here is `Accepted` and states the live design, except those marked `Superseded`, kept for the constraint they still explain.
 
 
 ### Resource framework & persistence
@@ -267,7 +267,8 @@ Grouped by area. Every ADR here is `Accepted` and states the live design.
 | [`markdown-diagrams-render-with-mermaid`](markdown-diagrams-render-with-mermaid.md) | Markdown Diagrams Render With Mermaid, in the Browser, Loaded on Demand |
 | [`confluence-pages-import-as-readable-sources`](confluence-pages-import-as-readable-sources.md) | Confluence Pages Import as Readable Sources With Their Attachments |
 | [`linked-knowledge-folders-are-read-only-and-machine-local`](linked-knowledge-folders-are-read-only-and-machine-local.md) | A Linked Knowledge Folder Is Shared in Place, Read-Only to Coffer, and Recorded Machine-Local |
-| [`keep-memory-in-one-place-agents-write-themselves`](keep-memory-in-one-place-agents-write-themselves.md) | Keep Memory in One Place in the Vault, Written by the Agents Themselves |
+| [`coffer-keeps-no-memory-layer-of-its-own`](coffer-keeps-no-memory-layer-of-its-own.md) | Coffer Keeps No Memory Layer of Its Own; Notes Worth Sharing Go in a Knowledge Collection |
+| [`keep-memory-in-one-place-agents-write-themselves`](keep-memory-in-one-place-agents-write-themselves.md) | Superseded: Keep Memory in One Place in the Vault, Written by the Agents Themselves |
 | [`a-skills-tool-is-checked-against-each-agent-that-gets-the-skill`](a-skills-tool-is-checked-against-each-agent-that-gets-the-skill.md) | A Skill's Tool Is Checked Against Each Agent That Gets the Skill |
 
 ### Sync & secrets

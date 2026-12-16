@@ -122,7 +122,7 @@ _STATUS: dict[str, int] = {
     # spec skill-manager
     "SKILL_INVALID": 422,
     "RESOURCE_PROTECTED": 409,
-    # A kind with no enabled switch (knowledge, memory) asked to flip it.
+    # A kind with no enabled switch (knowledge) asked to flip it.
     "RESOURCE_NOT_TOGGLEABLE": 409,
     # agent workspace (specs agent-registry/skill-manager amendment)
     "MCP_ENTRY_NOT_FOUND": 404,
@@ -167,10 +167,6 @@ _STATUS: dict[str, int] = {
     # A missing converter backend or search binary, and a search pattern that
     # does not parse.
     "ENGINE_UNAVAILABLE": 503,
-    # spec memory
-    "MEMORY_UNSAFE_PATH": 400,
-    "MEMORY_FILE_NOT_FOUND": 404,
-    "MEMORY_FILE_STALE": 409,
     # agent turns (spec chat)
     "CONVERSATION_NOT_FOUND": 404,
     "UNKNOWN_AGENT": 400,

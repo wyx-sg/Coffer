@@ -58,7 +58,7 @@ dependencies = [
     # at extraction time. html is built-in.
     # Removed with the index: sqlite-vec (the vector index), llama-index-*,
     # sentence-transformers, chromadb, mem0ai, pypdf. Coffer embeds nothing at
-    # all now — knowledge search and memory recall are literal.
+    # all now — knowledge search is literal.
     "markitdown[docx,pdf,pptx,xls,xlsx]>=0.1",
     # A Confluence page's storage format, read as the XHTML it is and written
     # out as Markdown (``infrastructure/knowledge/converters/confluence``).
@@ -207,14 +207,7 @@ forbidden_modules = ["coffer.surfaces"]
 # a port would be ceremony. So the application MAY import these substrate
 # modules, but no other infrastructure.
 #
-# Second exception: ``coffer.application.memory`` composes
-# ``coffer.infrastructure.memory`` — the hub's files, the repository lookup and
-# the clean-up of an older build's copies — directly, the same substrate
-# reasoning as knowledge above: there is no engine behind a port, only file
-# I/O. The memory layer holds no table, so there is no persistence exception
-# beside it.
-#
-# Third exception: ``coffer.application.binary_deploy`` asks
+# Second exception: ``coffer.application.binary_deploy`` asks
 # ``coffer.infrastructure.vault.home`` — the one module that names every path
 # under ``~/.coffer`` (``scripts/check_coffer_paths.py``) — where the binaries
 # are deployed. That module is a table of paths read from ``HOME`` with no I/O,
@@ -227,7 +220,6 @@ source_modules = ["coffer.application"]
 forbidden_modules = ["coffer.infrastructure"]
 ignore_imports = [
     "coffer.application.knowledge.* -> coffer.infrastructure.knowledge.*",
-    "coffer.application.memory.* -> coffer.infrastructure.memory.*",
     "coffer.application.binary_deploy -> coffer.infrastructure.vault.home",
 ]
 
@@ -295,14 +287,14 @@ forbidden_modules = ["coffer.infrastructure.secret"]
 # ground. Only the composition root (``surfaces.http.app`` + ``*_wiring.py``,
 # ``*_composition.py``, ``surfaces.cli.main``) may see two kinds at once.
 #
-# One contract per kind, all nine generated from ONE table
+# One contract per kind, all eight generated from ONE table
 # (``scripts``-free: the table is the list below, kept symmetric by hand — a
 # kind appears as a source in its own contract and in the forbidden list of
 # every other). Two things are deliberately NOT fenced:
 #
 # * a kind's pure DOMAIN vocabulary, where another kind exists to act on it —
-#   ``provider`` and ``memory`` read ``domain.agent`` (which agents there are,
-#   where their config lives), ``channel`` reads ``domain.chat`` (what a turn
+#   ``provider`` reads ``domain.agent`` (which agents there are, where their
+#   config lives), ``channel`` reads ``domain.chat`` (what a turn
 #   carries). Each such dependency is named in that contract's
 #   ``ignore_imports`` so the exception is visible, never blanket.
 # * annotation-only imports under ``TYPE_CHECKING``
@@ -370,10 +362,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -443,10 +431,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -516,10 +500,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -593,10 +573,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -666,10 +642,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -752,10 +724,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -825,10 +793,6 @@ forbidden_modules = [
     "coffer.application.chat",
     "coffer.infrastructure.chat",
     "coffer.surfaces.http.chat",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",
@@ -845,82 +809,6 @@ ignore_imports = [
     "coffer.application.provider.* -> coffer.domain.agent.*",
     "coffer.surfaces.http.provider_schemas -> coffer.domain.agent.*",
     "coffer.surfaces.http.provider_routes -> coffer.domain.agent.*",
-]
-
-# Memory: facts aggregated from the agents' own memories, and their delivery.
-[[tool.importlinter.contracts]]
-name = "Cross-kind imports forbidden (memory)"
-type = "forbidden"
-source_modules = [
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
-]
-forbidden_modules = [
-    "coffer.domain.mcp",
-    "coffer.application.mcp",
-    "coffer.infrastructure.mcp",
-    "coffer.surfaces.http.mcp",
-    "coffer.surfaces.cli.mcp",
-    "coffer.domain.agent",
-    "coffer.application.agent",
-    "coffer.infrastructure.agent",
-    "coffer.surfaces.http.agent_routes",
-    "coffer.surfaces.http.agent_config_routes",
-    "coffer.surfaces.http.agent_connection_routes",
-    "coffer.surfaces.http.agent_workspace_routes",
-    "coffer.surfaces.http.agent_mcp_import_routes",
-    "coffer.surfaces.http.agent_session_routes",
-    "coffer.surfaces.http.agent_hooks_routes",
-    "coffer.surfaces.http.agent_dependencies",
-    "coffer.surfaces.http.workspace_dependencies",
-    "coffer.domain.skill",
-    "coffer.application.skill",
-    "coffer.infrastructure.skill",
-    "coffer.surfaces.http.skill_routes",
-    "coffer.surfaces.http.skill_file_routes",
-    "coffer.surfaces.http.agent_unmanaged_skill_routes",
-    "coffer.surfaces.http.skill_dependencies",
-    "coffer.surfaces.http.cli_routes",
-    "coffer.surfaces.http.cli_schemas",
-    "coffer.surfaces.http.cli_dependencies",
-    "coffer.surfaces.http.cli_wiring",
-    "coffer.surfaces.http.skill_source_routes",
-    "coffer.surfaces.http.skill_source_schemas",
-    "coffer.surfaces.http.skill_source_wiring",
-    "coffer.application.knowledge",
-    "coffer.surfaces.http.knowledge",
-    "coffer.domain.channel",
-    "coffer.application.channel",
-    "coffer.infrastructure.channel",
-    "coffer.surfaces.http.channel_routes",
-    "coffer.surfaces.http.channel_handoff",
-    "coffer.surfaces.http.channel_prompt_preview",
-    "coffer.domain.chat",
-    "coffer.application.chat",
-    "coffer.infrastructure.chat",
-    "coffer.surfaces.http.chat",
-    "coffer.domain.provider",
-    "coffer.application.provider",
-    "coffer.infrastructure.provider",
-    "coffer.surfaces.http.provider_routes",
-    "coffer.surfaces.http.provider_schemas",
-    "coffer.surfaces.http.model_routes",
-    "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.sync",
-    "coffer.application.sync",
-    "coffer.infrastructure.sync",
-    "coffer.infrastructure.persistence.sync_runs_repo",
-    "coffer.surfaces.http.sync_routes",
-    "coffer.surfaces.http.sync_stop_routes",
-    "coffer.surfaces.http.sync_schemas",
-    "coffer.surfaces.http.sync_stop_schemas",
-    "coffer.surfaces.http.sync_projections",
-    "coffer.surfaces.http.sync_dependencies",
-]
-ignore_imports = [
-    "coffer.application.memory.* -> coffer.domain.agent.*",
 ]
 
 # Vault convergence with a git remote.
@@ -990,10 +878,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
 ]
 
 # Contract 6: kind-agnostic core does not import kind-specific modules. The
@@ -1107,10 +991,6 @@ forbidden_modules = [
     "coffer.surfaces.http.provider_schemas",
     "coffer.surfaces.http.model_routes",
     "coffer.surfaces.http.provider_dependencies",
-    "coffer.domain.memory",
-    "coffer.application.memory",
-    "coffer.infrastructure.memory",
-    "coffer.surfaces.http.memory",
     "coffer.domain.sync",
     "coffer.application.sync",
     "coffer.infrastructure.sync",

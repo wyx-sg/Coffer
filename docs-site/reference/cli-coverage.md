@@ -212,16 +212,6 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | MCP servers · Tools tab | `GET /resources/mcp_server/{uid}/capabilities` | `coffer mcp tools` | `test_cli_parity.py` |
 | MCP servers · edit a server | `PATCH /resources/{uid}` | `coffer mcp update` | `test_cli_parity.py` |
 
-## `coffer memory` {#memory}
-
-| UI operation | Route | Command | Acceptance |
-| --- | --- | --- | --- |
-| Memory · a memory file | `GET /memory/projects/{project}/{name}` | `coffer memory show` | `test_cli_parity.py` |
-| Memory · the page | `GET /memory` | `coffer memory state` | `test_cli_parity.py` |
-| Memory · Tidy (an agent finishes it) | `POST /memory/tidy/finish` | `coffer memory tidy-finish` | `test_cli_parity.py` |
-| Memory · Tidy (an agent starts it) | `POST /memory/tidy/start` | `coffer memory tidy-start` | `test_cli_parity.py` |
-| Memory · a project's memories | `GET /memory/projects/{project}` | `coffer memory topics` | `test_cli_parity.py` |
-
 ## `coffer model` {#model}
 
 | UI operation | Route | Command | Acceptance |
@@ -440,8 +430,6 @@ Plain files are read and edited with your own tools, and a few acts only make se
 | `GET /knowledge/asset` | plain file: a knowledge picture is a plain file |
 | `DELETE /knowledge/file` | plain file: a knowledge document is a plain file |
 | `GET /knowledge/file` | plain file: a knowledge document is a plain file |
-| `DELETE /memory/projects/{project}/{name}` | plain file: a memory topic is a plain file |
-| `PUT /memory/projects/{project}/{name}` | plain file: a memory topic is a plain file |
 | `GET /secrets/approvals` | the window: a secret's approval is answered on the app's own page |
 | `POST /secrets/approvals/reject` | the window: a secret's approval is answered on the app's own page |
 | `POST /secrets/approvals/{approval_id}/ask-again` | the window: a secret's approval is answered on the app's own page |

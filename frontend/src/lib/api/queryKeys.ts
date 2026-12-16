@@ -180,17 +180,6 @@ export const knowledgeFilesKey = (uid: string) => ["knowledge", "files", uid] as
 export const knowledgeChangesKey = (collection: string) =>
   ["knowledge", "changes", collection] as const;
 
-// --- memory — one Markdown file per topic in the vault (spec memory) -------
-
-export const memoryKey = ["memory"] as const;
-/** The projects, whether a tidy is open, and the Tidy prompt. */
-export const memoryStateKey = ["memory", "state"] as const;
-/** One project's topic files. */
-export const memoryTopicsKey = (project: string) => ["memory", "topics", project] as const;
-/** One topic file's text and digest. */
-export const memoryFileKey = (project: string, name: string) =>
-  ["memory", "file", project, name] as const;
-
 // --- agent sessions — every agent's sessions in one list (the Conversations page) ---
 
 export const allAgentSessionsKey = ["agent-sessions"] as const;

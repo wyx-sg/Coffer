@@ -28,7 +28,7 @@ Coffer is one local process that holds those assets once and hands them to every
 
 - **One owner of state.** A single long-lived daemon owns the vault repository, the history database, the secret store and every file tree, so there is exactly one writer besides you editing files by hand, and it commits your edits too.
 - **Many thin entry points.** Agents, the CLI, the web UI and the desktop app are all clients of that daemon over loopback HTTP. None of them holds state of its own.
-- **The agent's own files stay authoritative.** Coffer reads an agent's configuration, memory and transcripts where the agent keeps them, and writes only documented surfaces, so uninstalling Coffer leaves each agent working.
+- **The agent's own files stay authoritative.** Coffer reads an agent's configuration and transcripts where the agent keeps them, and writes only documented surfaces, so uninstalling Coffer leaves each agent working.
 
 ## Coffer in one diagram
 
@@ -49,7 +49,7 @@ What each box is:
 | MCP gateway | The `/mcp` endpoint. It aggregates every enabled upstream MCP server behind one endpoint, adds Coffer's builtin tools, and filters what each agent sees by reach. See [MCP gateway](/architecture/mcp-gateway). |
 | Resource framework and kinds | The kind-agnostic core that gives every user-managed thing — an MCP server, a skill, a channel — one identity, lifecycle, audit trail and reach, plus the six kinds plugged into it. See [Resource framework](/architecture/resource-framework). |
 | Background workers | In-process asyncio loops: retention pruning, the knowledge sweep, vault sync rounds, the MCP session reaper, and the channel runtime that holds Telegram polling and SeaTalk websocket connections. The full list with cadences is in [Daemon and processes](/architecture/daemon#background-work). |
-| `vault/` | A git repository under `~/.coffer`, the system of record for configuration and content: one JSON file per resource, state documents, knowledge collections, skill folders, the memory hub and secret ciphertext. Every accepted write is one validated commit naming its writer. Beside it, `local/` holds what is true of this machine only, `content/` media and the chat workspace, and `derived/` what can be rebuilt, such as MCP server health. See [Persistence](/architecture/persistence). |
+| `vault/` | A git repository under `~/.coffer`, the system of record for configuration and content: one JSON file per resource, state documents, knowledge collections, skill folders and secret ciphertext. Every accepted write is one validated commit naming its writer. Beside it, `local/` holds what is true of this machine only, `content/` media and the chat workspace, and `derived/` what can be rebuilt, such as MCP server health. See [Persistence](/architecture/persistence). |
 | `runs.db` | SQLite, history only: the audit log, MCP invocations, conversations and messages, sync rounds, usage. |
 | Upstream MCP servers | The servers you register — stdio subprocesses or HTTP endpoints — started per client session. |
 | Model providers | Anthropic and OpenAI-compatible endpoints, including model runtimes on this machine, and the provider profiles it projects into agents. |
@@ -120,7 +120,6 @@ Most of Coffer's shape follows from a handful of decisions. Each one below is ar
 - **Each MCP client session gets its own lazily started upstream processes.** MCP is a per-session protocol. Sharing an upstream across clients would mean re-implementing capability negotiation and notification routing inside the gateway. [MCP gateway](/architecture/mcp-gateway)
 - **The gateway lists a usage-ranked slice of tools and offers search for the rest.** Past roughly 30 to 50 tools a model picks tools less reliably. Tiering decides what is listed, never what may be called. [MCP gateway](/architecture/mcp-gateway#budget-driven-tiering)
 - **Knowledge is plain Markdown with no index; its catalogue reaches agents as a skill.** Agents read files all day and rarely call a retrieval tool. Nothing derived can disagree with the files. [Knowledge](/architecture/knowledge)
-- **Memory is one set of files every agent writes itself.** Topic files in the vault carry it between machines and agents; one hook per agent hands a session its project's memories, and Coffer never touches an agent's own memory. [Memory](/architecture/memory)
 - **The vault is a git repository; sync pulls and pushes it, applies a clean merge and stops on any conflict.** A shared base is the only way to tell "never had it" from "deleted it", and nothing Coffer does on its own ever needs undoing. Your remote stays an ordinary repository you can inspect. [Vault sync](/architecture/vault-sync)
 - **Secrets are Fernet ciphertext under one master key, kept in the macOS Keychain.** The key is one item in an access group only Coffer's signed binaries can read, so no other program gets it, and a copy of `~/.coffer/` is ciphertext without its key. [Security model](/architecture/security#the-secret-store)
 - **Unfinished features ship in every build, off until you switch them on, instead of living on a branch.** One line of development, and the owner tests exactly what users run. Switching a feature off hides it and keeps its data. [Distribution and releases](/architecture/distribution#experimental-features)
@@ -132,7 +131,7 @@ Most of Coffer's shape follows from a handful of decisions. Each one below is ar
 The same decisions rule things out, and knowing them saves proposing them:
 
 - **Not a hosted service.** There is no Coffer account and no cloud endpoint. The only remote is a git repository you own, and any one machine can rebuild it.
-- **Not an agent.** Coffer runs no model over your knowledge or memory; tidying knowledge is your agent's job, started by the **Tidy** button, and each agent curates its own memory. Its one model call is optional speech-to-text. Channels drive your installed agents, the Conversations page opens their sessions in your terminal, and Coffer has no chat persona of its own.
+- **Not an agent.** Coffer runs no model over your knowledge; tidying knowledge is your agent's job, started by the **Tidy** button. Its one model call is optional speech-to-text. Channels drive your installed agents, the Conversations page opens their sessions in your terminal, and Coffer has no chat persona of its own.
 - **Not a retrieval engine.** Coffer embeds nothing and keeps no vector or full-text index. An import contract bans embedding libraries from the codebase.
 - **Not a policy engine.** Coffer does not approve individual tool calls. Control happens ahead of time, through per-tool switches and reach, and a channel obeys only its paired owner.
 - **Not a plugin platform.** Kinds are wired explicitly at the composition root. A plugin contract needs several concrete implementations to design against, and a single-user tool has no ecosystem to serve.
@@ -183,9 +182,9 @@ The rest of the section is organised from the foundations outward.
 - [The event stream](/architecture/event-stream) — one daemon-wide stream of invalidation hints that tells a page what changed, resumable across a dropped connection; growing lists page by cursor.
 - [Persistence](/architecture/persistence) — the five storage classes, the one write path into the vault, and the history database.
 
-**Subsystems** are the three features with the most design behind them.
+**Subsystems** are the features with the most design behind them.
 
-- [Knowledge](/architecture/knowledge), [Memory](/architecture/memory), [Vault sync](/architecture/vault-sync).
+- [Knowledge](/architecture/knowledge), [Vault sync](/architecture/vault-sync).
 
 **Cross-cutting** concerns apply everywhere.
 

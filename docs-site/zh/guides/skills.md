@@ -451,7 +451,6 @@ Coffer 不通过 MCP 暴露任何技能工具。两个受支持的智能体都�
 ## 相关 {#related}
 
 - [知识](/zh/guides/knowledge)——`coffer-guide` 携带的目录
-- [记忆](/zh/guides/memory)
 - [智能体](/zh/guides/agents)
 - [保险库同步](/zh/guides/vault-sync)
 - [CLI 参考](/zh/reference/cli)

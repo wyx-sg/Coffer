@@ -118,9 +118,9 @@ Coffer 保留三类设计文本，各司其职：
 | SeaTalk 入站是一条出站 WebSocket，通过运维方提供的 SDK | [`seatalk-websocket-inbound`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/seatalk-websocket-inbound.md) |
 | Telegram 入站是长轮询，分发之后才提交 offset | [`telegram-long-polling`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/telegram-long-polling.md) |
 
-## 技能、知识与记忆 {#skills-knowledge-memory}
+## 技能与知识 {#skills-knowledge}
 
-详见：[知识](/zh/architecture/knowledge)、[记忆](/zh/architecture/memory)、[技能](/zh/guides/skills)。
+详见：[知识](/zh/architecture/knowledge)、[技能](/zh/guides/skills)。
 
 | 决定 | 记录 |
 | --- | --- |
@@ -131,7 +131,7 @@ Coffer 保留三类设计文本，各司其职：
 | 知识集自己决定格式，Coffer 只检查链接 | [`knowledge-collections-own-their-format`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/knowledge-collections-own-their-format.md) |
 | 知识来源保留其中的图片，原文件留在这台 Mac 上 | [`knowledge-sources-keep-their-images-and-originals-stay-on-this-mac`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/knowledge-sources-keep-their-images-and-originals-stay-on-this-mac.md) |
 | 接入的外部知识文件夹原地共享，对 Coffer 只读，记录只留在本机 | [`linked-knowledge-folders-are-read-only-and-machine-local`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/linked-knowledge-folders-are-read-only-and-machine-local.md) |
-| 把记忆集中放在保险库里，由智能体自己写 | [`keep-memory-in-one-place-agents-write-themselves`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/keep-memory-in-one-place-agents-write-themselves.md) |
+| Coffer 自己不设记忆层；值得共享的笔记放进知识集 | [`coffer-keeps-no-memory-layer-of-its-own`](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/coffer-keeps-no-memory-layer-of-its-own.md) |
 
 ## 同步与密钥 {#sync-secrets}
 

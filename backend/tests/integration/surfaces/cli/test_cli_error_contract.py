@@ -418,11 +418,11 @@ def test_mcp_test_json_prints_the_answer_and_keeps_exit_7(
 @pytest.mark.acceptance(
     spec="resource-framework", scenario="management commands are visible in help"
 )
-def test_memory_and_proxy_management_commands_show_in_root_help() -> None:
+def test_knowledge_and_proxy_management_commands_show_in_root_help() -> None:
     root = _runner.invoke(app, ["--help"])
     assert root.exit_code == 0
-    assert "memory" in root.stdout and "proxy" in root.stdout
-    memory = _runner.invoke(app, ["memory", "--help"])
-    assert "tidy-start" in memory.stdout and "sync" not in memory.stdout
+    assert "knowledge" in root.stdout and "proxy" in root.stdout
+    knowledge = _runner.invoke(app, ["knowledge", "--help"])
+    assert "tidy-start" in knowledge.stdout
     proxy = _runner.invoke(app, ["proxy", "--help"])
     assert "status" in proxy.stdout and " token " not in proxy.stdout

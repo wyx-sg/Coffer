@@ -1,9 +1,9 @@
 # Keep Memory in One Place in the Vault, Written by the Agents Themselves
 
-**Status**: Accepted
+**Status**: Superseded by [Coffer Keeps No Memory Layer of Its Own; Notes Worth Sharing Go in a Knowledge Collection](coffer-keeps-no-memory-layer-of-its-own.md)
 **Date**: 2026-11-19
 **Deciders**: Yuxing Wu
-**Related**: [Tidying Knowledge Is the Agent's Job, One Hand-Off Recorded as One Change](tidying-knowledge-is-the-agents-job.md), [Knowledge Is Plain Files](knowledge-is-plain-files.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), [Automation Is a Scheduled Prompt](automation-is-a-scheduled-prompt.md), design principle [Pull, not push](../../docs-site/architecture/design-principles.md#pull-not-push), research note [agent memory](../research/agent-memory.md), spec memory "Keep memory in one place in the vault", spec memory "Hand a session its project's memories at start"
+**Related**: [Tidying Knowledge Is the Agent's Job, One Hand-Off Recorded as One Change](tidying-knowledge-is-the-agents-job.md), [Knowledge Is Plain Files](knowledge-is-plain-files.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), [Automation Is a Scheduled Prompt](automation-is-a-scheduled-prompt.md), design principle [Pull, not push](../../docs-site/architecture/design-principles.md#pull-not-push), research note [agent memory](../research/agent-memory.md), the memory spec (retired with the change `2026-12-16-remove-memory`)
 
 ## Context
 
@@ -210,4 +210,4 @@ thing needed in every turn and pulled by nobody; it stays within a fixed 4 KB.
 - Enforced in `backend/coffer/domain/memory/` (format and context),
   `backend/coffer/application/memory/hook_target.py` (the hook reconciler) and
   `backend/coffer/infrastructure/memory/legacy.py` (the upgrade cleanup), and in
-  spec [memory](../../openspec/specs/memory/spec.md).
+  the memory spec, retired with the change [remove-memory](../../openspec/changes/archive/2026-12-16-remove-memory/proposal.md).

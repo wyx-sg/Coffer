@@ -37,7 +37,6 @@ test("every sidebar area but Overview, Conversations and Activity has a tile, in
     "/mcp-servers",
     "/skills",
     "/knowledge",
-    "/memory",
     "/model-providers",
     "/channels",
     "/sync",

@@ -116,9 +116,8 @@ class AgentSkillWiring:
     #: kept here, because the boot-time warm pass must warm THIS instance — a
     #: second one would fill a second cache and leave the listing's as cold as
     #: it found it.
-    #: Installs Coffer's gateway entry — the first part of an agent's Coffer
-    #: connection, which ``agent_connection_wiring`` composes once the memory
-    #: kind (the other part's owner) is wired too.
+    #: Installs Coffer's gateway entry — an agent's Coffer connection, which
+    #: ``agent_connection_wiring`` composes.
     mcp_service: AgentMcpService
     #: Archive and Git sources, and the six-hourly update check; stopped at shutdown.
     skill_sources: SkillSources

@@ -309,6 +309,22 @@ async def test_channel_conversation_appends_system_context(tmp_path) -> None:  #
     assert append.index("Telegram") < append.index("no model override")
     assert "memory" not in append.lower()
 
+    # A conversation with no channel receives the model note only.
+    web = await repo.create(_conv())
+    factory, captured = _make_factory(_simple_messages())
+    provider = ClaudeSdkProvider(
+        conversations=repo,
+        session_factory=factory,
+        list_models=_models,
+        resolve_channel=_telegram_name,
+    )
+    await provider.init_conversation(web.id, {"cwd": str(tmp_path)})
+    adapter = await provider.build_adapter(web.id)
+    await _collect(adapter, _user_turn("hi", web.id))
+    web_append = captured[0].system_prompt["append"]
+    assert "Telegram" not in web_append
+    assert web_append.startswith("Coffer set") and append.endswith("\n\n" + web_append)
+
     await engine.dispose()
 
 
@@ -374,50 +390,6 @@ async def test_web_conversation_gets_the_model_note_only(tmp_path) -> None:  # t
     assert "`fable`" in append
     assert "sonnet" in append
     assert "chat channel — " not in append  # no channel guidance for a web turn
-
-    await engine.dispose()
-
-
-@pytest.mark.asyncio
-@pytest.mark.acceptance(
-    spec="memory", scenario="a conversation in Coffer carries the memories in its system prompt"
-)
-async def test_a_turn_carries_its_projects_memories_once(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """A turn Coffer starts carries the project's memories in its system prompt,
-    channel or not, and tells Coffer's own session-start hook not to hand them
-    again; a project with none adds nothing."""
-    repo, engine = await _repo(tmp_path)
-    channel = await repo.create(_conv(channel_uid=_TELEGRAM_UID))
-    web = await repo.create(_conv())
-    memory = '<coffer-memory project="p">\nNever mock the vault.\n</coffer-memory>\n'
-    seen: list[str] = []
-
-    async def resolve(cwd: str) -> str:
-        seen.append(cwd)
-        return memory if cwd == str(tmp_path) else ""
-
-    envs: dict[str, dict[str, str]] = {}
-    prompts: dict[str, str] = {}
-    for conv in (channel, web):
-        factory, captured = _make_factory(_simple_messages())
-        provider = ClaudeSdkProvider(
-            conversations=repo, session_factory=factory, resolve_memory=resolve
-        )
-        await provider.init_conversation(conv.id, {"cwd": str(tmp_path)})
-        adapter = await provider.build_adapter(conv.id)
-        await _collect(adapter, _user_turn("hi", conv.id))
-        envs[conv.id] = {
-            k: v for k, v in captured[0].env.items() if k != "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
-        }
-        prompts[conv.id] = str(captured[0].system_prompt)
-
-    assert seen == [str(tmp_path), str(tmp_path)]
-    for conv in (channel, web):
-        assert "Never mock the vault." in prompts[conv.id]
-        assert envs[conv.id]["COFFER_MEMORY_IN_PROMPT"] == "1"
-    # A channel's turn differs by one switch only: no background tasks.
-    assert envs[channel.id].pop("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS") == "1"
-    assert envs[channel.id] == envs[web.id]
 
     await engine.dispose()
 

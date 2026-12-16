@@ -184,14 +184,6 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | `KNOWLEDGE_ERROR` | 400 | 知识层的其他拒绝。 | 阅读 `message`。 |
 | `ENGINE_UNAVAILABLE` | 503 | 操作所需的某个二进制或转换器（ripgrep，或文档转换后端）不可用。 | 重新安装 Coffer；打包附带的二进制中包含它们。 |
 
-## 记忆 {#memory}
-
-| 错误码 | HTTP | 含义 | 常见修复 |
-| --- | --- | --- | --- |
-| `MEMORY_UNSAFE_PATH` | 400 | 请求里的项目名或文件名是隐藏的、全是点、不是 `.md` 文件，或因其他原因不安全。 | 使用记忆页面列出的项目文件夹名和文件名。 |
-| `MEMORY_FILE_NOT_FOUND` | 404 | 该项目下没有这个记忆文件。 | 刷新记忆页面；文件已被改名或删除。 |
-| `MEMORY_FILE_STALE` | 409 | 你打开文件之后它被改过（某个智能体或另一台机器写过），这次没有保存任何内容。 | 重新加载文件，再改一次。 |
-
 ## 聊天与消息渠道 {#chat-and-channels}
 
 | 错误码 | HTTP | 含义 | 常见修复 |
@@ -263,7 +255,7 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | 错误码 | HTTP | 含义 | 常见修复 |
 | --- | --- | --- | --- |
 | `FEATURE_DISABLED` | 404 | 该路由或资源属于一个在本机上已关闭的实验功能。`details.feature` 给出功能名。 | 在**设置 → 功能**里开启它。见[实验功能](/zh/guides/experimental-features)。 |
-| `FEATURE_UNKNOWN` | 404 | 该键不是实验功能。键只有 `knowledge` 和 `memory`；`sync` 和 `models` 已经转正，不再是功能。 | 使用这两个键之一。 |
+| `FEATURE_UNKNOWN` | 404 | 该键不是实验功能。键只有 `knowledge` 和 `scheduled_tasks`；`sync` 和 `models` 已经转正，不再是功能。 | 使用这两个键之一。 |
 | `FEATURE_PINNED` | 409 | `COFFER_FEATURES` 在守护进程的生命周期内固定了该功能。 | 修改 `COFFER_FEATURES` 并重启守护进程。 |
 
 ## 启动错误 {#startup-errors}

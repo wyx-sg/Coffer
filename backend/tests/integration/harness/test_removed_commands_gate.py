@@ -18,7 +18,7 @@ from .conftest import REPO_ROOT
 
 _SCRIPT = REPO_ROOT / "scripts" / "check_removed_commands.py"
 DIAGNOSE = "coffer" + "__diagnose"
-MEMORY_CONTEXT = "coffer memory " + "context"
+MEMORY = "coffer " + "memory"
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +50,7 @@ def test_the_adrs_are_history_and_are_not_scanned(gate) -> None:
     ("rel", "line", "phrase"),
     [
         ("desktop/src/fake.rs", f"//! read by `{DIAGNOSE}`", DIAGNOSE),
-        ("docs/research/fake.md", f"run `{MEMORY_CONTEXT} --agent-uid x`", MEMORY_CONTEXT),
+        ("docs/research/fake.md", f"run `{MEMORY} context --agent-uid x`", MEMORY),
     ],
 )
 def test_a_removed_command_in_a_newly_scanned_tree_fails(

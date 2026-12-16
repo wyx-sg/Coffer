@@ -226,7 +226,7 @@ For every other kind, scope names the agents a resource is *delivered to*. A cha
 | `channel` | Transport config, secret refs, `default_agent`, working directories. Machine-local, like an agent. | Yes, inverted | Agent routing (`/new <agent>` and the default agent) and the channel runtime, which does not start a switched-off channel. |
 | `provider` | Wire protocol, base URL, an optional Anthropic address, one `secret_ref`. | No: its addresses decide | The provider kind's one projection seam: the switch, per-agent key lookup, post-import reconcile and boot self-heal. |
 
-`knowledge` carries no scope and no switch because it serves files an agent is handed the path to: a scope or a switch could only ever hide them from a well-behaved lookup, never withhold them. Memory is not a resource kind at all: it is files in the vault's `memory/` hub and in each agent's own memory (see [Memory](/architecture/memory)).
+`knowledge` carries no scope and no switch because it serves files an agent is handed the path to: a scope or a switch could only ever hide them from a well-behaved lookup, never withhold them.
 
 ## Retention registry
 

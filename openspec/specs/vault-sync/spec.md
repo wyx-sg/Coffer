@@ -197,9 +197,7 @@ two machines holding identical files render different bytes, each correct where
 it is. **Both halves** are
 derived: its master folder (`derived/skills/coffer-guide/`) and its resource
 file (`derived/resources/skill/coffer-guide.json`). Every other skill is in the
-vault. Memory is not derived: the memory hub, `vault/memory/`, is vault content
-and converges like any other vault file
-([memory](../memory/spec.md) "Keep memory in one place in the vault").
+vault.
 
 #### Scenario: a locally generated skill is neither published nor overwritten
 - **GIVEN** Coffer's own skill and a person's imported skill
@@ -1321,7 +1319,7 @@ one side and deleted on the other are decisions, not merges, and are not handed 
 
 ### Requirement: Apply knowledge and skill file changes
 What a round applies MUST be a checkout of the merged tree: an added or modified file
-under `knowledge/`, `skills/`, `memory/`, `resources/`, `state/`,
+under `knowledge/`, `skills/`, `resources/`, `state/`,
 `secret/` or `machines/` is written, and a deleted one removed, in the one
 compare-and-swap step that refuses to overwrite a person's unsettled edit (see
 "Never overwrite a person's unsettled edit"). Stores that read the vault reload

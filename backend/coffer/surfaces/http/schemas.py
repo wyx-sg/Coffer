@@ -83,7 +83,7 @@ class ResourceOut(BaseModel):
     # is True may set it. See GET/PUT .../scope below.
     scope: ScopeOut | None = None
     enabled: bool
-    #: ``Kind.toggleable``: False (knowledge, memory) means enable/disable is
+    #: ``Kind.toggleable``: False (knowledge) means enable/disable is
     #: refused with RESOURCE_NOT_TOGGLEABLE, so a surface leaves the switch out.
     toggleable: bool
     #: A stdio MCP server whose environment carries a secret: readable by any

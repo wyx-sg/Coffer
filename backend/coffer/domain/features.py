@@ -48,20 +48,19 @@ class ExperimentalFeature:
     kinds: tuple[str, ...] = ()
 
 
-#: The three experimental features (spec experimental-features "Declare the
+#: The two experimental features (spec experimental-features "Declare the
 #: experimental features in one registry"). Everything else — the shell, the
 #: overview, Agents, the MCP gateway and its custom tools, Skills, Secrets,
 #: Activity, Settings, Conversations, Channels, vault sync and Model providers
 #: — is always on and owns no entry.
 #:
-#: ``knowledge`` — the knowledge collections. ``memory`` — agent memory.
-#: ``scheduled_tasks`` — scheduled tasks. Each
+#: ``knowledge`` — the knowledge collections. ``scheduled_tasks`` — scheduled
+#: tasks. Each
 #: is off until the person switches it on, on this machine. A feature joins by
 #: adding one entry here and tagging its other surfaces with its key; it leaves
 #: by deleting that entry and every gate that names it, and by adding one entry
 #: to ``GRADUATED_FEATURES`` or ``RETIRED_FEATURES`` below.
 KNOWLEDGE = "knowledge"
-MEMORY = "memory"
 SCHEDULED_TASKS = "scheduled_tasks"
 
 EXPERIMENTAL_FEATURES: tuple[ExperimentalFeature, ...] = (
@@ -69,10 +68,6 @@ EXPERIMENTAL_FEATURES: tuple[ExperimentalFeature, ...] = (
         key=KNOWLEDGE,
         route_prefixes=("/api/v1/knowledge",),
         kinds=("knowledge",),
-    ),
-    ExperimentalFeature(
-        key=MEMORY,
-        route_prefixes=("/api/v1/memory",),
     ),
     ExperimentalFeature(
         key=SCHEDULED_TASKS,
@@ -118,8 +113,9 @@ GRADUATED_FEATURES: tuple[GraduatedFeature, ...] = (
 )
 
 #: Every feature that was removed, and the settings beyond its switch that go
-#: with it. Empty today: no feature has been retired.
-RETIRED_FEATURES: tuple[RetiredFeature, ...] = ()
+#: with it. ``memory`` was removed with the memory layer (OpenSpec change
+#: ``remove-memory``); it kept no setting beyond its switch.
+RETIRED_FEATURES: tuple[RetiredFeature, ...] = (RetiredFeature(key="memory"),)
 
 
 # The lookups read the registry on every call rather than from an index built
