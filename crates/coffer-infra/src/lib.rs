@@ -1,12 +1,17 @@
-//! Infrastructure adapters (filesystem, OS security tier, SQLite single-writer, Git CLI, secrets, tools).
+//! Infrastructure adapters (filesystem, OS security tier, SQLite single-writer, Git CLI,
+//! secrets, tools, zero-copy proxy, non-invasive reconciler, and channels).
 //! Only `coffer-infra` (and `coffer-desktop`) may contain `#[cfg(target_os = ...)]`.
 
+pub mod channels;
 pub mod env_hardening;
 pub mod http_tools;
 pub mod paths;
 pub mod policy_store;
+pub mod proxy;
+pub mod reconciler;
 pub mod secret_store;
 pub mod sqlite;
+mod sqlite_queries;
 pub mod vault_git;
 
 use coffer_app::EnvironmentPort;

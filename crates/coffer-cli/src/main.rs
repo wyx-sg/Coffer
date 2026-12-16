@@ -1,5 +1,7 @@
 //! Zero-Keychain-entitlement `coffer` CLI entrypoint.
 
+mod extra_cmd;
+mod mcp_shim;
 mod tool_cmd;
 mod uds_client;
 
@@ -54,6 +56,32 @@ enum Command {
         #[command(subcommand)]
         action: SecretCommand,
     },
+    /// Optional thin stdio MCP bridge (`coffer mcp-shim`)
+    McpShim,
+    /// Show raw token & cache-hit proxy usage telemetry
+    Usage,
+    /// Query recent SQLite security audit log entries
+    Log {
+        #[arg(long, default_value_t = 30)]
+        limit: i64,
+    },
+    /// Manage shared skills under `~/.coffer/vault/skills/`
+    Skill {
+        #[command(subcommand)]
+        action: extra_cmd::SkillCommand,
+    },
+    /// List pure Markdown knowledge docs under `~/.coffer/vault/knowledge/`
+    Kb {
+        #[command(subcommand)]
+        action: extra_cmd::KbCommand,
+    },
+    /// Sync shared skills to installed Claude Code / Codex / Gemini
+    Agents {
+        #[command(subcommand)]
+        action: extra_cmd::AgentsCommand,
+    },
+    /// List or hand off recent remote channel sessions to your native terminal
+    Resume { session_id: Option<String> },
     /// Back up or restore `~/.coffer/vault/` via Git
     Vault {
         #[command(subcommand)]
@@ -121,6 +149,15 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<(), Ag
         Command::Daemon => cmd_daemon(paths).await,
         Command::Tool { action } => tool_cmd::run_tool_cmd(action, paths, json).await,
         Command::Tools { action } => tool_cmd::run_tools_admin_cmd(action, paths, json).await,
+        Command::McpShim => mcp_shim::run_mcp_shim(&paths.daemon_sock())
+            .await
+            .map_err(|e| make_err("mcp_shim_failed", e.to_string(), "Ensure daemon is running")),
+        Command::Usage => extra_cmd::cmd_usage(paths, json).await,
+        Command::Log { limit } => extra_cmd::cmd_log(paths, limit, json).await,
+        Command::Skill { action } => extra_cmd::cmd_skill(action, paths, json),
+        Command::Kb { action } => extra_cmd::cmd_kb(action, paths, json),
+        Command::Agents { action } => extra_cmd::cmd_agents(action, paths, json),
+        Command::Resume { session_id } => extra_cmd::cmd_resume(paths, session_id, json).await,
         Command::Secret { action } => cmd_secret(action, paths, json).await,
         Command::Vault { action } => cmd_vault(action, paths, json).await,
     }
@@ -160,47 +197,33 @@ async fn cmd_status(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnv
 }
 
 async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
-    let env = HostEnvironment::from_paths(paths.clone());
     let daemon_ok = matches!(
         uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await,
         Ok((200, _))
     );
     let untrusted_env = detect_untrusted_proxy_env();
+    let tier = coffer_infra::detect_security_tier().as_str();
+    let git_ok = paths.vault_dir().join(".git").exists();
     if json {
-        let report = serde_json::json!({
-            "version": env!("CARGO_PKG_VERSION"),
-            "home_dir": paths.home().display().to_string(),
-            "security_tier": coffer_infra::detect_security_tier().as_str(),
-            "daemon_reachable": daemon_ok,
-            "vault_git_initialized": paths.vault_dir().join(".git").exists(),
-            "untrusted_proxy_env": untrusted_env,
-        });
-        println!("{report}");
+        println!(
+            "{}",
+            serde_json::json!({
+                "version": env!("CARGO_PKG_VERSION"),
+                "home_dir": paths.home().display().to_string(),
+                "security_tier": tier,
+                "daemon_reachable": daemon_ok,
+                "vault_git_initialized": git_ok,
+                "untrusted_proxy_env": untrusted_env,
+            })
+        );
     } else {
-        let _ = env;
-        println!("home:      {}", paths.home().display());
         println!(
-            "tier:      {}",
-            coffer_infra::detect_security_tier().as_str()
+            "home={}  tier={}  daemon={}  vault_git={}",
+            paths.home().display(),
+            tier,
+            if daemon_ok { "reachable" } else { "stopped" },
+            if git_ok { "ok" } else { "uninitialized" }
         );
-        println!(
-            "daemon:    {}",
-            if daemon_ok { "reachable" } else { "stopped" }
-        );
-        println!(
-            "vault git: {}",
-            if paths.vault_dir().join(".git").exists() {
-                "initialized"
-            } else {
-                "not initialized"
-            }
-        );
-        if !untrusted_env.is_empty() {
-            println!(
-                "warning:   proxy/CA env vars set ({})",
-                untrusted_env.join(", ")
-            );
-        }
     }
     Ok(())
 }

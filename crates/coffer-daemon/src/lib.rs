@@ -1,5 +1,6 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
+mod routes;
 mod tools;
 
 use std::sync::Arc;
@@ -74,6 +75,12 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/v1/tools/search", post(tools::handle_search_tools))
         .route("/v1/tools/call", post(tools::handle_call_tool))
         .route("/v1/tools/{group}/env", post(tools::handle_switch_env))
+        .route("/v1/usage", get(routes::handle_usage))
+        .route("/v1/audit", get(routes::handle_audit))
+        .route("/v1/sessions", get(routes::handle_sessions))
+        .route("/v1/skills", get(routes::handle_skills))
+        .route("/v1/knowledge", get(routes::handle_knowledge))
+        .route("/v1/agents/sync", post(routes::handle_agents_sync))
         .route("/v1/vault/push", post(handle_vault_push))
         .route("/v1/vault/pull", post(handle_vault_pull))
         .with_state(state)

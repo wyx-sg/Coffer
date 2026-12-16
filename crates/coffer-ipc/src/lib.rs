@@ -4,7 +4,6 @@ use coffer_domain::{RequestState, RiskLevel, SecurityTier};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Structured status snapshot returned by `coffer status` and `GET /v1/status`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSnapshot {
     pub version: String,
@@ -14,7 +13,6 @@ pub struct StatusSnapshot {
     pub secret_count: usize,
 }
 
-/// Machine-readable error envelope designed for AI agent decision trees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentErrorEnvelope {
     pub error_code: String,
@@ -120,6 +118,81 @@ pub struct EnvSwitchRequest {
 pub struct EnvSwitchResponse {
     pub group: String,
     pub active_env: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageSummary {
+    pub requests: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_write_tokens: i64,
+    pub cache_hit_ratio_pct: f64,
+    pub avg_latency_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditLogEntry {
+    pub id: i64,
+    pub ts: i64,
+    pub actor: String,
+    pub action: String,
+    pub target: String,
+    pub outcome: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditLogResponse {
+    pub entries: Vec<AuditLogEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteSessionItem {
+    pub id: String,
+    pub source: String,
+    pub agent: String,
+    pub native_session_id: String,
+    pub cwd: String,
+    pub title: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteSessionListResponse {
+    pub sessions: Vec<RemoteSessionItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentStatusItem {
+    pub id: String,
+    pub display_name: String,
+    pub skills_dir: String,
+    pub installed: bool,
+    pub synced_skills: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentSyncResponse {
+    pub agents: Vec<AgentStatusItem>,
+    pub knowledge_docs: usize,
+    pub guide_updated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillListResponse {
+    pub skills: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnowledgeDocItem {
+    pub path: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnowledgeListResponse {
+    pub docs: Vec<KnowledgeDocItem>,
 }
 
 #[cfg(test)]
