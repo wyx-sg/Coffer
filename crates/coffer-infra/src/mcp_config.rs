@@ -55,7 +55,7 @@ pub struct McpConfigFile {
     pub server: Vec<McpServerConfig>,
 }
 
-pub fn load_mcp_servers(vault_dir: &Path) -> Result<Vec<McpServerConfig>, McpConfigError> {
+pub fn load_all_mcp_servers(vault_dir: &Path) -> Result<Vec<McpServerConfig>, McpConfigError> {
     let path = vault_dir.join("mcp.toml");
     if !path.exists() {
         return Ok(Vec::new());
@@ -63,8 +63,25 @@ pub fn load_mcp_servers(vault_dir: &Path) -> Result<Vec<McpServerConfig>, McpCon
     let raw = fs::read_to_string(&path)?;
     let parsed: McpConfigFile =
         toml::from_str(&raw).map_err(|e| McpConfigError::Parse(e.to_string()))?;
-    Ok(parsed
-        .server
+    Ok(parsed.server)
+}
+
+pub fn save_mcp_servers(
+    vault_dir: &Path,
+    servers: &[McpServerConfig],
+) -> Result<(), McpConfigError> {
+    fs::create_dir_all(vault_dir)?;
+    let doc = McpConfigFile {
+        server: servers.to_vec(),
+    };
+    let rendered =
+        toml::to_string_pretty(&doc).map_err(|e| McpConfigError::Parse(e.to_string()))?;
+    fs::write(vault_dir.join("mcp.toml"), rendered)?;
+    Ok(())
+}
+
+pub fn load_mcp_servers(vault_dir: &Path) -> Result<Vec<McpServerConfig>, McpConfigError> {
+    Ok(load_all_mcp_servers(vault_dir)?
         .into_iter()
         .filter(McpServerConfig::is_enabled)
         .collect())

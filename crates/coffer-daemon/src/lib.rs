@@ -1,8 +1,12 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
 mod approvals;
+mod channels;
+mod mcp_providers;
+mod providers;
 mod routes;
 mod tools;
+mod vault_content;
 
 use std::sync::Arc;
 
@@ -73,22 +77,84 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/secrets",
             get(handle_list_secrets).post(handle_set_secret),
         )
+        .route(
+            "/v1/secrets/details",
+            get(mcp_providers::handle_secret_details),
+        )
         .route("/v1/secrets/{name}", delete(handle_delete_secret))
+        .route(
+            "/v1/mcp",
+            get(mcp_providers::handle_list_mcp).post(mcp_providers::handle_upsert_mcp),
+        )
+        .route("/v1/mcp/{name}", delete(mcp_providers::handle_delete_mcp))
+        .route(
+            "/v1/mcp/{name}/toggle",
+            post(mcp_providers::handle_toggle_mcp),
+        )
+        .route(
+            "/v1/providers",
+            get(providers::handle_list_providers).post(providers::handle_upsert_provider),
+        )
+        .route(
+            "/v1/providers/{name}",
+            delete(providers::handle_delete_provider),
+        )
+        .route(
+            "/v1/providers/{name}/toggle",
+            post(providers::handle_toggle_provider),
+        )
         .route("/v1/tools", get(tools::handle_list_tools))
         .route("/v1/tools/group", post(tools::handle_create_tool_group))
+        .route(
+            "/v1/tools/group/{group}",
+            get(mcp_providers::handle_get_tool_group)
+                .delete(mcp_providers::handle_delete_tool_group),
+        )
         .route("/v1/tools/search", post(tools::handle_search_tools))
         .route("/v1/tools/call", post(tools::handle_call_tool))
         .route("/v1/tools/{group}/env", post(tools::handle_switch_env))
         .route("/v1/usage", get(routes::handle_usage))
         .route("/v1/audit", get(routes::handle_audit))
         .route("/v1/sessions", get(routes::handle_sessions))
-        .route("/v1/skills", get(routes::handle_skills))
-        .route("/v1/knowledge", get(routes::handle_knowledge))
+        .route("/v1/agents", get(vault_content::handle_list_agents))
         .route("/v1/agents/sync", post(routes::handle_agents_sync))
+        .route(
+            "/v1/skills",
+            get(routes::handle_skills).post(vault_content::handle_save_skill),
+        )
+        .route(
+            "/v1/skills/{name}",
+            get(vault_content::handle_get_skill).delete(vault_content::handle_delete_skill),
+        )
+        .route(
+            "/v1/knowledge",
+            get(routes::handle_knowledge)
+                .post(vault_content::handle_save_knowledge_doc)
+                .delete(vault_content::handle_delete_knowledge_doc),
+        )
+        .route(
+            "/v1/knowledge/doc",
+            get(vault_content::handle_get_knowledge_doc),
+        )
+        .route("/v1/channels", get(channels::handle_get_channels))
+        .route(
+            "/v1/channels/telegram",
+            post(channels::handle_save_telegram),
+        )
+        .route("/v1/channels/bridges", post(channels::handle_upsert_bridge))
+        .route(
+            "/v1/channels/bridges/{name}",
+            delete(channels::handle_delete_bridge),
+        )
         .route("/v1/approvals", get(approvals::handle_list_approvals))
         .route(
             "/v1/approvals/{id}/resolve",
             post(approvals::handle_resolve_approval),
+        )
+        .route("/v1/vault/git", get(channels::handle_get_vault_git))
+        .route(
+            "/v1/vault/git/remote",
+            post(channels::handle_set_vault_remote),
         )
         .route("/v1/vault/push", post(handle_vault_push))
         .route("/v1/vault/pull", post(handle_vault_pull))
@@ -274,7 +340,12 @@ async fn handle_vault_pull(State(state): State<Arc<DaemonState>>) -> Response {
     }
 }
 
-fn api_error(status: StatusCode, code: &str, message: String, next_action: &str) -> Response {
+pub(crate) fn api_error(
+    status: StatusCode,
+    code: &str,
+    message: String,
+    next_action: &str,
+) -> Response {
     (
         status,
         Json(AgentErrorEnvelope {

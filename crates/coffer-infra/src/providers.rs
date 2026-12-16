@@ -47,20 +47,38 @@ pub struct ProvidersFile {
     pub provider: Vec<ProviderEntry>,
 }
 
-pub fn load_provider_routes(
-    vault_dir: &Path,
-    secrets: &SecretStore,
-) -> Result<HashMap<String, ProviderRoute>, ProviderConfigError> {
+pub fn load_all_providers(vault_dir: &Path) -> Result<Vec<ProviderEntry>, ProviderConfigError> {
     let path = vault_dir.join("providers.toml");
     if !path.exists() {
-        return Ok(HashMap::new());
+        return Ok(Vec::new());
     }
     let raw = fs::read_to_string(&path)?;
     let parsed: ProvidersFile =
         toml::from_str(&raw).map_err(|e| ProviderConfigError::Parse(e.to_string()))?;
+    Ok(parsed.provider)
+}
 
+pub fn save_providers(
+    vault_dir: &Path,
+    providers: &[ProviderEntry],
+) -> Result<(), ProviderConfigError> {
+    fs::create_dir_all(vault_dir)?;
+    let doc = ProvidersFile {
+        provider: providers.to_vec(),
+    };
+    let rendered =
+        toml::to_string_pretty(&doc).map_err(|e| ProviderConfigError::Parse(e.to_string()))?;
+    fs::write(vault_dir.join("providers.toml"), rendered)?;
+    Ok(())
+}
+
+pub fn load_provider_routes(
+    vault_dir: &Path,
+    secrets: &SecretStore,
+) -> Result<HashMap<String, ProviderRoute>, ProviderConfigError> {
+    let entries = load_all_providers(vault_dir)?;
     let mut routes = HashMap::new();
-    for entry in parsed.provider {
+    for entry in entries {
         if !entry.enabled.unwrap_or(true) {
             continue;
         }

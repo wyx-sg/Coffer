@@ -32,3 +32,12 @@ Coffer's UI/UX bar matches flagship native macOS developer tools: **Linear, Thin
 - **Purposeful Motion & Micro-Interactions**: Spring-eased popover/modal entrances (`cubic-bezier(0.16, 1, 0.3, 1)`), smooth segmented environment pill transitions (`test | LIVE`), subtle card hover elevation & border glow, live status pulse on active Daemon/Proxy health dots, and a tactile Touch ID fingerprint animation on the Approval Card.
 - **Keyboard-first**: `⌘K` command palette reaches any tool toggle, environment switch (`test | LIVE`), `Vault Push`, or page jump in under two keystrokes.
 - **Zero noisy clutter**: No fake KPI charts, no rainbow gradients, no unrequested notification badges. Color is reserved strictly for semantic clarity (emerald = healthy, amber = `LIVE` / approval required, red = destructive / error).
+
+## 5. Frontend Craft & Engineering Standards (Non-Negotiable)
+
+1. **Token-Only Theming & Typography**: Every surface, border, text, and semantic tint must come from CSS design tokens (Warm Stone light + Obsidian dark); zero hardcoded hex colors inside components. Bundle `Figtree` and `JetBrains Mono` locally with `tabular-nums` for metrics, timestamps, and digests.
+2. **Native macOS Materiality & Safe Areas**: Use frosted vibrancy (`backdrop-filter`) on sidebars, drawers, and popovers, multi-layered soft elevation with 1px specular hairline borders, and reserve top sidebar inset for macOS traffic lights.
+3. **Official Brand Vector Assets**: Render Anthropic, OpenAI/Codex, Claude, Gemini, Antigravity, and Telegram using the official light/dark SVG assets in `src/assets/brand/` — never hand-drawn crude SVGs or generic monochrome icon boxes.
+4. **Zero Fake Cards or Doc Stubs**: Never render read-only placeholder text like `"configured via *.toml"` or `"Drop .md files into..."`. Every page must perform real CRUD, toggle, or sync mutations against the Rust daemon and persist to `~/.coffer/vault/`.
+5. **Tactile Motion & Overflow Discipline**: Use spring easing (`cubic-bezier(0.16, 1, 0.3, 1)`), respect `prefers-reduced-motion`, animate `test | LIVE` pills, live daemon breathing dots, and Touch ID fingerprint pulses. Long URLs, command strings, and SHA digests must wrap safely (`overflow-wrap: anywhere` / `break-all`) with zero horizontal overflow.
+6. **Visual Bar & Real Browser Gate**: Visual polish must clearly surpass legacy `v0.x`. Every major UI change must be verified live against the real Rust daemon in a browser across all 6 pages, Settings, Menu Bar popover, dark mode, and `⌘K`.

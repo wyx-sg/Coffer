@@ -1,11 +1,13 @@
 export type NavPage =
   | "tools"
+  | "providers"
+  | "secrets"
   | "skills"
   | "knowledge"
-  | "secrets"
-  | "providers"
   | "channels"
   | "settings";
+
+export type ThemeMode = "light" | "dark";
 
 export interface StatusSnapshot {
   version: string;
@@ -22,6 +24,58 @@ export interface ToolSummary {
   available_envs: string[];
   risk: "read" | "write" | "destructive";
   description: string;
+  input_schema?: Record<string, unknown>;
+}
+
+export interface ToolCallResponse {
+  ok: boolean;
+  name: string;
+  env: string;
+  risk: "read" | "write" | "destructive";
+  request_state: string;
+  status_code?: number;
+  output?: unknown;
+  dry_run_preview?: {
+    method: string;
+    url: string;
+    headers: [string, string][];
+    body?: unknown;
+  };
+}
+
+export type McpTransportConfig =
+  | {
+      transport: "stdio";
+      command: string;
+      args: string[];
+      env: Record<string, string>;
+    }
+  | {
+      transport: "http";
+      url: string;
+      headers: Record<string, string>;
+    };
+
+export type McpServerConfig = {
+  name: string;
+  enabled?: boolean;
+} & McpTransportConfig;
+
+export type ProviderKind = "anthropic" | "openai" | "gemini";
+
+export interface ProviderEntry {
+  name: string;
+  kind: ProviderKind;
+  base_url: string;
+  secret: string;
+  enabled?: boolean;
+}
+
+export interface SecretDetailItem {
+  name: string;
+  uri: string;
+  cipher: string;
+  bound_targets: string[];
 }
 
 export interface PendingApproval {
@@ -60,6 +114,7 @@ export interface RemoteSessionItem {
   native_session_id: string;
   cwd: string;
   title: string;
+  updated_at: number;
 }
 
 export interface KnowledgeDocItem {
@@ -73,4 +128,27 @@ export interface AgentStatusItem {
   skills_dir: string;
   installed: boolean;
   synced_skills: number;
+}
+
+export interface TelegramChannelConfig {
+  enabled: boolean;
+  bot_token_secret: string;
+  allowed_chat_ids: string[];
+}
+
+export interface ExternalBridgeConfig {
+  name: string;
+  enabled: boolean;
+  command: string;
+  args: string[];
+}
+
+export interface ChannelsConfig {
+  telegram: TelegramChannelConfig;
+  bridge: ExternalBridgeConfig[];
+}
+
+export interface VaultGitStatus {
+  initialized: boolean;
+  remote_url: string;
 }

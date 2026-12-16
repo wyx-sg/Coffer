@@ -133,6 +133,55 @@ pub fn write_coffer_guide(skills_dir: &Path, knowledge_dir: &Path) -> io::Result
     Ok(docs.len())
 }
 
+#[derive(Debug, Clone)]
+pub struct AgentInspection {
+    pub agents: Vec<AgentStatusItem>,
+    pub skill_agents: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// Read-only inspection of installed agents and which vault skills are currently synced.
+pub fn inspect_agents(user_home: &Path, skills_dir: &Path) -> io::Result<AgentInspection> {
+    let skills = list_skills(skills_dir)?;
+    let mut agents = Vec::with_capacity(AGENT_MANIFESTS.len());
+    let mut skill_agents: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::new();
+    for skill in &skills {
+        skill_agents.insert(skill.clone(), Vec::new());
+    }
+
+    for manifest in AGENT_MANIFESTS {
+        let agent_root = user_home.join(manifest.root_rel);
+        let target_skills_dir = user_home.join(manifest.skills_rel);
+        let installed = agent_root.exists();
+        let mut synced = 0;
+
+        if installed {
+            for skill in &skills {
+                let dst = target_skills_dir.join(skill);
+                if dst.exists() || fs::symlink_metadata(&dst).is_ok() {
+                    synced += 1;
+                    if let Some(list) = skill_agents.get_mut(skill) {
+                        list.push(manifest.id.to_owned());
+                    }
+                }
+            }
+        }
+
+        agents.push(AgentStatusItem {
+            id: manifest.id.to_owned(),
+            display_name: manifest.display_name.to_owned(),
+            skills_dir: target_skills_dir.display().to_string(),
+            installed,
+            synced_skills: synced,
+        });
+    }
+
+    Ok(AgentInspection {
+        agents,
+        skill_agents,
+    })
+}
+
 /// Non-invasively symlink every skill under `skills_dir` into each installed agent's skills dir.
 pub fn reconcile_agents(
     user_home: &Path,

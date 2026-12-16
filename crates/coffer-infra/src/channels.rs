@@ -29,6 +29,63 @@ pub struct BridgeOutboundMessage {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelegramChannelConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub bot_token_secret: String,
+    #[serde(default)]
+    pub allowed_chat_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalBridgeConfig {
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelsConfigFile {
+    #[serde(default)]
+    pub telegram: TelegramChannelConfig,
+    #[serde(default)]
+    pub bridge: Vec<ExternalBridgeConfig>,
+}
+
+pub fn load_channels_config(
+    vault_dir: &std::path::Path,
+) -> Result<ChannelsConfigFile, ChannelError> {
+    let path = vault_dir.join("channels.toml");
+    if !path.exists() {
+        return Ok(ChannelsConfigFile::default());
+    }
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|e| ChannelError::Transport(format!("read channels.toml: {e}")))?;
+    toml::from_str(&raw).map_err(|e| ChannelError::Transport(format!("parse channels.toml: {e}")))
+}
+
+pub fn save_channels_config(
+    vault_dir: &std::path::Path,
+    cfg: &ChannelsConfigFile,
+) -> Result<(), ChannelError> {
+    std::fs::create_dir_all(vault_dir)
+        .map_err(|e| ChannelError::Transport(format!("create vault dir: {e}")))?;
+    let rendered = toml::to_string_pretty(cfg)
+        .map_err(|e| ChannelError::Transport(format!("serialize channels.toml: {e}")))?;
+    std::fs::write(vault_dir.join("channels.toml"), rendered)
+        .map_err(|e| ChannelError::Transport(format!("write channels.toml: {e}")))?;
+    Ok(())
+}
+
 /// Minimal outbound-only Telegram Bot API client (zero inbound ports required).
 pub struct TelegramClient {
     token: String,

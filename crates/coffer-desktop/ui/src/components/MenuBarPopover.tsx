@@ -1,136 +1,231 @@
-import { ArrowUpRight, Fingerprint, Upload } from "lucide-react";
-import type { PendingApproval, RemoteSessionItem, StatusSnapshot, UsageSummary } from "../types";
-
-interface Props {
-  status: StatusSnapshot | null;
-  usage: UsageSummary | null;
-  approvals: PendingApproval[];
-  sessions: RemoteSessionItem[];
-  onResolve: (id: string, approved: boolean) => void;
-  onVaultPush: () => void;
-  onClose: () => void;
-}
+import {
+  ArrowUpFromLine,
+  Check,
+  Copy,
+  Fingerprint,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { api } from "../api";
+import type {
+  PendingApproval,
+  RemoteSessionItem,
+  StatusSnapshot,
+  ThemeMode,
+  UsageSummary,
+} from "../types";
+import { AgentBrandIcon, CofferEmblem } from "./BrandIcons";
+import { formatNumber } from "./UiPrimitives";
 
 export function MenuBarPopover({
   status,
   usage,
   approvals,
   sessions,
-  onResolve,
-  onVaultPush,
+  theme,
   onClose,
-}: Props) {
-  const totalTok = (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
-  const hitPct = Math.round(usage?.cache_hit_ratio_pct ?? 0);
+  onRefresh,
+  onVaultPush,
+  onToast,
+}: {
+  status: StatusSnapshot | null;
+  usage: UsageSummary | null;
+  approvals: PendingApproval[];
+  sessions: RemoteSessionItem[];
+  theme: ThemeMode;
+  onClose: () => void;
+  onRefresh: () => Promise<void>;
+  onVaultPush: () => Promise<void>;
+  onToast: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  async function resolveApproval(id: string, approved: boolean) {
+    const res = await api(`/v1/approvals/${encodeURIComponent(id)}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ approved }),
+    });
+    if (res.ok) {
+      onToast(approved ? "Approved with Touch ID grant" : "Denied destructive call");
+      await onRefresh();
+    } else {
+      onToast(res.error?.message ?? "Failed to resolve approval", "err");
+    }
+  }
+
+  const totalTokens = (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
+  const cachePct = Math.min(100, Math.max(0, usage?.cache_hit_ratio_pct ?? 0));
 
   return (
-    <div className="popover-overlay" role="dialog" aria-label="Coffer Menu Bar">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <strong style={{ fontSize: 13.5 }}>Coffer</strong>
-          <span className={`badge ${status?.daemon_running ? "emerald" : "red"}`}>
-            {status?.daemon_running ? "Running" : "Offline"}
-          </span>
+    <div className="menubar-anchor" role="dialog" aria-label="Coffer Menu Bar">
+      {/* Header */}
+      <div className="card-row">
+        <div className="card-head" style={{ gap: 9 }}>
+          <CofferEmblem size={22} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", gap: 7 }}>
+              Coffer Control
+              <span
+                className={`status-dot ${status?.daemon_running ? "healthy" : "offline"}`}
+                title={status?.daemon_running ? "Daemon healthy" : "Daemon offline"}
+              />
+            </div>
+            <div className="card-sub mono" style={{ fontSize: 11 }}>
+              {status?.daemon_running ? `v${status.version} · Proxy :38471` : "Daemon offline"}
+            </div>
+          </div>
         </div>
-        <button className="btn sm" onClick={onClose}>
-          Esc
+        <button type="button" className="btn ghost icon-only" aria-label="Close menu bar" onClick={onClose}>
+          <X size={15} />
         </button>
       </div>
-      <div className="row-sub" style={{ marginTop: 4, marginBottom: 12 }}>
-        {usage?.requests ?? 0} reqs · {totalTok.toLocaleString()} tokens · {hitPct}% cache hit
+
+      {/* Live Proxy Metrics */}
+      <div
+        style={{
+          padding: "10px 12px",
+          borderRadius: 12,
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 7,
+        }}
+      >
+        <div className="card-row" style={{ fontSize: 12 }}>
+          <span style={{ color: "var(--text-muted)" }}>Today Proxy</span>
+          <span className="mono" style={{ fontWeight: 650 }}>
+            {formatNumber(totalTokens)} tok ·{" "}
+            <span style={{ color: "var(--emerald)" }}>{cachePct.toFixed(0)}% cache</span>
+          </span>
+        </div>
+        <div className="cache-bar-track">
+          <div className="cache-bar-fill" style={{ width: `${Math.max(cachePct, totalTokens > 0 ? 5 : 0)}%` }} />
+        </div>
       </div>
 
-      {approvals.length > 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
-          {approvals.map((apr) => (
-            <div key={apr.id} className="approval-card">
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--amber-fg)" }}>
-                Touch ID Approval Required ({apr.id})
+      {/* Touch ID Approval Inbox */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="card-row">
+          <span className="section-title" style={{ margin: 0 }}>
+            Approval Inbox ({approvals.length})
+          </span>
+          {approvals.length > 0 && <span className="badge amber">Touch ID Required</span>}
+        </div>
+
+        {approvals.length === 0 ? (
+          <div
+            style={{
+              padding: "12px",
+              borderRadius: 12,
+              background: "var(--bg-surface)",
+              border: "1px solid var(--border)",
+              display: "flex",
+              alignItems: "center",
+              gap: 9,
+              color: "var(--text-muted)",
+              fontSize: 12.5,
+            }}
+          >
+            <ShieldCheck size={16} style={{ color: "var(--emerald)" }} />
+            No pending destructive approvals.
+          </div>
+        ) : (
+          approvals.map((item) => (
+            <div key={item.id} className="approval-card">
+              <div style={{ display: "flex", gap: 11, alignItems: "flex-start", minWidth: 0 }}>
+                <div className="touchid-ring" aria-hidden="true">
+                  <Fingerprint size={18} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span className="mono" style={{ fontWeight: 700, fontSize: 12.5 }}>
+                      {item.tool}
+                    </span>
+                    <span className="badge amber">{item.env.toUpperCase()}</span>
+                  </div>
+                  <div
+                    className="mono wrap-anywhere"
+                    style={{
+                      fontSize: 11.5,
+                      color: "var(--text-secondary)",
+                      marginTop: 4,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    {item.summary}
+                  </div>
+                  <div className="mono wrap-anywhere" style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 4 }}>
+                    sha256: {item.target_digest.slice(0, 16)}…
+                  </div>
+                </div>
               </div>
-              <div className="mono" style={{ marginTop: 4 }}>
-                {apr.tool} ({apr.env})
-              </div>
-              <div className="mono row-sub">{apr.summary}</div>
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
                 <button
-                  className="btn sm"
-                  onClick={() => onResolve(apr.id, false)}
-                  style={{ flex: 1, justifyContent: "center" }}
+                  type="button"
+                  className="btn danger sm"
+                  onClick={() => resolveApproval(item.id, false)}
                 >
                   Deny
                 </button>
                 <button
-                  className="btn sm primary"
-                  onClick={() => onResolve(apr.id, true)}
-                  style={{ flex: 2, justifyContent: "center" }}
+                  type="button"
+                  className="btn primary sm"
+                  onClick={() => resolveApproval(item.id, true)}
                 >
-                  <Fingerprint size={14} /> Approve
+                  <Check size={13} /> Approve (Touch ID)
                 </button>
               </div>
             </div>
-          ))}
-        </div>
-      ) : (
-        <div
-          className="row-sub"
-          style={{
-            padding: "9px 11px",
-            borderRadius: 8,
-            background: "var(--bg-subtle)",
-            marginBottom: 12,
-          }}
-        >
-          No pending Touch ID approvals.
-        </div>
-      )}
-
-      <div className="section-label" style={{ marginTop: 4 }}>
-        Recent Remote Sessions
+          ))
+        )}
       </div>
-      {sessions.length === 0 ? (
-        <div className="row-sub" style={{ padding: "6px 2px" }}>
-          No remote sessions recorded yet.
-        </div>
-      ) : (
+
+      {/* Recent Remote Sessions */}
+      {sessions.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {sessions.map((s) => (
+          <span className="section-title" style={{ margin: 0 }}>
+            Recent Sessions
+          </span>
+          {sessions.slice(0, 3).map((s) => (
             <div
               key={s.id}
+              className="card-row"
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "7px 9px",
-                borderRadius: 8,
-                background: "var(--bg-subtle)",
+                padding: "8px 10px",
+                borderRadius: 10,
+                background: "var(--bg-surface)",
+                border: "1px solid var(--border)",
               }}
             >
-              <div>
-                <div style={{ fontSize: 12.5, fontWeight: 550 }}>
-                  {s.source} · {s.title}
-                </div>
-                <div className="mono row-sub">{s.cwd}</div>
+              <div className="card-head" style={{ gap: 8 }}>
+                <AgentBrandIcon agentId={s.agent} theme={theme} size={16} />
+                <span style={{ fontSize: 12.5, fontWeight: 500 }} className="wrap-anywhere">
+                  {s.title || s.native_session_id}
+                </span>
               </div>
-              <ArrowUpRight size={14} color="var(--text-secondary)" />
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => {
+                  const cmd = `coffer resume ${s.id}`;
+                  navigator.clipboard?.writeText(cmd).catch(() => {});
+                  onToast(`Copied: ${cmd}`);
+                }}
+              >
+                <Copy size={12} />
+              </button>
             </div>
           ))}
         </div>
       )}
 
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginTop: 12,
-          paddingTop: 10,
-          borderTop: "1px solid var(--border)",
-        }}
-      >
-        <button className="btn sm" onClick={onVaultPush}>
-          <Upload size={12} /> Vault Push
+      {/* Footer Actions */}
+      <div className="card-row" style={{ paddingTop: 6, borderTop: "1px solid var(--border)" }}>
+        <span className="card-sub mono" style={{ fontSize: 11 }}>
+          {status?.secret_count ?? 0} encrypted secrets
+        </span>
+        <button type="button" className="btn sm" onClick={onVaultPush}>
+          <ArrowUpFromLine size={12} /> Vault Push
         </button>
-        <span className="row-sub">{status?.security_tier ?? "unknown"}</span>
       </div>
     </div>
   );

@@ -124,6 +124,42 @@ pub fn vault_pull(vault_dir: &Path) -> Result<VaultGitOutcome, VaultGitError> {
     })
 }
 
+/// Read the configured `origin` remote URL (if initialized and present).
+pub fn get_remote_url(vault_dir: &Path) -> Option<String> {
+    if !vault_dir.join(".git").exists() {
+        return None;
+    }
+    run_git(vault_dir, &["remote", "get-url", "origin"])
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+/// Set or update the `origin` remote URL for the vault Git repository.
+pub fn set_remote_url(vault_dir: &Path, url: &str) -> Result<VaultGitOutcome, VaultGitError> {
+    init_local(vault_dir)?;
+    let trimmed = url.trim();
+    let remotes = run_git(vault_dir, &["remote"])?;
+    let has_origin = remotes.lines().any(|r| r.trim() == "origin");
+    if trimmed.is_empty() {
+        if has_origin {
+            run_git(vault_dir, &["remote", "remove", "origin"])?;
+        }
+        return Ok(VaultGitOutcome {
+            changed: has_origin,
+            detail: "cleared origin remote".to_owned(),
+        });
+    }
+    if has_origin {
+        run_git(vault_dir, &["remote", "set-url", "origin", trimmed])?;
+    } else {
+        run_git(vault_dir, &["remote", "add", "origin", trimmed])?;
+    }
+    Ok(VaultGitOutcome {
+        changed: true,
+        detail: format!("configured origin remote: {trimmed}"),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
