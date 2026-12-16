@@ -1,4 +1,5 @@
-//! Pure CJK-aware BM25 tool ranker (zero I/O, deterministic tie-breaking).
+//! Pure CJK-aware BM25 tool ranker with camelCase splitting, light stemming,
+//! field weighting, and compact developer synonym expansion (zero I/O).
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,7 +18,32 @@ pub struct Bm25Hit {
     pub score: f64,
 }
 
-/// Tokenize ASCII words (lowercased, split on non-alphanumeric) and CJK unigrams + bigrams.
+const SYNONYMS: &[(&str, &[&str])] = &[
+    ("ticket", &["issue", "jira"]),
+    ("bug", &["issue"]),
+    ("crash", &["issue", "bug"]),
+    ("pr", &["pull", "request"]),
+    ("mr", &["pull", "request", "merge"]),
+    ("repo", &["repository", "github"]),
+    ("email", &["mail", "gmail", "message"]),
+    ("mail", &["email", "gmail"]),
+    ("meeting", &["event", "calendar"]),
+    ("schedule", &["create", "event", "calendar"]),
+    ("ci", &["workflow", "job", "action"]),
+    ("pipeline", &["workflow", "job"]),
+    ("doc", &["document", "file", "page"]),
+    ("folder", &["directory", "drive"]),
+    ("db", &["database", "sql", "query"]),
+    ("diff", &["review", "pull", "request"]),
+    ("fold", &["merge"]),
+    ("history", &["search", "list", "log"]),
+    ("工单", &["issue", "ticket", "jira"]),
+    ("邮件", &["email", "gmail", "message"]),
+    ("会议", &["event", "calendar"]),
+    ("代码", &["code", "repository"]),
+];
+
+/// Tokenize ASCII words (splitting camelCase & punctuation, light stemming) and CJK unigrams/bigrams.
 #[must_use]
 pub fn tokenize_cjk(input: &str) -> Vec<String> {
     let mut tokens = Vec::new();
@@ -27,6 +53,9 @@ pub fn tokenize_cjk(input: &str) -> Vec<String> {
     for ch in input.chars() {
         if ch.is_ascii_alphanumeric() {
             flush_cjk(&mut cjk_run, &mut tokens);
+            if ch.is_ascii_uppercase() && !ascii_buf.is_empty() {
+                flush_ascii(&mut ascii_buf, &mut tokens);
+            }
             ascii_buf.push(ch.to_ascii_lowercase());
         } else if is_cjk(ch) {
             flush_ascii(&mut ascii_buf, &mut tokens);
@@ -42,9 +71,49 @@ pub fn tokenize_cjk(input: &str) -> Vec<String> {
 }
 
 fn flush_ascii(buf: &mut String, out: &mut Vec<String>) {
-    if !buf.is_empty() {
-        out.push(std::mem::take(buf));
+    if buf.is_empty() {
+        return;
     }
+    let word = std::mem::take(buf);
+    let stemmed = light_stem(&word);
+    out.push(stemmed);
+}
+
+fn light_stem(word: &str) -> String {
+    if word.len() <= 3 {
+        return word.to_owned();
+    }
+    if let Some(stem) = word.strip_suffix("ies")
+        && stem.len() >= 2
+    {
+        return format!("{stem}y");
+    }
+    if let Some(stem) = word.strip_suffix("ing")
+        && stem.len() >= 3
+    {
+        return stem.to_owned();
+    }
+    if let Some(stem) = word.strip_suffix("es")
+        && stem.len() >= 3
+        && (stem.ends_with("ch")
+            || stem.ends_with("sh")
+            || stem.ends_with('s')
+            || stem.ends_with('x'))
+    {
+        return stem.to_owned();
+    }
+    if let Some(stem) = word.strip_suffix('s')
+        && !word.ends_with("ss")
+        && stem.len() >= 3
+    {
+        return stem.to_owned();
+    }
+    if let Some(stem) = word.strip_suffix("ed")
+        && stem.len() >= 3
+    {
+        return stem.to_owned();
+    }
+    word.to_owned()
 }
 
 fn flush_cjk(run: &mut Vec<char>, out: &mut Vec<String>) {
@@ -72,18 +141,42 @@ fn is_cjk(ch: char) -> bool {
     )
 }
 
-/// Rank documents against `query` using Okapi BM25, returning up to `limit` positive hits.
+fn expand_query_terms(query: &str) -> Vec<(String, f64)> {
+    let base = tokenize_cjk(query);
+    let mut weighted: Vec<(String, f64)> = base.iter().map(|t| (t.clone(), 1.0)).collect();
+    for term in &base {
+        for &(key, alts) in SYNONYMS {
+            if term == key {
+                for &alt in alts {
+                    weighted.push((light_stem(alt), 0.75));
+                }
+            }
+        }
+    }
+    weighted
+}
+
+/// Rank documents against `query` using Okapi BM25 with identifier boost & synonym expansion.
 #[must_use]
 pub fn rank_bm25(docs: &[Bm25Document], query: &str, limit: usize) -> Vec<Bm25Hit> {
     if docs.is_empty() || limit == 0 {
         return Vec::new();
     }
-    let query_terms: Vec<String> = tokenize_cjk(query);
+    let query_terms = expand_query_terms(query);
     if query_terms.is_empty() {
         return Vec::new();
     }
 
-    let tokenized: Vec<Vec<String>> = docs.iter().map(|d| tokenize_cjk(&d.text)).collect();
+    let tokenized: Vec<Vec<String>> = docs
+        .iter()
+        .map(|d| {
+            let mut terms = tokenize_cjk(&d.id);
+            let id_boost = terms.clone();
+            terms.extend(id_boost);
+            terms.extend(tokenize_cjk(&d.text));
+            terms
+        })
+        .collect();
     let total_docs = docs.len() as f64;
     let avg_dl = tokenized.iter().map(Vec::len).sum::<usize>() as f64 / total_docs;
 
@@ -103,7 +196,7 @@ pub fn rank_bm25(docs: &[Bm25Document], query: &str, limit: usize) -> Vec<Bm25Hi
             *tf.entry(term.as_str()).or_insert(0) += 1;
         }
         let mut score = 0.0;
-        for q in &query_terms {
+        for (q, weight) in &query_terms {
             let Some(&freq) = tf.get(q.as_str()) else {
                 continue;
             };
@@ -111,7 +204,7 @@ pub fn rank_bm25(docs: &[Bm25Document], query: &str, limit: usize) -> Vec<Bm25Hi
             let idf = ((total_docs - n_q + 0.5) / (n_q + 0.5) + 1.0).ln();
             let f = freq as f64;
             let denom = f + K1 * (1.0 - B + B * (dl / avg_dl.max(1.0)));
-            score += idf * (f * (K1 + 1.0) / denom);
+            score += weight * idf * (f * (K1 + 1.0) / denom);
         }
         if score > 0.0 {
             hits.push(Bm25Hit {
@@ -131,11 +224,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ranks_english_and_chinese_queries_accurately() {
+    fn ranks_english_synonyms_and_chinese_queries_accurately() {
         let docs = vec![
             Bm25Document {
-                id: "jira:get_issue".to_owned(),
-                text: "jira get_issue 查询 Jira 工单详情 issue details".to_owned(),
+                id: "jira:create_issue".to_owned(),
+                text: "jira create_issue Create a new Jira issue".to_owned(),
             },
             Bm25Document {
                 id: "github:list_prs".to_owned(),
@@ -147,8 +240,8 @@ mod tests {
             },
         ];
 
-        let en_hits = rank_bm25(&docs, "github pull requests", 3);
-        assert_eq!(en_hits[0].id, "github:list_prs");
+        let syn_hits = rank_bm25(&docs, "create a jira ticket", 3);
+        assert_eq!(syn_hits[0].id, "jira:create_issue");
 
         let zh_hits = rank_bm25(&docs, "删除工单", 3);
         assert_eq!(zh_hits[0].id, "jira:delete_issue");
