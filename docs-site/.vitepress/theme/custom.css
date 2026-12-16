@@ -1,7 +1,0 @@
-/* Coffer docs theme. Tokens first, then the page frame, the article, and the
-   widgets (search, drawer, 404). Compare against the "7 · Docs site" canvas. */
-@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
-@import "./styles/tokens.css";
-@import "./styles/frame.css";
-@import "./styles/doc.css";
-@import "./styles/widgets.css";

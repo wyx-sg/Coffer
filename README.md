@@ -12,7 +12,7 @@ Coffer gives your local AI coding agents shared tools, encrypted credentials, a 
 
 ## Core Principles
 
-Read the full constitution in [docs-site/architecture/principles.md](./docs-site/architecture/principles.md) and UI/UX bar in [docs-site/architecture/design-principles.md](./docs-site/architecture/design-principles.md):
+Read the full constitution in [docs/architecture/principles.md](./docs/architecture/principles.md), UI/UX bar in [docs/architecture/design-principles.md](./docs/architecture/design-principles.md), and architecture spec in [docs/architecture/v2-blueprint.md](./docs/architecture/v2-blueprint.md):
 
 1. **Local-First, Always** — No Coffer cloud, no account. Back up and migrate with your own Git repo (`coffer vault push / pull / init --from`).
 2. **Capabilities, Never Keys** — `secret://<name>` credentials are encrypted with `XChaCha20-Poly1305` + `HKDF-SHA256` + AAD, injected strictly in memory, and guarded by macOS Touch ID destination binding.
