@@ -6,11 +6,17 @@ use std::path::{Path, PathBuf};
 
 /// Default Coffer home directory.
 /// Debug builds isolate state to `~/.coffer-v2` so they never collide with daily `v0.x`.
+/// Release builds resolve the true user home via `getpwuid_r(getuid())` (never trusting `$HOME`).
 #[must_use]
 pub fn default_coffer_home() -> PathBuf {
-    let base = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let base = if cfg!(debug_assertions) {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .or_else(|| crate::platform_security::hardened_user_home().ok())
+            .unwrap_or_else(|| PathBuf::from("."))
+    } else {
+        crate::platform_security::hardened_user_home().unwrap_or_else(|_| PathBuf::from("."))
+    };
     if cfg!(debug_assertions) {
         base.join(".coffer-v2")
     } else {

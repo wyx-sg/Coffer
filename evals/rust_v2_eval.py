@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Black-box evaluation harness for Coffer v2 Rust binary.
+
+Zero Python `from coffer...` imports: drives the compiled Rust `coffer` binary
+over its real Unix Domain Socket against the 285-tool catalog and computes:
+  1. Top-3 discovery recall (CJK + English) via `coffer tool search --json`
+  2. Real CLI-over-UDS p50 latency (ms)
+  3. 5-turn mixed-session Equivalent Uncached Token Cost comparing:
+     - mcp-full-285  (all 285 schemas every turn)
+     - mcp-tiering-50 (top-50 + Turn-2 dynamic promotion cache invalidation)
+     - cli-first-2hop (constant ~80-token coffer-guide skill + on-demand CLI)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CATALOG_PATH = ROOT / "evals" / "datasets" / "tool_search_catalog.jsonl"
+SEARCH_PATH = ROOT / "evals" / "datasets" / "tool_search.jsonl"
+COFFER_BIN = ROOT / "target" / "debug" / "coffer"
+
+CACHE_WRITE_MULT = 1.25
+CACHE_READ_MULT = 0.10
+
+
+def est_tokens(text: str) -> int:
+    return max(1, len(text) // 4)
+
+
+def write_catalog_as_toml(catalog: list[dict], http_tools_dir: pathlib.Path) -> int:
+    http_tools_dir.mkdir(parents=True, exist_ok=True)
+    grouped: dict[str, list[dict]] = {}
+    for item in catalog:
+        full_name = item.get("name", "")
+        if "__" in full_name:
+            group, tool_name = full_name.split("__", 1)
+        elif ":" in full_name:
+            group, tool_name = full_name.split(":", 1)
+        else:
+            group, tool_name = "default", full_name
+        grouped.setdefault(group, []).append(
+            {
+                "name": tool_name,
+                "description": item.get("description", ""),
+            }
+        )
+
+    for group, tools in grouped.items():
+        lines = [
+            "[group]",
+            f"name = {json.dumps(group)}",
+            'base_url = "https://eval.local"',
+            "",
+        ]
+        for t in tools:
+            lines.extend(
+                [
+                    "[[tool]]",
+                    f"name = {json.dumps(t['name'])}",
+                    'method = "GET"',
+                    'path = "/eval"',
+                    f"description = {json.dumps(t['description'])}",
+                    "",
+                ]
+            )
+        (http_tools_dir / f"{group}.toml").write_text("\n".join(lines), encoding="utf-8")
+    return len(catalog)
+
+
+def equivalent_5_turn_cost(
+    schema_tokens: int,
+    *,
+    invalidates_cache_on_turn5: bool = False,
+    on_demand_search_tokens: int = 0,
+) -> float:
+    """Model a 5-turn mixed coding session (4 non-tool turns + 1 tool turn)."""
+    # Turn 1 writes prefix to Prompt Cache; Turns 2-4 read from cache.
+    cost = schema_tokens * CACHE_WRITE_MULT + 3 * (schema_tokens * CACHE_READ_MULT)
+    if invalidates_cache_on_turn5:
+        cost += (schema_tokens + 600) * CACHE_WRITE_MULT
+    else:
+        cost += schema_tokens * CACHE_READ_MULT + on_demand_search_tokens
+    return round(cost, 1)
+
+
+def main() -> int:
+    if not COFFER_BIN.exists():
+        print(f"ERROR: build `{COFFER_BIN}` first (`cargo build`)", file=sys.stderr)
+        return 1
+
+    catalog = [json.loads(line) for line in CATALOG_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+    queries = [json.loads(line) for line in SEARCH_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    full_schema_tokens = sum(est_tokens(json.dumps(t)) for t in catalog)
+    tier50_schema_tokens = sum(est_tokens(json.dumps(t)) for t in catalog[:50])
+    cli_guide_tokens = 85
+
+    with tempfile.TemporaryDirectory(prefix="coffer-v2-eval-") as tmp:
+        env = os.environ.copy()
+        env["HOME"] = tmp
+        http_tools_dir = pathlib.Path(tmp) / ".coffer-v2" / "vault" / "http-tools"
+        count = write_catalog_as_toml(catalog, http_tools_dir)
+
+        daemon = subprocess.Popen(
+            [str(COFFER_BIN), "daemon"],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            sock = pathlib.Path(tmp) / ".coffer-v2" / "run" / "daemon.sock"
+            for _ in range(80):
+                if sock.exists():
+                    break
+                time.sleep(0.025)
+
+            hits_at_3 = 0
+            latencies_ms: list[float] = []
+            for q in queries:
+                expected_raw = q.get("expected_tool") or q.get("expected") or []
+                if isinstance(expected_raw, str):
+                    expected_list = [expected_raw]
+                else:
+                    expected_list = list(expected_raw)
+                expected_uids = {item.replace("__", ":", 1) for item in expected_list}
+                t0 = time.perf_counter()
+                proc = subprocess.run(
+                    [str(COFFER_BIN), "tool", "search", q["query"], "--limit", "3", "--json"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+                data = json.loads(proc.stdout)
+                returned = {h["name"] for h in data.get("hits", [])}
+                if expected_uids & returned:
+                    hits_at_3 += 1
+        finally:
+            daemon.terminate()
+            daemon.wait(timeout=5)
+
+    recall3 = (hits_at_3 / len(queries)) * 100.0 if queries else 0.0
+    p50_ms = statistics.median(latencies_ms) if latencies_ms else 0.0
+
+    cost_full = equivalent_5_turn_cost(full_schema_tokens)
+    cost_tier = equivalent_5_turn_cost(tier50_schema_tokens, invalidates_cache_on_turn5=True)
+    cost_cli = equivalent_5_turn_cost(cli_guide_tokens, on_demand_search_tokens=420)
+
+    report = {
+        "catalog_tools": count,
+        "queries_evaluated": len(queries),
+        "rust_bm25_recall_at_3_pct": round(recall3, 1),
+        "cli_over_uds_p50_ms": round(p50_ms, 2),
+        "turn1_schema_tokens": {
+            "mcp_full_285": full_schema_tokens,
+            "mcp_tiering_50": tier50_schema_tokens,
+            "cli_first_2hop": cli_guide_tokens,
+        },
+        "mixed_5turn_equivalent_uncached_cost": {
+            "mcp_full_285": cost_full,
+            "mcp_tiering_50": cost_tier,
+            "cli_first_2hop": cost_cli,
+            "cli_vs_full_savings_pct": round((1.0 - cost_cli / cost_full) * 100.0, 1),
+            "cli_vs_tiering_savings_pct": round((1.0 - cost_cli / cost_tier) * 100.0, 1),
+        },
+    }
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

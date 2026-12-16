@@ -6,6 +6,7 @@ pub mod channels;
 pub mod env_hardening;
 pub mod http_tools;
 pub mod paths;
+pub mod platform_security;
 pub mod policy_store;
 pub mod proxy;
 pub mod reconciler;
