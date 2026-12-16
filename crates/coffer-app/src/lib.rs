@@ -11,11 +11,12 @@ pub trait EnvironmentPort {
 
 /// Assemble a status snapshot from the injected environment port.
 #[must_use]
-pub fn collect_status(env: &dyn EnvironmentPort) -> StatusSnapshot {
+pub fn collect_status(env: &dyn EnvironmentPort, secret_count: usize) -> StatusSnapshot {
     StatusSnapshot {
-        version: env!("CARGO_PKG_VERSION"),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
         home_dir: env.home_dir(),
         security_tier: env.security_tier(),
         daemon_running: env.daemon_reachable(),
+        secret_count,
     }
 }

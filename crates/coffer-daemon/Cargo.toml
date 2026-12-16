@@ -6,9 +6,19 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+axum.workspace = true
 coffer-app = { path = "../coffer-app" }
+coffer-domain = { path = "../coffer-domain" }
 coffer-infra = { path = "../coffer-infra" }
 coffer-ipc = { path = "../coffer-ipc" }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 
 [lints]
 workspace = true

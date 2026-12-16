@@ -1,0 +1,147 @@
+//! Git CLI wrapper for `~/.coffer/vault/` backup and machine migration
+//! (`coffer vault push`, `coffer vault pull`, `coffer init --from <git-url>`).
+
+use std::path::Path;
+use std::process::Command;
+
+use thiserror::Error;
+
+use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
+
+#[derive(Debug, Error)]
+pub enum VaultGitError {
+    #[error("failed to execute git: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("git command failed ({code}): {stderr}")]
+    GitFailed { code: i32, stderr: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VaultGitOutcome {
+    pub changed: bool,
+    pub detail: String,
+}
+
+fn git_cmd(cwd: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(cwd);
+    for var in STRIPPED_PROXY_ENV_VARS {
+        cmd.env_remove(var);
+    }
+    cmd
+}
+
+fn run_git(cwd: &Path, args: &[&str]) -> Result<String, VaultGitError> {
+    let output = git_cmd(cwd).args(args).output()?;
+    if !output.status.success() {
+        return Err(VaultGitError::GitFailed {
+            code: output.status.code().unwrap_or(-1),
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// Initialize `~/.coffer/vault` as a local Git repository if not already initialized.
+pub fn init_local(vault_dir: &Path) -> Result<VaultGitOutcome, VaultGitError> {
+    if vault_dir.join(".git").exists() {
+        return Ok(VaultGitOutcome {
+            changed: false,
+            detail: "vault git repository already initialized".to_owned(),
+        });
+    }
+    std::fs::create_dir_all(vault_dir)?;
+    run_git(vault_dir, &["init", "-b", "main"])?;
+    Ok(VaultGitOutcome {
+        changed: true,
+        detail: "initialized local vault git repository".to_owned(),
+    })
+}
+
+/// Clone an existing vault repository into `vault_dir` for new-machine migration.
+pub fn init_from_remote(
+    vault_dir: &Path,
+    remote_url: &str,
+) -> Result<VaultGitOutcome, VaultGitError> {
+    let parent = vault_dir.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let target = vault_dir.to_string_lossy();
+    run_git(parent, &["clone", remote_url, target.as_ref()])?;
+    Ok(VaultGitOutcome {
+        changed: true,
+        detail: format!("cloned vault from {remote_url}"),
+    })
+}
+
+/// Stage local vault changes, commit if dirty, and push to `origin` if configured.
+pub fn vault_push(vault_dir: &Path) -> Result<VaultGitOutcome, VaultGitError> {
+    init_local(vault_dir)?;
+    run_git(vault_dir, &["add", "-A"])?;
+    let status = run_git(vault_dir, &["status", "--porcelain"])?;
+    let mut committed = false;
+    if !status.is_empty() {
+        run_git(
+            vault_dir,
+            &[
+                "-c",
+                "user.name=Coffer",
+                "-c",
+                "user.email=coffer@local",
+                "commit",
+                "-m",
+                "chore(vault): backup snapshot",
+            ],
+        )?;
+        committed = true;
+    }
+
+    let remotes = run_git(vault_dir, &["remote"])?;
+    if remotes.lines().any(|r| r.trim() == "origin") {
+        run_git(vault_dir, &["push", "-u", "origin", "HEAD"])?;
+        Ok(VaultGitOutcome {
+            changed: committed,
+            detail: "pushed vault snapshot to origin".to_owned(),
+        })
+    } else {
+        Ok(VaultGitOutcome {
+            changed: committed,
+            detail: if committed {
+                "committed local vault snapshot (no origin remote configured)".to_owned()
+            } else {
+                "vault clean (no origin remote configured)".to_owned()
+            },
+        })
+    }
+}
+
+/// Fast-forward pull updates from `origin`.
+pub fn vault_pull(vault_dir: &Path) -> Result<VaultGitOutcome, VaultGitError> {
+    let out = run_git(vault_dir, &["pull", "--ff-only"])?;
+    let changed = !out.contains("Already up to date");
+    Ok(VaultGitOutcome {
+        changed,
+        detail: out,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn init_local_and_push_commits_snapshot() {
+        let dir = std::env::temp_dir().join(format!("coffer-git-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("README.md"), "vault\n").unwrap();
+
+        let init = init_local(&dir).unwrap();
+        assert!(init.changed);
+        let push = vault_push(&dir).unwrap();
+        assert!(push.changed);
+        let push2 = vault_push(&dir).unwrap();
+        assert!(!push2.changed);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

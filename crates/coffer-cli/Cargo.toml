@@ -10,10 +10,18 @@ name = "coffer"
 path = "src/main.rs"
 
 [dependencies]
+clap.workspace = true
 coffer-app = { path = "../coffer-app" }
+coffer-daemon = { path = "../coffer-daemon" }
 coffer-domain = { path = "../coffer-domain" }
 coffer-infra = { path = "../coffer-infra" }
 coffer-ipc = { path = "../coffer-ipc" }
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true
