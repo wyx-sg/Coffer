@@ -59,10 +59,6 @@
     2880,
     1800
   ],
-  "en/dark/home-memory": [
-    2880,
-    1800
-  ],
   "en/dark/home-model-providers": [
     2880,
     1800
@@ -164,10 +160,6 @@
     1800
   ],
   "en/light/home-mcp-servers": [
-    2880,
-    1800
-  ],
-  "en/light/home-memory": [
     2880,
     1800
   ],
@@ -275,10 +267,6 @@
     2880,
     1800
   ],
-  "zh/dark/home-memory": [
-    2880,
-    1800
-  ],
   "zh/dark/home-model-providers": [
     2880,
     1800
@@ -380,10 +368,6 @@
     1800
   ],
   "zh/light/home-mcp-servers": [
-    2880,
-    1800
-  ],
-  "zh/light/home-memory": [
     2880,
     1800
   ],

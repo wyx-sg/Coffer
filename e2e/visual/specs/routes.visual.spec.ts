@@ -36,7 +36,6 @@ const ROUTES: RouteCase[] = [
   { name: "skills", path: "/skills" },
   { name: "clis", path: "/clis" },
   { name: "knowledge", path: "/knowledge" },
-  { name: "memory", path: "/memory" },
   { name: "secrets", path: "/secrets" },
   { name: "activity", path: "/activity" },
   {
@@ -210,7 +209,6 @@ const AGENT_TABS = [
   ["plugins", "/plugins"],
   ["hooks", "/hooks"],
   ["config", "/config"],
-  ["memory", "/memory"],
   ["sessions", "/sessions"],
 ] as const;
 

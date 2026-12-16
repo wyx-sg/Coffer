@@ -244,7 +244,6 @@ coffer uninstall
 
 - 每个智能体配置里 Coffer 的 MCP 条目和模型路由；
 - 它投递到智能体技能目录里的技能链接；
-- 它为[记忆](/zh/guides/memory)给每个智能体加的会话开始钩子；
 - 开机自启动；
 - `~/.coffer/bin` 里的命令行工具，以及安装脚本加到 shell 配置文件里的 `PATH` 行；
 - `Coffer.app`，它会把自己移到废纸篓。
@@ -259,7 +258,7 @@ coffer uninstall
 
 ## 实验功能 {#experimental-features}
 
-每个构建都带有同样的能力。其中三项属于实验功能——知识、记忆和定时任务——无论稳定版还是源码构建，一开始都是关闭的。同步和模型提供商是常规功能，始终开启。在设置 → 功能中开启。见[实验功能](/zh/guides/experimental-features)。
+每个构建都带有同样的能力。其中两项属于实验功能——知识和定时任务——无论稳定版还是源码构建，一开始都是关闭的。同步和模型提供商是常规功能，始终开启。在设置 → 功能中开启。见[实验功能](/zh/guides/experimental-features)。
 
 ## 下一步 {#next-steps}
 

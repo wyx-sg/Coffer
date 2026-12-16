@@ -185,7 +185,7 @@ acceptance(
       await page.goto("/agents/codex/mcp-servers");
 
       // Six tabs in the strip, no counts, no Model tab (the model is a section
-      // of Overview); Plugins and Memory sit behind More.
+      // of Overview); Plugins sits behind More.
       const tabs = page.getByRole("tab");
       await expect(tabs).toHaveCount(6);
       expect(await tabs.allTextContents()).toEqual([
@@ -209,7 +209,7 @@ acceptance(
         await expect(page).toHaveURL(new RegExp(`/agents/codex${suffix}$`));
       }
 
-      // More holds Plugins and Memory; picking one opens it at its own path.
+      // More holds Plugins; picking it opens it at its own path.
       await page.getByRole("button", { name: "More", exact: true }).click();
       await page.getByRole("menuitem", { name: /^Plugins/ }).click();
       await expect(page).toHaveURL(/\/agents\/codex\/plugins$/);

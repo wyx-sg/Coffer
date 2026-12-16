@@ -65,14 +65,6 @@ EXEMPT: dict[tuple[str, str], tuple[Category, str]] = {
         "file-content",
         "an agent's config file is its own plain file",
     ),
-    ("PUT", "/memory/projects/{project}/{name}"): (
-        "file-content",
-        "a memory topic is a plain file",
-    ),
-    ("DELETE", "/memory/projects/{project}/{name}"): (
-        "file-content",
-        "a memory topic is a plain file",
-    ),
     # Acts whose whole meaning is the window a person sits at.
     ("GET", "/fs/browse"): ("window", "the folder picker's own listing"),
     ("GET", "/fs/editors"): ("window", "which editors the Open in… menu offers"),

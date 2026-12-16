@@ -25,7 +25,6 @@ import type {
 } from "./generated/internal-engine";
 import type { components as Knowledge, paths as KnowledgePaths } from "./generated/knowledge";
 import type { components as McpGateway, paths as McpGatewayPaths } from "./generated/mcp-gateway";
-import type { components as Memory, paths as MemoryPaths } from "./generated/memory";
 import type {
   components as ProviderSwitching,
   paths as ProviderSwitchingPaths,
@@ -52,7 +51,6 @@ export type components = AgentRegistry &
   InternalEngine &
   Knowledge &
   McpGateway &
-  Memory &
   ProviderSwitching &
   ResourceFramework &
   SkillManager &
@@ -72,7 +70,6 @@ export type paths = WithoutApiPrefix<
     InternalEnginePaths &
     KnowledgePaths &
     McpGatewayPaths &
-    MemoryPaths &
     ProviderSwitchingPaths &
     ResourceFrameworkPaths &
     SkillManagerPaths &

@@ -145,8 +145,9 @@ def test_a_graduated_features_switch_is_removed_and_its_settings_carry_over(
 def test_the_sync_and_models_switches_are_removed_at_startup(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The shipped tables, not a fake: ``sync`` and ``models`` graduated, so
-    their switches leave ``features`` and every other key stays."""
+    """The shipped tables, not a fake: ``sync`` and ``models`` graduated and
+    ``memory`` was retired, so their switches leave ``features`` and every
+    other key stays."""
     _write_raw(
         {
             "port": 9123,
@@ -163,7 +164,7 @@ def test_the_sync_and_models_switches_are_removed_at_startup(
         apply_feature_lifecycle()
     assert json.loads(daemon_config.config_path().read_text()) == {
         "port": 9123,
-        "features": {"knowledge": True, "memory": False, "from_newer_build": True},
+        "features": {"knowledge": True, "from_newer_build": True},
     }
     removed = [
         getattr(r, "feature", None)
@@ -171,6 +172,13 @@ def test_the_sync_and_models_switches_are_removed_at_startup(
         if r.message == "daemon.config.graduated_switch_removed"
     ]
     assert removed == ["sync", "models"]
+    # ``memory`` was retired with the memory layer: its switch goes too.
+    retired = [
+        getattr(r, "feature", None)
+        for r in caplog.records
+        if r.message == "daemon.config.retired_switch_removed"
+    ]
+    assert retired == ["memory"]
 
 
 def test_a_pin_naming_sync_or_models_is_ignored(caplog: pytest.LogCaptureFixture) -> None:

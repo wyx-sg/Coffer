@@ -58,7 +58,6 @@ coffer [OPTIONS] COMMAND [ARGS]...
 | [`coffer provider`](/zh/reference/cli/provider) | Model providers: connections, prices, switching agents' models. |
 | [`coffer model`](/zh/reference/cli/model) | Ask a model endpoint which models it serves, or test it. |
 | [`coffer conversation`](/zh/reference/cli/conversation) | Conversations: rename, stop a turn, delete (list: agent session all). |
-| [`coffer memory`](/zh/reference/cli/memory) | Memory, one Markdown file per topic in the vault: projects, topics, tidy. |
 | [`coffer settings`](/zh/reference/cli/settings) | Settings: approvals, secret storage, features, data, engine. |
 | [`coffer attention`](/zh/reference/cli/attention) | What needs you (the Overview list): list, ignore, un-ignore. |
 | [`coffer usage`](/zh/reference/cli/usage) | Model usage and cost. |

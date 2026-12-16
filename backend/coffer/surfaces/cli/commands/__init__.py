@@ -20,7 +20,6 @@ MODULES = (
     "clis",
     "skills",
     "knowledge",
-    "memory",
     "secrets_mgmt",
     "settings",
     "daemon_mgmt",

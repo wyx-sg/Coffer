@@ -3,7 +3,7 @@
 ## Purpose
 
 Ship one build that carries every capability, and let each person decide which
-of the not-yet-proven ones to try. A registry names the three experimental
+of the not-yet-proven ones to try. A registry names the experimental
 features; each is off until the person switches it on, and the choice is made
 per machine. A switched-off feature looks absent on every surface and loses
 nothing it holds. The choice of feature gates over a separate release branch
@@ -14,13 +14,12 @@ is recorded in
 
 ### Requirement: Declare the experimental features in one registry
 Coffer MUST declare its experimental features in one registry, and every
-surface MUST take the list from it. The registry names exactly three features,
+surface MUST take the list from it. The registry names exactly two features,
 in this order:
 
 | Key | What it closes | REST prefixes | Kinds |
 | --- | --- | --- | --- |
 | `knowledge` | Knowledge | `/api/v1/knowledge` | `knowledge` |
-| `memory` | Memory | `/api/v1/memory` | — |
 | `scheduled_tasks` | Scheduled tasks | `/api/v1/scheduled-tasks` | `scheduled_task` |
 
 Everything else is always on: the shell, the Overview, Agents, the MCP gateway
@@ -42,11 +41,11 @@ key the registry does not name and no table lists MUST be ignored by every read
 — logged, never listed — and MUST NOT fail anything. A `features` object a
 person already holds is kept as it is.
 
-#### Scenario: the registry names the three experimental features
+#### Scenario: the registry names the two experimental features
 - **GIVEN** a running daemon
 - **WHEN** `GET /api/v1/daemon/features` is requested
-- **THEN** the route lists exactly `knowledge`, `memory` and `scheduled_tasks`, in that order, each with its state and what decided it
-- **AND** the daemon status `features` map names the same three keys
+- **THEN** the route lists exactly `knowledge` and `scheduled_tasks`, in that order, each with its state and what decided it
+- **AND** the daemon status `features` map names the same two keys
 
 #### Scenario: a stored setting for a feature the registry does not name is ignored
 - **GIVEN** a daemon config whose `features` object holds a key the registry does not name
@@ -258,15 +257,15 @@ No feature MUST hard-depend on another. Every link from one feature to another
 MUST degrade when the other is off and MUST NOT fail: a surface that would
 embed data of a switched-off feature MUST leave that section out.
 
-#### Scenario: memory off leaves knowledge and channels working
-- **GIVEN** `memory` off and `knowledge` on
+#### Scenario: scheduled tasks off leaves knowledge and channels working
+- **GIVEN** `scheduled_tasks` off and `knowledge` on
 - **WHEN** knowledge is used and a channel turn runs
-- **THEN** knowledge works as before and the channel turn answers with no memory
+- **THEN** knowledge works as before and the channel turn answers
 
-#### Scenario: knowledge off leaves memory and channels working
-- **GIVEN** `knowledge` off and `memory` on
-- **WHEN** memory is used and a channel turn runs
-- **THEN** memory works as before and the channel turn answers
+#### Scenario: knowledge off leaves scheduled tasks and channels working
+- **GIVEN** `knowledge` off and `scheduled_tasks` on
+- **WHEN** a scheduled task fires and a channel turn runs
+- **THEN** the scheduled task and the channel turn work as before
 
 ### Requirement: Show the Features tab in every build
 Settings MUST carry a **Features** tab (`/settings/features`) in every build,
@@ -282,7 +281,7 @@ card.
 #### Scenario: settings carry the Features tab
 - **GIVEN** a running daemon
 - **WHEN** the user opens Settings → Features
-- **THEN** the tab lists `knowledge`, `memory` and `scheduled_tasks` with name, Experimental mark, description, state and what decided it
+- **THEN** the tab lists `knowledge` and `scheduled_tasks` with name, Experimental mark, description, state and what decided it
 - **AND** the Settings tab list is General, Security, Data, Daemon, Features and About
 
 #### Scenario: the features tab switches a feature
@@ -301,34 +300,14 @@ feature is experimental in the tooltip of the collapsed rail ("Knowledge ·
 Experimental"). The expanded row carries no tag beside its label — the
 Experimental tag stays on the feature's page title and in Settings › Features —
 and an entry no registered feature owns MUST NOT say it at all. The entries owned
-by a feature are Knowledge (`knowledge`), Memory (`memory`) and Scheduled
-tasks (`scheduled_tasks`).
+by a feature are Knowledge (`knowledge`) and Scheduled tasks
+(`scheduled_tasks`).
 
 #### Scenario: a collapsed rail's tooltip says a feature's entry is experimental
 - **GIVEN** a sidebar entry owned by a registered feature that is switched on
 - **WHEN** the sidebar renders expanded, and again collapsed with the entry's tooltip open
 - **THEN** the expanded row carries no experimental tag, and the collapsed row's tooltip names the entry followed by "Experimental"
 - **AND** an entry no feature owns never says it
-
-### Requirement: Close the memory feature's surfaces
-While `memory` is off, `/api/v1/memory` MUST answer 404 `FEATURE_DISABLED`,
-the reconciler MUST remove Coffer's session-start hook from every agent, and
-the `coffer-guide` skill MUST carry no memory rules, so nothing puts memory in
-front of a session. Coffer's own turns MUST carry no memory either. Switching
-`memory` off MUST leave the memory files in the vault where they are;
-switching it on again MUST put the hooks back at once, with no daemon restart.
-The feature owns no resource kind and gives agents no memory tool
-([memory](../memory/spec.md) "Hand a session its project's memories at start").
-
-#### Scenario: memory off closes the memory routes
-- **GIVEN** `memory` off
-- **WHEN** a route under `/api/v1/memory` is requested
-- **THEN** it answers 404 `FEATURE_DISABLED` naming `memory`
-
-#### Scenario: memory off removes the hook from every agent
-- **GIVEN** `memory` on and Claude Code registered, carrying Coffer's session-start hook
-- **WHEN** `memory` is switched off
-- **THEN** the hook is removed from the agent's settings and everything else in them is kept
 
 ### Requirement: Close the scheduled tasks feature's surfaces
 While `scheduled_tasks` is off, `/api/v1/scheduled-tasks` MUST answer 404

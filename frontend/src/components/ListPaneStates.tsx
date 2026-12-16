@@ -36,7 +36,6 @@ export type ListKind =
   | "customTools"
   | "providers"
   | "knowledge"
-  | "memory"
   | "secrets";
 
 // Title and subtitle bar widths (px) of the seven rows, as drawn on the board.

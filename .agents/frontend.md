@@ -69,7 +69,7 @@ src/i18n/locales/{en,zh}.json    — under the top-level "x" key
   (`lib/hooks/useKnowledge.ts` is the shape to copy: every query and mutation
   for the feature in one file.)
 - **Every feature uses this layout, resource kinds included.** There is no
-  per-kind registry and no `src/kinds/`: the MCP, knowledge, memory and channel
+  per-kind registry and no `src/kinds/`: the MCP, knowledge and channel
   UIs are ordinary `pages/` + `components/<kind>/` + `lib/hooks/useX.ts` +
   `lib/api/x.ts` sets, and `router.tsx` routes to their pages directly.
 - Pages are code-split at the route (`lazyPage()` in `router.tsx`): the list
@@ -442,7 +442,7 @@ return useMutation({
   warning dot says a tab inside needs you. An agent has no Model tab — the model
   is a section of its Overview.
 - **Coffer's part first, then the item's own** on the agent's Skills, MCP
-  servers, Hooks and Memory tabs: Coffer-managed items are never listed one by
+  servers and Hooks tabs: Coffer-managed items are never listed one by
   one there, only as one *From Coffer* row linking to the global list narrowed to
   the agent (`useAgentFilter`, `AgentFilterPill`); the agent's own items follow
   in a section with a search. No owner column or filter.
@@ -490,14 +490,14 @@ merge and repair flows.
   confirmation. The ▾ menu holds Hand off to <other agent> (when it is
   available) and Copy prompt (toast "Prompt copied"); with no managed agent it
   is a plain Copy prompt. `help={false}` drops the "?" in a
-  row that already says what the problem is (Knowledge and Memory failures,
+  row that already says what the problem is (Knowledge failures,
   after their own Retry / Check again). `prompt` may be a request the control
   makes when picked, for a hand-off the daemon records (Sync conflicts).
 - **The prompt never travels on a command line.** The daemon writes it to a
   private temporary file and the agent reads it from there, so it stays out of
   shell history and process listings. The frontend sends the prompt (or the
   session id) to the daemon and never builds a terminal command itself;
-  Tidy / Tidy all on Knowledge and Memory use the same path. There are no draft
+  Tidy / Tidy all on Knowledge use the same path. There are no draft
   conversations, composer or Send step in the web.
 - **A surface with room for one button** (an Overview Needs you row, whose
   attention item carries `handoff`) uses `useAgentHandoff` and puts Copy
@@ -531,7 +531,7 @@ One name per surface everywhere (spec web-ui "Call a surface by one name everywh
 | Model providers | 模型提供商 | CLIs | 命令行工具 |
 | Run (group) | 运行 | Context (group) | 上下文 |
 | Conversations | 对话 | Knowledge | 知识 |
-| Channels | 消息渠道 | Memory | 记忆 |
+| Channels | 消息渠道 | | |
 | Capabilities (group) | 能力 | System (group) | 系统 |
 | MCP servers | MCP 服务器 | Secrets | 密钥 |
 | Activity | 活动 | Usage (a tab of Model providers, not an entry) | 用量 |

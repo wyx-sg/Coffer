@@ -95,7 +95,8 @@ class AuditEventType(StrEnum):
     KNOWLEDGE_EDITED = "knowledge_edited"
     # No longer emitted: kept so a row written by an earlier build keeps its name.
     KNOWLEDGE_CURATED = "knowledge_curated"
-    # spec memory: Coffer's session-start hook in an agent
+    # The retired memory layer's events: no longer emitted, kept so a row
+    # written by an earlier build keeps its name (Activity shows past rows).
     MEMORY_HOOK_INSTALLED = "memory_hook_installed"
     MEMORY_HOOK_REMOVED = "memory_hook_removed"
     # No longer emitted (Coffer copies no memory into an agent, neither shows

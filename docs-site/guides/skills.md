@@ -451,7 +451,6 @@ For the resource model behind enable and reach, see [Resource framework](/archit
 ## Related
 
 - [Knowledge](/guides/knowledge) — the catalogue that `coffer-guide` carries
-- [Memory](/guides/memory)
 - [Agents](/guides/agents)
 - [Vault sync](/guides/vault-sync)
 - [CLI reference](/reference/cli)

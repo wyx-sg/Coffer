@@ -181,7 +181,6 @@ sequenceDiagram
 | 技能 | `skill_imported`、`skill_updated`、`skill_update_merged`、`skill_bound`、`skill_unbound`、`skill_relinked`、`skill_drift_remediated`、`skill_adopted`、`skill_unmanaged_deleted` |
 | 命令行工具 | `cli_tool_added`、`cli_tool_edited`、`cli_tool_removed` |
 | 知识 | `knowledge_written`、`knowledge_edited`、`knowledge_deleted` |
-| 记忆 | `memory_hook_installed`、`memory_hook_removed`（`memory_synced`、`memory_sync_undone`、`memory_curation_requested`、`memory_curation_enabled`、`memory_sort_requested` 和 `memory_sorted` 不再产生，旧记录保留原名） |
 | 消息渠道 | `channel_pairing_issued`、`channel_paired`、`channel_person_removed`、`channel_reply_withdrawn` |
 | 保险库文件 | `vault_file_edited`（人手动编辑、以 `disk` 提交）、`vault_file_restored` |
 | 保险库同步 | `sync_run`、`sync_confirmed`、`sync_rejected`、`sync_rolled_back`、`sync_machine_removed`、`sync_plaintext_pushed`、`master_key_exported`、`master_key_imported` |
@@ -189,7 +188,7 @@ sequenceDiagram
 
 没有任何密钥事件携带密钥值；每条只记录 ref、独立密钥的名字或目的地。点名某个密钥的记录还带有 `ref_label`，即写下该记录时密钥的名称，由审计服务从密钥的备注里补上（删除密钥和新建密钥的路由自己传入，因为那时备注已经没了或还没写）。活动页按密钥当前的名称显示它，没有则用 `ref_label`，再没有就显示为未命名的密钥；从不显示生成的 id。
 
-有些事件不再被记录：`agent_config_file_written` 和 `agent_config_file_deleted`，因为 Web 界面不再编辑智能体的配置文件；`knowledge_curated` 和 `provider_internal_default_set`；以及早先记忆层的 `memory_aggregated`、`memory_distilled`、`memory_delivery_installed`、`memory_delivery_removed`、`memory_delivery_fired`、`memory_note_edited` 和 `memory_note_deleted`。日志里已有的行在活动页面里仍保留它们的标签，所以依然能用平实的话读出来。`vault_file_restored` 会被记录：从历史标签或抽屉恢复一个版本是 Coffer 自己的写入。在磁盘上做的编辑，或智能体自己提交的恢复，是写明 `Coffer-Writer: disk` 或 `agent` 的保险库提交；保险库的 git 历史能回答是谁改了这个文件。
+有些事件不再被记录：`agent_config_file_written` 和 `agent_config_file_deleted`，因为 Web 界面不再编辑智能体的配置文件；`knowledge_curated` 和 `provider_internal_default_set`；以及早先记忆层的 `memory_hook_installed`、`memory_hook_removed`、`memory_synced`、`memory_sync_undone`、`memory_curation_requested`、`memory_curation_enabled`、`memory_sort_requested`、`memory_sorted`、`memory_aggregated`、`memory_distilled`、`memory_delivery_installed`、`memory_delivery_removed`、`memory_delivery_fired`、`memory_note_edited` 和 `memory_note_deleted`。日志里已有的行在活动页面里仍保留它们的标签，所以依然能用平实的话读出来。`vault_file_restored` 会被记录：从历史标签或抽屉恢复一个版本是 Coffer 自己的写入。在磁盘上做的编辑，或智能体自己提交的恢复，是写明 `Coffer-Writer: disk` 或 `agent` 的保险库提交；保险库的 git 历史能回答是谁改了这个文件。
 
 - `secret_revealed`——有人在桌面应用里经过在场验证后显示或复制了一个值。这是值被展示的唯一途径，因为没有任何路由、命令或工具会返回它。
 - `secret_resolved`——密钥的值被交给了使用它的地方。Coffer 在为它启动的服务器、工具或提供商解密密钥时写下它（执行者 `coffer`），写明 ref、去处的种类、uid 和名字，以及槽位（变量或请求头），同一个密钥、去处和槽位每分钟最多一条。`coffer run` 把一个独立密钥解析进一个子进程时也写下它，写明密钥、程序和工作目录，从不记录值或命令行的其余部分。
@@ -363,7 +362,7 @@ flowchart LR
 
 - **采集。** 为守护进程设置 `COFFER_EVAL_CAPTURE` 后，每次 `coffer__search_tools` 调用都会向一个 JSONL 文件追加一行——查询以及返回的排序后工具名：值为 `1`/`true`/`yes` 时写到 `~/.coffer/eval-capture.jsonl`，否则写到给定的路径。采集 logger 不向上传播，所以这些行永远不会进入 `daemon.log`。变量未设置时什么都不写。工具参数和结果从不采集。
 - **整理。** `make eval-curate` 读取采集输出，去掉数据集已经覆盖的查询，并让你标出哪些返回的工具是相关的。确认后的用例追加到 `evals/datasets/tool_search.jsonl`，标记为 `"source": "captured"`。
-- **门禁。** `make eval` 运行确定性的工具检索套件（用网关所用的同一个排序器计算 recall@k 和 MRR），分数低于已提交基线减去容差时失败。`evals` GitHub 工作流会在涉及 `evals/`、MCP、知识或记忆代码的推送和 pull request 上运行它。`make eval-routing` 额外提供一个需要模型参与的工具路由套件，它需要一个模型端点，不进 CI。
+- **门禁。** `make eval` 运行确定性的工具检索套件（用网关所用的同一个排序器计算 recall@k 和 MRR），分数低于已提交基线减去容差时失败。`evals` GitHub 工作流会在涉及 `evals/`、MCP 或知识代码的推送和 pull request 上运行它。`make eval-routing` 额外提供一个需要模型参与的工具路由套件，它需要一个模型端点，不进 CI。
 
 调用日志对带内工具错误如实记为 `error`，这才让它能在这里作为信号使用：一个把失败的工具调用记成 `ok` 的日志，分不清路由决策是好是坏。
 

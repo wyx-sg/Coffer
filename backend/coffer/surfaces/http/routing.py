@@ -66,7 +66,6 @@ from coffer.surfaces.http.mcp.invocation_routes import router as mcp_invocation_
 from coffer.surfaces.http.mcp.page_routes import router as mcp_page_router
 from coffer.surfaces.http.mcp.protocol_routes import router as mcp_protocol_router
 from coffer.surfaces.http.mcp.server_test_routes import router as mcp_server_test_router
-from coffer.surfaces.http.memory import routers as memory_routers
 from coffer.surfaces.http.model_routes import router as model_router
 from coffer.surfaces.http.price_list_routes import router as price_list_router
 from coffer.surfaces.http.provider_health_routes import router as provider_health_router
@@ -159,7 +158,6 @@ def include_all_routers(app: FastAPI) -> None:
         mcp_page_router,  # the MCP server page's 24 h summary, log and tiering reads
         knowledge_router,  # the one knowledge kind (experimental: knowledge)
         knowledge_change_router,  # … and its changes feed
-        *memory_routers,  # the one memory kind
         # the turn platform's own surfaces (spec chat; spec channels's agents run on it)
         agent_provider_router,
         model_router,

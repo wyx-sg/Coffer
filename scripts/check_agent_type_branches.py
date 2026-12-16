@@ -43,8 +43,6 @@ ALLOWED_DIRS = (
 #: and says so. A new one is added here in the change that adds it.
 FACET_IMPLEMENTATIONS = (
     PACKAGE_DIR / "domain" / "provider" / "agent_projection.py",
-    PACKAGE_DIR / "infrastructure" / "memory" / "delivery",
-    PACKAGE_DIR / "infrastructure" / "memory" / "readers",
     PACKAGE_DIR / "infrastructure" / "chat" / "claude_sdk_provider.py",
     PACKAGE_DIR / "infrastructure" / "chat" / "codex_provider.py",
     PACKAGE_DIR / "infrastructure" / "chat" / "codex_thread_release.py",

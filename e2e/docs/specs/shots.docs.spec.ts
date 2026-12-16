@@ -102,7 +102,6 @@ const HOME: Array<
       );
     },
   ],
-  ["memory", "/memory", heading(/./)],
   [
     "secrets",
     "/secrets",

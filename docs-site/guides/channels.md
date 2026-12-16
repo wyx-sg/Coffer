@@ -124,7 +124,7 @@ When the task is done, send `/close` inside the thread. A thread nobody has used
 
 How the thread appears depends on the platform. On SeaTalk it is the thread of your own `/thread` message: the bot answers inside it, and you reply there. On Telegram it is a private-chat topic, which needs the bot's Threaded Mode turned on in BotFather. In a group, every thread is already its own conversation, so `/thread` is not needed there.
 
-Each turn tells the agent it is on a chat channel: keep replies concise but quote the key log lines, errors and IDs behind a finding verbatim, and it cannot click dialogs on your computer. Each turn also opens with a `[Message origin]` block naming the platform, the channel (its name and its id, which `coffer__channel_read_thread` takes), the chat, the thread and the sender, so the agent can answer "which group is this?" and aim a platform tool call at the right chat. The project's [memories](/guides/memory) come first in the turn's system prompt, as a terminal session gets them from the hook. What the rest of the turn looks like is under [What the agent reads](#what-the-agent-reads).
+Each turn tells the agent it is on a chat channel: keep replies concise but quote the key log lines, errors and IDs behind a finding verbatim, and it cannot click dialogs on your computer. Each turn also opens with a `[Message origin]` block naming the platform, the channel (its name and its id, which `coffer__channel_read_thread` takes), the chat, the thread and the sender, so the agent can answer "which group is this?" and aim a platform tool call at the right chat. What the rest of the turn looks like is under [What the agent reads](#what-the-agent-reads).
 
 ### What the agent reads {#what-the-agent-reads}
 
@@ -334,7 +334,7 @@ Pairing codes issued and claimed are written to the audit log, together with the
 
 ### Group privacy {#group-privacy}
 
-In a group turn the agent can still read your memory, knowledge and files, as it can in a direct chat, and everyone in the group reads its reply. On SeaTalk the platform cannot recall a group reply. Coffer does not scan or filter reply content: it looks for no secrets, personal data or overlap with your memory. Your safeguard on Telegram is deleting a reply you do not want to stay, with `/del`. On SeaTalk a reply cannot be withdrawn, so think twice before having the bot answer in a group where it can reach things you would not share.
+In a group turn the agent can still read your knowledge and files, as it can in a direct chat, and everyone in the group reads its reply. On SeaTalk the platform cannot recall a group reply. Coffer does not scan or filter reply content: it looks for no secrets or personal data. Your safeguard on Telegram is deleting a reply you do not want to stay, with `/del`. On SeaTalk a reply cannot be withdrawn, so think twice before having the bot answer in a group where it can reach things you would not share.
 
 An agent that is tricked by a group member can still say something private. If you need a stronger guarantee, do not pair the bot with a group that contains people you do not trust.
 

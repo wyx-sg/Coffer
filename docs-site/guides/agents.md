@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: Register Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness with Coffer, connect them to Coffer, and manage their config files, MCP entries, plugins, hooks, models, memory and sessions.
+description: Register Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness with Coffer, connect them to Coffer, and manage their config files, MCP entries, plugins, hooks, models and sessions.
 ---
 
 # Agents
@@ -9,7 +9,7 @@ An agent is a coding agent installed on your machine that Coffer delivers to: Cl
 
 ## What agents are for
 
-Everything Coffer shares — MCP servers, skills, knowledge, memory, model providers — ends up in an agent. Registering an agent tells Coffer where that agent keeps its configuration, so Coffer can:
+Everything Coffer shares — MCP servers, skills, knowledge, model providers — ends up in an agent. Registering an agent tells Coffer where that agent keeps its configuration, so Coffer can:
 
 - write a `coffer` MCP entry into it, so the agent reaches every upstream MCP server through [one gateway](/guides/mcp-servers);
 - link [skills](/guides/skills) into its `skills/` folder;
@@ -38,22 +38,22 @@ Not every type gets everything. The table says what Coffer does for each one, an
 - **terms**: the product's terms do not allow it.
 - **not yet**: the product could, and Coffer does not do it yet.
 
-| Type | MCP gateway | Skills | Model provider | Chat, channels, scheduled tasks | Sessions | Plugins | Hooks | Memory at session start |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `claude_code` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `codex` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `antigravity` | ✓ | ✓ | not offered | terms | not offered | not yet | not yet | not offered |
-| `cursor` | ✓ | ✓ | not offered | ✓ | ✓ | not yet | ✓ | not yet |
-| `opencode` | ✓ | ✓ | ✓ | ✓ | ✓ | not yet | not yet | not yet |
-| `deepseek_harness` | ✓ | ✓ | not yet | ✓ | ✓ | not yet | not yet | not yet |
+| Type | MCP gateway | Skills | Model provider | Chat, channels, scheduled tasks | Sessions | Plugins | Hooks |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `claude_code` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `codex` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `antigravity` | ✓ | ✓ | not offered | terms | not offered | not yet | not yet |
+| `cursor` | ✓ | ✓ | not offered | ✓ | ✓ | not yet | ✓ |
+| `opencode` | ✓ | ✓ | ✓ | ✓ | ✓ | not yet | not yet |
+| `deepseek_harness` | ✓ | ✓ | not yet | ✓ | ✓ | not yet | not yet |
 
-A column maps to a page: [MCP gateway](/guides/mcp-servers), [skills](/guides/skills), [model provider](/guides/providers), [chat](/guides/chat) and [channels](/guides/channels), sessions and plugins and hooks on the agent's own page (below), and [memory](/guides/memory). Coffer leaves out what an agent lacks rather than greying it out: its page has no tab for it, and a picker, such as the agent of a chat or a scheduled task, lists only the agents that can do the thing on this Mac. See [What Antigravity gets](#what-antigravity-gets) and [Cursor, OpenCode and DeepSeek Harness](#cursor-opencode-and-deepseek-harness). The [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md) explains why.
+A column maps to a page: [MCP gateway](/guides/mcp-servers), [skills](/guides/skills), [model provider](/guides/providers), [chat](/guides/chat) and [channels](/guides/channels), and sessions, plugins and hooks on the agent's own page (below). Coffer leaves out what an agent lacks rather than greying it out: its page has no tab for it, and a picker, such as the agent of a chat or a scheduled task, lists only the agents that can do the thing on this Mac. See [What Antigravity gets](#what-antigravity-gets) and [Cursor, OpenCode and DeepSeek Harness](#cursor-opencode-and-deepseek-harness). The [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md) explains why.
 
 ### What Antigravity gets
 
 Antigravity's App, its `agy` CLI and its IDE all read one personal config folder, `~/.gemini/config`. Coffer works only there: it writes the `coffer` entry into `mcp_config.json`, links skills into `skills/`, and shows `mcp_config.json`, `config.json`, `AGENTS.md`, `rules/` and `hooks.json` on the agent's **Files** tab. Coffer's entry sets `"timeoutSeconds": 86400`, because Antigravity otherwise ends a tool call after three minutes and a Coffer tool can wait on you. The first time Antigravity calls a Coffer tool it asks you; allowing it there is your choice, and Coffer writes no permission rule for it.
 
-Antigravity runs only Google's hosted models, offers no session-start hook, and does not document where it keeps conversations, so it has no [model provider](/guides/providers), is not handed [memories](/guides/memory) and has no session list in Coffer. Google does not support running `agy` inside other tools on a personal plan, so Antigravity is not offered in [chat](/guides/chat), [channels](/guides/channels) or scheduled tasks. Coffer never reads Antigravity's own data folders (`~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide`), which hold its conversations and sign-ins. The [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/antigravity-joins-at-its-config-layer-only.md) explains why.
+Antigravity runs only Google's hosted models, does not document where it keeps conversations, so it has no [model provider](/guides/providers) and no session list in Coffer. Google does not support running `agy` inside other tools on a personal plan, so Antigravity is not offered in [chat](/guides/chat), [channels](/guides/channels) or scheduled tasks. Coffer never reads Antigravity's own data folders (`~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide`), which hold its conversations and sign-ins. The [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/antigravity-joins-at-its-config-layer-only.md) explains why.
 
 ### One agent per type
 
@@ -227,7 +227,7 @@ Coffer touches an agent's files through a short list of documented surfaces:
 | MCP entries in the agent's config | yes | install/uninstall of `coffer`, remove, adopt |
 | Plugins | inventory and enabled state | the enabled switch; uninstall by the type's own strategy |
 | Model provider keys | yes (checked on every reconcile pass) | when you switch a [provider](/guides/providers), and to bring a projection whose values went stale back in line |
-| Hooks in `settings.json` / `hooks.json` | only to find its own | one `SessionStart` hook, while [memory](/guides/memory) is on |
+| Hooks in `settings.json` / `hooks.json` | yes, to list them on the agent's Hooks tab | never |
 | The agent's own memory | never | never |
 | Sessions (the agent's own conversation records) | yes, through the agent | rename and delete, through the agent, when you ask |
 | Codex `auth.json` | never | never |
@@ -312,7 +312,7 @@ These three types are supported for the parts that work the same way for every a
 - **Chat, channels and scheduled tasks.** Coffer runs a turn on them through each one's own one-shot command: `opencode run`, `cursor-agent -p` and `dsh --profile headless`, one process per turn, with the agent's full permissions, as for Claude Code and Codex. Their reply arrives a whole message at a time rather than as it is typed. Cursor signs in with its own account (`cursor-agent login`), and has no way to add to its system prompt, so Coffer's note for the turn (which model it is on, that it is answering a phone) leads the message. The [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands.md) explains why.
 - **Sessions.** Their **Sessions** tab lists every session the agent keeps, whichever folder it ran in, read from the agent's own store; see [Sessions](#sessions).
 - **Cursor's hooks.** Its **Hooks** tab lists the hooks in `~/.cursor/hooks.json`, which the editor and `cursor-agent` both run. Cursor puts each hook straight under its event, so a hook's position reads `hooks.<event>[i]`; a prompt hook shows its prompt. Project hook files are not read, as for the other agents.
-- **Not yet available:** pointing DeepSeek Harness at a Coffer model provider (Cursor offers no custom model endpoint, so it never takes one), the [memory](/guides/memory) hook, plugins, and hooks for OpenCode (its hooks are code in its plugins) and DeepSeek Harness. Their agent page has no Plugins tab, OpenCode's and DeepSeek Harness's no Hooks tab, and only OpenCode's has a Model section.
+- **Not yet available:** pointing DeepSeek Harness at a Coffer model provider (Cursor offers no custom model endpoint, so it never takes one), plugins, and hooks for OpenCode (its hooks are code in its plugins) and DeepSeek Harness. Their agent page has no Plugins tab, OpenCode's and DeepSeek Harness's no Hooks tab, and only OpenCode's has a Model section.
 
 ## Plugins
 
@@ -340,7 +340,7 @@ Claude Code's own inventory files are never written by Coffer. When the `claude`
 
 ## Hooks
 
-The **Hooks** tab shows every hook the agent will run, read straight from the agent's files: each hook's event, matcher, command and where it comes from — one of the agent's own settings files, or a plugin (by name). Only plugins that are switched on are included, since a disabled plugin's hooks do not run. Hooks set in a project's own settings are not shown, because Coffer does not know which repositories you use the agent in. While [memory](/guides/memory) is on, the list includes Coffer's one session-start hook, which runs `coffer memory session-start`.
+The **Hooks** tab shows every hook the agent will run, read straight from the agent's files: each hook's event, matcher, command and where it comes from — one of the agent's own settings files, or a plugin (by name). Only plugins that are switched on are included, since a disabled plugin's hooks do not run. Hooks set in a project's own settings are not shown, because Coffer does not know which repositories you use the agent in.
 
 | | Claude Code | Codex |
 | --- | --- | --- |

@@ -2,10 +2,10 @@
 
 Spec experimental-features "Close every surface of a switched-off feature" and
 "Keep what a switched-off feature holds". The routes, kinds and error hints are
-exercised on the shipped features (``knowledge``, ``memory``);
+exercised on the shipped features (``knowledge``, ``scheduled_tasks``);
 the built-in tool mechanism, which needs a tool no shipped feature owns, runs
 on a test-only feature registered beside them. Each test boots ``create_app``
-under a throwaway HOME (database, knowledge and memory roots all in
+under a throwaway HOME (database and knowledge root all in
 ``tmp_path``). Features are switched the way a person does — over REST —
 on the same running process, so "without a restart" is what is being exercised.
 """
@@ -88,7 +88,7 @@ def test_a_switched_off_features_routes_answer_feature_disabled(home: pathlib.Pa
     with _client() as c:
         _assert_disabled(c.get("/api/v1/knowledge/collections"), "knowledge")
         # Only the feature's own prefix: everything else still answers.
-        assert c.get("/api/v1/memory").status_code == 200
+        assert c.get("/api/v1/scheduled-tasks").status_code == 200
         assert c.get("/api/v1/sync/status").status_code == 200
         assert c.get("/api/v1/agents").status_code == 200
 
@@ -96,17 +96,13 @@ def test_a_switched_off_features_routes_answer_feature_disabled(home: pathlib.Pa
 #: One real route per feature, and the key that closes it.
 _ROUTE_OF = {
     "knowledge": "/api/v1/knowledge/collections",
-    "memory": "/api/v1/memory",
+    "scheduled_tasks": "/api/v1/scheduled-tasks",
 }
 
 
 @pytest.mark.acceptance(
     spec="experimental-features",
     scenario="knowledge off closes the knowledge routes",
-)
-@pytest.mark.acceptance(
-    spec="experimental-features",
-    scenario="memory off closes the memory routes",
 )
 @pytest.mark.parametrize("key", sorted(_ROUTE_OF))
 def test_each_experimental_feature_closes_only_its_own_routes(home: pathlib.Path, key: str) -> None:
@@ -167,9 +163,9 @@ def test_a_stored_setting_for_a_retired_feature_is_ignored(home: pathlib.Path) -
     with _client() as c:
         assert c.get("/api/v1/sync/status").status_code == 200
         listed = c.get("/api/v1/daemon/features").json()["features"]
-        assert [f["key"] for f in listed] == ["knowledge", "memory", "scheduled_tasks"]
+        assert [f["key"] for f in listed] == ["knowledge", "scheduled_tasks"]
         status = c.get("/api/v1/daemon/status").json()
-    assert set(status["features"]) == {"knowledge", "memory", "scheduled_tasks"}
+    assert set(status["features"]) == {"knowledge", "scheduled_tasks"}
 
 
 @pytest.mark.acceptance(
@@ -179,15 +175,15 @@ def test_a_stored_setting_for_a_retired_feature_is_ignored(home: pathlib.Path) -
 def test_switching_a_feature_on_opens_its_surfaces_without_a_restart(
     home: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    daemon_config.write_feature_setting("memory", False)
+    daemon_config.write_feature_setting("scheduled_tasks", False)
     with _client() as c:
-        _assert_disabled(c.get(_ROUTE_OF["memory"]), "memory")
+        _assert_disabled(c.get(_ROUTE_OF["scheduled_tasks"]), "scheduled_tasks")
 
-        _switch(c, "memory", True)
+        _switch(c, "scheduled_tasks", True)
 
         # Same process, same app: no restart between the switch and the answer.
-        assert c.get(_ROUTE_OF["memory"]).status_code == 200
-    assert _daemon_config(home)["features"]["memory"] is True
+        assert c.get(_ROUTE_OF["scheduled_tasks"]).status_code == 200
+    assert _daemon_config(home)["features"]["scheduled_tasks"] is True
 
 
 # --- hint ---------------------------------------------------------------------
@@ -198,7 +194,7 @@ def test_switching_a_feature_on_opens_its_surfaces_without_a_restart(
     scenario="a switched-off feature's refusal says how to switch it on",
 )
 def test_a_switched_off_features_command_says_how_to_switch_it_on(home: pathlib.Path) -> None:
-    daemon_config.write_feature_setting("memory", False)
+    daemon_config.write_feature_setting("scheduled_tasks", False)
     daemon_config.write_feature_setting("knowledge", False)
     with _client() as c:
         for key, route in _ROUTE_OF.items():
@@ -351,16 +347,16 @@ def test_switching_a_feature_off_and_on_keeps_what_it_holds(home: pathlib.Path) 
 def test_the_status_names_this_machine_and_every_registered_feature(home: pathlib.Path) -> None:
     """Machine identity is not sync's: it rides on the daemon's own status, and
     answers there with an experimental feature switched off."""
-    daemon_config.write_feature_setting("memory", False)
+    daemon_config.write_feature_setting("scheduled_tasks", False)
     with _client() as c:
         status = c.get("/api/v1/daemon/status", headers={"X-Coffer-Token": ""}).json()
-        _assert_disabled(c.get(_ROUTE_OF["memory"]), "memory")
+        _assert_disabled(c.get(_ROUTE_OF["scheduled_tasks"]), "scheduled_tasks")
         assert c.get("/api/v1/sync/status").status_code == 200
     assert status["machine_id"] == daemon_config.read_cached_machine_id()
     assert status["machine_id"]
     assert status["machine_name"] == daemon_config.read_machine_name()
     assert "channel" not in status
-    assert status["features"] == {"knowledge": True, "memory": False, "scheduled_tasks": True}
+    assert status["features"] == {"knowledge": True, "scheduled_tasks": False}
 
 
 # --- graduated features ----------------------------------------------------------
@@ -380,7 +376,7 @@ def test_sync_and_models_switches_are_removed_and_their_routes_always_answer(
     daemon_config.write_feature_setting("sync", False)
     daemon_config.write_feature_setting("models", False)
     daemon_config.write_feature_setting("from_newer_build", True)
-    monkeypatch.setenv(daemon_config.FEATURES_ENV, "sync=off,models=off,memory=off")
+    monkeypatch.setenv(daemon_config.FEATURES_ENV, "sync=off,models=off,scheduled_tasks=off")
     with caplog.at_level("WARNING"), _client() as c:
         for route in (
             "/api/v1/sync/status",
@@ -391,14 +387,13 @@ def test_sync_and_models_switches_are_removed_and_their_routes_always_answer(
         ):
             assert c.get(route).status_code == 200, (route, c.get(route).text)
         # The pin still pins what the registry names.
-        _assert_disabled(c.get(_ROUTE_OF["memory"]), "memory")
+        _assert_disabled(c.get(_ROUTE_OF["scheduled_tasks"]), "scheduled_tasks")
         listed = c.get("/api/v1/daemon/features").json()["features"]
         status = c.get("/api/v1/daemon/status").json()
-    assert [f["key"] for f in listed] == ["knowledge", "memory", "scheduled_tasks"]
-    assert status["features"] == {"knowledge": True, "memory": False, "scheduled_tasks": True}
+    assert [f["key"] for f in listed] == ["knowledge", "scheduled_tasks"]
+    assert status["features"] == {"knowledge": True, "scheduled_tasks": False}
     assert _daemon_config(home)["features"] == {
         "knowledge": True,
-        "memory": True,
         "scheduled_tasks": True,
         "from_newer_build": True,
     }

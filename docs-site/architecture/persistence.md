@@ -50,7 +50,7 @@ flowchart LR
 
 | Class | Where | What it holds | Syncs | History | Safe to delete |
 | --- | --- | --- | --- | --- | --- |
-| **vault** | `vault/` | Resource definitions, state documents, knowledge, skills, the memory hub, secret ciphertext, machine descriptors. | Yes, when a remote is set | Git | No: it is the only copy |
+| **vault** | `vault/` | Resource definitions, state documents, knowledge, skills, secret ciphertext, machine descriptors. | Yes, when a remote is set | Git | No: it is the only copy |
 | **local** | `local/` | Machine-local resources (agents, channels), reach, channel pairings, the sync remote, retention, the secret boundary's approvals, machine-local ciphertext, the files uploaded to knowledge on this Mac. | Never | No | You lose settings you would set again, and those uploaded originals |
 | **content** | `content/` | Chat and channel attachments, the chat workspace. | Not yet | No | No: it is your only copy |
 | **runs** | `runs.db` (and `skill-data/`, `config-backups/`) | Audit log, MCP invocations, conversations, channel threads and outbox, sync rounds and usage; in `skill-data/`, the logs, journals and temp files skill scripts write; in `config-backups/`, the copies of agent config files made before each rewrite. | Never | It *is* history | You lose history |
@@ -70,7 +70,6 @@ Which class a resource belongs to is declared by its kind, with a per-row refine
 ├── state/cli-tools/tools.json          the command-line tools you added by hand, and your edits to required ones
 ├── knowledge/<collection>/…            Markdown documents and the pictures kept with uploads
 ├── skills/<name>/…                     skill master folders
-├── memory/global/, memory/projects/<project>/  the memory hub: one Markdown file per memory
 ├── secret/<ref>.enc                    Fernet ciphertext, one file per secret
 └── machines/<machine id>.json          one descriptor per machine that syncs
 ```

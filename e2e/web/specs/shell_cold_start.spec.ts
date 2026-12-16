@@ -62,13 +62,7 @@ acceptance(
         "Capabilities",
         [/^MCP servers$/i, /^Custom tools$/i, /^Skills$/i, /^CLIs$/i],
       ],
-      [
-        "Context",
-        [
-          /^Knowledge$/i,
-          /^Memory$/i,
-        ],
-      ],
+      ["Context", [/^Knowledge$/i]],
       [
         "System",
         [
@@ -86,7 +80,7 @@ acceptance(
       }
     }
     // The upper bound: nothing in the sidebar this list does not name.
-    await expect(nav.getByRole("link")).toHaveCount(15);
+    await expect(nav.getByRole("link")).toHaveCount(14);
 
     // Settings is not an entry: a labelled row sits at the bottom of the
     // sidebar; it shows no daemon state (spec web-ui "Open Settings as a

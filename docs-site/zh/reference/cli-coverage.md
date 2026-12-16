@@ -212,16 +212,6 @@ description: 每一个网页界面和桌面应用操作、它调用的接口、�
 | MCP servers · Tools tab | `GET /resources/mcp_server/{uid}/capabilities` | `coffer mcp tools` | `test_cli_parity.py` |
 | MCP servers · edit a server | `PATCH /resources/{uid}` | `coffer mcp update` | `test_cli_parity.py` |
 
-## `coffer memory` {#memory}
-
-| 界面操作 | 接口 | 命令 | 验收 |
-| --- | --- | --- | --- |
-| Memory · a memory file | `GET /memory/projects/{project}/{name}` | `coffer memory show` | `test_cli_parity.py` |
-| Memory · the page | `GET /memory` | `coffer memory state` | `test_cli_parity.py` |
-| Memory · Tidy (an agent finishes it) | `POST /memory/tidy/finish` | `coffer memory tidy-finish` | `test_cli_parity.py` |
-| Memory · Tidy (an agent starts it) | `POST /memory/tidy/start` | `coffer memory tidy-start` | `test_cli_parity.py` |
-| Memory · a project's memories | `GET /memory/projects/{project}` | `coffer memory topics` | `test_cli_parity.py` |
-
 ## `coffer model` {#model}
 
 | 界面操作 | 接口 | 命令 | 验收 |
@@ -440,8 +430,6 @@ description: 每一个网页界面和桌面应用操作、它调用的接口、�
 | `GET /knowledge/asset` | 普通文件: a knowledge picture is a plain file |
 | `DELETE /knowledge/file` | 普通文件: a knowledge document is a plain file |
 | `GET /knowledge/file` | 普通文件: a knowledge document is a plain file |
-| `DELETE /memory/projects/{project}/{name}` | 普通文件: a memory topic is a plain file |
-| `PUT /memory/projects/{project}/{name}` | 普通文件: a memory topic is a plain file |
 | `GET /secrets/approvals` | 窗口操作: a secret's approval is answered on the app's own page |
 | `POST /secrets/approvals/reject` | 窗口操作: a secret's approval is answered on the app's own page |
 | `POST /secrets/approvals/{approval_id}/ask-again` | 窗口操作: a secret's approval is answered on the app's own page |

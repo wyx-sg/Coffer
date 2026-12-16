@@ -80,7 +80,7 @@ _SKIP_FILES = {"package-lock.json"}
 #: resource-framework "Offer every management operation on the command line"),
 #: so most of those spellings are live once more. What is left here is only
 #: what is still gone, each with the command or the file that does the job now.
-_MEMORY = "read and edit the memory notes as files"
+_MEMORY = "nothing: each agent keeps its own memory; notes to share go in a knowledge collection"
 REMOVED: tuple[tuple[str, str], ...] = (
     ("coffer tool", "coffer custom-tool"),
     ("coffer cli install", "the hand-off prompt on the CLIs page (coffer cli add registers one)"),
@@ -93,22 +93,10 @@ REMOVED: tuple[tuple[str, str], ...] = (
     ("coffer scan", "coffer agent list (detected agents) and coffer skill / mcp unmanaged items"),
     ("coffer adopt", "the adopt command of the Skills or MCP servers group"),
     ("coffer discard", "the discard command of the Skills or MCP servers group"),
-    ("coffer memory edit", _MEMORY),
-    ("coffer memory rm", _MEMORY),
-    ("coffer memory context", "coffer memory session-start"),
-    ("coffer memory delivery", "nothing: Coffer installs its session-start hook itself"),
-    ("coffer memory distil", "coffer memory tidy-start (an agent's tidy)"),
-    ("coffer memory curate", "the Memory page's Tidy"),
-    ("coffer memory curation-enable", "the agent's own settings"),
-    ("coffer memory sync", "nothing: agents write memory files themselves"),
-    ("coffer memory preview-write", "nothing: agents write memory files themselves"),
-    ("coffer memory preview-cancel", "nothing: agents write memory files themselves"),
-    ("coffer memory undo", "the Memory page's History (restore a version)"),
-    ("coffer memory codex-import", "nothing: Coffer reads no agent's own memory"),
-    ("coffer memory entries", "coffer memory topics"),
+    ("coffer memory", _MEMORY),
     ("coffer agent native-memory", "nothing: Coffer reads no agent's own memory"),
     ("coffer daemon upkeep", "coffer daemon status"),
-    ("coffer settings engine upkeep", "nothing: Coffer runs no timed memory pass"),
+    ("coffer settings engine upkeep", "nothing: Coffer runs no timed pass"),
     ("coffer daemon service", "coffer daemon residency set"),
     ("coffer log prune", "coffer settings retention prune"),
     ("coffer mcp edit", "coffer mcp update"),
@@ -122,7 +110,7 @@ REMOVED: tuple[tuple[str, str], ...] = (
     ("coffer secret reject", "coffer approval reject"),
     ("coffer vault show", "coffer vault history / coffer vault diff"),
     ("coffer path knowledge", "the knowledge folder named in the prompt"),
-    ("coffer path memory", "the memory folder named in the prompt"),
+    ("coffer path memory", _MEMORY),
     ("coffer path skill", "the skill master folder named in the prompt"),
     ("coffer path agent", "coffer agent config-files"),
     ("coffer path vault", "the vault folder named in the prompt"),
@@ -132,7 +120,7 @@ REMOVED: tuple[tuple[str, str], ...] = (
     ("coffer engine", "coffer settings engine"),
     ("coffer daemon features", "coffer settings features"),
     ("coffer credentials", "coffer secret list|set"),
-    ("coffer__recall", "grep the memory root"),
+    ("coffer__recall", _MEMORY),
     ("coffer__diagnose", "coffer log audit|mcp|daemon, coffer path logs"),
     # Removed by the OpenSpec change make-knowledge-and-memory-files-only: an
     # agent adds knowledge with its own file tools.

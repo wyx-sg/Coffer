@@ -94,7 +94,7 @@ def test_the_allowed_places_are_exempt(gate: ModuleType) -> None:
     root = gate.PACKAGE_DIR
     assert gate._is_allowed(root / "domain" / "agent" / "descriptor.py")
     assert gate._is_allowed(root / "infrastructure" / "agent" / "model_discovery.py")
-    assert gate._is_allowed(root / "infrastructure" / "memory" / "delivery" / "codex.py")
+    assert gate._is_allowed(root / "infrastructure" / "chat" / "codex_provider.py")
     assert gate._is_allowed(root / "domain" / "provider" / "agent_projection.py")
     assert not gate._is_allowed(root / "application" / "provider" / "service.py")
     assert not gate._is_allowed(root / "domain" / "provider" / "projection.py")

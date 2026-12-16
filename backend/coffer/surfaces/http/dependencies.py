@@ -15,7 +15,6 @@ needs ``Any`` and nothing here can pull a kind into the core:
   ``workspace_dependencies`` for the agent-workspace facets)
 - ``surfaces.http.skill_dependencies``     — the skill kind
 - ``surfaces.http.knowledge.dependencies`` — the knowledge kind
-- ``surfaces.http.memory.dependencies``    — the memory kind
 - ``surfaces.http.chat.dependencies``      — the turn platform (chat)
 - ``surfaces.http.provider_dependencies``  — the provider kind
 - ``surfaces.http.secret_composition`` — the secret store + master key

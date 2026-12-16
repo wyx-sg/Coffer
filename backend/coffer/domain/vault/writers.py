@@ -29,8 +29,8 @@ WRITER_DAEMON = "daemon"
 WRITER_CURATION = "curation"
 #: A sync round's merge: another machine's changes, applied here.
 WRITER_SYNC = "sync"
-#: The memory sync publishing this machine's agents' memories to the hub
-#: (spec memory "Keep memory in one place in the vault").
+#: The retired memory sync, which published agents' memories to the memory
+#: hub: no code writes as it any more, and the vault's older history names it.
 WRITER_MEMORY_SYNC = "memory-sync"
 
 WRITERS = (

@@ -53,7 +53,7 @@ make dev
 `make dev` starts the daemon from `backend/` through its real entry point, `python -m coffer.infrastructure.daemon.entry`, with `COFFER_DEV_CORS=1`. It waits until `~/.coffer/daemon.json` exists and `GET /api/v1/daemon/status` answers, and then starts Vite on `http://localhost:5173`. A Vite plugin reads `daemon.json` and injects the daemon's port and API token into the page, so the UI is signed in without any setup. Press Ctrl-C to stop both processes. Backend changes need a restart, because the daemon runs without auto-reload.
 
 ::: danger `make dev` uses your real vault
-Run as-is, `make dev` reads and writes `~/.coffer`, which holds your real vault (configuration, knowledge, skills and secrets), history and memory. It also writes to your agents' configuration under your home directory, such as `~/.claude`. It also binds port 38470. If an installed Coffer is already running there, the dev daemon refuses to start and does not fall back to another port. Use a sandbox, as described next.
+Run as-is, `make dev` reads and writes `~/.coffer`, which holds your real vault (configuration, knowledge, skills and secrets), and history. It also writes to your agents' configuration under your home directory, such as `~/.claude`. It also binds port 38470. If an installed Coffer is already running there, the dev daemon refuses to start and does not fall back to another port. Use a sandbox, as described next.
 :::
 
 Always start the daemon through `coffer.infrastructure.daemon.entry`, never with a bare `uvicorn coffer.main:app`. The entry point allocates the port, mints the API token and writes `daemon.json`. Without it every token-gated endpoint answers `503`.
@@ -98,7 +98,7 @@ The source daemon also serves the built UI at its own origin when `frontend/dist
 | `HOME` | Every Coffer tree — the vault, `local/`, `content/`, `derived/`, `runs.db` — resolves from it; there is no per-tree override. A sandbox `HOME` is a separate Coffer |
 | `COFFER_DB_URL` | SQLAlchemy URL of the history database (default `sqlite+aiosqlite:///~/.coffer/runs.db`) |
 | `COFFER_LOG_DIR` | Where the daemon writes its log files |
-| `COFFER_FEATURES` | Pin experimental features for this daemon, as `<key>=on,<other-key>=off`. For example `knowledge=on,memory=off`; the keys are `knowledge` and `memory`, and each is off unless pinned or switched on in Settings |
+| `COFFER_FEATURES` | Pin experimental features for this daemon, as `<key>=on,<other-key>=off`. For example `knowledge=on,scheduled_tasks=off`; the keys are `knowledge` and `scheduled_tasks`, and each is off unless pinned or switched on in Settings |
 | `COFFER_WEBUI_DIR` | Serve a built UI from another directory |
 
 The [configuration reference](/reference/configuration) lists every variable the daemon reads.

@@ -180,9 +180,9 @@ class VaultWriter:
         self, provider: Callable[[], Iterable[str]], *, owner: str = "knowledge"
     ) -> None:
         """Path prefixes whose edits are left in the working tree for now — a
-        knowledge collection or the memory hub an agent is tidying, committed
-        as one change when the tidy closes (spec knowledge "Record a tidy as one
-        change", spec memory "Tidy memory as one change"). Each ``owner`` keeps
+        knowledge collection an agent is tidying, committed as one change when
+        the tidy closes (spec knowledge "Record a tidy as one change"). Each
+        ``owner`` keeps
         its own provider; the prefixes paused are all of theirs. Unlike a held
         path, a paused one is the edit's to commit later, by whoever paused it."""
         self._paused_by[owner] = provider

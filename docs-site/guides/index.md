@@ -1,6 +1,6 @@
 ---
 title: Guides
-description: Every task-oriented guide to Coffer in one place, grouped by what you came to do — connect agents and tools, share skills, knowledge and memory, talk to agents, use the apps and operate Coffer.
+description: Every task-oriented guide to Coffer in one place, grouped by what you came to do — connect agents and tools, share skills and knowledge, talk to agents, use the apps and operate Coffer.
 ---
 
 # Guides
@@ -30,7 +30,6 @@ One page per task. Each guide shows the place in the app, and a command where an
 - [CLIs](/guides/clis) Find missing command-line tools and hand the fix to your agent.
 - [Writing skill libraries](/guides/writing-skill-libraries) Structure skills that travel between agents.
 - [Knowledge](/guides/knowledge) Markdown every agent reads and adds to.
-- [Memory](/guides/memory) Share what each agent learns.
 
 </LinkList>
 

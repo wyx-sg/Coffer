@@ -168,7 +168,6 @@ def test_the_manual_names_one_tool_and_the_log_reader() -> None:
     assert "coffer path knowledge" not in text
     assert "coffer path memory" not in text
     assert "trigger" not in text
-    # Memory reaches a session through the memory hook: no derived root is named.
     assert "derived/memory" not in text
     assert "<MEMORY_ROOT>" not in text
     # Coffer's own logs are read with ``coffer log`` and located with ``coffer path logs``.
@@ -447,19 +446,13 @@ def test_a_chinese_readme_contributes_only_its_first_sentence() -> None:
     assert "对账" not in description
 
 
-@pytest.mark.acceptance(
-    spec="memory", scenario="the coffer-guide skill carries the memory rules while memory is on"
-)
-def test_the_memory_rules_follow_the_memory_switch() -> None:
+def test_the_guide_names_no_memory_layer() -> None:
+    """The memory layer is gone: no rendering names its command, its folder or
+    a span of its own."""
     from coffer.application.knowledge import guide_render as gr
 
-    on = gr.render("~/.coffer/vault/knowledge", None, memory_root="~/.coffer/vault/memory/projects")
-    assert "## Memory is files you write yourself" in on
-    assert "`~/.coffer/vault/memory/projects/<project>/`" in on
-    assert "Edit(~/.coffer/vault/memory/projects/**)" in on
-    assert "coffer memory tidy-start" in on
-    assert "<MEMORY_ROOT>" not in on and "<!-- when:memory -->" not in on
-
-    off = gr.render("~/.coffer/vault/knowledge", None)
-    assert "Memory is files you write yourself" not in off
-    assert "coffer memory" not in off
+    for catalogue in (None, []):
+        text = gr.render("~/.coffer/vault/knowledge", catalogue)
+        assert "coffer memory" not in text
+        assert "vault/memory" not in text
+        assert "<!--" not in text

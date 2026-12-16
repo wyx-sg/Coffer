@@ -310,8 +310,7 @@ async def test_build_adapter_puts_no_provider_key_in_codex_env(tmp_path: Any) ->
 @pytest.mark.asyncio
 async def test_a_channel_turn_spawns_the_app_server_as_any_other_turn(tmp_path: Any) -> None:
     """A channel turn's ``codex app-server`` starts with the same environment
-    as one the developer drives; with no memories for the project, Coffer adds
-    nothing to it."""
+    as one the developer drives: Coffer adds nothing to it."""
     import asyncio
 
     repo, engine = await _repo(tmp_path)
@@ -319,14 +318,9 @@ async def test_a_channel_turn_spawns_the_app_server_as_any_other_turn(tmp_path: 
     web = await repo.create(_conv())
     envs: dict[str, dict[str, str] | None] = {}
 
-    async def none(_cwd: str) -> str:
-        return ""
-
     for conv in (channel, web):
         factory, _ = _make_factory()
-        provider = CodexAppServerProvider(
-            conversations=repo, session_factory=factory, resolve_memory=none
-        )
+        provider = CodexAppServerProvider(conversations=repo, session_factory=factory)
         await provider.init_conversation(conv.id, {"cwd": str(tmp_path)})
         adapter = await provider.build_adapter(conv.id)
         await asyncio.wait_for(_collect(adapter, _user_turn("hi", conv.id)), timeout=5)

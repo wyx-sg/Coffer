@@ -43,8 +43,6 @@ KNOWLEDGE = "knowledge"
 SKILLS = "skills"
 SECRET = "secret"
 MACHINES = "machines"
-#: The memory hub (spec memory "Keep memory in one place in the vault").
-MEMORY = "memory"
 MANIFEST = "manifest.json"
 
 #: The one bundle-wide number the vault still carries. Builds from before
@@ -55,7 +53,7 @@ MANIFEST_SCHEMA_VERSION = 3
 #: Every top-level directory of the vault repository. Anything else a person
 #: puts there is kept and committed like any other file, but belongs to no
 #: area Coffer reads.
-VAULT_DIRS = (RESOURCES, STATE, KNOWLEDGE, SKILLS, SECRET, MACHINES, MEMORY)
+VAULT_DIRS = (RESOURCES, STATE, KNOWLEDGE, SKILLS, SECRET, MACHINES)
 
 #: The suffix of every document Coffer parses (resources, state, machines).
 DOCUMENT_SUFFIX = ".json"
@@ -115,7 +113,6 @@ __all__ = [
     "MACHINES",
     "MANIFEST",
     "MANIFEST_SCHEMA_VERSION",
-    "MEMORY",
     "RESOURCES",
     "SECRET",
     "SKILLS",

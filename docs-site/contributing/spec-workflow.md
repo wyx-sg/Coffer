@@ -49,7 +49,6 @@ A capability is named and never numbered. Its id is its path under `openspec/spe
 | [`internal-engine`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/internal-engine/spec.md) | The speech-to-text model |
 | [`knowledge`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/knowledge/spec.md) | Plain-file knowledge collections and tidying |
 | [`mcp-gateway`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/mcp-gateway/spec.md) | Upstream MCP servers aggregated behind one endpoint |
-| [`memory`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/memory/spec.md) | One memory for every agent: topic files in the vault the agents write, handed to each session by a hook |
 | [`provider-switching`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/provider-switching/spec.md) | Model provider connections projected into each agent's config |
 | [`resource-framework`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/resource-framework/spec.md) | The kind-agnostic resource model, scope, audit log, retention, the minimal-CLI rule |
 | [`skill-manager`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/skill-manager/spec.md) | The master skill store and delivery to agents |
@@ -67,7 +66,7 @@ Every requirement states its rule with **SHALL** or **MUST** and owns at least o
 ### Requirement: Declare the experimental features in one registry
 Coffer MUST declare its experimental features in one registry, and every
 surface MUST take the list from it. The registry names exactly two features,
-in this order: `knowledge` and `memory`.
+in this order: `knowledge` and `scheduled_tasks`.
 
 A stored setting for a key the registry does not name MUST be ignored by every
 read — logged, never listed — and MUST NOT fail anything.

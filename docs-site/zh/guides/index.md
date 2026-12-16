@@ -1,6 +1,6 @@
 ---
 title: 指南
-description: Coffer 的全部任务型指南集中在一页，按你要做的事分组——接入智能体与工具、共享技能、知识和记忆、与智能体对话、使用应用，以及运维 Coffer。
+description: Coffer 的全部任务型指南集中在一页，按你要做的事分组——接入智能体与工具、共享技能和知识、与智能体对话、使用应用，以及运维 Coffer。
 ---
 
 # 指南 {#guides}
@@ -30,7 +30,6 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 - [命令行工具](/zh/guides/clis) 找出缺失的命令行工具，把修复交给你的智能体。
 - [编写技能库](/zh/guides/writing-skill-libraries) 组织能在智能体之间通用的技能。
 - [知识](/zh/guides/knowledge) 每个智能体都能读写的 Markdown。
-- [记忆](/zh/guides/memory) 共享每个智能体学到的东西。
 
 </LinkList>
 

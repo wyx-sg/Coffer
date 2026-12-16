@@ -279,7 +279,7 @@ After a [vault sync](/guides/vault-sync) round brings in provider changes from a
 
 ## Speech to text
 
-Coffer makes one model call of its own: transcribing the voice messages that arrive through [channels](/guides/channels). It never runs a model over your knowledge or memory; your own agent does that work when you press **Tidy** or **Curate now**. The speech-to-text model borrows the endpoint and key of one provider and names its own model. With nothing configured, a voice message reaches the agent as an audio file.
+Coffer makes one model call of its own: transcribing the voice messages that arrive through [channels](/guides/channels). It never runs a model over your knowledge; your own agent does that work when you press **Tidy** or **Curate now**. The speech-to-text model borrows the endpoint and key of one provider and names its own model. With nothing configured, a voice message reaches the agent as an audio file.
 
 **Web UI:** open **Settings › General** and find the **Speech to text** section. Choose a provider first, then a model from that provider's list of speech models; **Off — do not transcribe** clears the model. It is a provider of its own on purpose: a chat gateway often has no transcription endpoint, so it is chosen separately from the connections your agents run on.
 

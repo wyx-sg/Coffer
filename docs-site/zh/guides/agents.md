@@ -1,6 +1,6 @@
 ---
 title: 智能体
-description: 把 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepSeek Harness 注册到 Coffer、接入 Coffer，并管理它们的配置文件、MCP 条目、插件、Hook、模型、记忆和会话。
+description: 把 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepSeek Harness 注册到 Coffer、接入 Coffer，并管理它们的配置文件、MCP 条目、插件、Hook、模型和会话。
 ---
 
 # 智能体 {#agents}
@@ -9,7 +9,7 @@ description: 把 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepS
 
 ## 智能体的用途 {#what-agents-are-for}
 
-Coffer 共享的一切——MCP 服务器、技能、知识、记忆、模型提供商——最终都落到某个智能体上。注册智能体就是告诉 Coffer 这个智能体把配置放在哪里，这样 Coffer 就能：
+Coffer 共享的一切——MCP 服务器、技能、知识、模型提供商——最终都落到某个智能体上。注册智能体就是告诉 Coffer 这个智能体把配置放在哪里，这样 Coffer 就能：
 
 - 往里面写入一个 `coffer` MCP 条目，让智能体通过[同一个网关](/zh/guides/mcp-servers)访问所有上游 MCP 服务器；
 - 把[技能](/zh/guides/skills)链接进它的 `skills/` 文件夹；
@@ -38,22 +38,22 @@ Coffer 支持六种智能体类型：
 - **条款不允许**：产品的使用条款不允许。
 - **尚未支持**：产品可以，Coffer 还没做。
 
-| 类型 | MCP 网关 | 技能 | 模型提供商 | 对话、消息渠道、定时任务 | 会话 | 插件 | Hook | 会话开始时的记忆 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `claude_code` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `codex` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `antigravity` | ✓ | ✓ | 产品不支持 | 条款不允许 | 产品不支持 | 尚未支持 | 尚未支持 | 产品不支持 |
-| `cursor` | ✓ | ✓ | 产品不支持 | ✓ | ✓ | 尚未支持 | ✓ | 尚未支持 |
-| `opencode` | ✓ | ✓ | ✓ | ✓ | ✓ | 尚未支持 | 尚未支持 | 尚未支持 |
-| `deepseek_harness` | ✓ | ✓ | 尚未支持 | ✓ | ✓ | 尚未支持 | 尚未支持 | 尚未支持 |
+| 类型 | MCP 网关 | 技能 | 模型提供商 | 对话、消息渠道、定时任务 | 会话 | 插件 | Hook |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `claude_code` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `codex` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `antigravity` | ✓ | ✓ | 产品不支持 | 条款不允许 | 产品不支持 | 尚未支持 | 尚未支持 |
+| `cursor` | ✓ | ✓ | 产品不支持 | ✓ | ✓ | 尚未支持 | ✓ |
+| `opencode` | ✓ | ✓ | ✓ | ✓ | ✓ | 尚未支持 | 尚未支持 |
+| `deepseek_harness` | ✓ | ✓ | 尚未支持 | ✓ | ✓ | 尚未支持 | 尚未支持 |
 
-每一列对应一个页面：[MCP 网关](/zh/guides/mcp-servers)、[技能](/zh/guides/skills)、[模型提供商](/zh/guides/providers)、[对话](/zh/guides/chat)和[消息渠道](/zh/guides/channels)，会话、插件和 Hook 在智能体自己的页面上（见下文），以及[记忆](/zh/guides/memory)。智能体缺的功能，Coffer 直接不显示，而不是置灰：它的页面上没有对应的 tab，选择器（比如对话或定时任务的智能体）只列出在这台 Mac 上能做这件事的智能体。见 [Antigravity 能得到什么](#what-antigravity-gets)和 [Cursor、OpenCode 和 DeepSeek Harness](#cursor-opencode-and-deepseek-harness)。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md)。
+每一列对应一个页面：[MCP 网关](/zh/guides/mcp-servers)、[技能](/zh/guides/skills)、[模型提供商](/zh/guides/providers)、[对话](/zh/guides/chat)和[消息渠道](/zh/guides/channels)，以及会话、插件和 Hook，它们在智能体自己的页面上（见下文）。智能体缺的功能，Coffer 直接不显示，而不是置灰：它的页面上没有对应的 tab，选择器（比如对话或定时任务的智能体）只列出在这台 Mac 上能做这件事的智能体。见 [Antigravity 能得到什么](#what-antigravity-gets)和 [Cursor、OpenCode 和 DeepSeek Harness](#cursor-opencode-and-deepseek-harness)。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md)。
 
 ### Antigravity 能得到什么 {#what-antigravity-gets}
 
 Antigravity 的 App、`agy` CLI 和 IDE 读的是同一个个人配置文件夹 `~/.gemini/config`。Coffer 只在这里工作：把 `coffer` 条目写进 `mcp_config.json`，把技能链接进 `skills/`，并在智能体的**配置文件** tab 里展示 `mcp_config.json`、`config.json`、`AGENTS.md`、`rules/` 和 `hooks.json`。Coffer 的条目带 `"timeoutSeconds": 86400`，因为 Antigravity 默认三分钟就会中止一次工具调用，而 Coffer 的工具可能要等你处理。Antigravity 第一次调用 Coffer 的工具时会问你；在那里允许与否由你决定，Coffer 不替它写权限规则。
 
-Antigravity 只能用 Google 托管的模型，没有会话开始钩子，也没有公开它把对话存在哪里，所以它在 Coffer 里没有[模型提供商](/zh/guides/providers)、拿不到[记忆](/zh/guides/memory)、也没有会话列表。Google 不支持在个人套餐下把 `agy` 包进其他工具里运行，所以[对话](/zh/guides/chat)、[消息渠道](/zh/guides/channels)和定时任务里都不提供 Antigravity。Coffer 从不读取 Antigravity 自己的数据文件夹（`~/.gemini/antigravity`、`antigravity-cli`、`antigravity-ide`），那里存着它的对话和登录信息。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/antigravity-joins-at-its-config-layer-only.md)。
+Antigravity 只能用 Google 托管的模型，没有公开它把对话存在哪里，所以它在 Coffer 里没有[模型提供商](/zh/guides/providers)，也没有会话列表。Google 不支持在个人套餐下把 `agy` 包进其他工具里运行，所以[对话](/zh/guides/chat)、[消息渠道](/zh/guides/channels)和定时任务里都不提供 Antigravity。Coffer 从不读取 Antigravity 自己的数据文件夹（`~/.gemini/antigravity`、`antigravity-cli`、`antigravity-ide`），那里存着它的对话和登录信息。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/antigravity-joins-at-its-config-layer-only.md)。
 
 ### 每种类型一个智能体 {#one-agent-per-type}
 
@@ -227,7 +227,7 @@ Coffer 只通过一小组有文档说明的面接触智能体的文件：
 | 智能体配置里的 MCP 条目 | 是 | 安装/卸载 `coffer`、移除、纳入托管 |
 | 插件 | 清单和启用状态 | 启用开关；按该类型自己的方式卸载 |
 | 模型提供商 key | 是（每轮调和都会检查） | 当你切换[提供商](/zh/guides/providers)时，以及把值已过时的投射重新对齐时 |
-| `settings.json` / `hooks.json` 里的钩子 | 只为找到自己的那个 | 一个 `SessionStart` 钩子，在开启[记忆](/zh/guides/memory)时 |
+| `settings.json` / `hooks.json` 里的钩子 | 是，用来在智能体的 Hooks tab 里列出 | 从不 |
 | 智能体自己的记忆 | 从不 | 从不 |
 | 会话（智能体自己的对话记录） | 是，通过智能体 | 仅在你要求时重命名和删除，通过智能体 |
 | Codex `auth.json` | 从不 | 从不 |
@@ -312,7 +312,7 @@ Coffer 会把它写入的每个文件的上一版内容保存在 `~/.coffer/conf
 - **对话、消息渠道和定时任务。** Coffer 用它们各自的一次性命令运行一个轮次：`opencode run`、`cursor-agent -p` 和 `dsh --profile headless`，每个轮次一个进程，和 Claude Code、Codex 一样拥有智能体的全部权限。它们的回复按整条消息到达，而不是边写边显示。Cursor 用它自己的账号登录（`cursor-agent login`），而且没有办法追加系统提示，所以 Coffer 给这个轮次的说明（用的是哪个模型、正在回复手机）放在消息前面。[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands.md)解释了原因。
 - **会话。** 它们的**会话** tab 列出智能体存下的所有会话，不管是在哪个目录里跑的，从智能体自己的存储里读取；见[会话](#sessions)。
 - **Cursor 的 Hook。** 它的 **Hooks** tab 列出 `~/.cursor/hooks.json` 里的 Hook，编辑器和 `cursor-agent` 都会运行它们。Cursor 把每个 Hook 直接放在事件下面，所以位置写作 `hooks.<event>[i]`；prompt 类型的 Hook 显示它的 prompt。和其他智能体一样，不读项目里的 Hook 文件。
-- **暂不支持：** 让 DeepSeek Harness 使用 Coffer 的模型提供商（Cursor 不提供自定义模型地址，所以不会接入），[记忆](/zh/guides/memory)钩子，插件，以及 OpenCode（它的 Hook 是插件里的代码）和 DeepSeek Harness 的 Hook。它们的智能体页面没有插件 tab，OpenCode 和 DeepSeek Harness 的页面没有 Hook tab，只有 OpenCode 的页面有模型部分。
+- **暂不支持：** 让 DeepSeek Harness 使用 Coffer 的模型提供商（Cursor 不提供自定义模型地址，所以不会接入），插件，以及 OpenCode（它的 Hook 是插件里的代码）和 DeepSeek Harness 的 Hook。它们的智能体页面没有插件 tab，OpenCode 和 DeepSeek Harness 的页面没有 Hook tab，只有 OpenCode 的页面有模型部分。
 
 ## 插件 {#plugins}
 
@@ -340,7 +340,7 @@ Coffer 从不写 Claude Code 自己的清单文件。当 `claude` CLI 不在 `PA
 
 ## Hook {#hooks}
 
-**Hooks** tab 展示智能体将运行的每个 Hook，直接从智能体的文件读取：每个 Hook 的事件、matcher、命令，以及它来自哪里——智能体自己的某个设置文件，或某个插件（按名字）。只包含已开启的插件，因为停用插件的 Hook 不会运行。项目自己设置里的 Hook 不显示，因为 Coffer 不知道你在哪些仓库里使用这个智能体。[记忆](/zh/guides/memory)开启时，列表里还有 Coffer 的那一个会话开始钩子，它运行 `coffer memory session-start`。
+**Hooks** tab 展示智能体将运行的每个 Hook，直接从智能体的文件读取：每个 Hook 的事件、matcher、命令，以及它来自哪里——智能体自己的某个设置文件，或某个插件（按名字）。只包含已开启的插件，因为停用插件的 Hook 不会运行。项目自己设置里的 Hook 不显示，因为 Coffer 不知道你在哪些仓库里使用这个智能体。
 
 | | Claude Code | Codex |
 | --- | --- | --- |

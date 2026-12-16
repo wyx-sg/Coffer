@@ -14,7 +14,7 @@ pointing an MCP client at the shim is documented in the project README.
 The sidebar is grouped **by what the person comes to do**: Overview on top,
 then five groups — **Agents** (the agents and the model providers they run on),
 **Run** (conversations and channels), **Capabilities** (MCP servers, custom
-tools, skills, CLIs), **Context** (knowledge and memory) and **System**
+tools, skills, CLIs), **Context** (knowledge) and **System**
 (secrets, activity, sync) — with Settings a modal opened from the sidebar
 footer. See
 [The Sidebar Is Grouped by What the Person Comes to Do](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md)
@@ -26,7 +26,7 @@ appears in the sidebar only once it ships; Activity is not it, because a record
 of what happened is not a measurement of how the system is doing.
 
 Coffer shows files; the person's own editor changes them. Viewing a file Coffer
-manages or reads — a knowledge document, a memory, a skill file, an agent's
+manages or reads — a knowledge document, a skill file, an agent's
 config file — happens in Coffer's own UI, and so does a vault file's history,
 including putting back an earlier version of it. Changing a file's content is never done in
 Coffer's UI: every file viewer is read-only and offers **Open in editor** (see
@@ -84,9 +84,9 @@ participant in convergence rather than a surface of its own.
 - **THEN** each is a link to a route the app serves
 - **AND** none is marked as coming soon or not yet implemented
 
-### Requirement: Keep the sidebar to its fifteen entries
+### Requirement: Keep the sidebar to its fourteen entries
 The sidebar's entries MUST be exactly these, at these routes: one ungrouped entry
-and five groups — fifteen today, and no sixteenth without a spec change.
+and five groups — fourteen today, and no fifteenth without a spec change.
 Settings is not an entry: it is a modal opened from the sidebar footer (see
 "Open Settings as a modal from the sidebar footer"). Usage is not an entry:
 it is a tab of Model providers (see provider-switching "Show metered usage on a
@@ -96,7 +96,7 @@ every CLI a skill requires on the CLIs page". An
 entry whose experimental feature is switched off (spec
 [experimental-features](../experimental-features/spec.md) "Close every surface of a switched-off feature")
 MUST be left out, and MUST appear on the next render after the feature is
-switched on. Knowledge belongs to `knowledge`, Memory to `memory` and
+switched on. Knowledge belongs to `knowledge` and
 Scheduled tasks to `scheduled_tasks`; every other entry, Model providers, Sync, Conversations and Channels included, is
 owned by no feature and is always there:
 
@@ -116,7 +116,6 @@ owned by no feature and is always there:
   CLIs             /clis              — the command-line tools skills require
  CONTEXT
   Knowledge        /knowledge         — the collections under ~/.coffer/vault/knowledge/
-  Memory           /memory            — what the agents learned, synced between them and between machines
  SYSTEM
   Secrets          /secrets           — every stored secret and what uses it
   Activity         /activity          — what changed, what was called, what broke
@@ -130,14 +129,14 @@ owned by no feature and is always there:
 - **WHEN** they navigate to `http://localhost:5173/` in a real browser
 - **THEN** the index renders the Overview page at `/`, with the sidebar and main content area, within 2 seconds
 - **AND** the main content shows the Overview page (no generic error card)
-- **AND** the sidebar lists exactly Coffer's operational surfaces — Overview; Agents, Model providers; Conversations, Channels, Scheduled tasks; MCP servers, Custom tools, Skills, CLIs; Knowledge, Memory; Secrets, Activity, Sync — with Overview under no heading and the rest grouped under "Agents", "Run", "Capabilities", "Context" and "System" headings, with no other entry
+- **AND** the sidebar lists exactly Coffer's operational surfaces — Overview; Agents, Model providers; Conversations, Channels, Scheduled tasks; MCP servers, Custom tools, Skills, CLIs; Knowledge; Secrets, Activity, Sync — with Overview under no heading and the rest grouped under "Agents", "Run", "Capabilities", "Context" and "System" headings, with no other entry
 - **AND** no navigation entry is Settings; a labelled Settings row sits at the bottom of the sidebar
 
 #### Scenario: a switched-off feature leaves the sidebar
 - **GIVEN** a sidebar entry owned by a registered experimental feature that is switched off
 - **WHEN** the app shell is rendered
 - **THEN** the sidebar leaves that entry out and lists every other entry under its heading
-- **AND** with every feature switched on, the sidebar lists all fifteen entries
+- **AND** with every feature switched on, the sidebar lists all fourteen entries
 - **AND** with every feature switched off, it lists only Overview, Agents, Model providers, Conversations, Channels, MCP servers, Custom tools, Skills, CLIs, Secrets, Activity and Sync
 
 ### Requirement: Call a surface by one name everywhere
@@ -161,7 +160,6 @@ nothing else:
 | CLIs | 命令行工具 |
 | Context (group) | 上下文 |
 | Knowledge | 知识 |
-| Memory | 记忆 |
 | System (group) | 系统 |
 | Secrets | 密钥 |
 | Activity | 活动 |
@@ -245,8 +243,7 @@ what a click on its name does, except when it lands on a control inside the row
 (a button, link, switch, checkbox, menu item or input), carries a modifier key,
 or ends a text selection; the name stays a real link or button, so keyboard
 focus, Cmd/Ctrl-click and middle-click keep working. Knowledge is
-its collection tree beside the pane in the same way, and Memory its scopes
-beside the open scope's memories, each opening in the drawer. Activity's tabs share one
+its collection tree beside the pane in the same way, opening in the drawer. Activity's tabs share one
 record list of their own, each row opening its record (see "Filter each
 Activity tab and expand any row"). Sync's Remote tab is not a list surface: it
 is the remote's settings, and the machine registry on its Machines tab is a
@@ -1122,7 +1119,7 @@ a Save button, and a text field applies on Enter or when it loses focus.
 The General tab MUST also expose a **preferred external editor**: the
 application Coffer uses when the user opens a managed file, or its containing
 folder, from a read-only file viewer or file list — a knowledge document, a
-memory, a skill file, an agent's config file, a conflicting sync file's copy.
+skill file, an agent's config file, a conflicting sync file's copy.
 These open in that editor because Coffer edits none of them itself. The default
 is the operating system's
 default application; the user MAY override it by picking an editor the daemon
@@ -1624,7 +1621,7 @@ groups, under headings in this order:
   to work: Conversations, then Channels.
 - **CAPABILITIES** — give agents things they can do: MCP servers, Custom tools,
   Skills, then CLIs.
-- **CONTEXT** — give agents things they know: Knowledge, then Memory.
+- **CONTEXT** — give agents things they know: Knowledge.
 - **SYSTEM** — look after Coffer and what every other part shares: Secrets,
   Activity, then Sync.
 
@@ -1639,7 +1636,7 @@ A new entry MUST join the group that names what the user comes to it for, and no
 group may grow past five entries; growth that is more of an existing thing — one
 more agent, channel or custom tool — is a row inside that thing's page, not an
 entry. A group whose every entry is left out (see "Keep the sidebar to its
-fifteen entries") MUST leave its heading out too, so no heading stands over
+fourteen entries") MUST leave its heading out too, so no heading stands over
 nothing. The decision and the options it was weighed against are in
 [The Sidebar Is Grouped by What the Person Comes to Do](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md).
 
@@ -1647,7 +1644,7 @@ nothing. The decision and the options it was weighed against are in
 - **GIVEN** the app shell is rendered with every experimental feature switched on
 - **WHEN** the sidebar lists its entries
 - **THEN** Overview comes first, under no heading, and the rest sit under five headings in the order Agents, Run, Capabilities, Context, System
-- **AND** Agents holds Agents then Model providers, Run holds Conversations, Channels then Scheduled tasks, Capabilities holds MCP servers, Custom tools, Skills and CLIs, Context holds Knowledge then Memory, and System holds Secrets, Activity and Sync
+- **AND** Agents holds Agents then Model providers, Run holds Conversations, Channels then Scheduled tasks, Capabilities holds MCP servers, Custom tools, Skills and CLIs, Context holds Knowledge, and System holds Secrets, Activity and Sync
 
 #### Scenario: a group with every entry switched off leaves the sidebar
 - **GIVEN** a group whose every entry is owned by a registered experimental feature that is switched off
@@ -1675,8 +1672,6 @@ word a user navigates by:
   holds setup, status and settings only.
 - **MCP servers** and **Skills** are filed under Capabilities; **Knowledge** under
   Context.
-- **Memory** is not a resource kind: its entry is the Memory page
-  ([memory](../memory/spec.md) "Show and edit memory on the Memory page"), filed under Context beside Knowledge.
 - **Custom tools** are `mcp_server` resources of the HTTP API transport, one per
   group of tools. They share the gateway's machinery with every
   other server but get their own entry under Capabilities, so a user looking for
@@ -1696,8 +1691,8 @@ stored secrets on the Secrets page").
 
 #### Scenario: each listed resource kind has one sidebar entry
 - **GIVEN** the app shell is rendered with every experimental feature switched on
-- **WHEN** the entries for resource kinds, and Memory's, are read
-- **THEN** MCP servers, Custom tools, Skills, Knowledge, Memory, Model providers and Channels each appear exactly once, under Capabilities, Capabilities, Capabilities, Context, Context, Agents and Run respectively
+- **WHEN** the entries for resource kinds are read
+- **THEN** MCP servers, Custom tools, Skills, Knowledge, Model providers and Channels each appear exactly once, under Capabilities, Capabilities, Capabilities, Context, Agents and Run respectively
 - **AND** the MCP servers and Custom tools entries open `/mcp-servers` and `/custom-tools`, and a custom-tool group is not listed on the MCP servers page
 - **AND** no heading reads "Resources"
 
@@ -2086,7 +2081,7 @@ secret capability's, specified with it.
 - **THEN** the first save stores only the notes and writes no value, the second replaces the value without showing the old one, and the reference stays the same
 
 ### Requirement: Open Settings as a modal from the sidebar footer
-Settings MUST NOT be a navigation entry: it is not one of the sidebar's fifteen
+Settings MUST NOT be a navigation entry: it is not one of the sidebar's fourteen
 entries and belongs to no group. It MUST open as a large modal over the current
 page from three places: a labelled **Settings** row — a gear icon and the word
 Settings, not an icon-only button — at the bottom of the sidebar; the ⌘,
@@ -2117,7 +2112,7 @@ close it and return to the page underneath.
 - **GIVEN** the user on `/mcp-servers`
 - **WHEN** they click the labelled Settings row at the bottom of the sidebar
 - **THEN** the Settings modal opens on General, the URL reads `/settings/general`, and the MCP servers list stays rendered underneath
-- **AND** the Settings row shows as active while the modal is open and not after it closes, and the fifteen navigation entries do not include Settings
+- **AND** the Settings row shows as active while the modal is open and not after it closes, and the fourteen navigation entries do not include Settings
 
 #### Scenario: the collapsed rail keeps Settings as a gear with a tooltip
 - **GIVEN** the sidebar collapsed to its icon rail
@@ -2410,7 +2405,7 @@ above the rows in one muted status line, saying that what it would report is mis
 themselves as problems resolve: the page follows the daemon's event stream and
 rereads the list when an `attention` change arrives. **Health** follows: one
 tile per sidebar area whose feature is switched on — Agents, MCP servers,
-Skills, Knowledge, Memory, Model providers, Channels, Sync, Custom tools, CLIs,
+Skills, Knowledge, Model providers, Channels, Sync, Custom tools, CLIs,
 Secrets and Usage, in that order (Conversations show in Recent activity) —
 each with a status word drawn from that area's attention items (Secrets, which
 has no attention source, words its own list: a secret missing on this machine is
@@ -2420,8 +2415,7 @@ summary, opening the area's page — Usage, which is a tab of Model providers, o
 and Channels count "1 of 2" with the unit "connected" — for Agents only the
 items about connecting count — and Channels names the reconnecting one ("SeaTalk
 reconnecting since 13:41"), otherwise the names joined with " · ". Knowledge's
-line reads "4 collections · edited today 13:30", Memory's count of memories in the hub over "Last synced 14 min
-ago", Sync's number is when its last round ended ("4 min ago", "last round")
+line reads "4 collections · edited today 13:30", Sync's number is when its last round ended ("4 min ago", "last round")
 over "1 behind · 0 ahead", and Usage counts the tokens of the last 24 hours in
 one decimal ("2.1M"). A CLI tile words its problem by reason when every item
 shares one ("1 missing") and generically
@@ -2453,9 +2447,9 @@ for what agents share follows.
 - **THEN** the folder opens selected under Not in your library, the secret opens on Secrets, and the conflicts open on their review page
 
 #### Scenario: health tiles carry the numbers and lines of Overview's board
-- **GIVEN** two agents where one is not connected, a reconnecting channel, a knowledge collection edited a minute ago, nine memories in the hub last synced 14 minutes ago, a sync round that ended 4 minutes ago with one commit behind, a command that is missing, and a secret nothing uses
+- **GIVEN** two agents where one is not connected, a reconnecting channel, a knowledge collection edited a minute ago, a sync round that ended 4 minutes ago with one commit behind, a command that is missing, and a secret nothing uses
 - **WHEN** the user opens Overview
-- **THEN** Agents reads "1 of 2 connected" and "1 to connect", Channels "0 of 1" with "SeaTalk reconnecting since" a time, Knowledge "1 collection · edited" a time, Memory "9 memories" and "Last synced 14 min ago", Sync "4 min ago", "last round" and "1 behind · 0 ahead", CLIs "1 missing", Secrets "1 unused", and Usage "2.1M" with "Last 24 h"
+- **THEN** Agents reads "1 of 2 connected" and "1 to connect", Channels "0 of 1" with "SeaTalk reconnecting since" a time, Knowledge "1 collection · edited" a time, Sync "4 min ago", "last round" and "1 behind · 0 ahead", CLIs "1 missing", Secrets "1 unused", and Usage "2.1M" with "Last 24 h"
 
 #### Scenario: a row's action that runs in place shows it is in progress
 - **GIVEN** a failing MCP server in Needs you whose action is to test it again, and an agent row whose action is to connect it
@@ -2576,7 +2570,7 @@ diagnosis to an agent"). It carries no step to read the daemon log.
 ### Requirement: Match a list's search on names only
 A search box over a list of named things — MCP servers and their tools, resources
 and prompts, skills, channels, model providers, custom tool groups, secrets and
-what uses a secret, an agent's skills, plugins, MCP servers and memory folders,
+what uses a secret, an agent's skills, plugins and MCP servers,
 and a picker's options — MUST match the item's name (its title too, where it has
 one) and nothing else: not its description, endpoint, host, path, kind or the
 names of what it contains. A hook has no name, so the agent's own hooks match on
@@ -3232,7 +3226,7 @@ and no other — in particular no "This Mac only" block, since what is true of t
 machine only is a setting shown on the tab it belongs to:
 
 - **Vault** — the git repository at `~/.coffer/vault/` holding the user's
-  configuration, skills, knowledge, the memory hub and encrypted secrets, a repository whether
+  configuration, skills, knowledge and encrypted secrets, a repository whether
   or not it syncs ([vault-storage](../vault-storage/spec.md) "Keep the vault a
   git repository whether or not it syncs"): its size (with its history), how
   many versions it holds, when and by whom it last changed, whether it syncs to
@@ -3344,8 +3338,7 @@ itself, and the add forms' secret field, which chooses one, are not Replace dial
 - **AND** **Keep current key** folds the fields away and Save then leaves the key as it was
 
 ### Requirement: Draw Mermaid diagrams in every Markdown preview
-Every place the UI renders Markdown — a knowledge file, a skill's file, a
-memory, an agent's file, and conversation and channel text — MUST draw a fenced
+Every place the UI renders Markdown — a knowledge file, a skill's file, an agent's file, and conversation and channel text — MUST draw a fenced
 block whose language is `mermaid` as its diagram, for every diagram type the
 bundled Mermaid draws, in the palette of the current light or dark theme.
 Mermaid MUST be loaded only when a page holds such a block, and MUST run with

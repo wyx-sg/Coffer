@@ -67,7 +67,7 @@ def _unknown_call(c: object, name: str) -> bool:
 )
 @pytest.mark.acceptance(
     spec="experimental-features",
-    scenario="knowledge off leaves memory and channels working",
+    scenario="knowledge off leaves scheduled tasks and channels working",
 )
 def test_knowledge_off_hides_the_write_tool(home: pathlib.Path) -> None:
     with _client() as c:
@@ -78,8 +78,9 @@ def test_knowledge_off_hides_the_write_tool(home: pathlib.Path) -> None:
         assert _unknown_call(c, "coffer__write")
 
         _switch(c, "knowledge", False)
-        # Memory and conversations carry on.
-        assert c.get("/api/v1/memory").status_code == 200
+        # Scheduled tasks, channels and conversations carry on.
+        assert c.get("/api/v1/scheduled-tasks").status_code == 200
+        assert c.get("/api/v1/resources", params={"kind": "channel"}).status_code == 200
         assert c.get("/api/v1/agent-sessions").status_code == 200
         tools = {t for t in kind_gates._listed_tools(c) if t.startswith("coffer__")}
         text = kind_gates._instructions(c)
@@ -97,13 +98,16 @@ def test_knowledge_off_hides_the_write_tool(home: pathlib.Path) -> None:
 
 @pytest.mark.acceptance(
     spec="experimental-features",
-    scenario="memory off leaves knowledge and channels working",
+    scenario="scheduled tasks off leaves knowledge and channels working",
 )
-def test_memory_off_leaves_knowledge_and_channels_working(home: pathlib.Path) -> None:
+def test_scheduled_tasks_off_leaves_knowledge_and_channels_working(
+    home: pathlib.Path,
+) -> None:
     with _client() as c:
-        _switch(c, "memory", False)
-        # Knowledge and conversations carry on.
+        _switch(c, "scheduled_tasks", False)
+        # Knowledge, channels and conversations carry on.
         assert c.get("/api/v1/knowledge/collections").status_code == 200
+        assert c.get("/api/v1/resources", params={"kind": "channel"}).status_code == 200
         assert c.get("/api/v1/agent-sessions").status_code == 200
         # Knowledge is its own feature and stays in the handshake.
         assert "Its knowledge is markdown" in kind_gates._instructions(c)

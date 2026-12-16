@@ -17,8 +17,8 @@ vi.mock("@/lib/events/eventStream", () => ({ followDaemonEvents: vi.fn() }));
 const { getApiClient } = await import("@/lib/api/client");
 const { followDaemonEvents } = await import("@/lib/events/eventStream");
 
-const ALL_ON = { knowledge: true, memory: true };
-const ALL_OFF = { knowledge: false, memory: false };
+const ALL_ON = { knowledge: true };
+const ALL_OFF = { knowledge: false };
 
 // Midday, so "since HH:MM" never crosses midnight into a dated label.
 vi.useFakeTimers({ toFake: ["Date"] });
@@ -332,14 +332,6 @@ function install(setup: Setup = {}) {
             },
           ],
         };
-      case "/memory":
-        return {
-          folder_path: "~/.coffer/vault/memory/projects",
-          projects: [{ folder: "c", topics: 7, problems: 0, updated: "" }],
-          tidy_running: false,
-          tidy_started_at: null,
-          tidy_handoff: { prompt: "" },
-        };
       case "/sync/status":
         return {
           configured: true,
@@ -588,15 +580,6 @@ describe("each health tile carries the numbers and lines the board shows", () =>
           collections: [{ uid: "k1", name: "shopee", page_count: 142, updated_at: minutes(1) }],
         };
       }
-      if (path === "/memory") {
-        return {
-          folder_path: "~/.coffer/vault/memory/projects",
-          projects: [{ folder: "c", topics: 7, problems: 0, updated: "2026-11-19" }],
-          tidy_running: false,
-          tidy_started_at: null,
-          tidy_handoff: { prompt: "" },
-        };
-      }
       if (path === "/sync/status") {
         return {
           configured: true,
@@ -629,9 +612,6 @@ describe("each health tile carries the numbers and lines the board shows", () =>
 
     await waitFor(async () =>
       expect(await tile("Knowledge")).toHaveTextContent(/1 collection · edited (today )?\d/),
-    );
-    await waitFor(async () =>
-      expect(await tile("Memory")).toHaveTextContent(/7files.*1 project · edited/),
     );
     const sync = await tile("Sync");
     await waitFor(() => expect(sync).toHaveTextContent("4 min ago"));
@@ -670,8 +650,8 @@ describe("one area failing to load leaves the rest of overview working", () => {
 
 /** Every request the page made to a route of one of the two experimental features. */
 function gatedRequests(get: ReturnType<typeof install>): string[] {
-  const GATED = /^\/(knowledge|memory)(\/|$)/;
-  const KINDS = new Set(["knowledge", "memory"]);
+  const GATED = /^\/knowledge(\/|$)/;
+  const KINDS = new Set(["knowledge"]);
   const viaClient = get.mock.calls
     .filter(([path, init]) => {
       const kind = (init as { params?: { query?: { kind?: string } } } | undefined)?.params?.query
@@ -690,9 +670,7 @@ describe("overview hides an area whose backend or feature is off", () => {
     const region = health();
     const tools = await within(region).findByRole("link", { name: "Custom tools" });
     // Only the always-on areas have a tile while every feature is off.
-    for (const name of ["Knowledge", "Memory"]) {
-      expect(within(region).queryByRole("link", { name })).toBeNull();
-    }
+    expect(within(region).queryByRole("link", { name: "Knowledge" })).toBeNull();
     await waitFor(() => expect(tools).toHaveTextContent("31 requests · 0 errors in the last 24 h"));
     const clis = within(region).getByRole("link", { name: "CLIs" });
     await waitFor(() => expect(clis).toHaveTextContent("Needed by 2 skills · gh, jq"));
@@ -730,9 +708,8 @@ describe("overview hides an area whose backend or feature is off", () => {
     install();
     renderPage();
     const region = health();
-    expect(await within(region).findByRole("link", { name: "Memory" })).toBeInTheDocument();
+    expect(await within(region).findByRole("link", { name: "Knowledge" })).toBeInTheDocument();
     expect(within(region).getByRole("link", { name: "Sync" })).toBeInTheDocument();
-    expect(within(region).getByRole("link", { name: "Knowledge" })).toBeInTheDocument();
     const usage = within(region).getByRole("link", { name: "Usage" });
     await waitFor(() => expect(usage).toHaveTextContent("Anthropic 71%"));
     expect(usage).toHaveTextContent("$4.12");
@@ -749,7 +726,7 @@ describe("overview hides an area whose backend or feature is off", () => {
     const get = install({ features: { ...ALL_ON, knowledge: false } });
     renderPage();
     const region = health();
-    expect(await within(region).findByRole("link", { name: "Memory" })).toBeInTheDocument();
+    expect(await within(region).findByRole("link", { name: "Sync" })).toBeInTheDocument();
     expect(within(region).queryByRole("link", { name: "Knowledge" })).toBeNull();
     expect(within(region).getByRole("link", { name: "Model providers" })).toBeInTheDocument();
     expect(gatedRequests(get).filter((p) => /knowledge/.test(p))).toEqual([]);

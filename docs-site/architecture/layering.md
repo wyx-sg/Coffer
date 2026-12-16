@@ -36,7 +36,7 @@ flowchart TB
 | Layer | Holds | May import |
 | --- | --- | --- |
 | `domain/` | Entities, value objects and pure rules: resources, kinds, scope, audit event names, error codes, each kind's config schemas and domain logic. | The standard library and Pydantic. Nothing else from the project, and none of FastAPI, SQLAlchemy, `sqlite3`, httpx, `keyring` or anyio. |
-| `application/` | Use-case services, the ports (typed Python protocols) they need, background workers, the kind factories. | `domain/`. Not `surfaces/`, and not `infrastructure/` — with three named exceptions: the knowledge and memory file substrates, and the binary deployer's one read of the vault's home. |
+| `application/` | Use-case services, the ports (typed Python protocols) they need, background workers, the kind factories. | `domain/`. Not `surfaces/`, and not `infrastructure/` — with two named exceptions: the knowledge file substrate and the binary deployer's one read of the vault's home. |
 | `infrastructure/` | Adapters: persistence, the secret store, subprocess and HTTP clients, git, file-tree I/O, LLM and agent SDK wrappers. | `domain/`, `application/` ports. Not `surfaces/`. |
 | `surfaces/` | Entry points: the FastAPI app and routes, the Typer CLI, the stdio shim, plus the composition root that wires everything. | Everything below. |
 
@@ -54,12 +54,12 @@ The rules are [import-linter](https://github.com/seddonym/import-linter) contrac
 | --- | --- |
 | Layered architecture: surfaces > application > domain | Imports flow inward only. A domain module never imports an application module; an application module never imports a surface. |
 | Infrastructure does not import surfaces | Adapters never reach back up into routes or CLI commands. This is why, for example, the daemon entry point reads `daemon.json` itself rather than asking a route module. |
-| Application does not import infrastructure | Application code depends on ports it defines. Exceptions: `application.knowledge` may import `infrastructure.knowledge`, and `application.memory` may import `infrastructure.memory`, because both substrates are thin file-I/O helpers with no engine behind them, where a port would be ceremony; and `application.binary_deploy` may read `infrastructure.vault.home`, the one module that names every path under `~/.coffer`. |
+| Application does not import infrastructure | Application code depends on ports it defines. Exceptions: `application.knowledge` may import `infrastructure.knowledge`, because that substrate is a thin file-I/O helper with no engine behind it, where a port would be ceremony; and `application.binary_deploy` may read `infrastructure.vault.home`, the one module that names every path under `~/.coffer`. |
 | Domain is pure | Domain imports no other project layer and none of `fastapi`, `sqlalchemy`, `sqlite3`, `httpx`, `keyring` or `anyio`. |
 | keyring confined to infrastructure | Surfaces and application never import `keyring` directly. |
 | CLI does not import the HTTP surface | `surfaces.cli` may not import `surfaces.http`. The CLI is a client of the daemon's HTTP API, not a sibling of its routes. |
 | CLI does not access the keychain directly | `surfaces.cli` may not import `infrastructure.secret` at all. The CLI reaches secrets only through the daemon's HTTP API, so the daemon is the only reader of the master key on each machine. |
-| Cross-kind imports forbidden (one per kind) | Nine symmetric contracts — `mcp`, `agent`, `skill`, `knowledge`, `channel`, `chat`, `provider`, `memory`, `sync` — each forbidding that area's modules from importing any other area's modules. Named exceptions cover pure domain vocabulary only: `provider` and `memory` may read `domain.agent`, and `channel` may read `domain.chat`. `domain.knowledge` and `infrastructure.knowledge` are shared substrate. |
+| Cross-kind imports forbidden (one per kind) | Eight symmetric contracts — `mcp`, `agent`, `skill`, `knowledge`, `channel`, `chat`, `provider`, `sync` — each forbidding that area's modules from importing any other area's modules. Named exceptions cover pure domain vocabulary only: `provider` may read `domain.agent`, and `channel` may read `domain.chat`. `domain.knowledge` and `infrastructure.knowledge` are shared substrate. |
 | Kind-agnostic core does not import kind-specific code | The resource service and its scope, enable, delete, rename, title and kind helpers, the repository ports, the reconciler, the attention list and the event stream, the audit service, the retention service and worker, the builtin tool registry, Coffer's own engine modules, the domain's resource, reconcile, scope and audit modules, the shared infrastructure packages, the generic dependency providers and the generic routes may import no kind. Two sanctioned exceptions: Alembic's migration environment, which imports every kind's ORM models into one metadata, and the one-time vault migration, which reads every area to move its data. |
 | Engine confinement: markitdown | Only the knowledge upload converter may import `markitdown` (or `docling`). |
 | Dropped engines banned everywhere | `llama_index`, `mem0`, `chromadb`, `sentence_transformers`, `sqlite_vec`, `fastembed`, `langgraph` and the `langchain*` packages may not be imported anywhere. Coffer embeds nothing and runs no chat model of its own (its one model call is a plain HTTP speech-to-text request), and a reintroduction has to be a deliberate change to this contract. |
@@ -73,7 +73,7 @@ The composition root is the only code allowed to see every kind. For the daemon 
 
 ### Explicit per-kind wiring
 
-There is no plugin discovery, no global registry and no import-time side effect. Each registered kind has a factory in its own application package, named after that package, that takes the services the kind needs and returns a frozen [kind](/architecture/resource-framework#kind). The registry key can differ from the package name: the MCP kind registers as `"mcp_server"`. Chat, memory and sync register no kind. A per-kind wiring module in `surfaces/http/` builds the kind's services, calls the factory, and stores the result in a per-app table of kinds. One wiring module registers `"agent"` and `"skill"` together; `"provider"`, `"knowledge"`, `"mcp_server"` and `"channel"` each have their own; memory has a wiring module of its own that registers its hook with the reconciler.
+There is no plugin discovery, no global registry and no import-time side effect. Each registered kind has a factory in its own application package, named after that package, that takes the services the kind needs and returns a frozen [kind](/architecture/resource-framework#kind). The registry key can differ from the package name: the MCP kind registers as `"mcp_server"`. Chat and sync register no kind. A per-kind wiring module in `surfaces/http/` builds the kind's services, calls the factory, and stores the result in a per-app table of kinds. One wiring module registers `"agent"` and `"skill"` together; `"provider"`, `"knowledge"`, `"mcp_server"` and `"channel"` each have their own.
 
 The resource service is constructed with a reference to that same table and reads it for every dispatch.
 
@@ -120,7 +120,6 @@ backend/coffer/
 │   ├── knowledge/          # catalogue and file values
 │   ├── channel/            # channel config, envelopes
 │   ├── chat/               # conversation, message, attachment, turn events
-│   ├── memory/             # project keys, the topic format, the session text
 │   ├── provider/           # provider config, projection rules, local runtimes
 │   ├── model_proxy/        # the state the daemon pushes the model proxy
 │   ├── usage/              # usage records, stream usage readers, prices, ranges
@@ -145,7 +144,6 @@ backend/coffer/
 │   ├── knowledge/          # intake and upload ingest, wiki layout, change history, tidy hand-off, sweep, guide rendering
 │   ├── channel/            # adapter protocol, pairing, inbound, runtime
 │   ├── chat/               # turn orchestrator, runner, conversation service
-│   ├── memory/             # the hub, the tidy, a turn's memory text, the hook reconcile target
 │   ├── provider/           # provider service, projection, projection target, proxy tokens and state
 │   ├── usage/              # usage ingest and reports
 │   ├── vault/              # validation rules, problems
@@ -166,14 +164,13 @@ backend/coffer/
 │   ├── knowledge/          # paths, file tree, frontmatter, ripgrep
 │   ├── channel/            # Telegram and SeaTalk transports
 │   ├── chat/               # Claude SDK and Codex adapters, persistence
-│   ├── memory/             # hub store, frontmatter, repository resolution, upgrade clean-up
 │   ├── provider/           # provider introspector, local-runtime detection
 │   ├── model_proxy/        # the local model proxy process and its supervisor
 │   ├── usage/              # the proxy's usage spool, as the daemon reads it
 │   └── sync/               # git over the vault, machine id and descriptor, local sync state
 └── surfaces/
     ├── http/               # FastAPI app, composition root, routes, *_wiring.py
-    │   └── chat/ knowledge/ mcp/ memory/
+    │   └── chat/ knowledge/ mcp/
     ├── cli/                # Typer app and one module per command group
     └── shim/               # coffer-mcp-shim
 ```

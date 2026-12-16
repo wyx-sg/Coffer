@@ -36,9 +36,7 @@ _runner = CliRunner()
 def daemon(
     request: pytest.FixtureRequest, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[BoundaryDaemon]:
-    monkeypatch.setenv(
-        daemon_config.FEATURES_ENV, f"knowledge=on,memory=on,sync={request.param},models=on"
-    )
+    monkeypatch.setenv(daemon_config.FEATURES_ENV, f"knowledge=on,sync={request.param},models=on")
     db = prepare_home(tmp_path, monkeypatch)
     with running_daemon(tmp_path, db) as d:
         point_cli_at(d, monkeypatch)

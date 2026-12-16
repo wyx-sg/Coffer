@@ -16,7 +16,13 @@ Knowledge holds facts about the world you work in: which team owns a service, ho
 - **Each collection sets its own format.** How a collection is laid out, which frontmatter its files carry and how it is kept up to date are written in its rules file, which you and your agents can change. Coffer gives no folder, page type or frontmatter key a meaning of its own, and checks only that links lead somewhere.
 - **Written together.** You edit files in your own editor; the Knowledge page shows them read-only and opens them there. Agents write with their own file tools, following the collection's rules file. When you press **Tidy**, your agent tidies the collection by those rules and fixes its broken links, and the whole tidy lands as one change you can undo. Coffer itself runs no model over your knowledge.
 
-Knowledge is not [memory](/guides/memory). Memory is what agents learn while working, read out of their own memory stores. Knowledge is what somebody deliberately wrote down.
+Knowledge is not an agent's own memory. Each agent keeps its own memory on its own machine, and Coffer neither reads nor writes it. Knowledge is what somebody deliberately wrote down, in files every agent can read.
+
+## Keep notes about yourself and your projects
+
+What you want every agent, on every machine, to know about you and your work (who you are, how you like an agent to work, where a project stands beyond what its repository records) belongs in a collection like any other knowledge. Create one, for example `notes` from the blank template, and let its `README.md` say what goes in it and how files are laid out, say one folder per project.
+
+Agents find it through the catalogue in the `coffer-guide` skill and read it with their own file tools when a task calls for it, and they can write to it the same way. Coffer pushes nothing into a session at its start, so an agent reads these notes only when it looks. Because it is a collection, it is tidied, kept in history and synced to your other machines like the rest of your knowledge, and each agent's own memory keeps working beside it.
 
 ## How a collection is laid out
 
@@ -455,7 +461,6 @@ A delete is reported in a toast, *Deleted `<name>`*, with **Undo**, which puts b
 ## Related
 
 - [Skills](/guides/skills) — the `coffer-guide` skill that carries the catalogue, points agents at each collection's rules file and gives the steps of a tidy
-- [Memory](/guides/memory)
 - [Vault sync](/guides/vault-sync) — what syncs, and why linked folders do not
 - [Knowledge architecture](/architecture/knowledge)
 - [`coffer knowledge` command reference](/reference/cli/knowledge)

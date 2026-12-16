@@ -25,9 +25,8 @@ GUIDES = {
     DOCS / "zh" / "guides" / "agents.md": {"产品不支持", "条款不允许", "尚未支持"},
 }
 
-#: Table columns after the type, in order: a feature name, or ``memory`` for
-#: the session-start hook memory rides on.
-COLUMNS = ("mcp", "skills", "provider", "chat", "sessions", "plugins", "hooks", "memory")
+#: Table columns after the type, in order: one feature name each.
+COLUMNS = ("mcp", "skills", "provider", "chat", "sessions", "plugins", "hooks")
 
 
 def _table(guide: pathlib.Path) -> dict[str, list[str]]:
@@ -44,10 +43,7 @@ def _reported() -> dict[str, set[str]]:
     sessions = native_session_sources(None).keys()  # type: ignore[arg-type]
     out = {}
     for t in AgentType:
-        have = set(agent_features(catalog, t, session_types=sessions))
-        if catalog.get(t).session_hook is not None:
-            have.add("memory")
-        out[t.value] = have
+        out[t.value] = set(agent_features(catalog, t, session_types=sessions))
     return out
 
 

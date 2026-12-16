@@ -53,7 +53,7 @@ make dev
 `make dev` 通过真正的入口 `python -m coffer.infrastructure.daemon.entry` 从 `backend/` 启动守护进程，并设置 `COFFER_DEV_CORS=1`。它会等到 `~/.coffer/daemon.json` 出现、并且 `GET /api/v1/daemon/status` 有响应，然后在 `http://localhost:5173` 上启动 Vite。一个 Vite 插件会读取 `daemon.json`，把守护进程的端口和 API 令牌注入页面，所以界面无需任何设置就处于登录状态。按 Ctrl-C 同时停止两个进程。后端改动需要重启，因为守护进程没有开自动重载。
 
 ::: danger `make dev` 用的是你真实的保险库
-直接运行时，`make dev` 会读写 `~/.coffer`，那里有你真实的保险库（配置、知识、技能和密钥）、历史和记忆。它还会写入你 home 目录下各智能体的配置，比如 `~/.claude`。它还会绑定 38470 端口。如果已安装的 Coffer 已经在那里运行，开发守护进程会拒绝启动，而且不会退到别的端口。请按下一节的做法使用沙盒。
+直接运行时，`make dev` 会读写 `~/.coffer`，那里有你真实的保险库（配置、知识、技能和密钥）和历史。它还会写入你 home 目录下各智能体的配置，比如 `~/.claude`。它还会绑定 38470 端口。如果已安装的 Coffer 已经在那里运行，开发守护进程会拒绝启动，而且不会退到别的端口。请按下一节的做法使用沙盒。
 :::
 
 始终通过 `coffer.infrastructure.daemon.entry` 启动守护进程，不要直接用 `uvicorn coffer.main:app`。这个入口负责分配端口、生成 API 令牌并写入 `daemon.json`。没有它，每个需要令牌的端点都会返回 `503`。
@@ -98,7 +98,7 @@ Vite 总是在 5173 端口提供服务（`strictPort`）。如果另一个检出
 | `HOME` | Coffer 的每一棵目录树（保险库、`local/`、`content/`、`derived/`、`runs.db`）都从它解析，没有针对单棵树的覆盖选项。沙盒 `HOME` 就是一个独立的 Coffer |
 | `COFFER_DB_URL` | 历史数据库的 SQLAlchemy URL（默认 `sqlite+aiosqlite:///~/.coffer/runs.db`） |
 | `COFFER_LOG_DIR` | 守护进程写日志文件的位置 |
-| `COFFER_FEATURES` | 为这个守护进程固定实验功能的开关，格式为 `<key>=on,<other-key>=off`。例如 `knowledge=on,memory=off`；键为 `knowledge` 和 `memory`，没有被固定、也没在设置里开启的功能一律关闭 |
+| `COFFER_FEATURES` | 为这个守护进程固定实验功能的开关，格式为 `<key>=on,<other-key>=off`。例如 `knowledge=on,scheduled_tasks=off`；键为 `knowledge` 和 `scheduled_tasks`，没有被固定、也没在设置里开启的功能一律关闭 |
 | `COFFER_WEBUI_DIR` | 从另一个目录提供构建好的界面 |
 
 [配置参考](/zh/reference/configuration)列出了守护进程读取的每一个变量。

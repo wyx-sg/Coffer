@@ -1,6 +1,6 @@
 ---
 title: Core concepts
-description: The mental model behind Coffer (daemon, vault, resources and kinds, reach, the MCP gateway, skills, knowledge, memory, providers, channels, secrets, audit and experimental features) with links to the guide and architecture page for each.
+description: The mental model behind Coffer (daemon, vault, resources and kinds, reach, the MCP gateway, skills, knowledge, providers, channels, secrets, audit and experimental features) with links to the guide and architecture page for each.
 ---
 
 # Core concepts
@@ -76,7 +76,7 @@ Set scope with `coffer mcp|skill|channel reach <name> --agent <agent>` (repeatab
 
 ## Agent
 
-An **agent** is a registered local coding agent: Claude Code (`claude_code`) or Codex (`codex`). A machine has at most one agent of each type, and its name is its type: `claude-code` or `codex`. Registering an agent tells Coffer where its config directory is, by default the type's standard one (`~/.claude`, `~/.codex`). Nothing is registered automatically: the **Agents** page only lists candidates. The agent's own files stay the source of truth. Coffer reads its config, MCP entries, plugins, memory and transcripts when it needs them. It writes only allowlisted entries, atomically and with a backup copy in Coffer's own folder (`~/.coffer/config-backups`).
+An **agent** is a registered local coding agent: Claude Code (`claude_code`) or Codex (`codex`). A machine has at most one agent of each type, and its name is its type: `claude-code` or `codex`. Registering an agent tells Coffer where its config directory is, by default the type's standard one (`~/.claude`, `~/.codex`). Nothing is registered automatically: the **Agents** page only lists candidates. The agent's own files stay the source of truth. Coffer reads its config, MCP entries, plugins and transcripts when it needs them. It writes only allowlisted entries, atomically and with a backup copy in Coffer's own folder (`~/.coffer/config-backups`).
 
 Guide: [Agents](/guides/agents). Architecture: [Resource framework](/architecture/resource-framework).
 
@@ -97,7 +97,7 @@ Besides upstream tools, the gateway always offers Coffer's own tool, prefixed `c
 
 Inside a turn Coffer runs (from the **Conversations** page or a channel), the session also gets a turn-scoped tool, `coffer__channel_read_thread`, which reads a chat thread's earlier messages. An agent started in a terminal never sees it. When an agent needs something from you, it asks in its reply and your next message is the answer; there is no ask tool.
 
-There is no knowledge, memory or log tool. Agents read and change knowledge pages, which are Markdown files, with their own file tools, read and write memory files the same way, and Coffer's records are read with `coffer log audit|mcp|daemon`.
+There is no knowledge or log tool. Agents read and change knowledge pages, which are Markdown files, with their own file tools, and Coffer's records are read with `coffer log audit|mcp|daemon`.
 
 The gateway takes the calling agent's identity from the MCP handshake. It is not an argument the agent can set.
 
@@ -114,12 +114,6 @@ Guide: [Skills](/guides/skills).
 A **collection** is a folder under `~/.coffer/vault/knowledge/<collection>/` holding Markdown that you and your agents write together. Its `README.md` says what belongs there, and the collection sets its own format in its own **rules file** (an `AGENTS.md`, say): its layout, the frontmatter its files carry, how it is kept up to date. A new collection can start from the **LLM wiki** template, whose rules keep uploads as sources and have agents compile them into linked pages, or blank. Uploads are converted to Markdown into the collection's uploads folder. The web UI shows files read-only and opens them in your editor; you edit them there, and agents read and edit files with their own file tools, finding them through the catalogue in `coffer-guide`, which sends them to each collection's rules file. Coffer runs no model of its own over your knowledge. **Tidy** on a collection hands tidying it by its rules to your default agent, in a new conversation. Coffer itself checks only that every link leads somewhere, and the Tidy prompt carries the broken links it found; the whole tidy lands as one change you can undo.
 
 Guide: [Knowledge](/guides/knowledge). Architecture: [Knowledge](/architecture/knowledge).
-
-## Memory {#memory}
-
-Coffer keeps one **memory** for every agent: Markdown files in the **hub**, `~/.coffer/vault/memory/projects/<project>/`, one folder per repository (named after its remote) and one file per topic. Agents write the files themselves with their own file tools, following the rules in the `coffer-guide` skill; the format is Coffer's and fixed. When a session starts in a repository, a hook Coffer adds to each agent hands it that project's memories, up to about 4 KB; Coffer's own turns carry the same text in their system prompt. **Tidy** hands an agent a prompt to merge and prune the files, recorded as one change. Vault sync carries the hub to your other machines. Memory is about you, knowledge about the world. Coffer never reads or writes an agent's own memory.
-
-Guide: [Memory](/guides/memory). Architecture: [Memory](/architecture/memory).
 
 ## Providers
 
@@ -147,7 +141,7 @@ Guide: [Activity and audit](/guides/activity). Architecture: [Observability](/ar
 
 ## Experimental features
 
-A capability that is not ready for everyone yet ships as an experimental feature: it starts switched off and you switch it on, machine by machine. Switching one off makes it look absent — its pages, commands and `coffer__` tools disappear — but deletes nothing. When a feature is ready it graduates and loses its switch. Three features are experimental: Knowledge, Memory and Scheduled tasks. Settings → Features lists them. Sync and Model providers have graduated and are always on.
+A capability that is not ready for everyone yet ships as an experimental feature: it starts switched off and you switch it on, machine by machine. Switching one off makes it look absent — its pages, commands and `coffer__` tools disappear — but deletes nothing. When a feature is ready it graduates and loses its switch. Two features are experimental: Knowledge and Scheduled tasks. Settings → Features lists them. Sync and Model providers have graduated and are always on.
 
 Guide: [Experimental features](/guides/experimental-features).
 

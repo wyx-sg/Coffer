@@ -191,14 +191,6 @@ give the status each code is actually sent with.
 | `KNOWLEDGE_ERROR` | 400 | Any other knowledge-layer refusal. | Read `message`. |
 | `ENGINE_UNAVAILABLE` | 503 | A binary or converter the operation needs (ripgrep, or a document converter backend) is unavailable. | Reinstall Coffer; the bundled binaries include them. |
 
-## Memory
-
-| Code | HTTP | Meaning | Typical fix |
-| --- | --- | --- | --- |
-| `MEMORY_UNSAFE_PATH` | 400 | A project or file name in the request is hidden, all dots, not a `.md` file, or otherwise unsafe. | Use the project folder and file name as the Memory page lists them. |
-| `MEMORY_FILE_NOT_FOUND` | 404 | No memory file at that project and name. | Refresh the Memory page; the file was renamed or deleted. |
-| `MEMORY_FILE_STALE` | 409 | The file changed since you opened it (an agent or another machine wrote it); nothing was saved. | Reload the file and make the change again. |
-
 ## Chat and channels
 
 | Code | HTTP | Meaning | Typical fix |
@@ -270,7 +262,7 @@ give the status each code is actually sent with.
 | Code | HTTP | Meaning | Typical fix |
 | --- | --- | --- | --- |
 | `FEATURE_DISABLED` | 404 | The route or resource belongs to an experimental feature that is switched off on this machine. `details.feature` names it. | Switch it on in **Settings → Features**. See [Experimental features](/guides/experimental-features). |
-| `FEATURE_UNKNOWN` | 404 | The key is not an experimental feature. The keys are `knowledge` and `memory`; `sync` and `models` graduated and are no longer features. | Use one of those two keys. |
+| `FEATURE_UNKNOWN` | 404 | The key is not an experimental feature. The keys are `knowledge` and `scheduled_tasks`; `sync` and `models` graduated and are no longer features. | Use one of those two keys. |
 | `FEATURE_PINNED` | 409 | `COFFER_FEATURES` pins this feature for the daemon's lifetime. | Change `COFFER_FEATURES` and restart the daemon. |
 
 ## Startup errors

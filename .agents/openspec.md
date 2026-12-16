@@ -165,7 +165,7 @@ nothing about **whose spec** a mechanism is:
 | Change feed | `application/events/` (`broker.py`, `attention_watch.py`), behind `GET /api/v1/events` | `resource-framework` |
 | Kind-agnostic adapters and vocabulary two kinds share | `infrastructure/net/`, `domain/channel_turn.py` | — |
 
-Everything else is a per-kind package (`mcp`, `agent`, `skill`, `knowledge`, `channel`, `chat`, `provider`, `memory`, `sync`, plus `secret`, `usage`, `model_proxy` and `vault`) with its own subdir per layer; `chat` and `sync` register no resource kind. There is no `jobs` or `session` module — don't import one.
+Everything else is a per-kind package (`mcp`, `agent`, `skill`, `knowledge`, `channel`, `chat`, `provider`, `sync`, plus `secret`, `usage`, `model_proxy` and `vault`) with its own subdir per layer; `chat` and `sync` register no resource kind. There is no `jobs` or `session` module — don't import one.
 
 ## Deciding What Is a Capability
 
@@ -294,7 +294,7 @@ A capability is "shipped" only when the end-to-end deliverable works AND every r
 web UI page or in the desktop app, an agent can do with a `coffer` command:
 creating, reading, changing and deleting resources, switching them on and off,
 reach, connecting agents, providers, MCP servers, custom tools, channels,
-managed CLIs, skills, knowledge and memory management, secrets and approvals,
+managed CLIs, skills, knowledge management, secrets and approvals,
 activity, sync and settings. A spec that adds a UI operation ships its command
 in the same change. The command calls the same REST route the page calls, so
 validation, audit and lifecycle are the daemon's whoever acts; it never
@@ -306,7 +306,7 @@ check; no flag skips it, and no sensitive value is printed. See ADR
 which replaces the earlier "the command line carries only what needs it" rule.
 
 Exempt are only plain file contents a spec declares directly readable or
-editable (knowledge documents, memory notes, a skill's files, agents' own
+editable (knowledge documents, a skill's files, agents' own
 config and native-memory files), which the agent or person reads and edits with
 their own tools, and acts that are the window itself (a folder picker, opening
 a file in an editor). Registering, binding, reach, delivery and history restore

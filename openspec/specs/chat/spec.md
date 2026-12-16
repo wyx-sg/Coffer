@@ -48,7 +48,7 @@ chat's own, uploaded to `~/.coffer/content/chat-media` and pruned by the same at
 Either way a conversation persists only the reference and reads the bytes at
 turn time.
 
-Conversations are always on: no experimental feature gates them. The knowledge and memory features only change what a conversation's turns carry (spec [experimental-features](../experimental-features/spec.md) "Close the memory feature's surfaces").
+Conversations are always on: no experimental feature gates them. The knowledge feature only changes what a conversation's turns carry (spec [experimental-features](../experimental-features/spec.md) "Close the knowledge feature's surfaces").
 
 ## Requirements
 
@@ -1009,11 +1009,7 @@ it, on the list's next refresh. With no managed agent the button is disabled and
 
 ### Requirement: Compose the agent's prompt appends in one place
 The appends an agent receives on top of its own prompt MUST be composed in
-**one** place, shared by every provider, in a fixed order: the project's
-memories when the memory feature is on and the working directory's project has
-any ([memory](../memory/spec.md) "Hand a session its project's memories at
-start"), with `COFFER_MEMORY_IN_PROMPT` set for the agent so its own
-session-start hook does not hand them again; then the note telling a
+**one** place, shared by every provider, in a fixed order: the note telling a
 channel-driven agent it is on a chat channel — written from facts only the
 channel kind holds (the platform, the chat kind, what renders there;
 [channels](../channels/spec.md) "Tell a channel-driven agent it is on a chat
@@ -1024,5 +1020,5 @@ the model note of "Tell the agent which model it is on", on every turn.
 - **GIVEN** a conversation driven from a channel,
 - **WHEN** the turn's system context is composed,
 - **THEN** the channel note and the model note are appended in that order, and
-  nothing from the memory layer; a conversation with no channel receives the
+  nothing else; a conversation with no channel receives the
   model note only.

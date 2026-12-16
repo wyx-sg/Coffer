@@ -18,7 +18,7 @@ Coffer keeps configuration in five places, and each one exists for a reason:
 | Browser `localStorage` | Web UI preferences | Per browser, never sent to the daemon |
 
 ::: warning Environment variables and a detached daemon
-The daemon is usually spawned detached — by the CLI, by an agent's MCP shim, by the desktop app or by the login service — and inherits the environment of whichever process started it, not your shell profile. An environment variable only reaches the daemon if you set it in the environment of the process that starts it, for example `COFFER_FEATURES=knowledge=on,memory=off coffer daemon restart`. Settings you want to keep belong in `daemon-config.json` or in **Settings**.
+The daemon is usually spawned detached — by the CLI, by an agent's MCP shim, by the desktop app or by the login service — and inherits the environment of whichever process started it, not your shell profile. An environment variable only reaches the daemon if you set it in the environment of the process that starts it, for example `COFFER_FEATURES=knowledge=on,scheduled_tasks=off coffer daemon restart`. Settings you want to keep belong in `daemon-config.json` or in **Settings**.
 :::
 
 ## Environment variables
@@ -145,12 +145,11 @@ The daemon's runtime state — its pid, port and API token — lives in a differ
 
 An experimental feature is a capability that is off until you switch it on, per machine; while it is off it looks absent — its pages, commands and routes are closed — and nothing it holds is deleted. Each registry entry names its key, the routes it owns and the resource kinds it owns.
 
-The registry holds three features, in this order:
+The registry holds two features, in this order:
 
 | Key | Closes | REST prefixes |
 | --- | --- | --- |
 | `knowledge` | Knowledge | `/api/v1/knowledge` |
-| `memory` | Memory | `/api/v1/memory` |
 | `scheduled_tasks` | Scheduled tasks | `/api/v1/scheduled-tasks` |
 
 Everything else is always on, including vault sync, model providers (with the local model proxy and Usage), conversations and channels. Any other key is not a feature: `PUT /api/v1/daemon/features/<key>` answers `FEATURE_UNKNOWN`. A stored setting for a key the registry does not name is ignored.
@@ -167,14 +166,14 @@ Highest precedence first:
 2. **Setting** — this machine's value in `daemon-config.json` under `features`.
 3. **Default** — off, for every feature in every build.
 
-**Settings → Features** lists the three features in every build and the source of each state is reported as `pin`, `setting` or `default`. A pinned feature's switch is disabled.
+**Settings → Features** lists the two features in every build and the source of each state is reported as `pin`, `setting` or `default`. A pinned feature's switch is disabled.
 
 ### COFFER_FEATURES syntax
 
 A comma-separated list of `key=value` entries. `on`, `true` and `1` switch a feature on; `off`, `false` and `0` switch it off. Whitespace around entries is ignored and values are case-insensitive. An unknown key or a malformed entry is logged and skipped; it never stops the daemon.
 
 ```sh
-COFFER_FEATURES="knowledge=on,memory=off" coffer daemon restart
+COFFER_FEATURES="knowledge=on,scheduled_tasks=off" coffer daemon restart
 ```
 
 See [Experimental features](/guides/experimental-features) for the task-oriented guide.
@@ -194,7 +193,7 @@ These live in the vault or in `~/.coffer/local/` (or, where noted, elsewhere) an
 
 ### Settings › General → Speech to text
 
-The settings for Coffer's own work are one vault document, `state/settings/internal-engine.json`, and all of them are *synced*. You can also edit the file by hand; an absent file means every default. Speech to text is the one place Coffer itself calls a model; it never runs a model over your knowledge or memory.
+The settings for Coffer's own work are one vault document, `state/settings/internal-engine.json`, and all of them are *synced*. You can also edit the file by hand; an absent file means every default. Speech to text is the one place Coffer itself calls a model; it never runs a model over your knowledge.
 
 | Setting | Default | Effect |
 | --- | --- | --- |

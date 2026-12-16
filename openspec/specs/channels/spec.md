@@ -54,7 +54,7 @@ Deliberately out of scope:
   chatter private in a group"; the per-platform mechanics are in
   [`channels/telegram`](telegram/spec.md).
 
-Channels are always on: no experimental feature gates their routes or adapters. A channel turn carries the project's memories in its system prompt like any turn Coffer runs ([memory](../memory/spec.md) "Hand a session its project's memories at start"); channels have no knowledge command — a person asks the agent in the chat to put a file or the conversation into knowledge, and the agent writes it (spec [experimental-features](../experimental-features/spec.md) "Close the memory feature's surfaces", "Close the knowledge feature's surfaces").
+Channels are always on: no experimental feature gates their routes or adapters. Channels have no knowledge command — a person asks the agent in the chat to put a file or the conversation into knowledge, and the agent writes it (spec [experimental-features](../experimental-features/spec.md) "Close the knowledge feature's surfaces").
 
 ## Requirements
 
@@ -1147,7 +1147,7 @@ exists.
 ### Requirement: List every Coffer-hosted channel on one management surface
 Coffer-hosted channels MUST have a unified management surface. A management
 view lists every Coffer-hosted channel with its status, paired owner, agent, and
-health, mirroring the MCP-server / memory / skill management surfaces; each
+health, mirroring the MCP-server and skill management surfaces; each
 channel's secrets (bot tokens, app secrets) are held in the Coffer vault.
 The Channels page holds each channel's setup, connection status and settings only: it shows no conversation history, and each channel links to the Conversations page filtered to that channel (spec [chat](../chat/spec.md) "Show every agent's sessions on the Conversations page"). Externally-hosted channels are out of scope (a non-goal).
 
@@ -1156,8 +1156,8 @@ The Channels page holds each channel's setup, connection status and settings onl
   and a routed agent
 - **WHEN** the management surface reads the channel
 - **THEN** it reports the channel's enabled status, its live health (adapter
-  running), the paired owner, and the routed agent — mirroring the MCP-server /
-  memory / skill management surfaces
+  running), the paired owner, and the routed agent — mirroring the MCP-server and
+  skill management surfaces
 
 #### Scenario: a channel links to its conversations instead of showing them
 - **GIVEN** a SeaTalk channel with three conversations
