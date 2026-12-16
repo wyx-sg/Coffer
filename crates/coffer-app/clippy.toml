@@ -1,0 +1,10 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+cognitive-complexity-threshold = 20
+
+disallowed-methods = [
+    { path = "std::thread::spawn", reason = "use supervised tasks instead of bare thread::spawn" },
+    { path = "tokio::spawn", reason = "use coffer_app::supervisor instead of bare tokio::spawn" },
+]

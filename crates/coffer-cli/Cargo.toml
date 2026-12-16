@@ -1,0 +1,19 @@
+[package]
+name = "coffer-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "coffer"
+path = "src/main.rs"
+
+[dependencies]
+coffer-app = { path = "../coffer-app" }
+coffer-domain = { path = "../coffer-domain" }
+coffer-infra = { path = "../coffer-infra" }
+coffer-ipc = { path = "../coffer-ipc" }
+
+[lints]
+workspace = true

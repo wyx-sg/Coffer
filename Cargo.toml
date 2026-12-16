@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/coffer-domain",
+    "crates/coffer-ipc",
+    "crates/coffer-app",
+    "crates/coffer-infra",
+    "crates/coffer-daemon",
+    "crates/coffer-cli",
+]
+# crates/coffer-desktop (Tauri 2) will be added in M4 outside default-members
+# so `make verify-fast` stays < 30s and Linux contributors never need WebKit.
+default-members = [
+    "crates/coffer-domain",
+    "crates/coffer-ipc",
+    "crates/coffer-app",
+    "crates/coffer-infra",
+    "crates/coffer-daemon",
+    "crates/coffer-cli",
+]
+
+[workspace.package]
+version = "1.0.0-alpha.1"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+repository = "https://github.com/wyx-sg/Coffer"
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+clone_on_ref_ptr = "deny"
+cognitive_complexity = "deny"

@@ -1,0 +1,12 @@
+[package]
+name = "coffer-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+coffer-domain = { path = "../coffer-domain" }
+
+[lints]
+workspace = true

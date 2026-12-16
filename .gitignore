@@ -191,3 +191,4 @@ evals/captured/
 
 # The per-stage timings `make verify` writes — local only.
 .coffer-verify.timings
+/target/

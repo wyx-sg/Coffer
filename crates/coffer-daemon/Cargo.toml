@@ -1,0 +1,14 @@
+[package]
+name = "coffer-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+coffer-app = { path = "../coffer-app" }
+coffer-infra = { path = "../coffer-infra" }
+coffer-ipc = { path = "../coffer-ipc" }
+
+[lints]
+workspace = true
