@@ -7,8 +7,9 @@ members = [
     "crates/coffer-infra",
     "crates/coffer-daemon",
     "crates/coffer-cli",
+    "crates/coffer-desktop",
 ]
-# crates/coffer-desktop (Tauri 2) will be added in M4 outside default-members
+# crates/coffer-desktop is excluded from default-members
 # so `make verify-fast` stays < 30s and Linux contributors never need WebKit.
 default-members = [
     "crates/coffer-domain",

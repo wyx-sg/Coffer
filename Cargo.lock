@@ -310,6 +310,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "coffer-desktop"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "coffer-daemon",
+ "coffer-infra",
+ "coffer-ipc",
+ "tokio",
+]
+
+[[package]]
 name = "coffer-domain"
 version = "1.0.0-alpha.1"
 dependencies = [
