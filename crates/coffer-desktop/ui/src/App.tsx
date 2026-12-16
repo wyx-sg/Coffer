@@ -10,6 +10,7 @@ import {
   Sun,
   Wrench,
 } from "lucide-react";
+import { fetchDaemonJson } from "./api";
 import { CommandPalette } from "./components/CommandPalette";
 import { MenuBarPopover } from "./components/MenuBarPopover";
 import type { HttpToolRow, NavPage, PendingApproval, RemoteSessionRow } from "./types";
@@ -66,6 +67,20 @@ export function App() {
     setHttpTools((prev) =>
       prev.map((item) => (item.group === group ? { ...item, activeEnv: env } : item))
     );
+    void fetchDaemonJson(`/v1/tools/${group}/env`, {
+      method: "POST",
+      body: JSON.stringify({ env }),
+    });
+  };
+
+  const resolveApproval = (approved: boolean) => {
+    if (approval) {
+      void fetchDaemonJson(`/v1/approvals/${approval.id}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ approved }),
+      });
+    }
+    setApproval(null);
   };
 
   return (
@@ -251,8 +266,8 @@ export function App() {
         <MenuBarPopover
           approval={approval}
           sessions={sessions}
-          onApprove={() => setApproval(null)}
-          onDeny={() => setApproval(null)}
+          onApprove={() => resolveApproval(true)}
+          onDeny={() => resolveApproval(false)}
           onClose={() => setShowMenuBar(false)}
         />
       )}

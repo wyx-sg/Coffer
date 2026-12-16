@@ -127,19 +127,30 @@ pub async fn handle_call_tool(
     let effective_risk = match decision {
         PolicyDecision::Allow { effective_risk } => effective_risk,
         PolicyDecision::RequireApproval { call_digest_hex } => {
+            let pending = state
+                .approvals
+                .enqueue(
+                    coffer_domain::ApprovalKind::DestructiveToolCall,
+                    tool.uid.clone(),
+                    env_name.clone(),
+                    format!("{} {}", preview.method, preview.url),
+                    call_digest_hex.clone(),
+                )
+                .await;
             let _ = state.db.record_audit(AuditRecord {
                 actor: "uds".to_owned(),
                 action: "tool.blocked".to_owned(),
                 target: tool.uid.clone(),
                 outcome: "approval_required".to_owned(),
-                detail: call_digest_hex.clone(),
+                detail: format!("{} {}", pending.id, call_digest_hex),
             });
             return tool_error(
                 StatusCode::FORBIDDEN,
                 "approval_required",
                 format!(
-                    "destructive tool '{}' ({env_name}) requires human approval (digest={})",
+                    "destructive tool '{}' ({env_name}) requires human approval (id={}, digest={})",
                     tool.uid,
+                    pending.id,
                     &call_digest_hex.chars().take(12).collect::<String>()
                 ),
                 RequestState::NotSent,

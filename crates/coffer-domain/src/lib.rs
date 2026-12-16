@@ -3,12 +3,17 @@
 //! Pure domain types, crypto framing, CJK BM25 ranking, HTTP tool definitions, and risk policy.
 //! Zero I/O, zero platform cfg, zero wall-clock access.
 
+pub mod approval;
 pub mod bm25;
 pub mod crypto;
 pub mod http_tool;
 pub mod policy;
 pub mod sse_usage;
 pub mod types;
+
+pub use approval::{
+    ApprovalKind, GrantError, PresenceGrant, sign_presence_grant, verify_presence_grant,
+};
 
 pub use bm25::{Bm25Document, Bm25Hit, rank_bm25, tokenize_cjk};
 pub use crypto::{

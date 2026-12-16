@@ -2,6 +2,7 @@
 //! secrets, tools, zero-copy proxy, non-invasive reconciler, and channels).
 //! Only `coffer-infra` (and `coffer-desktop`) may contain `#[cfg(target_os = ...)]`.
 
+pub mod agent_runner;
 pub mod channels;
 pub mod env_hardening;
 pub mod http_tools;
