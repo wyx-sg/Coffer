@@ -23,5 +23,3 @@ make verify-fast   # clippy + tests + spec/size/cfg checks (< 30s)
 3. If you change an external contract (CLI flags, UDS API, vault format, or security boundary), update the matching file in `openspec/specs/`.
 4. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(tools): ...`, `fix(proxy): ...`).
 5. Run `make verify-fast` and open a Pull Request.
-
-> **Docs note**: English documentation updates are enough for PRs — you do not need to translate Chinese docs (`docs-site/zh/`) to get a PR merged.
