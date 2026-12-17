@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Fake `codex` CLI: `exec`, `exec resume`, `resume`, JSONL output and
+`codex app-server` NDJSON JSON-RPC loop."""
+
+import json
+import sys
+import threading
+import time
+
+from _common import (
+    append_log,
+    finish_or_crash,
+    install_signal_handlers,
+    load_script,
+    log_start,
+    resolve_session,
+    rule_chunks,
+    select_rule,
+    sleep_before_finish,
+)
+
+AGENT = "codex"
+
+
+def parse_argv(argv):
+    opts = {"json": False, "model": None, "resume_id": None, "prompt": "", "app_server": False}
+    positionals = []
+    value_flags = {
+        "-m",
+        "--model",
+        "--cd",
+        "-C",
+        "--sandbox",
+        "--profile",
+        "-c",
+        "--output-schema",
+        "-i",
+        "--image",
+        "--color",
+        "--config",
+    }
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "app-server":
+            opts["app_server"] = True
+            i += 1
+            continue
+        if arg == "--json":
+            opts["json"] = True
+            i += 1
+            continue
+        if arg in value_flags and i + 1 < len(argv):
+            if arg in ("-m", "--model"):
+                opts["model"] = argv[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--model="):
+            opts["model"] = arg.split("=", 1)[1]
+            i += 1
+            continue
+        if arg.startswith("--json="):
+            opts["json"] = arg.split("=", 1)[1].lower() == "true"
+            i += 1
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        positionals.append(arg)
+        i += 1
+    if positionals and positionals[0] == "exec":
+        positionals = positionals[1:]
+    if positionals and positionals[0] == "resume":
+        if len(positionals) >= 2:
+            opts["resume_id"] = positionals[1]
+            positionals = positionals[2:]
+        else:
+            positionals = []
+    elif positionals and len(positionals) >= 2 and opts["resume_id"] is None:
+        # `codex resume <id> <prompt>`
+        pass
+    opts["prompt"] = " ".join(positionals).strip()
+    return opts
+
+
+def emit_codex_events(sid, chunks, model, json_mode, stream_started=False):
+    if json_mode:
+        if not stream_started:
+            print(json.dumps({"type": "thread.started", "thread_id": sid}), flush=True)
+        for index, chunk in enumerate(chunks):
+            print(
+                json.dumps(
+                    {
+                        "type": "item.completed",
+                        "item": {
+                            "id": f"item_{index + 1}",
+                            "type": "agent_message",
+                            "text": chunk,
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+        print(
+            json.dumps(
+                {
+                    "type": "turn.completed",
+                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                    "model": model or "",
+                }
+            ),
+            flush=True,
+        )
+    else:
+        print("".join(chunks), flush=True)
+
+
+def process_turn(prompt, resume_id, model, json_mode, *, initial_sid=None, emit_start=True):
+    script = load_script()
+    rule = select_rule(script, prompt=prompt, resume_id=resume_id or "", agent=AGENT)
+    sid = initial_sid or resolve_session(rule, resume_id)
+    log_start(
+        AGENT,
+        argv=sys.argv,
+        prompt=prompt,
+        resume_id=resume_id,
+        model=model,
+        session_id=sid,
+    )
+    finish_or_crash(rule, agent=AGENT, session_id=sid)
+    chunks = rule_chunks(rule, prompt)
+    if json_mode and emit_start:
+        print(json.dumps({"type": "thread.started", "thread_id": sid}), flush=True)
+    sleep_before_finish(rule)
+    emit_codex_events(sid, chunks, model, json_mode, stream_started=True)
+    append_log({"agent": AGENT, "event": "finish", "session_id": sid, "exit_code": 0})
+    return sid
+
+
+def rpc_response(msg_id, result):
+    return {"id": msg_id, "result": result}
+
+
+def rpc_error(msg_id, code, message):
+    return {"id": msg_id, "error": {"code": code, "message": message}}
+
+
+def run_app_server():
+    thread_id = "fake-thread-1"
+    turn_counter = 0
+    write_lock = threading.Lock()
+    current_turn: dict = {"id": None, "cancelled": threading.Event(), "thread_id": "", "done": True}
+
+    def send(payload):
+        with write_lock:
+            print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+    def run_turn(turn_id, turn_thread_id, prompt):
+        script = load_script()
+        rule = select_rule(script, prompt=prompt, resume_id=turn_thread_id, agent=AGENT)
+        sid = resolve_session(rule, turn_thread_id)
+        log_start(
+            AGENT,
+            argv=sys.argv,
+            prompt=prompt,
+            resume_id=turn_thread_id,
+            model=None,
+            session_id=sid,
+        )
+        finish_or_crash(rule, agent=AGENT, session_id=sid)
+        chunks = rule_chunks(rule, prompt)
+        cancel = current_turn["cancelled"]
+        delay = rule.get("sleep_before_finish_s")
+        if isinstance(delay, (int, float)) and delay > 0 and cancel.wait(float(delay)):
+            send(
+                {
+                    "method": "turn/completed",
+                    "params": {
+                        "threadId": turn_thread_id,
+                        "turnId": turn_id,
+                        "turn": {"id": turn_id, "status": "interrupted"},
+                    },
+                }
+            )
+            return
+        if cancel.is_set():
+            send(
+                {
+                    "method": "turn/completed",
+                    "params": {
+                        "threadId": turn_thread_id,
+                        "turnId": turn_id,
+                        "turn": {"id": turn_id, "status": "interrupted"},
+                    },
+                }
+            )
+            return
+        for index, chunk in enumerate(chunks):
+            send(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {
+                        "threadId": turn_thread_id,
+                        "turnId": turn_id,
+                        "itemId": f"item-{turn_counter}-{index + 1}",
+                        "delta": chunk,
+                    },
+                }
+            )
+        send(
+            {
+                "method": "turn/completed",
+                "params": {
+                    "threadId": turn_thread_id,
+                    "turnId": turn_id,
+                    "turn": {"id": turn_id, "status": "completed"},
+                },
+            }
+        )
+        append_log({"agent": AGENT, "event": "finish", "session_id": sid, "exit_code": 0})
+
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            frame = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(frame, dict):
+            continue
+        method = frame.get("method")
+        msg_id = frame.get("id")
+        params = frame.get("params") if isinstance(frame.get("params"), dict) else {}
+        if method == "initialize":
+            send(rpc_response(msg_id, {"userAgent": "fake-codex/0.1.0", "serverInfo": {"name": "fake-codex"}}))
+            continue
+        if method == "thread/start":
+            thread_id = str(params.get("threadId") or f"fake-thread-{int(time.time() * 1000)}")
+            send(rpc_response(msg_id, {"thread": {"id": thread_id}}))
+            continue
+        if method == "thread/resume":
+            thread_id = str(params.get("threadId") or params.get("id") or thread_id)
+            send(rpc_response(msg_id, {"thread": {"id": thread_id}}))
+            continue
+        if method == "turn/start":
+            turn_counter += 1
+            turn_id = f"turn-{turn_counter}"
+            input_items = params.get("input")
+            prompt = ""
+            if isinstance(input_items, list):
+                prompt = "".join(
+                    str(item.get("text") or "")
+                    for item in input_items
+                    if isinstance(item, dict)
+                )
+            elif isinstance(input_items, str):
+                prompt = input_items
+            elif isinstance(params.get("text"), str):
+                prompt = str(params["text"])
+            if params.get("threadId"):
+                thread_id = str(params["threadId"])
+            current_turn["id"] = turn_id
+            current_turn["cancelled"] = threading.Event()
+            current_turn["thread_id"] = thread_id
+            current_turn["done"] = False
+            send(rpc_response(msg_id, {"turn": {"id": turn_id}}))
+            worker = threading.Thread(
+                target=run_turn, args=(turn_id, thread_id, prompt), daemon=True
+            )
+            worker.start()
+            continue
+        if method == "turn/interrupt":
+            append_log({"agent": AGENT, "event": "interrupted", "signal": "interrupt"})
+            target_turn = str(params.get("turnId") or current_turn.get("id") or "")
+            current_turn["cancelled"].set()
+            if msg_id is not None:
+                send(rpc_response(msg_id, {}))
+            continue
+        if msg_id is not None:
+            send(rpc_error(msg_id, -32601, f"method not found: {method}"))
+    return 0
+
+
+def main(argv):
+    install_signal_handlers(AGENT)
+    opts = parse_argv(argv)
+    if opts["app_server"]:
+        return run_app_server()
+    process_turn(opts["prompt"], opts["resume_id"], opts["model"], opts["json"])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

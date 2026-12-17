@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Fake `claude` CLI: single-shot JSON, stream-json (optionally stream input),
+text mode, resume, scripted delays/errors and signal interruption."""
+
+import json
+import sys
+
+from _common import (
+    append_log,
+    finish_or_crash,
+    install_signal_handlers,
+    load_script,
+    log_start,
+    redact_text,
+    render_template,
+    resolve_session,
+    rule_chunks,
+    select_rule,
+    sleep_before_finish,
+)
+
+AGENT = "claude"
+
+
+def parse_args(argv):
+    opts = {
+        "output_format": None,
+        "input_format": None,
+        "resume": None,
+        "model": None,
+        "prompt": "",
+    }
+    positionals = []
+    value_flags = {
+        "--append-system-prompt",
+        "--system-prompt",
+        "--max-turns",
+        "--permission-mode",
+        "--allowedTools",
+        "--disallowedTools",
+        "--add-dir",
+        "--mcp-config",
+        "--settings",
+        "--fallback-model",
+        "--effort",
+        "--session-id",
+    }
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg in ("-p", "--print"):
+            if i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+                positionals.append(argv[i + 1])
+                i += 2
+                continue
+            i += 1
+            continue
+        if arg in ("--output-format", "--input-format", "--resume", "--model", "-m") and i + 1 < len(argv):
+            key = {
+                "--output-format": "output_format",
+                "--input-format": "input_format",
+                "--resume": "resume",
+                "--model": "model",
+                "-m": "model",
+            }[arg]
+            opts[key] = argv[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--output-format="):
+            opts["output_format"] = arg.split("=", 1)[1]
+            i += 1
+            continue
+        if arg.startswith("--input-format="):
+            opts["input_format"] = arg.split("=", 1)[1]
+            i += 1
+            continue
+        if arg.startswith("--resume="):
+            opts["resume"] = arg.split("=", 1)[1]
+            i += 1
+            continue
+        if arg.startswith("--model="):
+            opts["model"] = arg.split("=", 1)[1]
+            i += 1
+            continue
+        if arg in value_flags and i + 1 < len(argv):
+            i += 2
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        positionals.append(arg)
+        i += 1
+    opts["prompt"] = " ".join(positionals).strip()
+    return opts
+
+
+def emit_result(fmt, sid, full, model):
+    if fmt == "json":
+        print(
+            json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "session_id": sid,
+                    "result": full,
+                    "is_error": False,
+                    "model": model or "",
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
+        )
+
+
+def process_turn(prompt, resume_id, model, fmt, stream_mode, initial_sid=None):
+    script = load_script()
+    rule = select_rule(script, prompt=prompt, resume_id=resume_id or "", agent=AGENT)
+    sid = initial_sid or resolve_session(rule, resume_id)
+    log_start(
+        AGENT,
+        argv=sys.argv,
+        prompt=prompt,
+        resume_id=resume_id,
+        model=model,
+        session_id=sid,
+    )
+    finish_or_crash(rule, agent=AGENT, session_id=sid)
+    chunks = rule_chunks(rule, prompt)
+    full = "".join(chunks)
+    if fmt == "stream-json":
+        if not stream_mode:
+            print(
+                json.dumps(
+                    {
+                        "type": "system",
+                        "subtype": "init",
+                        "session_id": sid,
+                        "model": model or "",
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+        for chunk in chunks:
+            print(
+                json.dumps(
+                    {
+                        "type": "assistant",
+                        "session_id": sid,
+                        "message": {
+                            "role": "assistant",
+                            "content": [{"type": "text", "text": redact_text(chunk)}],
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+    elif fmt != "json":
+        if chunks:
+            pass
+    sleep_before_finish(rule)
+    if fmt == "stream-json":
+        print(
+            json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "session_id": sid,
+                    "result": full,
+                    "is_error": False,
+                    "model": model or "",
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
+        )
+    elif fmt == "json":
+        emit_result(fmt, sid, full, model)
+    else:
+        print(full, flush=True)
+    append_log({"agent": AGENT, "event": "finish", "session_id": sid, "exit_code": 0})
+    return sid
+
+
+def extract_user_text(message):
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text") or ""))
+        return "".join(parts)
+    if isinstance(message.get("text"), str):
+        return str(message["text"])
+    return ""
+
+
+def run_stream_input(opts):
+    sid = opts["resume"] or "fake-claude-stream"
+    print(
+        json.dumps(
+            {
+                "type": "system",
+                "subtype": "init",
+                "session_id": sid,
+                "model": opts["model"] or "",
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            frame = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(frame, dict):
+            continue
+        kind = frame.get("type")
+        if kind == "control_request":
+            request = frame.get("request") if isinstance(frame.get("request"), dict) else {}
+            subtype = str(request.get("subtype") or "")
+            request_id = frame.get("request_id")
+            if subtype == "interrupt":
+                append_log({"agent": AGENT, "event": "interrupted", "signal": "interrupt"})
+            print(
+                json.dumps(
+                    {
+                        "type": "control_response",
+                        "response": {
+                            "subtype": "success",
+                            "request_id": request_id,
+                            "response": {},
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+            continue
+        if kind == "user":
+            message = frame.get("message") if isinstance(frame.get("message"), dict) else frame
+            prompt = extract_user_text(message)
+            resume = str(frame.get("session_id") or opts["resume"] or sid)
+            sid = process_turn(
+                prompt, resume, opts["model"], opts["output_format"], True, initial_sid=resume
+            )
+    return 0
+
+
+def main(argv):
+    install_signal_handlers(AGENT)
+    opts = parse_args(argv)
+    if opts["input_format"] == "stream-json":
+        return run_stream_input(opts)
+    process_turn(opts["prompt"], opts["resume"], opts["model"], opts["output_format"], False)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

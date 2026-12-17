@@ -1,0 +1,21 @@
+[project]
+name = "coffer-conformance"
+version = "0.1.0"
+description = "Language-agnostic black-box conformance suite for Coffer"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "pytest>=8.3,<9",
+    "pytest-timeout>=2.3,<3",
+    "httpx>=0.28,<1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+timeout = 60
+addopts = "-ra --strict-markers"
+pythonpath = ["."]
+markers = [
+    "requires: declare Coffer driver capabilities required by this test",
+    "smoke: baseline smoke tests verifying harness and core driver wiring",
+]

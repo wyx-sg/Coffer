@@ -27,3 +27,11 @@ deny:
 	fi
 
 verify: verify-fast deny
+
+# Black-box conformance suites (not part of verify-fast; see conformance/README.md)
+conformance-v2:
+	uv run --project conformance pytest conformance --impl v2 -v
+
+conformance-v1:
+	@test -n "$$COFFER_V1_ROOT" || (echo "COFFER_V1_ROOT must point at a main-branch worktree" && exit 1)
+	uv run --project conformance pytest conformance --impl v1 -v

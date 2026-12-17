@@ -59,18 +59,60 @@ pub fn init_local(vault_dir: &Path) -> Result<VaultGitOutcome, VaultGitError> {
 }
 
 /// Clone an existing vault repository into `vault_dir` for new-machine migration.
+///
+/// The daemon creates the empty vault layout (`skills/`, `knowledge/`, ...) on
+/// first open, so cloning directly into `vault_dir` would fail ("destination
+/// path already exists"). Clone beside it and swap in only when the existing
+/// directory is effectively empty.
 pub fn init_from_remote(
     vault_dir: &Path,
     remote_url: &str,
 ) -> Result<VaultGitOutcome, VaultGitError> {
     let parent = vault_dir.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
-    let target = vault_dir.to_string_lossy();
-    run_git(parent, &["clone", remote_url, target.as_ref()])?;
+    let base_name = vault_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("vault");
+    let temp_dir = parent.join(format!("{base_name}.clone-tmp-{}", std::process::id()));
+    if temp_dir.exists() {
+        std::fs::remove_dir_all(&temp_dir)?;
+    }
+    let temp_str = temp_dir.to_string_lossy().into_owned();
+    if let Err(err) = run_git(parent, &["clone", remote_url, temp_str.as_str()]) {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        return Err(err);
+    }
+    if vault_dir.exists() {
+        if !dir_is_effectively_empty(vault_dir)? {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err(VaultGitError::GitFailed {
+                code: 128,
+                stderr: format!(
+                    "destination path '{}' exists and is not empty",
+                    vault_dir.display()
+                ),
+            });
+        }
+        std::fs::remove_dir_all(vault_dir)?;
+    }
+    std::fs::rename(&temp_dir, vault_dir)?;
     Ok(VaultGitOutcome {
         changed: true,
         detail: format!("cloned vault from {remote_url}"),
     })
+}
+
+/// True when `dir` holds nothing but (recursively) empty subdirectories.
+fn dir_is_effectively_empty(dir: &Path) -> Result<bool, VaultGitError> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type()?.is_dir() || !dir_is_effectively_empty(&path)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Stage local vault changes, commit if dirty, and push to `origin` if configured.
