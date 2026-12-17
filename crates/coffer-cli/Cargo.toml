@@ -28,3 +28,6 @@ zeroize.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+e2e = ["coffer-daemon/e2e", "coffer-infra/e2e"]

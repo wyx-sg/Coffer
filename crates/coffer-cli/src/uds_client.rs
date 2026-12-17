@@ -1,6 +1,25 @@
 //! Minimal HTTP/1.1 over Unix Domain Socket client for `coffer` CLI.
 
 use std::path::Path;
+use std::sync::OnceLock;
+
+use coffer_domain::trace::{TRACE_HEADER, sanitize_trace_id};
+
+static PROCESS_TRACE: OnceLock<String> = OnceLock::new();
+
+/// Per-process trace ID sourced from `COFFER_TRACE_ID` or a fresh 16-hex seed.
+#[must_use]
+pub fn process_trace_id() -> &'static str {
+    PROCESS_TRACE.get_or_init(|| {
+        let raw = std::env::var("COFFER_TRACE_ID").ok();
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0)
+            ^ ((std::process::id() as u64) << 32);
+        sanitize_trace_id(raw.as_deref(), seed)
+    })
+}
 
 use http_body_util::{BodyExt, Full};
 use hyper::Request;
@@ -49,6 +68,12 @@ pub async fn send_json_with_headers(
         .uri(uri)
         .header("host", "localhost")
         .header("content-type", "application/json");
+    let has_trace = headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(TRACE_HEADER));
+    if !has_trace {
+        builder = builder.header(TRACE_HEADER, process_trace_id());
+    }
     for (name, value) in headers {
         builder = builder.header(*name, value.as_str());
     }

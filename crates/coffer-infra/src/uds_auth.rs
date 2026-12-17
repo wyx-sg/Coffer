@@ -131,7 +131,7 @@ fn verify_signed_peer(fd: i32, bundle_id: &str) -> bool {
         let Some(team_id) = option_env!("COFFER_TEAM_ID") else {
             return false;
         };
-        return crate::macos_native::uds_verify_peer(fd, team_id, bundle_id);
+        crate::macos_native::uds_verify_peer(fd, team_id, bundle_id)
     }
     #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
     {

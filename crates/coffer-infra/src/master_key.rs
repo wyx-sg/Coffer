@@ -149,7 +149,7 @@ pub fn store_master_key(
     #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
     {
         let _ = paths;
-        return crate::macos_keychain::replace_master_key(new_key, previous_key);
+        crate::macos_keychain::replace_master_key(new_key, previous_key)
     }
     #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
     {

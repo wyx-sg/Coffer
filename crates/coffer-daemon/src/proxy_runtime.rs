@@ -154,6 +154,28 @@ pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
         });
     }
 
+    let backup_initial_secs = std::env::var("COFFER_BACKUP_INITIAL_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(60);
+    let backup_state = Arc::clone(state);
+    state.supervisor.spawn(async move {
+        tokio::time::sleep(Duration::from_secs(backup_initial_secs)).await;
+        loop {
+            let db_path = backup_state.paths.runs_db();
+            let backup_dir = backup_state.paths.home().join("backups");
+            let logs_dir = backup_state.paths.home().join("logs");
+            let _ = tokio::task::spawn_blocking(move || {
+                if db_path.exists() {
+                    let _ = coffer_infra::sqlite_backup::backup_runs_db(&db_path, &backup_dir);
+                }
+                coffer_infra::sqlite_backup::prune_log_dir(&logs_dir);
+            })
+            .await;
+            tokio::time::sleep(Duration::from_secs(86_400)).await;
+        }
+    });
+
     let reclaim_secs = std::env::var("COFFER_MCP_RECLAIM_SECS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())

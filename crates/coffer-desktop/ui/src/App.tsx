@@ -17,7 +17,6 @@ import {
 import { api } from "./api";
 import type {
   AgentStatusItem,
-  AuditLogEntry,
   ChannelsConfig,
   KnowledgeDocItem,
   McpServerConfig,
@@ -45,11 +44,11 @@ import { SettingsPage } from "./pages/SettingsPage";
 
 const NAV_ITEMS: { id: Exclude<NavPage, "settings">; label: string; sub: string; icon: typeof Wrench }[] = [
   { id: "tools", label: "Tools", sub: "MCP servers & multi-env HTTP tools", icon: Wrench },
-  { id: "providers", label: "Providers", sub: "Anthropic, OpenAI & Gemini zero-copy proxy", icon: Cpu },
+  { id: "skills", label: "Skills", sub: "Synced local agent skills", icon: BookOpen },
+  { id: "knowledge", label: "Knowledge", sub: "External-editor Markdown index & link checks", icon: FileText },
   { id: "secrets", label: "Secrets", sub: "XChaCha20-Poly1305 encrypted references", icon: KeyRound },
-  { id: "skills", label: "Skills", sub: "Non-invasive symlinked agent skills", icon: BookOpen },
-  { id: "knowledge", label: "Knowledge", sub: "Pull-on-demand local Markdown notes", icon: FileText },
-  { id: "channels", label: "Channels", sub: "Telegram bot, NDJSON bridges & remote sessions", icon: Radio },
+  { id: "providers", label: "Providers", sub: "Anthropic, OpenAI & Gemini zero-copy proxy", icon: Cpu },
+  { id: "channels", label: "Channels", sub: "SeaTalk, Telegram & remote sessions", icon: Radio },
 ];
 
 export function App() {
@@ -77,7 +76,6 @@ export function App() {
   });
   const [sessions, setSessions] = useState<RemoteSessionItem[]>([]);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
-  const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [vaultGit, setVaultGit] = useState<VaultGitStatus>({ initialized: false, remote_url: "" });
 
@@ -114,7 +112,6 @@ export function App() {
       chanRes,
       sessRes,
       usageRes,
-      auditRes,
       apprRes,
       gitRes,
     ] = await Promise.all([
@@ -129,7 +126,6 @@ export function App() {
       api<ChannelsConfig>("/v1/channels"),
       api<{ sessions: RemoteSessionItem[] }>("/v1/sessions"),
       api<UsageSummary>("/v1/usage"),
-      api<{ entries: AuditLogEntry[] }>("/v1/audit?limit=40"),
       api<{ pending: PendingApproval[] }>("/v1/approvals"),
       api<VaultGitStatus>("/v1/vault/git"),
     ]);
@@ -148,7 +144,6 @@ export function App() {
     if (chanRes.ok && chanRes.data) setChannels(chanRes.data);
     if (sessRes.ok && sessRes.data) setSessions(sessRes.data.sessions);
     if (usageRes.ok && usageRes.data) setUsage(usageRes.data);
-    if (auditRes.ok && auditRes.data) setAuditEntries(auditRes.data.entries);
     if (apprRes.ok && apprRes.data) setApprovals(apprRes.data.pending);
     if (gitRes.ok && gitRes.data) setVaultGit(gitRes.data);
   }, []);
@@ -225,16 +220,9 @@ export function App() {
       {
         id: "nav-settings",
         label: "Go to Settings",
-        hint: "Connected agents, Vault Git backup, theme & audit log",
+        hint: "Connected agents, Vault Git, startup, updates & experiments",
         group: "Navigate",
         run: () => setPage("settings"),
-      },
-      {
-        id: "act-menubar",
-        label: menuBarOpen ? "Close Menu Bar Popover" : "Open Menu Bar Popover",
-        hint: "Daemon health, Touch ID Approval Inbox & recent sessions",
-        group: "Action",
-        run: () => setMenuBarOpen((v) => !v),
       },
       {
         id: "act-sync",
@@ -284,6 +272,27 @@ export function App() {
     }
     return base;
   }, [applyTheme, menuBarOpen, refreshAll, showToast, syncAgents, theme, tools, vaultPush]);
+
+  const standaloneMenuBar =
+    typeof window !== "undefined" && window.location.hash === "#/menubar";
+
+  if (standaloneMenuBar) {
+    return (
+      <div className="menubar-standalone">
+        <MenuBarPopover
+          status={status}
+          usage={usage}
+          approvals={approvals}
+          sessions={sessions}
+          theme={theme}
+          onClose={() => window.close()}
+          onRefresh={refreshAll}
+          onVaultPush={vaultPush}
+          onToast={showToast}
+        />
+      </div>
+    );
+  }
 
   const activeNavMeta =
     page === "settings"
@@ -352,8 +361,8 @@ export function App() {
           <button
             type="button"
             className="daemon-pill"
-            onClick={() => setMenuBarOpen((v) => !v)}
-            title="Toggle Menu Bar Control Popover"
+            onClick={() => setPage("settings")}
+            title="Open Settings"
           >
             <span className="daemon-pill-left">
               <span
@@ -372,9 +381,7 @@ export function App() {
             {approvals.length > 0 ? (
               <span className="badge amber">{approvals.length} pending</span>
             ) : (
-              <span className="card-sub mono" style={{ margin: 0, fontSize: 11 }}>
-                Menu Bar
-              </span>
+              <span className="badge emerald">Healthy</span>
             )}
           </button>
         </div>
@@ -463,7 +470,6 @@ export function App() {
               status={status}
               agents={agents}
               vaultGit={vaultGit}
-              auditEntries={auditEntries}
               theme={theme}
               onSetTheme={applyTheme}
               onSyncAgents={syncAgents}

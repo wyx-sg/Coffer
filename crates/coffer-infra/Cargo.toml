@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+hmac.workspace = true
 bytes.workspace = true
 coffer-app = { path = "../coffer-app" }
 coffer-channel-seatalk = { path = "../coffer-channel-seatalk", optional = true }

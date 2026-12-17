@@ -6,8 +6,9 @@ use coffer_ipc::RemoteSessionItem;
 use rusqlite::{Connection, params};
 
 use crate::sqlite::{
-    DbCommand, DbError, ProxyUsageRecord, insert_audit, writer_query_audit, writer_query_sessions,
-    writer_query_usage,
+    DbCommand, DbError, McpInvocationRecord, ProxyUsageRecord, insert_audit, writer_query_audit,
+    writer_query_mcp_invocations, writer_query_sessions, writer_query_usage,
+    writer_query_usage_by_task,
 };
 use crate::sqlite_channel_queries as ch;
 
@@ -22,17 +23,51 @@ pub(crate) fn run_writer_loop(conn: Connection, rx: mpsc::Receiver<DbCommand>) {
 
 fn handle_command(conn: &Connection, cmd: DbCommand) {
     match cmd {
-        DbCommand::RecordAudit { record, reply } => {
-            let _ = reply.send(insert_audit(conn, &record));
+        DbCommand::RecordAudit {
+            record,
+            trace_id,
+            reply,
+        } => {
+            let _ = reply.send(insert_audit(conn, &record, &trace_id));
         }
-        DbCommand::ListAudit { limit, reply } => {
-            let _ = reply.send(writer_query_audit(conn, limit));
+        DbCommand::ListAudit {
+            limit,
+            trace_id,
+            since,
+            reply,
+        } => {
+            let _ = reply.send(writer_query_audit(conn, limit, trace_id.as_deref(), since));
         }
         DbCommand::RecordUsage { record, reply } => {
             let _ = reply.send(insert_usage(conn, &record));
         }
         DbCommand::UsageSummary { reply } => {
             let _ = reply.send(writer_query_usage(conn));
+        }
+        DbCommand::UsageByTask {
+            since,
+            task_id,
+            reply,
+        } => {
+            let _ = reply.send(writer_query_usage_by_task(conn, since, task_id.as_deref()));
+        }
+        DbCommand::RecordMcpInvocation { record, reply } => {
+            let _ = reply.send(insert_mcp_invocation(conn, &record));
+        }
+        DbCommand::ListMcpInvocations {
+            limit,
+            trace_id,
+            since,
+            server,
+            reply,
+        } => {
+            let _ = reply.send(writer_query_mcp_invocations(
+                conn,
+                limit,
+                trace_id.as_deref(),
+                since,
+                server.as_deref(),
+            ));
         }
         DbCommand::UpsertSession { session, reply } => {
             let _ = reply.send(upsert_session(conn, &session));
@@ -153,8 +188,9 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
 fn insert_usage(conn: &Connection, record: &ProxyUsageRecord) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO proxy_usage
-         (provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, ttft_ms, latency_ms, status_code)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+         (provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+          ttft_ms, latency_ms, status_code, task_id, trace_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             record.provider,
             record.model,
@@ -164,7 +200,30 @@ fn insert_usage(conn: &Connection, record: &ProxyUsageRecord) -> Result<(), DbEr
             record.cache_write_tokens,
             record.ttft_ms,
             record.latency_ms,
-            record.status_code
+            record.status_code,
+            record.task_id,
+            record.trace_id
+        ],
+    )
+    .map(|_| ())
+    .map_err(DbError::from)
+}
+
+fn insert_mcp_invocation(conn: &Connection, record: &McpInvocationRecord) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO mcp_invocations
+         (trace_id, server, tool, env, risk, request_state, outcome, latency_ms, error_code)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            record.trace_id,
+            record.server,
+            record.tool,
+            record.env,
+            record.risk,
+            record.request_state,
+            record.outcome,
+            record.latency_ms,
+            record.error_code
         ],
     )
     .map(|_| ())

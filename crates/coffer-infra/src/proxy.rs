@@ -14,6 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use bytes::Bytes;
 use coffer_domain::SseUsageAccumulator;
+use coffer_domain::trace::{sanitize_task_id, sanitize_trace_id, strip_task_path_prefix};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
@@ -134,16 +135,37 @@ async fn handle_proxy(
         return (StatusCode::FORBIDDEN, "non-loopback host rejected").into_response();
     }
     let config = state.snapshot();
+    // 3. Verify local bearer token.
     if verify_local_token(&headers, &config.local_tokens).is_none() {
         return (StatusCode::UNAUTHORIZED, "invalid local proxy token").into_response();
     }
+    let now_nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let trace_id = sanitize_trace_id(
+        headers.get("x-coffer-trace").and_then(|v| v.to_str().ok()),
+        now_nanos ^ ((std::process::id() as u64) << 32),
+    );
+    let header_task = sanitize_task_id(
+        headers
+            .get("x-coffer-task-id")
+            .and_then(|v| v.to_str().ok()),
+    );
 
-    let path = uri.path().trim_start_matches('/');
-    let Some((provider_key, rest)) = path.split_once('/') else {
-        return (StatusCode::NOT_FOUND, "missing provider prefix").into_response();
+    let (path_task, stripped_path) = strip_task_path_prefix(uri.path());
+    let task_id = header_task.or(path_task);
+    let Some((provider_key, rest)) = stripped_path.split_once('/') else {
+        return traced(
+            (StatusCode::NOT_FOUND, "missing provider prefix").into_response(),
+            &trace_id,
+        );
     };
     let Some(route) = config.routes.get(provider_key).cloned() else {
-        return (StatusCode::NOT_FOUND, "unknown provider").into_response();
+        return traced(
+            (StatusCode::NOT_FOUND, "unknown provider").into_response(),
+            &trace_id,
+        );
     };
 
     let mut target_url = format!("{}/{}", route.upstream_base.trim_end_matches('/'), rest);
@@ -163,7 +185,13 @@ async fn handle_proxy(
         let lower = name.as_str().to_ascii_lowercase();
         if matches!(
             lower.as_str(),
-            "host" | "authorization" | "x-api-key" | "x-goog-api-key" | "content-length"
+            "host"
+                | "authorization"
+                | "x-api-key"
+                | "x-goog-api-key"
+                | "content-length"
+                | "x-coffer-task-id"
+                | "x-coffer-trace"
         ) {
             continue;
         }
@@ -190,14 +218,21 @@ async fn handle_proxy(
                     latency_ms: i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
                     status_code: 0,
                     connect_error: true,
+                    task_id: task_id.clone(),
+                    trace_id: trace_id.clone(),
                 });
             }
-            return (StatusCode::BAD_GATEWAY, format!("upstream error: {err}")).into_response();
+            return traced(
+                (StatusCode::BAD_GATEWAY, format!("upstream error: {err}")).into_response(),
+                &trace_id,
+            );
         }
     };
 
     let status = upstream.status();
-    let mut resp_builder = Response::builder().status(status);
+    let mut resp_builder = Response::builder()
+        .status(status)
+        .header("x-coffer-trace", &trace_id);
     for (name, val) in upstream.headers() {
         if let (Ok(hn), Ok(hv)) = (
             HeaderName::from_bytes(name.as_str().as_bytes()),
@@ -216,6 +251,8 @@ async fn handle_proxy(
         status_code: i64::from(status.as_u16()),
         sink: state.usage_sink.clone(),
         recorded: false,
+        task_id,
+        trace_id,
     };
     let body_stream = futures_util::stream::unfold(stream_state, |mut st| async move {
         match st.upstream.next().await {
@@ -252,6 +289,8 @@ struct ProxyStream {
     status_code: i64,
     sink: Option<UsageSink>,
     recorded: bool,
+    task_id: Option<String>,
+    trace_id: String,
 }
 
 impl ProxyStream {
@@ -279,6 +318,8 @@ impl ProxyStream {
                 latency_ms,
                 status_code: self.status_code,
                 connect_error: false,
+                task_id: self.task_id.clone(),
+                trace_id: self.trace_id.clone(),
             });
         }
     }
@@ -288,6 +329,14 @@ impl Drop for ProxyStream {
     fn drop(&mut self) {
         self.finish();
     }
+}
+
+fn traced(response: Response, trace_id: &str) -> Response {
+    let (mut parts, body) = response.into_parts();
+    if let Ok(value) = HeaderValue::from_str(trace_id) {
+        parts.headers.insert("x-coffer-trace", value);
+    }
+    Response::from_parts(parts, body)
 }
 
 fn is_loopback_host(host: &str) -> bool {

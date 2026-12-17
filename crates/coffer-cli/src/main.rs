@@ -5,9 +5,13 @@ mod approval_cmd;
 mod basic_cmd;
 mod channel_cmd;
 mod channel_cmd_add;
+mod cli_defs;
 mod extra_cmd;
 mod kb_cmd;
 mod mcp_shim;
+mod migrate_cmd;
+mod ops_cmd;
+mod ops_view_cmd;
 mod provider_cmd;
 mod run_cmd;
 mod secret_key_cmd;
@@ -19,142 +23,13 @@ mod uds_client;
 
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::Parser;
+
+pub(crate) use cli_defs::SecretCommand;
+use cli_defs::{Cli, Command, DaemonSubcommand};
 use coffer_domain::RequestState;
 use coffer_infra::CofferPaths;
 use coffer_ipc::AgentErrorEnvelope;
-
-#[derive(Parser)]
-#[command(
-    name = "coffer",
-    version,
-    about = "Local-first AI agent control plane & secret vault"
-)]
-struct Cli {
-    /// Emit machine-readable JSON output
-    #[arg(long, global = true)]
-    json: bool,
-
-    #[command(subcommand)]
-    command: Option<Command>,
-}
-
-#[allow(clippy::large_enum_variant)]
-#[derive(Subcommand)]
-enum Command {
-    /// Show daemon status and active security tier
-    Status,
-    /// Run environment and security boundary diagnostics
-    Doctor,
-    /// Run the local UDS daemon (debug builds optionally accept `--dev-http`)
-    Daemon {
-        #[arg(long)]
-        dev_http: Option<String>,
-    },
-    /// Search and invoke tools (`coffer tool search|call`)
-    Tool {
-        #[command(subcommand)]
-        action: tool_cmd::ToolCommand,
-    },
-    /// Inspect tool groups and switch active environments (`coffer tools list|env`)
-    Tools {
-        #[command(subcommand)]
-        action: tool_cmd::ToolsAdminCommand,
-    },
-    /// Manage encrypted `secret://<name>` credential references
-    Secret {
-        #[command(subcommand)]
-        action: SecretCommand,
-    },
-    /// Manage model providers, projections and health
-    Provider {
-        #[command(subcommand)]
-        action: provider_cmd::ProviderCommand,
-    },
-    /// Local proxy helpers (zero-Keychain bearer token for apiKeyHelper)
-    Proxy {
-        #[command(subcommand)]
-        action: provider_cmd::ProxyCommand,
-    },
-    /// Run one child process with controlled `secret://` injection and stream masking
-    Run {
-        #[arg(long = "secret")]
-        secrets: Vec<String>,
-        #[arg(long = "env-file")]
-        env_file: Option<String>,
-        #[arg(long = "no-masking")]
-        no_masking: bool,
-        #[arg(last = true, required = true)]
-        command: Vec<String>,
-    },
-    /// Tool session leases (`coffer session start`)
-    Session {
-        #[command(subcommand)]
-        action: session_cmd::SessionCommand,
-    },
-    /// Optional thin stdio MCP bridge (`coffer mcp-shim`)
-    McpShim,
-    /// Show raw token & cache-hit proxy usage telemetry
-    Usage,
-    /// Query recent SQLite security audit log entries
-    Log {
-        #[arg(long, default_value_t = 30)]
-        limit: i64,
-    },
-    /// Manage shared skills under `~/.coffer/vault/skills/`
-    Skill {
-        #[command(subcommand)]
-        action: skill_cmd::SkillCommand,
-    },
-    /// Knowledge collections, lint and four-signal search
-    Kb {
-        #[command(subcommand)]
-        action: kb_cmd::KbCommand,
-    },
-    /// Manage five local agent hosts (status/sync/unsync/enable/disable)
-    Agents {
-        #[command(subcommand)]
-        action: agents_cmd::AgentsCommand,
-    },
-    /// List or hand off recent remote channel sessions to your native terminal
-    Resume { session_id: Option<String> },
-    /// Back up or restore `~/.coffer/vault/` via Git
-    Vault {
-        #[command(subcommand)]
-        action: extra_cmd::VaultCommand,
-    },
-    /// Submit, query and verify out-of-band R3 approvals (no approve/reject)
-    Approval {
-        #[command(subcommand)]
-        action: approval_cmd::ApprovalCommand,
-    },
-    /// Manage chat channels (Telegram / SeaTalk / external bridge)
-    Channel {
-        #[command(subcommand)]
-        action: channel_cmd::ChannelCommand,
-    },
-}
-
-#[derive(Subcommand)]
-enum SecretCommand {
-    /// List stored `secret://<name>` references
-    List,
-    /// Encrypt and store a secret (reads value from `--stdin` or `--value`)
-    Set {
-        name: String,
-        #[arg(long)]
-        value: Option<String>,
-        #[arg(long)]
-        stdin: bool,
-    },
-    /// Delete a stored secret reference
-    Rm { name: String },
-    /// Master key fingerprint and encrypted `.cfk` backup/import
-    Key {
-        #[command(subcommand)]
-        action: secret_key_cmd::SecretKeyCommand,
-    },
-}
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -177,7 +52,15 @@ fn main() -> ExitCode {
         Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
         Err(err) => {
             if cli.json {
-                let text = serde_json::to_string(&err)
+                let mut value =
+                    serde_json::to_value(&err).unwrap_or_else(|_| serde_json::json!({}));
+                if let Some(obj) = value.as_object_mut() {
+                    obj.insert(
+                        "trace_id".to_owned(),
+                        serde_json::Value::String(uds_client::process_trace_id().to_owned()),
+                    );
+                }
+                let text = serde_json::to_string(&value)
                     .unwrap_or_else(|_| "{\"error_code\":\"encode_error\"}".to_owned());
                 eprintln!("{text}");
             } else {
@@ -196,7 +79,19 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
     match command {
         Command::Status => basic_cmd::cmd_status(paths, json).await.map(|()| 0),
         Command::Doctor => basic_cmd::cmd_doctor(paths, json).await.map(|()| 0),
-        Command::Daemon { dev_http } => basic_cmd::cmd_daemon(paths, dev_http).await.map(|()| 0),
+        Command::Daemon {
+            dev_http,
+            e2e_tcp_port,
+            action,
+        } => {
+            if matches!(action, Some(DaemonSubcommand::Status)) {
+                basic_cmd::cmd_status(paths, json).await.map(|()| 0)
+            } else if let Some(port) = e2e_tcp_port {
+                basic_cmd::cmd_daemon_e2e(paths, port).await.map(|()| 0)
+            } else {
+                basic_cmd::cmd_daemon(paths, dev_http).await.map(|()| 0)
+            }
+        }
         Command::Tool { action } => tool_cmd::run_tool_cmd(action, paths, json)
             .await
             .map(|()| 0),
@@ -234,8 +129,27 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
             .await
             .map_err(|e| make_err("mcp_shim_failed", e.to_string(), "Ensure daemon is running"))
             .map(|()| 0),
-        Command::Usage => extra_cmd::cmd_usage(paths, json).await.map(|()| 0),
-        Command::Log { limit } => extra_cmd::cmd_log(paths, limit, json).await.map(|()| 0),
+        Command::Usage {
+            by_task,
+            task,
+            since,
+        } => ops_view_cmd::cmd_usage_v2(by_task, task, since, paths, json)
+            .await
+            .map(|()| 0),
+        Command::Log {
+            daemon,
+            mcp,
+            stderr,
+            server,
+            level,
+            trace,
+            limit,
+            since,
+        } => ops_view_cmd::cmd_log_v2(
+            daemon, mcp, stderr, server, level, trace, limit, since, paths, json,
+        )
+        .await
+        .map(|()| 0),
         Command::Skill { action } => skill_cmd::run_skill_cmd(action, paths, json)
             .await
             .map(|()| 0),
@@ -251,6 +165,27 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
             .await
             .map(|()| 0),
         Command::Approval { action } => approval_cmd::run_approval_cmd(action, paths, json)
+            .await
+            .map(|()| 0),
+        Command::Db { action } => ops_cmd::run_db_cmd(action, paths, json).await.map(|()| 0),
+        Command::Config { action } => ops_cmd::run_config_cmd(action, paths, json).map(|()| 0),
+        Command::Service { action } => ops_cmd::run_service_cmd(action, paths, json).map(|()| 0),
+        Command::Update { action } => ops_cmd::run_update_cmd(action, json).map(|()| 0),
+        Command::Uninstall {
+            dry_run,
+            purge_vault,
+            yes,
+        } => ops_cmd::run_uninstall_cmd(dry_run, purge_vault, yes, paths, json).map(|()| 0),
+        Command::Migrate { action } => {
+            migrate_cmd::run_migrate_cmd(action, paths, json).map(|()| 0)
+        }
+        Command::Notify {
+            system,
+            title,
+            text,
+            key,
+            resolved,
+        } => ops_cmd::run_notify_cmd(system, title, text, key, resolved, paths, json)
             .await
             .map(|()| 0),
     }

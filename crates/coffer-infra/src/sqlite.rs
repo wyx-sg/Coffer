@@ -5,7 +5,9 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
 
-use coffer_ipc::{AuditLogEntry, RemoteSessionItem, UsageSummary};
+use coffer_ipc::{
+    AuditLogEntry, McpInvocationEntry, RemoteSessionItem, TaskUsageSummary, UsageSummary,
+};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -13,7 +15,10 @@ use thiserror::Error;
 use crate::sqlite_channels::{
     ChannelReplyRow, ConversationRow, ThreadBindingRow, ThreadHistoryRow,
 };
-use crate::sqlite_queries::{query_audit, query_sessions, query_usage};
+use crate::sqlite_migrate::open_and_migrate;
+use crate::sqlite_queries::{
+    query_audit, query_mcp_invocations, query_sessions, query_usage, query_usage_by_task,
+};
 use crate::sqlite_writer::run_writer_loop;
 
 pub(crate) type PlaceRow = (String, String, String, String);
@@ -27,6 +32,16 @@ pub enum DbError {
     WriterClosed,
     #[error("approval queue is full")]
     ApprovalQueueFull,
+    #[error(
+        "database_schema_too_new: database version {current} exceeds supported {supported} ({path})"
+    )]
+    SchemaTooNew {
+        current: i64,
+        supported: i64,
+        path: String,
+    },
+    #[error("database migration failed: {0}")]
+    Migration(String),
 }
 
 #[derive(Debug, Clone)]
@@ -36,6 +51,19 @@ pub struct AuditRecord {
     pub target: String,
     pub outcome: String,
     pub detail: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct McpInvocationRecord {
+    pub trace_id: String,
+    pub server: String,
+    pub tool: String,
+    pub env: String,
+    pub risk: String,
+    pub request_state: String,
+    pub outcome: String,
+    pub latency_ms: i64,
+    pub error_code: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,15 +79,22 @@ pub struct ProxyUsageRecord {
     pub status_code: i64,
     #[serde(default)]
     pub connect_error: bool,
+    #[serde(default)]
+    pub task_id: Option<String>,
+    #[serde(default)]
+    pub trace_id: String,
 }
 
 pub(crate) enum DbCommand {
     RecordAudit {
         record: AuditRecord,
+        trace_id: String,
         reply: mpsc::Sender<Result<(), DbError>>,
     },
     ListAudit {
         limit: i64,
+        trace_id: Option<String>,
+        since: Option<i64>,
         reply: mpsc::Sender<Result<Vec<AuditLogEntry>, DbError>>,
     },
     RecordUsage {
@@ -68,6 +103,22 @@ pub(crate) enum DbCommand {
     },
     UsageSummary {
         reply: mpsc::Sender<Result<UsageSummary, DbError>>,
+    },
+    UsageByTask {
+        since: Option<i64>,
+        task_id: Option<String>,
+        reply: mpsc::Sender<Result<Vec<TaskUsageSummary>, DbError>>,
+    },
+    RecordMcpInvocation {
+        record: McpInvocationRecord,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    ListMcpInvocations {
+        limit: i64,
+        trace_id: Option<String>,
+        since: Option<i64>,
+        server: Option<String>,
+        reply: mpsc::Sender<Result<Vec<McpInvocationEntry>, DbError>>,
     },
     UpsertSession {
         session: RemoteSessionItem,
@@ -196,11 +247,30 @@ impl RunsDb {
     }
 
     pub fn record_audit(&self, record: AuditRecord) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::RecordAudit { record, reply })
+        let trace_id = crate::trace_context::current_trace();
+        self.send(|reply| DbCommand::RecordAudit {
+            record,
+            trace_id,
+            reply,
+        })
     }
 
     pub fn list_audit(&self, limit: i64) -> Result<Vec<AuditLogEntry>, DbError> {
-        self.send(|reply| DbCommand::ListAudit { limit, reply })
+        self.list_audit_filtered(limit, None, None)
+    }
+
+    pub fn list_audit_filtered(
+        &self,
+        limit: i64,
+        trace_id: Option<String>,
+        since: Option<i64>,
+    ) -> Result<Vec<AuditLogEntry>, DbError> {
+        self.send(|reply| DbCommand::ListAudit {
+            limit,
+            trace_id,
+            since,
+            reply,
+        })
     }
 
     pub fn record_usage(&self, record: ProxyUsageRecord) -> Result<(), DbError> {
@@ -209,6 +279,38 @@ impl RunsDb {
 
     pub fn usage_summary(&self) -> Result<UsageSummary, DbError> {
         self.send(|reply| DbCommand::UsageSummary { reply })
+    }
+
+    pub fn usage_by_task(
+        &self,
+        since: Option<i64>,
+        task_id: Option<String>,
+    ) -> Result<Vec<TaskUsageSummary>, DbError> {
+        self.send(|reply| DbCommand::UsageByTask {
+            since,
+            task_id,
+            reply,
+        })
+    }
+
+    pub fn record_mcp_invocation(&self, record: McpInvocationRecord) -> Result<(), DbError> {
+        self.send(|reply| DbCommand::RecordMcpInvocation { record, reply })
+    }
+
+    pub fn list_mcp_invocations(
+        &self,
+        limit: i64,
+        trace_id: Option<String>,
+        since: Option<i64>,
+        server: Option<String>,
+    ) -> Result<Vec<McpInvocationEntry>, DbError> {
+        self.send(|reply| DbCommand::ListMcpInvocations {
+            limit,
+            trace_id,
+            since,
+            server,
+            reply,
+        })
     }
 
     pub fn upsert_session(&self, session: RemoteSessionItem) -> Result<(), DbError> {
@@ -224,73 +326,36 @@ impl RunsDb {
     }
 }
 
-pub(crate) const V1_SQL: &str = "
-CREATE TABLE IF NOT EXISTS audit_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts INTEGER NOT NULL DEFAULT (unixepoch()),
-    actor TEXT NOT NULL,
-    action TEXT NOT NULL,
-    target TEXT NOT NULL,
-    outcome TEXT NOT NULL,
-    detail TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS proxy_usage (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts INTEGER NOT NULL DEFAULT (unixepoch()),
-    provider TEXT NOT NULL,
-    model TEXT NOT NULL,
-    input_tokens INTEGER NOT NULL DEFAULT 0,
-    output_tokens INTEGER NOT NULL DEFAULT 0,
-    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
-    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
-    ttft_ms INTEGER,
-    latency_ms INTEGER NOT NULL DEFAULT 0,
-    status_code INTEGER NOT NULL DEFAULT 200
-);
-CREATE TABLE IF NOT EXISTS remote_sessions (
-    id TEXT PRIMARY KEY,
-    source TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    native_session_id TEXT NOT NULL,
-    cwd TEXT NOT NULL,
-    title TEXT NOT NULL,
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-";
-
-pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
-    let conn = Connection::open(path)?;
-    conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
-         PRAGMA synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;",
-    )?;
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    if version < 1 {
-        conn.execute_batch(V1_SQL)?;
-        conn.execute_batch("PRAGMA user_version = 1;")?;
-    }
-    if version < 2 {
-        crate::sqlite_channels::apply_v2(&conn)?;
-        conn.execute_batch("PRAGMA user_version = 2;")?;
-    }
-    if version < 3 {
-        crate::sqlite_approvals::apply_v3(&conn)?;
-        conn.execute_batch("PRAGMA user_version = 3;")?;
-    }
-    Ok(conn)
-}
-
 // Keep the small query helpers visible to the writer loop's non-channel arms.
 pub(crate) fn writer_query_audit(
     conn: &Connection,
     limit: i64,
+    trace_id: Option<&str>,
+    since: Option<i64>,
 ) -> Result<Vec<AuditLogEntry>, DbError> {
-    query_audit(conn, limit)
+    query_audit(conn, limit, trace_id, since)
 }
 
 pub(crate) fn writer_query_usage(conn: &Connection) -> Result<UsageSummary, DbError> {
     query_usage(conn)
+}
+
+pub(crate) fn writer_query_usage_by_task(
+    conn: &Connection,
+    since: Option<i64>,
+    task_id: Option<&str>,
+) -> Result<Vec<TaskUsageSummary>, DbError> {
+    query_usage_by_task(conn, since, task_id)
+}
+
+pub(crate) fn writer_query_mcp_invocations(
+    conn: &Connection,
+    limit: i64,
+    trace_id: Option<&str>,
+    since: Option<i64>,
+    server: Option<&str>,
+) -> Result<Vec<McpInvocationEntry>, DbError> {
+    query_mcp_invocations(conn, limit, trace_id, since, server)
 }
 
 pub(crate) fn writer_query_sessions(
@@ -300,16 +365,21 @@ pub(crate) fn writer_query_sessions(
     query_sessions(conn, limit)
 }
 
-pub(crate) fn insert_audit(conn: &Connection, record: &AuditRecord) -> Result<(), DbError> {
+pub(crate) fn insert_audit(
+    conn: &Connection,
+    record: &AuditRecord,
+    trace_id: &str,
+) -> Result<(), DbError> {
     conn.execute(
-        "INSERT INTO audit_log (actor, action, target, outcome, detail)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO audit_log (actor, action, target, outcome, detail, trace_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             record.actor,
             record.action,
             record.target,
             record.outcome,
-            record.detail
+            record.detail,
+            trace_id
         ],
     )
     .map(|_| ())
@@ -317,60 +387,5 @@ pub(crate) fn insert_audit(conn: &Connection, record: &AuditRecord) -> Result<()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn single_writer_records_audit_usage_and_sessions() {
-        let dir = std::env::temp_dir().join(format!("coffer-db-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = RunsDb::open(&dir.join("runs.db")).unwrap();
-
-        db.record_audit(AuditRecord {
-            actor: "cli".to_owned(),
-            action: "secret.set".to_owned(),
-            target: "secret://demo".to_owned(),
-            outcome: "ok".to_owned(),
-            detail: String::new(),
-        })
-        .unwrap();
-        assert_eq!(db.list_audit(10).unwrap().len(), 1);
-
-        db.record_usage(ProxyUsageRecord {
-            provider: "anthropic".to_owned(),
-            model: "claude-sonnet".to_owned(),
-            input_tokens: 200,
-            output_tokens: 100,
-            cache_read_tokens: 800,
-            cache_write_tokens: 0,
-            ttft_ms: Some(120),
-            latency_ms: 450,
-            status_code: 200,
-            connect_error: false,
-        })
-        .unwrap();
-        let summary = db.usage_summary().unwrap();
-        assert_eq!(summary.requests, 1);
-        assert!((summary.cache_hit_ratio_pct - 80.0).abs() < 0.01);
-
-        db.upsert_session(RemoteSessionItem {
-            id: "tg-1".to_owned(),
-            source: "telegram".to_owned(),
-            agent: "claude".to_owned(),
-            native_session_id: "sess-abc".to_owned(),
-            cwd: "/tmp".to_owned(),
-            title: "Fix bug".to_owned(),
-            updated_at: 0,
-            place: None,
-        })
-        .unwrap();
-        assert_eq!(
-            db.list_sessions(5).unwrap()[0].native_session_id,
-            "sess-abc"
-        );
-
-        db.shutdown();
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "sqlite_tests.rs"]
+mod tests;

@@ -1,0 +1,322 @@
+//! Operational HTTP handlers: daemon/MCP logs, experiments, LaunchAgent login item,
+//! OS file handoff, usage by task, DB backup and shutdown.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use coffer_domain::trace::{sanitize_task_id, sanitize_trace_id};
+use coffer_infra::experiments;
+use coffer_infra::logging::{parse_since, read_daemon_log};
+use coffer_infra::os_open;
+use coffer_infra::reconciler;
+use coffer_ipc::{
+    DaemonLogResponse, ExperimentUpdateRequest, McpInvocationListResponse, OkResponse,
+    OsOpenRequest, ServiceStatusResponse,
+};
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::notifications::now_epoch;
+use crate::{DaemonState, api_error};
+
+#[derive(Deserialize)]
+pub struct LogQuery {
+    pub level: Option<String>,
+    pub trace: Option<String>,
+    pub trace_id: Option<String>,
+    pub limit: Option<i64>,
+    pub since: Option<String>,
+    pub server: Option<String>,
+}
+
+fn resolve_since(raw: Option<&str>) -> Result<Option<i64>, String> {
+    match raw {
+        Some(value) if !value.trim().is_empty() => parse_since(value, now_epoch()).map(Some),
+        _ => Ok(None),
+    }
+}
+
+fn trace_filter(q: &LogQuery) -> Option<String> {
+    q.trace
+        .as_deref()
+        .or(q.trace_id.as_deref())
+        .map(|raw| sanitize_trace_id(Some(raw), 0))
+        .filter(|v| v != "0000000000000000")
+}
+
+pub async fn handle_logs_daemon(
+    State(state): State<Arc<DaemonState>>,
+    Query(q): Query<LogQuery>,
+) -> Response {
+    let since = match resolve_since(q.since.as_deref()) {
+        Ok(v) => v,
+        Err(err) => {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_since",
+                err,
+                "Use a relative window like `15m` or RFC3339 `2026-12-17T10:00:00Z`",
+            );
+        }
+    };
+    let limit = q.limit.unwrap_or(30).clamp(1, 500);
+    let trace = trace_filter(&q);
+    let resp: DaemonLogResponse = read_daemon_log(
+        &state.paths,
+        q.level.as_deref(),
+        trace.as_deref(),
+        usize::try_from(limit).unwrap_or(30),
+        since,
+    );
+    Json(resp).into_response()
+}
+
+pub async fn handle_logs_mcp(
+    State(state): State<Arc<DaemonState>>,
+    Query(q): Query<LogQuery>,
+) -> Response {
+    let since = match resolve_since(q.since.as_deref()) {
+        Ok(v) => v,
+        Err(err) => {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_since",
+                err,
+                "Use a relative window like `15m` or RFC3339 `2026-12-17T10:00:00Z`",
+            );
+        }
+    };
+    let limit = q.limit.unwrap_or(30).clamp(1, 500);
+    let trace = trace_filter(&q);
+    match state.db.list_mcp_invocations(
+        limit,
+        trace,
+        since,
+        q.server.clone().filter(|s| !s.trim().is_empty()),
+    ) {
+        Ok(entries) => Json(McpInvocationListResponse { entries }).into_response(),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "mcp_log_query_failed",
+            err.to_string(),
+            "Run `coffer doctor --json` for diagnostics",
+        ),
+    }
+}
+
+pub async fn handle_list_experiments(State(state): State<Arc<DaemonState>>) -> Response {
+    let list = experiments::list_experiments(&state.paths.local_dir());
+    Json(list).into_response()
+}
+
+pub async fn handle_update_experiment(
+    State(state): State<Arc<DaemonState>>,
+    Path(key): Path<String>,
+    Json(req): Json<ExperimentUpdateRequest>,
+) -> Response {
+    match experiments::set_experiment(&state.paths.local_dir(), &key, req.enabled) {
+        Ok(item) => {
+            let _ = state.db.record_audit(coffer_infra::sqlite::AuditRecord {
+                actor: "uds".to_owned(),
+                action: "experiment.update".to_owned(),
+                target: key,
+                outcome: "ok".to_owned(),
+                detail: format!("{item:?}"),
+            });
+            Json(item).into_response()
+        }
+        Err(experiments::ExperimentError::Unknown(key)) => api_error(
+            StatusCode::BAD_REQUEST,
+            "unknown_experiment",
+            format!("unknown experiment: {key}"),
+            "Run `coffer config experiment list` to see registered flags",
+        ),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "experiment_write_failed",
+            err.to_string(),
+            "Check permissions on ~/.coffer/local/experiments.toml",
+        ),
+    }
+}
+
+pub async fn handle_service_login_status(State(state): State<Arc<DaemonState>>) -> Response {
+    let home = reconciler::user_home_dir();
+    let status = coffer_infra::launch_agent::status(&state.paths, &home);
+    Json(status).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct ServiceLoginRequest {
+    pub enabled: bool,
+}
+
+pub async fn handle_service_login_update(
+    State(state): State<Arc<DaemonState>>,
+    Json(req): Json<ServiceLoginRequest>,
+) -> Response {
+    let home = reconciler::user_home_dir();
+    let outcome = if req.enabled {
+        coffer_infra::launch_agent::install(&state.paths, &home, None).map(|_| ())
+    } else {
+        coffer_infra::launch_agent::uninstall(&state.paths, &home).map(|_| ())
+    };
+    match outcome {
+        Ok(()) => {
+            let status: ServiceStatusResponse =
+                coffer_infra::launch_agent::status(&state.paths, &home);
+            Json(status).into_response()
+        }
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "service_login_failed",
+            err,
+            "Check permissions on ~/Library/LaunchAgents",
+        ),
+    }
+}
+
+pub async fn handle_os_open_file(
+    State(state): State<Arc<DaemonState>>,
+    Json(req): Json<OsOpenRequest>,
+) -> Response {
+    let raw = req.path.trim();
+    if raw.is_empty() || raw.contains("..") {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "path_outside_vault",
+            "path must be a file inside the vault".to_owned(),
+            "Only files under ~/.coffer/vault/ can be opened",
+        );
+    }
+    let candidate = std::path::PathBuf::from(raw);
+    let Ok(canonical_vault) = state.paths.vault_dir().canonicalize() else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "path_outside_vault",
+            "vault directory is unavailable".to_owned(),
+            "Check ~/.coffer/vault permissions",
+        );
+    };
+    let Ok(canonical_path) = candidate.canonicalize() else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "path_not_found",
+            format!("path not found: {raw}"),
+            "Refresh the list and retry",
+        );
+    };
+    if !canonical_path.starts_with(&canonical_vault) {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "path_outside_vault",
+            "path is outside the vault".to_owned(),
+            "Only files under ~/.coffer/vault/ can be opened",
+        );
+    }
+    if let Err(err) = os_open::open_path(&canonical_path, req.reveal) {
+        return api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "os_open_failed",
+            err,
+            "Open the file manually from Finder",
+        );
+    }
+    Json(OkResponse { ok: true }).into_response()
+}
+
+pub async fn handle_admin_shutdown(State(state): State<Arc<DaemonState>>) -> Response {
+    state.request_shutdown();
+    Json(OkResponse { ok: true }).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct UsageQuery {
+    pub by_task: Option<String>,
+    pub task_id: Option<String>,
+    pub task: Option<String>,
+    pub since: Option<String>,
+}
+
+pub async fn handle_usage_query(
+    State(state): State<Arc<DaemonState>>,
+    Query(q): Query<UsageQuery>,
+) -> Response {
+    let by_task = q
+        .by_task
+        .as_deref()
+        .is_some_and(|v| matches!(v, "true" | "1" | "yes"));
+    if !by_task {
+        return match state.db.usage_summary() {
+            Ok(summary) => Json(summary).into_response(),
+            Err(err) => api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "usage_query_failed",
+                err.to_string(),
+                "Run `coffer doctor --json` for diagnostics",
+            ),
+        };
+    }
+    let since = match resolve_since(q.since.as_deref()) {
+        Ok(v) => v,
+        Err(err) => {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_since",
+                err,
+                "Use a relative window like `24h` or RFC3339",
+            );
+        }
+    };
+    let task_id = q
+        .task_id
+        .or(q.task)
+        .map(|raw| sanitize_task_id(Some(&raw)).unwrap_or_default())
+        .filter(|s| !s.is_empty());
+    match state.db.usage_by_task(since, task_id) {
+        Ok(tasks) => Json(coffer_ipc::UsageByTaskResponse { tasks }).into_response(),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "usage_query_failed",
+            err.to_string(),
+            "Run `coffer doctor --json` for diagnostics",
+        ),
+    }
+}
+
+pub async fn handle_db_status(State(state): State<Arc<DaemonState>>) -> Response {
+    let status = coffer_infra::sqlite_backup::db_status(
+        &state.paths.runs_db(),
+        &state.paths.home().join("backups"),
+    );
+    Json(status).into_response()
+}
+
+pub async fn handle_db_backup(State(state): State<Arc<DaemonState>>) -> Response {
+    let db_path = state.paths.runs_db();
+    let backup_dir = state.paths.home().join("backups");
+    let result = tokio::task::spawn_blocking(move || {
+        coffer_infra::sqlite_backup::backup_runs_db(&db_path, &backup_dir)
+    })
+    .await;
+    match result {
+        Ok(Ok(path)) => {
+            Json(json!({"ok": true, "path": path.display().to_string()})).into_response()
+        }
+        Ok(Err(err)) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_backup_failed",
+            err,
+            "Check permissions on ~/.coffer/backups",
+        ),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_backup_failed",
+            err.to_string(),
+            "Retry `coffer db backup`",
+        ),
+    }
+}

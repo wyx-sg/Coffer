@@ -11,7 +11,9 @@ use axum::routing::{delete, get, post};
 use coffer_infra::uds_auth::{PeerIdentity, signed_peer_verification_available};
 
 use crate::DaemonState;
-use crate::{api_error, channel_handlers, channels, mcp_providers, provider_ext};
+use crate::{
+    api_error, channel_handlers, channels, mcp_providers, ops_routes, provider_ext, trace_layer,
+};
 
 pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
     Router::new()
@@ -118,8 +120,35 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/sessions/tool",
             post(crate::tool_catalog_handlers::handle_tool_session),
         )
-        .route("/v1/usage", get(crate::routes::handle_usage))
+        .route("/v1/usage", get(ops_routes::handle_usage_query))
         .route("/v1/audit", get(crate::routes::handle_audit))
+        .route("/v1/logs/daemon", get(ops_routes::handle_logs_daemon))
+        .route("/v1/logs/mcp", get(ops_routes::handle_logs_mcp))
+        .route("/v1/events", get(crate::notifications::handle_events))
+        .route(
+            "/v1/notifications/system",
+            post(crate::notifications::handle_system_notification),
+        )
+        .route(
+            "/v1/config/experiments",
+            get(ops_routes::handle_list_experiments),
+        )
+        .route(
+            "/v1/config/experiments/{key}",
+            post(ops_routes::handle_update_experiment),
+        )
+        .route(
+            "/v1/service/login",
+            get(ops_routes::handle_service_login_status)
+                .post(ops_routes::handle_service_login_update),
+        )
+        .route("/v1/os/open-file", post(ops_routes::handle_os_open_file))
+        .route("/v1/db/status", get(ops_routes::handle_db_status))
+        .route("/v1/db/backup", post(ops_routes::handle_db_backup))
+        .route(
+            "/v1/admin/shutdown",
+            post(ops_routes::handle_admin_shutdown),
+        )
         .route("/v1/sessions", get(crate::routes::handle_sessions))
         .route("/v1/agents", get(crate::agents_routes::handle_status))
         .route("/v1/agents/sync", post(crate::agents_routes::handle_sync))
@@ -271,6 +300,10 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/v1/vault/push", post(channels::handle_vault_push))
         .route("/v1/vault/pull", post(channels::handle_vault_pull))
         .layer(middleware::from_fn(sensitive_peer_guard))
+        .layer(middleware::from_fn_with_state(
+            std::sync::Arc::clone(&state),
+            trace_layer::trace_middleware,
+        ))
         .with_state(state)
 }
 

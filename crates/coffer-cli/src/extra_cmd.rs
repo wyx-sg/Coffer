@@ -3,10 +3,7 @@
 use clap::Subcommand;
 use coffer_domain::RequestState;
 use coffer_infra::{CofferPaths, channels, vault_git};
-use coffer_ipc::{
-    AgentErrorEnvelope, AuditLogResponse, RemoteSessionListResponse, UsageSummary,
-    VaultSyncResponse,
-};
+use coffer_ipc::{AgentErrorEnvelope, RemoteSessionListResponse, VaultSyncResponse};
 
 use crate::uds_client;
 
@@ -57,50 +54,6 @@ pub fn cmd_vault(
         );
     } else {
         println!("{}: {}", resp.action, resp.detail);
-    }
-    Ok(())
-}
-
-pub async fn cmd_usage(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
-    let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/usage", None)
-        .await
-        .map_err(offline)?;
-    ensure_ok(code, &body)?;
-    if json {
-        println!("{body}");
-    } else if let Ok(u) = serde_json::from_str::<UsageSummary>(&body) {
-        println!(
-            "requests={}  in={}  out={}  cache_read={}  cache_hit={:.1}%  avg_ms={:.0}",
-            u.requests,
-            u.input_tokens,
-            u.output_tokens,
-            u.cache_read_tokens,
-            u.cache_hit_ratio_pct,
-            u.avg_latency_ms
-        );
-    }
-    Ok(())
-}
-
-pub async fn cmd_log(
-    paths: &CofferPaths,
-    limit: i64,
-    json: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    let uri = format!("/v1/audit?limit={limit}");
-    let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", &uri, None)
-        .await
-        .map_err(offline)?;
-    ensure_ok(code, &body)?;
-    if json {
-        println!("{body}");
-    } else if let Ok(resp) = serde_json::from_str::<AuditLogResponse>(&body) {
-        for e in resp.entries {
-            println!(
-                "#{} [{}] {} {} -> {}",
-                e.id, e.actor, e.action, e.target, e.outcome
-            );
-        }
     }
     Ok(())
 }

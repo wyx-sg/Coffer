@@ -7,7 +7,10 @@ mod approvals;
 mod channel_handlers;
 mod channels;
 mod kb_routes;
+mod mcp_invocation;
 mod mcp_providers;
+mod notifications;
+mod ops_routes;
 mod provider_ext;
 mod provider_reconcile;
 mod providers;
@@ -21,19 +24,16 @@ mod tool_errors;
 mod tool_exec;
 mod tools;
 mod tools_builtins;
+mod trace_layer;
 mod vault_content;
 
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use axum::Json;
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use coffer_app::channel::tools::TurnRegistry;
-use coffer_app::collect_status;
 use coffer_app::supervisor::TaskSupervisor;
-use coffer_domain::{KeySet, RequestState};
+use coffer_domain::KeySet;
+use coffer_infra::CofferPaths;
 use coffer_infra::bindings_store::{BindingsStore, BindingsStoreError};
 use coffer_infra::channel_engine::ChannelManager;
 use coffer_infra::mcp_client::McpSessionPool;
@@ -44,13 +44,9 @@ use coffer_infra::proxy_supervisor::ProxyManager;
 use coffer_infra::proxy_tokens::default_listen_addr;
 use coffer_infra::reconciler;
 use coffer_infra::secret_store::{SecretStore, SecretStoreError};
-use coffer_infra::sqlite::{AuditRecord, DbError, RunsDb};
+use coffer_infra::sqlite::{DbError, RunsDb};
 use coffer_infra::tool_catalog::McpCatalogCache;
 use coffer_infra::uds_auth::PeerListener;
-use coffer_infra::{CofferPaths, HostEnvironment};
-use coffer_ipc::{
-    AgentErrorEnvelope, SecretListResponse, SecretMutateResponse, SecretSetRequest, StatusSnapshot,
-};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -95,6 +91,8 @@ pub struct DaemonState {
         )>,
     >,
     pub(crate) kb_index: Arc<coffer_infra::kb_index::KbIndex>,
+    pub(crate) notifications: Arc<notifications::NotificationHub>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
 }
 
 fn normalize_master_key(master_ikm: &[u8]) -> [u8; 32] {
@@ -146,7 +144,8 @@ impl DaemonState {
             .and_then(|v| v.parse::<u64>().ok())
             .unwrap_or(600);
         let idle = Duration::from_secs(idle_secs.max(1));
-        let mcp_stdio_pool = Arc::new(McpSessionPool::new(idle));
+        let mcp_stdio_pool =
+            Arc::new(McpSessionPool::new(idle).with_logs_root(paths.home().join("logs")));
         let mcp_http_pool = Arc::new(HttpMcpSessionPool::new(idle));
         let mcp_cache = Arc::new(McpCatalogCache::new(Duration::from_secs(300)));
         let kb_index = Arc::new(
@@ -173,6 +172,8 @@ impl DaemonState {
             mcp_cache,
             http_catalog_cache: std::sync::Mutex::new(None),
             kb_index,
+            notifications: Arc::new(notifications::NotificationHub::new()),
+            shutdown_notify: Arc::new(tokio::sync::Notify::new()),
         })
     }
 
@@ -214,6 +215,10 @@ impl DaemonState {
     pub fn shutdown(&self) {
         self.db.shutdown();
     }
+
+    pub(crate) fn request_shutdown(&self) {
+        self.shutdown_notify.notify_waiters();
+    }
 }
 
 /// Bind `~/.coffer/run/daemon.sock` (inside `0700` dir) and serve until `shutdown` resolves.
@@ -236,18 +241,99 @@ where
     }
     let listener = PeerListener::bind(&sock_path)?;
     let app = router::build_router(Arc::clone(&state));
+    let notify = Arc::clone(&state.shutdown_notify);
+    let combined = async move {
+        tokio::select! {
+            () = shutdown => {}
+            () = notify.notified() => {}
+        }
+    };
 
     let serve_result = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
     )
-    .with_graceful_shutdown(shutdown)
+    .with_graceful_shutdown(combined)
     .await;
 
     state.channels.shutdown().await;
     state.supervisor.shutdown_all().await;
     state.shutdown();
     let _ = std::fs::remove_file(&sock_path);
+    coffer_infra::launch_agent::release_job_if_uninstalled(
+        &state.paths,
+        &coffer_infra::reconciler::user_home_dir(),
+    );
+    serve_result.map_err(DaemonError::from)
+}
+
+#[cfg(any(debug_assertions, feature = "e2e"))]
+async fn tcp_loopback_guard(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+    if req.headers().contains_key("origin") {
+        return (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({"error_code": "origin_rejected", "message": "Origin header rejected"})),
+        )
+            .into_response();
+    }
+    if let Some(host) = req.headers().get("host").and_then(|v| v.to_str().ok()) {
+        let host_only = host.split(':').next().unwrap_or(host);
+        if !matches!(host_only, "127.0.0.1" | "localhost" | "[::1]" | "::1") {
+            return (
+                StatusCode::FORBIDDEN,
+                axum::Json(serde_json::json!({"error_code": "non_loopback_host", "message": "non-loopback Host rejected"})),
+            )
+                .into_response();
+        }
+    }
+    next.run(req).await
+}
+
+#[cfg(any(debug_assertions, feature = "e2e"))]
+async fn serve_tcp_inner<F>(
+    paths: CofferPaths,
+    master_ikm: &[u8],
+    listener: tokio::net::TcpListener,
+    shutdown: F,
+) -> Result<(), DaemonError>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let state = Arc::new(DaemonState::open(paths, master_ikm)?);
+    if let Err(err) = state.channels.reload().await {
+        eprintln!("channel reload failed: {err}");
+    }
+    proxy_runtime::spawn_background_tasks(&state);
+    let listener_addr = listener.local_addr()?;
+    if !listener_addr.ip().is_loopback() {
+        return Err(DaemonError::Io(std::io::Error::other(
+            "TCP control plane must bind loopback only",
+        )));
+    }
+    let app = router::build_router(Arc::clone(&state))
+        .layer(axum::middleware::from_fn(tcp_loopback_guard));
+    let notify = Arc::clone(&state.shutdown_notify);
+    let combined = async move {
+        tokio::select! {
+            () = shutdown => {}
+            () = notify.notified() => {}
+        }
+    };
+    let serve_result = axum::serve(listener, app)
+        .with_graceful_shutdown(combined)
+        .await;
+    state.channels.shutdown().await;
+    state.supervisor.shutdown_all().await;
+    state.shutdown();
+    coffer_infra::launch_agent::release_job_if_uninstalled(
+        &state.paths,
+        &coffer_infra::reconciler::user_home_dir(),
+    );
     serve_result.map_err(DaemonError::from)
 }
 
@@ -262,128 +348,26 @@ pub async fn serve_dev_tcp<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    let state = Arc::new(DaemonState::open(paths, master_ikm)?);
-    if let Err(err) = state.channels.reload().await {
-        eprintln!("channel reload failed: {err}");
-    }
-    proxy_runtime::spawn_background_tasks(&state);
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    let app = router::build_router(Arc::clone(&state));
-    let serve_result = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown)
-        .await;
-    state.channels.shutdown().await;
-    state.supervisor.shutdown_all().await;
-    state.shutdown();
-    serve_result.map_err(DaemonError::from)
+    serve_tcp_inner(paths, master_ikm, listener, shutdown).await
 }
 
-async fn handle_status(State(state): State<Arc<DaemonState>>) -> Response {
-    let secret_count = state.secrets.list().map(|list| list.len()).unwrap_or(0);
-    let env = HostEnvironment::from_paths(state.paths.clone());
-    let mut snapshot: StatusSnapshot = collect_status(&env, secret_count);
-    snapshot.daemon_running = true;
-    snapshot.channel_attention = state.channels.attention_items().await;
-    snapshot.proxy = state
-        .proxy_manager
-        .status()
-        .map(|s| coffer_ipc::ProxyStatusView {
-            pid: s.pid,
-            bound_addr: s.bound_addr,
-            status: s.status,
-            degraded_reason: s.degraded_reason,
-        });
-    Json(snapshot).into_response()
+/// E2E-only loopback TCP control plane (compiled only with feature `e2e`).
+#[cfg(feature = "e2e")]
+pub async fn serve_e2e_tcp<F>(
+    paths: CofferPaths,
+    master_ikm: &[u8],
+    port: u16,
+    shutdown: F,
+) -> Result<(), DaemonError>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    serve_tcp_inner(paths, master_ikm, listener, shutdown).await
 }
 
-async fn handle_list_secrets(State(state): State<Arc<DaemonState>>) -> Response {
-    match state.secrets.list() {
-        Ok(secrets) => Json(SecretListResponse { secrets }).into_response(),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "secret_list_failed",
-            err.to_string(),
-            "Run `coffer doctor --json` to inspect vault permissions",
-        ),
-    }
-}
-
-async fn handle_set_secret(
-    State(state): State<Arc<DaemonState>>,
-    Json(req): Json<SecretSetRequest>,
-) -> Response {
-    match state.secrets.set(&req.name, req.value.as_bytes()) {
-        Ok(secret_ref) => {
-            let _ = state.db.record_audit(AuditRecord {
-                actor: "uds".to_owned(),
-                action: "secret.set".to_owned(),
-                target: secret_ref.uri(),
-                outcome: "ok".to_owned(),
-                detail: String::new(),
-            });
-            Json(SecretMutateResponse {
-                uri: secret_ref.uri(),
-                ok: true,
-            })
-            .into_response()
-        }
-        Err(err) => api_error(
-            StatusCode::BAD_REQUEST,
-            "secret_set_failed",
-            err.to_string(),
-            "Use ASCII letters, digits, '-', '_', or '.' for the secret name",
-        ),
-    }
-}
-
-async fn handle_delete_secret(
-    State(state): State<Arc<DaemonState>>,
-    Path(name): Path<String>,
-) -> Response {
-    match state.secrets.remove(&name) {
-        Ok(secret_ref) => {
-            let _ = state.db.record_audit(AuditRecord {
-                actor: "uds".to_owned(),
-                action: "secret.delete".to_owned(),
-                target: secret_ref.uri(),
-                outcome: "ok".to_owned(),
-                detail: String::new(),
-            });
-            Json(SecretMutateResponse {
-                uri: secret_ref.uri(),
-                ok: true,
-            })
-            .into_response()
-        }
-        Err(SecretStoreError::NotFound(uri)) => api_error(
-            StatusCode::NOT_FOUND,
-            "secret_not_found",
-            format!("secret not found: {uri}"),
-            "Run `coffer secret list --json` to inspect existing secret references",
-        ),
-        Err(err) => api_error(
-            StatusCode::BAD_REQUEST,
-            "secret_delete_failed",
-            err.to_string(),
-            "Check secret name and vault permissions",
-        ),
-    }
-}
-
-pub(crate) fn api_error(
-    status: StatusCode,
-    code: &str,
-    message: String,
-    next_action: &str,
-) -> Response {
-    (
-        status,
-        Json(AgentErrorEnvelope {
-            error_code: code.to_owned(),
-            message,
-            request_state: RequestState::NotSent,
-            next_action: next_action.to_owned(),
-        }),
-    )
-        .into_response()
-}
+mod core_handlers;
+pub(crate) use core_handlers::{
+    api_error, handle_delete_secret, handle_list_secrets, handle_set_secret, handle_status,
+};

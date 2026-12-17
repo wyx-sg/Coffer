@@ -11,6 +11,8 @@ coffer-app = { path = "../coffer-app" }
 coffer-domain = { path = "../coffer-domain" }
 coffer-infra = { path = "../coffer-infra", default-features = false }
 coffer-ipc = { path = "../coffer-ipc" }
+futures-util = "0.3"
+bytes.workspace = true
 serde.workspace = true
 sha2.workspace = true
 zeroize.workspace = true
@@ -26,6 +28,7 @@ hyper-util.workspace = true
 [features]
 default = ["seatalk"]
 seatalk = ["coffer-infra/seatalk"]
+e2e = ["coffer-infra/e2e"]
 
 [lints]
 workspace = true

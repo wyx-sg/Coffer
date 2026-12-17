@@ -152,3 +152,29 @@ export interface VaultGitStatus {
   initialized: boolean;
   remote_url: string;
 }
+
+export interface ExperimentItem {
+  key: string;
+  summary: string;
+  default_enabled: boolean;
+  requires_restart: boolean;
+  enabled: boolean;
+  overridden: boolean;
+}
+
+export interface ServiceStatus {
+  label: string;
+  plist_path: string;
+  installed: boolean;
+  loaded: boolean;
+  program_args: string[];
+  log_path: string;
+}
+
+export interface UpdateCheckResult {
+  configured: boolean;
+  current_version: string;
+  latest_version: string | null;
+  available: boolean;
+  status: string;
+}

@@ -19,13 +19,9 @@ use crate::DaemonState;
 #[derive(Deserialize)]
 pub struct LimitQuery {
     pub limit: Option<i64>,
-}
-
-pub async fn handle_usage(State(state): State<Arc<DaemonState>>) -> Response {
-    match state.db.usage_summary() {
-        Ok(summary) => Json(summary).into_response(),
-        Err(err) => err_resp("usage_query_failed", err.to_string()),
-    }
+    pub trace: Option<String>,
+    pub trace_id: Option<String>,
+    pub since: Option<String>,
 }
 
 pub async fn handle_audit(
@@ -33,7 +29,23 @@ pub async fn handle_audit(
     Query(q): Query<LimitQuery>,
 ) -> Response {
     let limit = q.limit.unwrap_or(50).clamp(1, 500);
-    match state.db.list_audit(limit) {
+    let trace = q
+        .trace
+        .or(q.trace_id)
+        .map(|raw| coffer_domain::trace::sanitize_trace_id(Some(&raw), 0))
+        .filter(|v| v != "0000000000000000");
+    let since = match q.since.as_deref() {
+        Some(raw) if !raw.trim().is_empty() => {
+            match coffer_infra::logging::parse_since(raw, crate::notifications::now_epoch()) {
+                Ok(v) => Some(v),
+                Err(err) => {
+                    return err_resp("invalid_since", err);
+                }
+            }
+        }
+        _ => None,
+    };
+    match state.db.list_audit_filtered(limit, trace, since) {
         Ok(entries) => Json(AuditLogResponse { entries }).into_response(),
         Err(err) => err_resp("audit_query_failed", err.to_string()),
     }

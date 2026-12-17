@@ -9,6 +9,7 @@ mod bm25_synonyms;
 pub mod bm25_tool;
 pub mod channel;
 pub mod crypto;
+pub mod experiments;
 pub mod global_block;
 pub mod http_tool;
 pub mod kb_frontmatter;
@@ -27,6 +28,7 @@ pub mod secret_masking;
 pub mod skill_frontmatter;
 pub mod skill_git_url;
 pub mod sse_usage;
+pub mod trace;
 pub mod types;
 
 pub use approval::{

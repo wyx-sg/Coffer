@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod channel;
+pub mod ops_types;
 pub mod skill_kb_types;
 pub use channel::{
     ChannelActionResponse, ChannelConfig, ChannelListResponse, ChannelNotifyRequest,
@@ -12,6 +13,7 @@ pub use channel::{
     ChannelReadThreadResponse, ChannelStatusResponse, ChannelSummary, ChannelThreadMessage,
     ChannelsConfigFile, PairingClaimRequest, PairingIssueResponse,
 };
+pub use ops_types::*;
 pub use skill_kb_types::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +167,8 @@ pub struct AuditLogEntry {
     pub target: String,
     pub outcome: String,
     pub detail: String,
+    #[serde(default)]
+    pub trace_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

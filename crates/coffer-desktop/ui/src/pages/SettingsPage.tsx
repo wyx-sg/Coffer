@@ -5,26 +5,28 @@ import {
   GitBranch,
   Moon,
   RefreshCw,
-  ScrollText,
+  Rocket,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
+  Trash2,
 } from "lucide-react";
 import { api } from "../api";
 import type {
   AgentStatusItem,
-  AuditLogEntry,
+  ExperimentItem,
+  ServiceStatus,
   StatusSnapshot,
   ThemeMode,
+  UpdateCheckResult,
   VaultGitStatus,
 } from "../types";
 import { AgentBrandIcon } from "../components/BrandIcons";
-import { Drawer, formatRelativeTs } from "../components/UiPrimitives";
 
 export function SettingsPage({
   status,
   agents,
   vaultGit,
-  auditEntries,
   theme,
   onSetTheme,
   onSyncAgents,
@@ -36,7 +38,6 @@ export function SettingsPage({
   status: StatusSnapshot | null;
   agents: AgentStatusItem[];
   vaultGit: VaultGitStatus;
-  auditEntries: AuditLogEntry[];
   theme: ThemeMode;
   onSetTheme: (mode: ThemeMode) => void;
   onSyncAgents: () => Promise<void>;
@@ -46,12 +47,30 @@ export function SettingsPage({
   onToast: (msg: string, tone?: "ok" | "err") => void;
 }) {
   const [remoteUrl, setRemoteUrl] = useState(vaultGit.remote_url);
-  const [auditOpen, setAuditOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [serviceStatus, setServiceStatus] = useState<ServiceStatus | null>(null);
+  const [experiments, setExperiments] = useState<ExperimentItem[]>([]);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
 
   useEffect(() => {
     setRemoteUrl(vaultGit.remote_url);
   }, [vaultGit.remote_url]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [serviceRes, expRes] = await Promise.all([
+        api<ServiceStatus>("/v1/service/login"),
+        api<{ experiments: ExperimentItem[] }>("/v1/config/experiments"),
+      ]);
+      if (!active) return;
+      if (serviceRes.ok && serviceRes.data) setServiceStatus(serviceRes.data);
+      if (expRes.ok && expRes.data) setExperiments(expRes.data.experiments);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function saveRemote(e: React.FormEvent) {
     e.preventDefault();
@@ -65,17 +84,69 @@ export function SettingsPage({
       onToast(res.error?.message ?? "Failed to update Git remote", "err");
       return;
     }
-    onToast(
-      remoteUrl.trim()
-        ? `Configured vault origin remote`
-        : "Cleared vault origin remote",
-    );
+    onToast(remoteUrl.trim() ? "Configured vault origin remote" : "Cleared vault origin remote");
     await onRefresh();
+  }
+
+  async function toggleService() {
+    if (!serviceStatus) return;
+    setBusy(true);
+    const res = await api<ServiceStatus>("/v1/service/login", {
+      method: "POST",
+      body: JSON.stringify({ enabled: !serviceStatus.installed }),
+    });
+    setBusy(false);
+    if (!res.ok || !res.data) {
+      onToast(res.error?.message ?? "Failed to update LaunchAgent", "err");
+      return;
+    }
+    setServiceStatus(res.data);
+    onToast(res.data.installed ? "Daemon will start at login" : "LaunchAgent removed");
+  }
+
+  async function checkForUpdates() {
+    const invoke = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> } }).__TAURI_INTERNALS__?.invoke;
+    if (invoke) {
+      try {
+        const result = (await invoke("update_check", {})) as UpdateCheckResult;
+        setUpdateResult(result);
+        onToast(result.available ? `Update available: ${result.latest_version}` : "Coffer is up to date");
+        return;
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : "Update check failed", "err");
+        return;
+      }
+    }
+    setUpdateResult({
+      configured: false,
+      current_version: status?.version ?? "dev",
+      latest_version: null,
+      available: false,
+      status: "not_configured",
+    });
+    onToast("Update check is only configured in signed release builds");
+  }
+
+  async function toggleExperiment(item: ExperimentItem) {
+    const res = await api<ExperimentItem>(
+      `/v1/config/experiments/${encodeURIComponent(item.key)}`,
+      { method: "POST", body: JSON.stringify({ enabled: !item.enabled }) },
+    );
+    if (!res.ok || !res.data) {
+      onToast(res.error?.message ?? "Failed to update experiment", "err");
+      return;
+    }
+    const updated = res.data;
+    setExperiments((list) => list.map((entry) => (entry.key === updated.key ? updated : entry)));
+    onToast(`${updated.key} ${updated.enabled ? "enabled" : "disabled"}`);
+  }
+
+  async function dryRunUninstall() {
+    onToast("Preview clean uninstall with `coffer uninstall --dry-run`; vault is preserved unless --purge-vault");
   }
 
   return (
     <div className="page-container">
-      {/* Connected Local Agents */}
       <section>
         <div className="section-head">
           <h2 className="section-title">Connected Local Agents</h2>
@@ -83,7 +154,6 @@ export function SettingsPage({
             <RefreshCw size={13} /> Sync All Agents
           </button>
         </div>
-
         <div className="card-grid">
           {agents.map((agent) => (
             <div key={agent.id} className="card interactive">
@@ -113,7 +183,6 @@ export function SettingsPage({
         </div>
       </section>
 
-      {/* Vault Git Backup */}
       <section>
         <div className="section-head">
           <h2 className="section-title">
@@ -123,7 +192,6 @@ export function SettingsPage({
             {vaultGit.initialized ? "Git Initialized" : "Local Only"}
           </span>
         </div>
-
         <div className="card">
           <form onSubmit={saveRemote} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div className="field">
@@ -157,12 +225,79 @@ export function SettingsPage({
         </div>
       </section>
 
-      {/* Appearance & Security Audit */}
+      <section>
+        <div className="section-head">
+          <h2 className="section-title">
+            <Rocket size={13} /> Startup & Updates
+          </h2>
+        </div>
+        <div className="card-stack">
+          <div className="card">
+            <div className="card-row">
+              <div>
+                <h3 className="card-title">Start daemon at login</h3>
+                <p className="card-sub mono">
+                  {serviceStatus
+                    ? `${serviceStatus.label} · ${serviceStatus.installed ? "installed" : "not installed"}`
+                    : "Loading LaunchAgent status..."}
+                </p>
+              </div>
+              <button type="button" className="btn sm" disabled={busy || !serviceStatus} onClick={toggleService}>
+                {serviceStatus?.installed ? "Uninstall LaunchAgent" : "Install LaunchAgent"}
+              </button>
+            </div>
+          </div>
+          <div className="card">
+            <div className="card-row">
+              <div>
+                <h3 className="card-title">Updates</h3>
+                <p className="card-sub mono">
+                  {updateResult
+                    ? `${updateResult.status} · current ${updateResult.current_version}`
+                    : `current ${status?.version ?? "dev"} · signed Ed25519 verification`}
+                </p>
+              </div>
+              <button type="button" className="btn sm" onClick={checkForUpdates}>
+                Check for Updates
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div className="section-head">
+          <h2 className="section-title">
+            <SlidersHorizontal size={13} /> Experiments
+          </h2>
+        </div>
+        <div className="card-stack">
+          {experiments.length === 0 ? (
+            <div className="card">
+              <p className="card-sub">No experiment flags loaded.</p>
+            </div>
+          ) : (
+            experiments.map((item) => (
+              <div key={item.key} className="card">
+                <div className="card-row">
+                  <div style={{ minWidth: 0 }}>
+                    <h3 className="card-title mono">{item.key}</h3>
+                    <p className="card-sub">{item.summary}</p>
+                  </div>
+                  <button type="button" className="btn sm" onClick={() => toggleExperiment(item)}>
+                    {item.enabled ? "Disable" : "Enable"}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
       <section>
         <div className="section-head">
           <h2 className="section-title">Appearance & Security</h2>
         </div>
-
         <div className="card-stack">
           <div className="card">
             <div className="card-row">
@@ -190,7 +325,6 @@ export function SettingsPage({
               </div>
             </div>
           </div>
-
           <div className="card">
             <div className="card-row">
               <div className="card-head">
@@ -198,56 +332,28 @@ export function SettingsPage({
                   <ShieldCheck size={18} style={{ color: "var(--emerald)" }} />
                 </div>
                 <div>
-                  <h3 className="card-title">Security Tier & Audit Trail</h3>
-                  <p className="card-sub mono">
-                    {status?.security_tier ?? "dev_ephemeral"} · {auditEntries.length} recent audit events
-                  </p>
+                  <h3 className="card-title">Security Tier</h3>
+                  <p className="card-sub mono">{status?.security_tier ?? "dev_ephemeral"}</p>
+                  <p className="card-sub">Audit history lives in SQLite; inspect with `coffer log`.</p>
                 </div>
               </div>
-              <button type="button" className="btn sm" onClick={() => setAuditOpen(true)}>
-                <ScrollText size={13} /> View Audit Log
+            </div>
+          </div>
+          <div className="card">
+            <div className="card-row">
+              <div>
+                <h3 className="card-title">Clean Uninstall</h3>
+                <p className="card-sub">
+                  Removes daemon, hosts and agent configs; preserves vault and master key unless explicitly purged.
+                </p>
+              </div>
+              <button type="button" className="btn danger sm" onClick={dryRunUninstall}>
+                <Trash2 size={13} /> Uninstall...
               </button>
             </div>
           </div>
         </div>
       </section>
-
-      {auditOpen && (
-        <Drawer
-          title="Security Audit Log"
-          subtitle="Recent local operations recorded in runs.db (SQLite WAL)"
-          onClose={() => setAuditOpen(false)}
-        >
-          {auditEntries.length === 0 ? (
-            <p className="card-sub">No audit entries recorded yet.</p>
-          ) : (
-            <div className="card-stack" style={{ gap: 8 }}>
-              {auditEntries.map((ev) => (
-                <div
-                  key={ev.id}
-                  style={{
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    background: "var(--bg-sunken)",
-                    border: "1px solid var(--border)",
-                  }}
-                >
-                  <div className="card-row">
-                    <span className="mono" style={{ fontWeight: 600, fontSize: 12 }}>
-                      {ev.action}
-                    </span>
-                    <span className="card-sub">{formatRelativeTs(ev.ts)}</span>
-                  </div>
-                  <div className="card-sub mono wrap-anywhere" style={{ marginTop: 4 }}>
-                    target: {ev.target} · outcome: {ev.outcome}
-                    {ev.detail ? ` · ${ev.detail}` : ""}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Drawer>
-      )}
     </div>
   );
 }

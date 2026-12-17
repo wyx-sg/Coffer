@@ -101,7 +101,7 @@ pub fn has_interactive_tty() -> bool {
 pub fn evaluate_hardware_presence(reason: &str) -> PresenceOutcome {
     #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
     {
-        return crate::macos_touchid::evaluate_presence(reason);
+        crate::macos_touchid::evaluate_presence(reason)
     }
     #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
     {

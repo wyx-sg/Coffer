@@ -9,20 +9,42 @@
   },
   "app": {
     "macOSPrivateApi": true,
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:"
+    },
     "windows": [
       {
+        "label": "main",
         "title": "Coffer",
         "width": 960,
         "height": 640,
         "minWidth": 780,
         "minHeight": 520,
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "hiddenTitle": true,
+        "visible": false
+      },
+      {
+        "label": "menubar",
+        "title": "Coffer Menu Bar",
+        "url": "index.html#/menubar",
+        "width": 360,
+        "height": 540,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false
       }
     ]
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"]
+    "targets": ["app", "dmg"],
+    "macOS": {
+      "entitlements": "../entitlements/coffer.entitlements.in",
+      "minimumSystemVersion": "13.0"
+    }
   }
 }

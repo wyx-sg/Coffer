@@ -15,38 +15,13 @@ import { api } from "../api";
 import type {
   AgentStatusItem,
   McpServerConfig,
+  StatusSnapshot,
   ThemeMode,
   ToolCallResponse,
   ToolSummary,
 } from "../types";
 import { AgentBrandIcon } from "../components/BrandIcons";
 import { Drawer, Modal, ToggleSwitch } from "../components/UiPrimitives";
-
-const SAMPLE_HTTP_TOML = `[group]
-name = "github"
-description = "GitHub repository and issue tools"
-default_env = "test"
-
-[env.test]
-base_url = "https://httpbin.org"
-
-[env.live]
-base_url = "https://api.github.com"
-
-[[tool]]
-name = "get_status"
-description = "Inspect service status (read-only)"
-method = "GET"
-path = "/get"
-risk = "read"
-
-[[tool]]
-name = "delete_release"
-description = "Delete a production release tag"
-method = "DELETE"
-path = "/anything/releases/{tag}"
-risk = "destructive"
-`;
 
 export function ToolsPage({
   tools,
@@ -73,11 +48,9 @@ export function ToolsPage({
   const [mcpArgs, setMcpArgs] = useState("-y @modelcontextprotocol/server-filesystem .");
   const [mcpUrl, setMcpUrl] = useState("https://mcp.linear.app/mcp");
 
-  const [tomlModal, setTomlModal] = useState<{
-    mode: "create" | "edit";
+  const [tomlPreview, setTomlPreview] = useState<{
     filename: string;
     content: string;
-    error?: string;
   } | null>(null);
 
   const [testTool, setTestTool] = useState<ToolSummary | null>(null);
@@ -148,6 +121,17 @@ export function ToolsPage({
     }
   }
 
+  async function toolVaultPath(filename: string): Promise<string | null> {
+    const status = await api<StatusSnapshot>("/v1/status");
+    const home = status.data?.home_dir;
+    if (!home) {
+      onToast("Daemon status unavailable", "err");
+      return null;
+    }
+    const file = filename.endsWith(".toml") ? filename : `${filename}.toml`;
+    return `${home}/vault/http-tools/${file}`;
+  }
+
   async function openEditToml(group: string) {
     const res = await api<{ group: string; filename: string; toml_content: string }>(
       `/v1/tools/group/${encodeURIComponent(group)}`,
@@ -156,32 +140,35 @@ export function ToolsPage({
       onToast(res.error?.message ?? "Failed to load group TOML", "err");
       return;
     }
-    setTomlModal({
-      mode: "edit",
-      filename: res.data.filename.replace(/\.toml$/, ""),
-      content: res.data.toml_content,
-    });
+    setTomlPreview({ filename: res.data.filename, content: res.data.toml_content });
   }
 
-  async function saveToml(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tomlModal) return;
-    setBusy(true);
-    const res = await api<{ group: string; tool_count: number }>("/v1/tools/group", {
-      method: "POST",
-      body: JSON.stringify({
-        filename: tomlModal.filename,
-        toml_content: tomlModal.content,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setTomlModal({ ...tomlModal, error: res.error?.message ?? "Invalid TOML" });
+  async function revealToolsFolder() {
+    const status = await api<StatusSnapshot>("/v1/status");
+    const home = status.data?.home_dir;
+    if (!home) {
+      onToast("Daemon status unavailable", "err");
       return;
     }
-    setTomlModal(null);
-    onToast(`Saved ${res.data?.group} (${res.data?.tool_count ?? 0} tools)`);
-    await onRefresh();
+    const res = await api("/v1/os/open-file", {
+      method: "POST",
+      body: JSON.stringify({ path: `${home}/vault/http-tools`, reveal: true }),
+    });
+    if (!res.ok) {
+      onToast(res.error?.message ?? "Failed to reveal tools folder", "err");
+    }
+  }
+
+  async function openTomlExternally(filename: string) {
+    const path = await toolVaultPath(filename);
+    if (!path) return;
+    const res = await api("/v1/os/open-file", {
+      method: "POST",
+      body: JSON.stringify({ path, reveal: false }),
+    });
+    if (!res.ok) {
+      onToast(res.error?.message ?? "Failed to open external editor", "err");
+    }
   }
 
   async function deleteGroup(group: string) {
@@ -367,14 +354,8 @@ export function ToolsPage({
           <h2 className="section-title">
             <Wrench size={13} /> Custom HTTP Tools ({tools.length})
           </h2>
-          <button
-            type="button"
-            className="btn primary sm"
-            onClick={() =>
-              setTomlModal({ mode: "create", filename: "github", content: SAMPLE_HTTP_TOML })
-            }
-          >
-            <Plus size={14} /> New HTTP Tool
+          <button type="button" className="btn primary sm" onClick={revealToolsFolder}>
+            <Plus size={14} /> Open Tool Folder
           </button>
         </div>
 
@@ -387,14 +368,8 @@ export function ToolsPage({
                 Author multi-environment <span className="mono">[test | LIVE]</span> HTTP tools with fail-closed risk guards.
               </p>
             </div>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() =>
-                setTomlModal({ mode: "create", filename: "github", content: SAMPLE_HTTP_TOML })
-              }
-            >
-              <Plus size={13} /> New HTTP Tool
+            <button type="button" className="btn sm" onClick={revealToolsFolder}>
+              <Plus size={13} /> Open Tool Folder
             </button>
           </div>
         ) : (
@@ -435,7 +410,7 @@ export function ToolsPage({
                         })}
                       </div>
                       <button type="button" className="btn sm" onClick={() => openEditToml(group)}>
-                        <FileCode2 size={13} /> Edit TOML
+                        <FileCode2 size={13} /> View TOML
                       </button>
                       <button
                         type="button"
@@ -582,49 +557,29 @@ export function ToolsPage({
         </Modal>
       )}
 
-      {/* Create / Edit HTTP Tool TOML Modal */}
-      {tomlModal && (
+      {/* Read-only TOML preview opened via external editor */}
+      {tomlPreview && (
         <Modal
-          title={tomlModal.mode === "create" ? "New HTTP Tool Group" : `Edit ${tomlModal.filename}.toml`}
-          subtitle="Declarative TOML validated by Rust before writing to vault/http-tools/"
+          title={`${tomlPreview.filename}`}
+          subtitle="Read-only TOML preview · edit in your external editor"
           wide
-          onClose={() => setTomlModal(null)}
+          onClose={() => setTomlPreview(null)}
         >
-          <form onSubmit={saveToml} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div className="field">
-              <label className="field-label">Filename (without .toml)</label>
-              <input
-                className="input mono"
-                value={tomlModal.filename}
-                onChange={(e) => setTomlModal({ ...tomlModal, filename: e.target.value })}
-                disabled={tomlModal.mode === "edit"}
-                required
-              />
-            </div>
-            <div className="field">
-              <label className="field-label">TOML Definition</label>
-              <textarea
-                className="textarea mono"
-                style={{ minHeight: 260, fontSize: 12 }}
-                value={tomlModal.content}
-                onChange={(e) => setTomlModal({ ...tomlModal, content: e.target.value, error: undefined })}
-                required
-              />
-            </div>
-            {tomlModal.error && (
-              <div className="badge crimson wrap-anywhere" style={{ borderRadius: 10, padding: "8px 12px" }}>
-                {tomlModal.error}
-              </div>
-            )}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn ghost" onClick={() => setTomlModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn primary" disabled={busy}>
-                Validate & Save TOML
-              </button>
-            </div>
-          </form>
+          <pre className="code-block mono" style={{ maxHeight: 380, overflow: "auto" }}>
+            {tomlPreview.content}
+          </pre>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <button type="button" className="btn ghost" onClick={() => setTomlPreview(null)}>
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => openTomlExternally(tomlPreview.filename)}
+            >
+              Open in External Editor
+            </button>
+          </div>
         </Modal>
       )}
 
@@ -638,9 +593,8 @@ export function ToolsPage({
           <p className="card-sub" style={{ fontSize: 13 }}>{testTool.description}</p>
           <div className="field">
             <label className="field-label">JSON Arguments</label>
-            <textarea
-              className="textarea mono"
-              style={{ minHeight: 100 }}
+            <input
+              className="input mono"
               value={testArgs}
               onChange={(e) => setTestArgs(e.target.value)}
             />

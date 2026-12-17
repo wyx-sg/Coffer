@@ -165,12 +165,57 @@ pub async fn cmd_daemon(
     )
     .await
     .map_err(|err| {
+        if let coffer_daemon::DaemonError::Db(coffer_infra::sqlite::DbError::SchemaTooNew {
+            ..
+        }) = &err
+        {
+            make_err(
+                "database_schema_too_new",
+                err.to_string(),
+                "Upgrade Coffer before opening this runs.db",
+            )
+        } else {
+            make_err(
+                "daemon_failed",
+                err.to_string(),
+                "Check permissions on ~/.coffer-v2/run and retry",
+            )
+        }
+    })
+}
+
+#[cfg(feature = "e2e")]
+pub async fn cmd_daemon_e2e(paths: &CofferPaths, port: u16) -> Result<(), AgentErrorEnvelope> {
+    let (master_ikm, _origin) = master_key::load_or_init_master_key(paths).map_err(|err| {
+        make_err(
+            "master_key_unavailable",
+            err.to_string(),
+            "Set COFFER_TEST_KEY_HEX or start via Coffer.app",
+        )
+    })?;
+    coffer_daemon::serve_e2e_tcp(
+        paths.clone(),
+        master_ikm.as_slice(),
+        port,
+        crate::wait_for_shutdown_signal(),
+    )
+    .await
+    .map_err(|err| {
         make_err(
             "daemon_failed",
             err.to_string(),
-            "Check permissions on ~/.coffer-v2/run and retry",
+            "Check 127.0.0.1 port availability",
         )
     })
+}
+
+#[cfg(not(feature = "e2e"))]
+pub async fn cmd_daemon_e2e(_paths: &CofferPaths, _port: u16) -> Result<(), AgentErrorEnvelope> {
+    Err(make_err(
+        "e2e_feature_disabled",
+        "build with `--features e2e` to enable --e2e-tcp-port".to_owned(),
+        "Re-run `make verify-e2e`",
+    ))
 }
 
 pub async fn cmd_secret(

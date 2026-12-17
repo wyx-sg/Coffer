@@ -57,13 +57,19 @@ impl StdioMcpProcess {
         args: &[String],
         env_map: &std::collections::BTreeMap<String, String>,
         secrets: &SecretStore,
+        log_path: Option<&std::path::Path>,
     ) -> Result<Self, McpTransportError> {
         let mut cmd = Command::new(command);
         cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(if log_path.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .kill_on_drop(true);
+        let mut secret_patterns: Vec<Vec<u8>> = Vec::new();
         for var in STRIPPED_PROXY_ENV_VARS {
             cmd.env_remove(var);
         }
@@ -75,6 +81,7 @@ impl StdioMcpProcess {
                         state: RequestState::NotSent,
                         message: e.to_string(),
                     })?;
+                secret_patterns.push(bytes.to_vec());
                 cmd.env(k, String::from_utf8_lossy(&bytes).as_ref());
             } else {
                 cmd.env(k, v);
@@ -85,6 +92,15 @@ impl StdioMcpProcess {
             state: RequestState::NotSent,
             message: format!("failed to spawn '{command}': {e}"),
         })?;
+        if let Some(log_path) = log_path
+            && let Some(stderr) = child.stderr.take()
+        {
+            let path = log_path.to_path_buf();
+            // Upstream stderr is isolated and masked in a dedicated log file.
+            tokio::spawn(async move {
+                crate::logging::pump_upstream_stderr(stderr, path, secret_patterns).await;
+            });
+        }
         let stdin = child
             .stdin
             .take()
@@ -227,6 +243,7 @@ type LeaseMap = HashMap<(String, String), Arc<Mutex<StdioMcpProcess>>>;
 pub struct McpSessionPool {
     leases: Mutex<LeaseMap>,
     idle_ttl: Duration,
+    logs_root: Option<std::path::PathBuf>,
 }
 
 impl McpSessionPool {
@@ -235,7 +252,14 @@ impl McpSessionPool {
         Self {
             leases: Mutex::new(HashMap::new()),
             idle_ttl,
+            logs_root: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_logs_root(mut self, logs_root: std::path::PathBuf) -> Self {
+        self.logs_root = Some(logs_root);
+        self
     }
 
     pub async fn get_or_spawn(
@@ -257,8 +281,14 @@ impl McpSessionPool {
                 message: "HTTP MCP servers do not use stdio session pool".to_owned(),
             });
         };
+        let log_path = self.logs_root.as_ref().map(|root| {
+            crate::logging::upstream_log_path(
+                &crate::paths::CofferPaths::new(root.parent().unwrap_or(root).to_path_buf()),
+                &cfg.name,
+            )
+        });
         let proc = Arc::new(Mutex::new(
-            StdioMcpProcess::spawn(command, args, env, secrets).await?,
+            StdioMcpProcess::spawn(command, args, env, secrets, log_path.as_deref()).await?,
         ));
         let mut guard = self.leases.lock().await;
         guard.insert(key, Arc::clone(&proc));

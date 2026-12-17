@@ -1,0 +1,45 @@
+//! Tauri 2 desktop shell assembly for `Coffer.app`.
+
+mod health_watch;
+mod presence;
+mod tray;
+mod uds_bridge;
+mod uninstall;
+mod updater;
+
+use tauri::Manager;
+
+pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            uds_bridge::daemon_request,
+            presence::resolve_approval_with_presence,
+            updater::update_check,
+            updater::update_install,
+            uninstall::uninstall_coffer
+        ])
+        .setup(|app| {
+            tray::setup(app)?;
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+            health_watch::spawn(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        });
+    if updater::updater_configured()
+        && let Some(pubkey) = option_env!("COFFER_UPDATER_PUBKEY")
+    {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().pubkey(pubkey).build());
+    }
+    builder
+        .run(tauri::generate_context!())
+        .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
+    Ok(())
+}
