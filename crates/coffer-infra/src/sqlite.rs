@@ -7,6 +7,7 @@ use std::thread;
 
 use coffer_ipc::{AuditLogEntry, RemoteSessionItem, UsageSummary};
 use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::sqlite_channels::{
@@ -24,6 +25,8 @@ pub enum DbError {
     Sqlite(#[from] rusqlite::Error),
     #[error("sqlite writer thread exited unexpectedly")]
     WriterClosed,
+    #[error("approval queue is full")]
+    ApprovalQueueFull,
 }
 
 #[derive(Debug, Clone)]
@@ -35,7 +38,7 @@ pub struct AuditRecord {
     pub detail: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProxyUsageRecord {
     pub provider: String,
     pub model: String,
@@ -46,6 +49,8 @@ pub struct ProxyUsageRecord {
     pub ttft_ms: Option<i64>,
     pub latency_ms: i64,
     pub status_code: i64,
+    #[serde(default)]
+    pub connect_error: bool,
 }
 
 pub(crate) enum DbCommand {
@@ -123,6 +128,7 @@ pub(crate) enum DbCommand {
         channel_uid: String,
         reply: mpsc::Sender<Result<(), DbError>>,
     },
+    Approval(crate::sqlite_approvals::ApprovalCommand),
     PlaceForConversation {
         conversation_id: String,
         reply: mpsc::Sender<PlaceQueryResult>,
@@ -268,6 +274,10 @@ pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
         crate::sqlite_channels::apply_v2(&conn)?;
         conn.execute_batch("PRAGMA user_version = 2;")?;
     }
+    if version < 3 {
+        crate::sqlite_approvals::apply_v3(&conn)?;
+        conn.execute_batch("PRAGMA user_version = 3;")?;
+    }
     Ok(conn)
 }
 
@@ -337,6 +347,7 @@ mod tests {
             ttft_ms: Some(120),
             latency_ms: 450,
             status_code: 200,
+            connect_error: false,
         })
         .unwrap();
         let summary = db.usage_summary().unwrap();

@@ -35,6 +35,21 @@ def est_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
+def _toml_inline(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_inline(item) for item in value) + "]"
+    if isinstance(value, dict):
+        parts = [f"{json.dumps(str(k))} = {_toml_inline(v)}" for k, v in value.items()]
+        return "{ " + ", ".join(parts) + " }"
+    return json.dumps(str(value), ensure_ascii=False)
+
+
 def write_catalog_as_toml(catalog: list[dict], http_tools_dir: pathlib.Path) -> int:
     http_tools_dir.mkdir(parents=True, exist_ok=True)
     grouped: dict[str, list[dict]] = {}
@@ -50,6 +65,7 @@ def write_catalog_as_toml(catalog: list[dict], http_tools_dir: pathlib.Path) -> 
             {
                 "name": tool_name,
                 "description": item.get("description", ""),
+                "input_schema": item.get("inputSchema"),
             }
         )
 
@@ -67,10 +83,12 @@ def write_catalog_as_toml(catalog: list[dict], http_tools_dir: pathlib.Path) -> 
                     f"name = {json.dumps(t['name'])}",
                     'method = "GET"',
                     'path = "/eval"',
-                    f"description = {json.dumps(t['description'])}",
-                    "",
+                    f"description = {json.dumps(t['description'], ensure_ascii=False)}",
                 ]
             )
+            if t.get("input_schema") is not None:
+                lines.append(f"input_schema = {_toml_inline(t['input_schema'])}")
+            lines.append("")
         (http_tools_dir / f"{group}.toml").write_text("\n".join(lines), encoding="utf-8")
     return len(catalog)
 

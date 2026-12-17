@@ -2,7 +2,10 @@
 //! secrets, tools, zero-copy proxy, non-invasive reconciler, and channels).
 //! Only `coffer-infra` (and `coffer-desktop`) may contain `#[cfg(target_os = ...)]`.
 
+pub mod agent_config_io;
+pub mod agent_manifest;
 pub mod agent_runner;
+pub mod bindings_store;
 pub mod channel_bridge;
 pub mod channel_engine;
 pub mod channel_store;
@@ -10,21 +13,42 @@ pub mod channel_telegram;
 pub mod channels;
 pub mod env_hardening;
 pub mod http_tools;
+pub mod master_key;
 pub mod mcp_client;
 pub mod mcp_config;
+pub mod mcp_http;
+pub mod mcp_http_pool;
+pub mod parent_death;
 pub mod paths;
 pub mod platform_security;
 pub mod policy_store;
+pub mod provider_health;
+pub mod provider_projector;
+mod provider_projector_hosts;
 pub mod providers;
 pub mod proxy;
+pub mod proxy_protocol;
+pub mod proxy_supervisor;
+pub mod proxy_tokens;
 pub mod reconciler;
 pub mod secret_store;
 pub mod sqlite;
+pub mod sqlite_approvals;
+mod sqlite_approvals_api;
 mod sqlite_channel_queries;
 mod sqlite_channels;
 mod sqlite_queries;
 mod sqlite_writer;
+pub mod tool_catalog;
+pub mod uds_auth;
 pub mod vault_git;
+
+#[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+pub mod macos_keychain;
+#[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+pub mod macos_native;
+#[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+pub mod macos_touchid;
 
 use coffer_app::EnvironmentPort;
 use coffer_domain::SecurityTier;
@@ -35,7 +59,11 @@ pub use paths::{CofferPaths, default_coffer_home};
 pub fn detect_security_tier() -> SecurityTier {
     #[cfg(target_os = "macos")]
     {
-        SecurityTier::MacosHardened
+        if uds_auth::signed_peer_verification_available() {
+            SecurityTier::MacosHardened
+        } else {
+            SecurityTier::HeadlessPassphrase
+        }
     }
     #[cfg(target_os = "linux")]
     {

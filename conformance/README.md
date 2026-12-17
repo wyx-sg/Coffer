@@ -9,8 +9,8 @@ vault files. The same tests run against v1 (`main`) and v2 (`v2`) drivers.
 From the repository root:
 
 ```bash
-# v2 (default): build the debug binary first
-cargo build --bin coffer
+# v2 (default): build the debug binaries first
+cargo build --bin coffer --bin coffer-proxy
 uv run --project conformance pytest conformance --impl v2 -v
 
 # v1: point COFFER_V1_ROOT at a main-branch worktree with backend/.venv synced

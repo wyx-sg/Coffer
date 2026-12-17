@@ -17,6 +17,7 @@ pub enum ApprovalKind {
     SecretDestinationBinding,
     PolicyDowngrade,
     AgentProposal,
+    ExternalR3,
 }
 
 impl ApprovalKind {
@@ -27,6 +28,19 @@ impl ApprovalKind {
             Self::SecretDestinationBinding => "secret_destination_binding",
             Self::PolicyDowngrade => "policy_downgrade",
             Self::AgentProposal => "agent_proposal",
+            Self::ExternalR3 => "external_r3",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "destructive_tool_call" => Some(Self::DestructiveToolCall),
+            "secret_destination_binding" => Some(Self::SecretDestinationBinding),
+            "policy_downgrade" => Some(Self::PolicyDowngrade),
+            "agent_proposal" => Some(Self::AgentProposal),
+            "external_r3" => Some(Self::ExternalR3),
+            _ => None,
         }
     }
 }

@@ -10,6 +10,7 @@ use coffer_domain::SecretRef;
 use coffer_infra::providers::{ProviderEntry, ProviderKind, load_all_providers, save_providers};
 use coffer_infra::sqlite::AuditRecord;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::{DaemonState, api_error};
 
@@ -28,6 +29,10 @@ pub struct UpsertProviderRequest {
     pub enabled: Option<bool>,
     #[serde(default)]
     pub secret_value: Option<String>,
+    #[serde(default)]
+    pub models: Option<Vec<String>>,
+    #[serde(default)]
+    pub model_windows: Option<BTreeMap<String, u64>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -96,12 +101,25 @@ pub async fn handle_upsert_provider(
             );
         }
     };
+    if let Err(err) = state
+        .bindings
+        .grant(parsed_ref.name(), &format!("provider:{name}"))
+    {
+        return api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "secret_binding_failed",
+            err.to_string(),
+            "Check ~/.coffer/local/policy permissions",
+        );
+    }
     let entry = ProviderEntry {
         name: name.clone(),
         kind: req.kind,
         base_url: req.base_url.trim().to_owned(),
         secret: parsed_ref.uri(),
         enabled: Some(req.enabled.unwrap_or(true)),
+        models: req.models.unwrap_or_default(),
+        model_windows: req.model_windows.unwrap_or_default(),
     };
     if let Some(existing) = providers.iter_mut().find(|p| p.name == name) {
         *existing = entry.clone();
@@ -119,9 +137,16 @@ pub async fn handle_upsert_provider(
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "provider.upsert".to_owned(),
-        target: name,
+        target: name.clone(),
         outcome: "ok".to_owned(),
         detail: entry.secret.clone(),
+    });
+    crate::proxy_runtime::refresh_proxy_config(&state);
+    let state_clone = std::sync::Arc::clone(&state);
+    let probe_name = name.clone();
+    state.supervisor.spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let _ = crate::proxy_runtime::probe_provider_by_name(&state_clone, &probe_name).await;
     });
     Json(entry).into_response()
 }
@@ -160,6 +185,7 @@ pub async fn handle_toggle_provider(
             "Check vault permissions",
         );
     }
+    crate::proxy_runtime::refresh_proxy_config(&state);
     Json(updated).into_response()
 }
 
@@ -204,6 +230,7 @@ pub async fn handle_delete_provider(
         outcome: "ok".to_owned(),
         detail: String::new(),
     });
+    crate::proxy_runtime::refresh_proxy_config(&state);
     Json(OkResponse { ok: true }).into_response()
 }
 

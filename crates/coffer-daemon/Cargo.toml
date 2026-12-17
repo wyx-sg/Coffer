@@ -12,6 +12,8 @@ coffer-domain = { path = "../coffer-domain" }
 coffer-infra = { path = "../coffer-infra", default-features = false }
 coffer-ipc = { path = "../coffer-ipc" }
 serde.workspace = true
+sha2.workspace = true
+zeroize.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

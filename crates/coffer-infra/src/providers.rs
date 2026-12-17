@@ -1,6 +1,6 @@
 //! Declarative `~/.coffer/vault/providers.toml` loader for Anthropic, OpenAI, and Gemini.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -39,6 +39,10 @@ pub struct ProviderEntry {
     pub secret: String,
     #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub models: Vec<String>,
+    #[serde(default)]
+    pub model_windows: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

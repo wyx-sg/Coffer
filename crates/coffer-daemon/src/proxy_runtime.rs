@@ -1,0 +1,171 @@
+//! Daemon orchestration for managed proxy config snapshots, provider health
+//! probing and background maintenance tasks (all supervised).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use coffer_domain::{HealthSource, ProviderHealthRecord, ProviderHealthStatus, merge_health};
+use coffer_infra::provider_health::{load_health_records, probe_provider, store_health_record};
+use coffer_infra::providers::{ProviderKind, load_all_providers};
+use coffer_infra::proxy::{ProviderAuthMode, ProviderRoute};
+use coffer_infra::proxy_supervisor::ProxyRuntimeConfig;
+use coffer_infra::proxy_tokens::{ensure_agent_token, load_agent_tokens};
+
+use crate::DaemonState;
+use crate::approvals::now_unix;
+
+pub const PROJECTABLE_AGENTS: &[&str] = &["claude", "codex", "opencode"];
+
+pub fn refresh_proxy_config(state: &DaemonState) {
+    let entries = match load_all_providers(&state.paths.vault_dir()) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    let local = state.paths.local_dir();
+    let mut tokens: HashMap<String, String> = load_agent_tokens(&local).into_iter().collect();
+    for agent in PROJECTABLE_AGENTS {
+        if let Ok(token) = ensure_agent_token(&local, agent) {
+            tokens.insert((*agent).to_owned(), token);
+        }
+    }
+    let mut routes = HashMap::new();
+    for entry in &entries {
+        if !entry.enabled.unwrap_or(true) {
+            continue;
+        }
+        let secret_name = entry
+            .secret
+            .strip_prefix("secret://")
+            .unwrap_or(&entry.secret);
+        let target = format!("provider:{}", entry.name);
+        if !state.bindings.is_bound(secret_name, &target) {
+            continue;
+        }
+        let Ok(bytes) = state.secrets.get(secret_name) else {
+            continue;
+        };
+        let api_key = String::from_utf8_lossy(&bytes).into_owned();
+        let auth_mode = match entry.kind {
+            ProviderKind::Anthropic => ProviderAuthMode::AnthropicApiKey,
+            ProviderKind::Openai => ProviderAuthMode::OpenAiBearer,
+            ProviderKind::Gemini => ProviderAuthMode::GeminiApiKey,
+        };
+        routes.insert(
+            entry.name.clone(),
+            ProviderRoute {
+                name: entry.name.clone(),
+                upstream_base: entry.base_url.clone(),
+                api_key,
+                auth_mode,
+            },
+        );
+    }
+    state.proxy_manager.update_config(ProxyRuntimeConfig {
+        listen_addr: state.proxy_listen_addr.clone(),
+        local_tokens: tokens,
+        routes,
+    });
+}
+
+pub fn cached_health(state: &DaemonState, provider: &str) -> Option<ProviderHealthRecord> {
+    load_health_records(&state.db)
+        .into_iter()
+        .find(|r| r.provider == provider)
+}
+
+pub async fn probe_provider_by_name(
+    state: &Arc<DaemonState>,
+    name: &str,
+) -> Result<ProviderHealthRecord, String> {
+    let entries = load_all_providers(&state.paths.vault_dir()).map_err(|e| e.to_string())?;
+    let Some(entry) = entries.into_iter().find(|p| p.name == name) else {
+        return Err(format!("provider not found: {name}"));
+    };
+    let now = now_unix();
+    let previous = cached_health(state, name);
+    let secret_name = entry
+        .secret
+        .strip_prefix("secret://")
+        .unwrap_or(&entry.secret);
+    let target = format!("provider:{name}");
+    let record = if !state.bindings.is_bound(secret_name, &target) {
+        merge_health(
+            name,
+            previous.as_ref(),
+            ProviderHealthStatus::PendingApproval,
+            now,
+            HealthSource::Check,
+            None,
+            "secret destination binding not approved for provider",
+        )
+    } else {
+        match state.secrets.get(secret_name) {
+            Ok(bytes) => {
+                let api_key = String::from_utf8_lossy(&bytes).into_owned();
+                let outcome = probe_provider(&entry, &api_key).await;
+                merge_health(
+                    name,
+                    previous.as_ref(),
+                    outcome.status,
+                    now,
+                    HealthSource::Check,
+                    outcome.latency_ms,
+                    &outcome.message,
+                )
+            }
+            Err(err) => merge_health(
+                name,
+                previous.as_ref(),
+                ProviderHealthStatus::Unreachable,
+                now,
+                HealthSource::Check,
+                None,
+                &format!("secret resolution failed: {err}"),
+            ),
+        }
+    };
+    store_health_record(&state.db, &record);
+    Ok(record)
+}
+
+pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
+    refresh_proxy_config(state);
+    state.proxy_manager.start();
+
+    let health_secs = std::env::var("COFFER_HEALTH_INTERVAL_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(1800);
+    if health_secs > 0 {
+        let state_clone = Arc::clone(state);
+        state.supervisor.spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(health_secs.max(1)));
+            loop {
+                interval.tick().await;
+                let names: Vec<String> = load_all_providers(&state_clone.paths.vault_dir())
+                    .map(|list| list.into_iter().map(|p| p.name).collect())
+                    .unwrap_or_default();
+                for name in names {
+                    let _ = probe_provider_by_name(&state_clone, &name).await;
+                }
+            }
+        });
+    }
+
+    let reclaim_secs = std::env::var("COFFER_MCP_RECLAIM_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(60);
+    if reclaim_secs > 0 {
+        let state_clone = Arc::clone(state);
+        state.supervisor.spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(reclaim_secs.max(1)));
+            loop {
+                interval.tick().await;
+                let _ = state_clone.mcp_stdio_pool.reclaim_idle().await;
+                let _ = state_clone.mcp_http_pool.reclaim_idle().await;
+            }
+        });
+    }
+}

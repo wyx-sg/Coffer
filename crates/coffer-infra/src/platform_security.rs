@@ -96,6 +96,19 @@ pub fn has_interactive_tty() -> bool {
     }
 }
 
+/// Feature-gated hardware presence verification (Touch ID on macOS privileged builds).
+#[must_use]
+pub fn evaluate_hardware_presence(reason: &str) -> PresenceOutcome {
+    #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+    {
+        return crate::macos_touchid::evaluate_presence(reason);
+    }
+    #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+    {
+        evaluate_presence_capability(reason)
+    }
+}
+
 /// Request human presence confirmation for high-risk actions.
 /// - macOS Tier 1: requires signed `Coffer.app` Aqua GUI session (`LAContext` Touch ID).
 /// - Linux Tier 2/3: requires interactive `/dev/tty` (refuses non-TTY piped stdin).

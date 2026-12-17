@@ -1,35 +1,54 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
+mod approval_handlers;
+mod approval_service;
 mod approvals;
 mod channel_handlers;
 mod channels;
 mod mcp_providers;
+mod provider_ext;
 mod providers;
+mod proxy_runtime;
+mod router;
 mod routes;
+mod secret_ext;
+mod tool_catalog_handlers;
+mod tool_errors;
+mod tool_exec;
 mod tools;
 mod tools_builtins;
 mod vault_content;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
 use coffer_app::channel::tools::TurnRegistry;
 use coffer_app::collect_status;
-use coffer_domain::RequestState;
+use coffer_app::supervisor::TaskSupervisor;
+use coffer_domain::{KeySet, RequestState};
+use coffer_infra::bindings_store::{BindingsStore, BindingsStoreError};
 use coffer_infra::channel_engine::ChannelManager;
+use coffer_infra::mcp_client::McpSessionPool;
+use coffer_infra::mcp_http_pool::HttpMcpSessionPool;
 use coffer_infra::policy_store::{PolicyStore, PolicyStoreError};
+use coffer_infra::provider_projector::HostProviderProjector;
+use coffer_infra::proxy_supervisor::ProxyManager;
+use coffer_infra::proxy_tokens::default_listen_addr;
+use coffer_infra::reconciler;
 use coffer_infra::secret_store::{SecretStore, SecretStoreError};
 use coffer_infra::sqlite::{AuditRecord, DbError, RunsDb};
+use coffer_infra::tool_catalog::McpCatalogCache;
+use coffer_infra::uds_auth::PeerListener;
 use coffer_infra::{CofferPaths, HostEnvironment};
 use coffer_ipc::{
     AgentErrorEnvelope, SecretListResponse, SecretMutateResponse, SecretSetRequest, StatusSnapshot,
 };
 use thiserror::Error;
-use tokio::net::UnixListener;
+use zeroize::Zeroizing;
 
 #[derive(Debug, Error)]
 pub enum DaemonError {
@@ -41,16 +60,53 @@ pub enum DaemonError {
     Secret(#[from] SecretStoreError),
     #[error("policy store error: {0}")]
     Policy(#[from] PolicyStoreError),
+    #[error("bindings store error: {0}")]
+    Bindings(#[from] BindingsStoreError),
+    #[error("crypto error: {0}")]
+    Crypto(#[from] coffer_domain::CryptoError),
 }
 
 pub struct DaemonState {
     pub(crate) paths: CofferPaths,
     pub(crate) secrets: Arc<SecretStore>,
     pub(crate) policy: PolicyStore,
+    pub(crate) bindings: Arc<BindingsStore>,
     pub(crate) db: RunsDb,
-    pub(crate) approvals: approvals::ApprovalInbox,
+    pub(crate) approvals: approvals::ApprovalService,
+    pub(crate) keys: Arc<RwLock<KeySet>>,
+    pub(crate) master_key: RwLock<Zeroizing<[u8; 32]>>,
     pub(crate) turn_registry: TurnRegistry,
     pub(crate) channels: Arc<ChannelManager>,
+    pub(crate) supervisor: Arc<TaskSupervisor>,
+    pub(crate) proxy_manager: Arc<ProxyManager>,
+    pub(crate) proxy_listen_addr: String,
+    pub(crate) projector: Arc<HostProviderProjector>,
+    pub(crate) mcp_stdio_pool: Arc<McpSessionPool>,
+    pub(crate) mcp_http_pool: Arc<HttpMcpSessionPool>,
+    pub(crate) mcp_cache: Arc<McpCatalogCache>,
+    pub(crate) http_catalog_cache: std::sync::Mutex<
+        Option<(
+            String,
+            std::sync::Arc<coffer_infra::tool_catalog::PreparedUnifiedCatalog>,
+        )>,
+    >,
+}
+
+fn normalize_master_key(master_ikm: &[u8]) -> [u8; 32] {
+    if master_ikm.len() == 32 {
+        let mut out = [0u8; 32];
+        for (slot, byte) in out.iter_mut().zip(master_ikm.iter()) {
+            *slot = *byte;
+        }
+        return out;
+    }
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(master_ikm);
+    let mut out = [0u8; 32];
+    for (slot, byte) in out.iter_mut().zip(digest.iter()) {
+        *slot = *byte;
+    }
+    out
 }
 
 impl DaemonState {
@@ -59,6 +115,10 @@ impl DaemonState {
         let db = RunsDb::open(&paths.runs_db())?;
         let secrets = Arc::new(SecretStore::new(paths.secrets_dir(), master_ikm)?);
         let policy = PolicyStore::new(paths.policy_dir(), master_ikm)?;
+        let bindings = Arc::new(BindingsStore::new(paths.policy_dir(), master_ikm)?);
+        let keys = Arc::new(RwLock::new(KeySet::derive(master_ikm)?));
+        let approvals = approvals::ApprovalService::new(db.clone(), Arc::clone(&keys))
+            .with_bindings(Arc::clone(&bindings));
         let turn_registry = TurnRegistry::new();
         let channels = Arc::new(ChannelManager::new(
             paths.clone(),
@@ -66,139 +126,84 @@ impl DaemonState {
             db.clone(),
             turn_registry.clone(),
         ));
+        let supervisor = Arc::new(TaskSupervisor::new());
+        let proxy_manager = Arc::new(ProxyManager::new(
+            paths.clone(),
+            Arc::clone(&supervisor),
+            db.clone(),
+        ));
+        let projector = Arc::new(HostProviderProjector::new(
+            reconciler::user_home_dir(),
+            paths.local_dir(),
+        ));
+        let idle_secs = std::env::var("COFFER_MCP_IDLE_SECS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(600);
+        let idle = Duration::from_secs(idle_secs.max(1));
+        let mcp_stdio_pool = Arc::new(McpSessionPool::new(idle));
+        let mcp_http_pool = Arc::new(HttpMcpSessionPool::new(idle));
+        let mcp_cache = Arc::new(McpCatalogCache::new(Duration::from_secs(300)));
         Ok(Self {
             paths,
             secrets,
             policy,
+            bindings,
             db,
-            approvals: approvals::ApprovalInbox::new(),
+            approvals,
+            keys,
+            master_key: RwLock::new(Zeroizing::new(normalize_master_key(master_ikm))),
             turn_registry,
             channels,
+            supervisor,
+            proxy_manager,
+            proxy_listen_addr: default_listen_addr(),
+            projector,
+            mcp_stdio_pool,
+            mcp_http_pool,
+            mcp_cache,
+            http_catalog_cache: std::sync::Mutex::new(None),
         })
+    }
+
+    pub(crate) fn master_key_copy(&self) -> [u8; 32] {
+        match self.master_key.read() {
+            Ok(guard) => **guard,
+            Err(_) => [0u8; 32],
+        }
+    }
+
+    pub(crate) fn reload_master_key(&self, key: &[u8; 32]) -> Result<(), String> {
+        self.secrets
+            .reload_master_key(key)
+            .map_err(|e| e.to_string())?;
+        self.policy
+            .reload_master_key(key)
+            .map_err(|e| e.to_string())?;
+        self.bindings
+            .reload_master_key(key)
+            .map_err(|e| e.to_string())?;
+        let new_keys = KeySet::derive(key).map_err(|e| e.to_string())?;
+        {
+            let mut guard = self
+                .keys
+                .write()
+                .map_err(|_| "key lock poisoned".to_owned())?;
+            *guard = new_keys;
+        }
+        {
+            let mut guard = self
+                .master_key
+                .write()
+                .map_err(|_| "master key lock poisoned".to_owned())?;
+            *guard = Zeroizing::new(*key);
+        }
+        Ok(())
     }
 
     pub fn shutdown(&self) {
         self.db.shutdown();
     }
-}
-
-/// Build the Axum control-plane router (served over UDS).
-pub fn build_router(state: Arc<DaemonState>) -> Router {
-    Router::new()
-        .route("/v1/status", get(handle_status))
-        .route(
-            "/v1/secrets",
-            get(handle_list_secrets).post(handle_set_secret),
-        )
-        .route(
-            "/v1/secrets/details",
-            get(mcp_providers::handle_secret_details),
-        )
-        .route("/v1/secrets/{name}", delete(handle_delete_secret))
-        .route(
-            "/v1/mcp",
-            get(mcp_providers::handle_list_mcp).post(mcp_providers::handle_upsert_mcp),
-        )
-        .route("/v1/mcp/{name}", delete(mcp_providers::handle_delete_mcp))
-        .route(
-            "/v1/mcp/{name}/toggle",
-            post(mcp_providers::handle_toggle_mcp),
-        )
-        .route(
-            "/v1/providers",
-            get(providers::handle_list_providers).post(providers::handle_upsert_provider),
-        )
-        .route(
-            "/v1/providers/{name}",
-            delete(providers::handle_delete_provider),
-        )
-        .route(
-            "/v1/providers/{name}/toggle",
-            post(providers::handle_toggle_provider),
-        )
-        .route("/v1/tools", get(tools::handle_list_tools))
-        .route("/v1/tools/group", post(tools::handle_create_tool_group))
-        .route(
-            "/v1/tools/group/{group}",
-            get(mcp_providers::handle_get_tool_group)
-                .delete(mcp_providers::handle_delete_tool_group),
-        )
-        .route("/v1/tools/search", post(tools::handle_search_tools))
-        .route("/v1/tools/call", post(tools::handle_call_tool))
-        .route("/v1/tools/{group}/env", post(tools::handle_switch_env))
-        .route("/v1/usage", get(routes::handle_usage))
-        .route("/v1/audit", get(routes::handle_audit))
-        .route("/v1/sessions", get(routes::handle_sessions))
-        .route("/v1/agents", get(vault_content::handle_list_agents))
-        .route("/v1/agents/sync", post(routes::handle_agents_sync))
-        .route(
-            "/v1/skills",
-            get(routes::handle_skills).post(vault_content::handle_save_skill),
-        )
-        .route(
-            "/v1/skills/{name}",
-            get(vault_content::handle_get_skill).delete(vault_content::handle_delete_skill),
-        )
-        .route(
-            "/v1/knowledge",
-            get(routes::handle_knowledge)
-                .post(vault_content::handle_save_knowledge_doc)
-                .delete(vault_content::handle_delete_knowledge_doc),
-        )
-        .route(
-            "/v1/knowledge/doc",
-            get(vault_content::handle_get_knowledge_doc),
-        )
-        .route(
-            "/v1/channels",
-            get(channel_handlers::handle_list_channels)
-                .post(channel_handlers::handle_upsert_channel),
-        )
-        .route(
-            "/v1/channels/notify",
-            post(channel_handlers::handle_channel_notify),
-        )
-        .route(
-            "/v1/channels/read-thread",
-            post(channel_handlers::handle_channel_read_thread),
-        )
-        .route(
-            "/v1/channels/{uid}",
-            delete(channel_handlers::handle_remove_channel),
-        )
-        .route(
-            "/v1/channels/{uid}/status",
-            get(channel_handlers::handle_channel_status),
-        )
-        .route(
-            "/v1/channels/{uid}/pair",
-            post(channel_handlers::handle_issue_pairing),
-        )
-        .route(
-            "/v1/channels/{uid}/unpair",
-            post(channel_handlers::handle_unpair),
-        )
-        .route(
-            "/v1/channels/{uid}/restart",
-            post(channel_handlers::handle_restart_channel),
-        )
-        .route(
-            "/v1/knowledge/search",
-            post(channel_handlers::handle_knowledge_search),
-        )
-        .route("/v1/approvals", get(approvals::handle_list_approvals))
-        .route(
-            "/v1/approvals/{id}/resolve",
-            post(approvals::handle_resolve_approval),
-        )
-        .route("/v1/vault/git", get(channels::handle_get_vault_git))
-        .route(
-            "/v1/vault/git/remote",
-            post(channels::handle_set_vault_remote),
-        )
-        .route("/v1/vault/push", post(channels::handle_vault_push))
-        .route("/v1/vault/pull", post(channels::handle_vault_pull))
-        .with_state(state)
 }
 
 /// Bind `~/.coffer/run/daemon.sock` (inside `0700` dir) and serve until `shutdown` resolves.
@@ -214,26 +219,29 @@ where
     if let Err(err) = state.channels.reload().await {
         eprintln!("channel reload failed: {err}");
     }
+    proxy_runtime::spawn_background_tasks(&state);
     let sock_path = paths.daemon_sock();
     if sock_path.exists() {
         let _ = std::fs::remove_file(&sock_path);
     }
-    let listener = UnixListener::bind(&sock_path)?;
-    let app = build_router(Arc::clone(&state));
+    let listener = PeerListener::bind(&sock_path)?;
+    let app = router::build_router(Arc::clone(&state));
 
-    let serve_result = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown)
-        .await;
+    let serve_result = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
+    )
+    .with_graceful_shutdown(shutdown)
+    .await;
 
     state.channels.shutdown().await;
+    state.supervisor.shutdown_all().await;
     state.shutdown();
     let _ = std::fs::remove_file(&sock_path);
     serve_result.map_err(DaemonError::from)
 }
 
-/// Dev-only loopback TCP bridge (e.g. `127.0.0.1:38479`) alongside UDS so the local
-/// Vite dev server can proxy `/v1/*` to the real Rust daemon with zero mock data.
-/// Never compiled into signed release binaries.
+/// Dev-only loopback TCP bridge alongside UDS for the Vite dev server.
 #[cfg(debug_assertions)]
 pub async fn serve_dev_tcp<F>(
     paths: CofferPaths,
@@ -248,12 +256,14 @@ where
     if let Err(err) = state.channels.reload().await {
         eprintln!("channel reload failed: {err}");
     }
+    proxy_runtime::spawn_background_tasks(&state);
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    let app = build_router(Arc::clone(&state));
+    let app = router::build_router(Arc::clone(&state));
     let serve_result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await;
     state.channels.shutdown().await;
+    state.supervisor.shutdown_all().await;
     state.shutdown();
     serve_result.map_err(DaemonError::from)
 }
@@ -264,6 +274,15 @@ async fn handle_status(State(state): State<Arc<DaemonState>>) -> Response {
     let mut snapshot: StatusSnapshot = collect_status(&env, secret_count);
     snapshot.daemon_running = true;
     snapshot.channel_attention = state.channels.attention_items().await;
+    snapshot.proxy = state
+        .proxy_manager
+        .status()
+        .map(|s| coffer_ipc::ProxyStatusView {
+            pid: s.pid,
+            bound_addr: s.bound_addr,
+            status: s.status,
+            degraded_reason: s.degraded_reason,
+        });
     Json(snapshot).into_response()
 }
 

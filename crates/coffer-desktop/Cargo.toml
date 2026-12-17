@@ -11,7 +11,7 @@ path = "src-tauri/src/main.rs"
 
 [dependencies]
 coffer-daemon = { path = "../coffer-daemon" }
-coffer-infra = { path = "../coffer-infra" }
+coffer-infra = { path = "../coffer-infra", features = ["macos-privileged"] }
 coffer-ipc = { path = "../coffer-ipc" }
 tokio.workspace = true
 

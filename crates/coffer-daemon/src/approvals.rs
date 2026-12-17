@@ -1,145 +1,104 @@
-//! Rate-limited Approval Inbox (`GET /v1/approvals`, `POST /v1/approvals/{id}/resolve`)
-//! protecting against Prompt Bombing and binding Touch ID grants to canonical call digests.
+//! Persistent approval service and `/v1/approvals/*` HTTP handlers.
+//! The daemon is the sole holder of `K_grant_v2` and signs `PresenceGrant`s.
 
-use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 
-use axum::Json;
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use coffer_domain::{ApprovalKind, RequestState};
-use coffer_infra::sqlite::AuditRecord;
-use coffer_ipc::AgentErrorEnvelope;
+use std::sync::{Arc, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use coffer_domain::{ApprovalKind, KeySet, PresenceGrant};
+use coffer_infra::bindings_store::BindingsStore;
 use serde::{Deserialize, Serialize};
-use tokio::sync::Mutex;
+use thiserror::Error;
 
-use crate::DaemonState;
+#[derive(Debug, Error)]
+pub enum ApprovalError {
+    #[error("approval not found: {0}")]
+    NotFound(String),
+    #[error("approval queue is full")]
+    QueueFull,
+    #[error("approval already resolved")]
+    AlreadyResolved,
+    #[error("approval expired")]
+    Expired,
+    #[error("storage error: {0}")]
+    Storage(String),
+}
 
-const MAX_PENDING_APPROVALS: usize = 16;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PendingApproval {
-    pub id: String,
+#[derive(Debug, Clone)]
+pub struct NewApproval {
     pub kind: ApprovalKind,
+    pub business_key: Option<String>,
+    pub actor: String,
     pub tool: String,
     pub env: String,
     pub summary: String,
     pub target_digest: String,
+    pub nonce: Option<String>,
+    pub ttl_secs: i64,
 }
 
-#[derive(Debug, Serialize)]
-pub struct ApprovalListResponse {
-    pub pending: Vec<PendingApproval>,
+pub struct ApprovalService {
+    pub(super) db: coffer_infra::sqlite::RunsDb,
+    pub(super) keys: Arc<RwLock<KeySet>>,
+    pub(super) bindings: Option<Arc<BindingsStore>>,
+    pub(super) seq: AtomicU64,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ResolveApprovalRequest {
-    pub approved: bool,
+/// Daemon-side notifier port implemented by channel runtimes and desktop UI.
+#[allow(dead_code)]
+pub trait ApprovalNotifier: Send + Sync {
+    fn notify_pending(&self, approval: &PendingApprovalView);
 }
 
-#[derive(Debug, Serialize)]
-pub struct ResolveApprovalResponse {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingApprovalView {
     pub id: String,
-    pub approved: bool,
+    pub kind: String,
+    pub tool: String,
+    pub env: String,
+    pub summary: String,
+    pub target_digest: String,
+    pub business_key: Option<String>,
+    pub created_at: i64,
+    pub expires_at: i64,
 }
 
-pub struct ApprovalInbox {
-    queue: Mutex<VecDeque<PendingApproval>>,
-    seq: AtomicU64,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalDetailView {
+    pub id: String,
+    pub kind: String,
+    pub business_key: Option<String>,
+    pub actor: String,
+    pub tool: String,
+    pub env: String,
+    pub summary: String,
+    pub target_digest: String,
+    pub nonce: Option<String>,
+    pub status: String,
+    pub created_at: i64,
+    pub expires_at: i64,
+    pub resolved_at: Option<i64>,
+    pub resolved_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant: Option<PresenceGrant>,
+    pub consumed_at: Option<i64>,
 }
 
-impl ApprovalInbox {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            queue: Mutex::new(VecDeque::new()),
-            seq: AtomicU64::new(1),
-        }
-    }
-
-    /// Enqueue a pending approval (bounded to `MAX_PENDING_APPROVALS` against Prompt Bombing).
-    pub async fn enqueue(
-        &self,
-        kind: ApprovalKind,
-        tool: String,
-        env: String,
-        summary: String,
-        target_digest: String,
-    ) -> PendingApproval {
-        let id = format!("apr-{}", self.seq.fetch_add(1, Ordering::Relaxed));
-        let item = PendingApproval {
-            id,
-            kind,
-            tool,
-            env,
-            summary,
-            target_digest,
-        };
-        let mut guard = self.queue.lock().await;
-        if guard.len() >= MAX_PENDING_APPROVALS {
-            guard.pop_front();
-        }
-        guard.push_back(item.clone());
-        item
-    }
-
-    pub async fn list(&self) -> Vec<PendingApproval> {
-        self.queue.lock().await.iter().cloned().collect()
-    }
-
-    pub async fn take(&self, id: &str) -> Option<PendingApproval> {
-        let mut guard = self.queue.lock().await;
-        let pos = guard.iter().position(|item| item.id == id)?;
-        guard.remove(pos)
-    }
+#[derive(Debug, Serialize)]
+pub struct VerifyApprovalResponse {
+    pub valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub business_key: Option<String>,
+    pub status: String,
+    pub expires_at: i64,
+    pub consumed: bool,
 }
 
-impl Default for ApprovalInbox {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-pub async fn handle_list_approvals(State(state): State<Arc<DaemonState>>) -> Response {
-    let pending = state.approvals.list().await;
-    Json(ApprovalListResponse { pending }).into_response()
-}
-
-pub async fn handle_resolve_approval(
-    State(state): State<Arc<DaemonState>>,
-    Path(id): Path<String>,
-    Json(req): Json<ResolveApprovalRequest>,
-) -> Response {
-    let Some(item) = state.approvals.take(&id).await else {
-        return (
-            StatusCode::NOT_FOUND,
-            Json(AgentErrorEnvelope {
-                error_code: "approval_not_found".to_owned(),
-                message: format!("pending approval not found: {id}"),
-                request_state: RequestState::NotSent,
-                next_action: "Refresh pending approvals in Coffer.app".to_owned(),
-            }),
-        )
-            .into_response();
-    };
-
-    let _ = state.db.record_audit(AuditRecord {
-        actor: "app".to_owned(),
-        action: if req.approved {
-            "approval.approved".to_owned()
-        } else {
-            "approval.denied".to_owned()
-        },
-        target: item.tool,
-        outcome: item.id.clone(),
-        detail: item.target_digest,
-    });
-
-    Json(ResolveApprovalResponse {
-        id: item.id,
-        approved: req.approved,
-    })
-    .into_response()
+pub fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
 }

@@ -21,6 +21,17 @@ pub struct StatusSnapshot {
     pub secret_count: usize,
     #[serde(default)]
     pub channel_attention: Vec<coffer_domain::channel::ChannelAttentionItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<ProxyStatusView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProxyStatusView {
+    pub pid: u32,
+    pub bound_addr: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degraded_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +104,8 @@ pub struct ToolCallRequest {
     pub env: Option<String>,
     #[serde(default)]
     pub dry_run: bool,
+    #[serde(default)]
+    pub approval_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -220,6 +233,7 @@ mod tests {
             daemon_running: true,
             secret_count: 3,
             channel_attention: Vec::new(),
+            proxy: None,
         };
         let encoded = serde_json::to_string(&snap).unwrap();
         let decoded: StatusSnapshot = serde_json::from_str(&encoded).unwrap();

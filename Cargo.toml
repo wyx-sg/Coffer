@@ -6,6 +6,7 @@ members = [
     "crates/coffer-app",
     "crates/coffer-channel-seatalk",
     "crates/coffer-infra",
+    "crates/coffer-proxy",
     "crates/coffer-daemon",
     "crates/coffer-cli",
     "crates/coffer-desktop",
@@ -18,6 +19,7 @@ default-members = [
     "crates/coffer-app",
     "crates/coffer-channel-seatalk",
     "crates/coffer-infra",
+    "crates/coffer-proxy",
     "crates/coffer-daemon",
     "crates/coffer-cli",
 ]
@@ -31,7 +33,9 @@ repository = "https://github.com/wyx-sg/Coffer"
 
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+argon2 = "0.5"
 base64 = "0.22"
+bytes = "1"
 chacha20poly1305 = "0.10"
 clap = { version = "4.5", features = ["derive"] }
 hkdf = "0.12"
@@ -49,6 +53,7 @@ sha2 = "0.10"
 thiserror = "2.0"
 tokio = { version = "1.44", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "0.8"
+toml_edit = "0.22"
 tower = "0.5"
 zeroize = { version = "1.8", features = ["derive"] }
 

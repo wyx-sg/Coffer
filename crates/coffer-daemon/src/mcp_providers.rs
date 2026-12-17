@@ -101,6 +101,7 @@ pub async fn handle_upsert_mcp(
             "Check vault directory write permissions",
         );
     }
+    state.mcp_cache.invalidate(&name);
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "mcp.upsert".to_owned(),
@@ -145,6 +146,7 @@ pub async fn handle_toggle_mcp(
             "Check vault permissions",
         );
     }
+    state.mcp_cache.invalidate(&name);
     Json(updated).into_response()
 }
 
@@ -182,6 +184,7 @@ pub async fn handle_delete_mcp(
             "Check vault permissions",
         );
     }
+    state.mcp_cache.invalidate(&name);
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "mcp.delete".to_owned(),

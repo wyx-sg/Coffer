@@ -1,6 +1,7 @@
 //! Application orchestration layer (use-cases & supervised task boundaries).
 
 pub mod channel;
+pub mod provider_projector;
 pub mod supervisor;
 
 use coffer_domain::SecurityTier;
@@ -22,5 +23,6 @@ pub fn collect_status(env: &dyn EnvironmentPort, secret_count: usize) -> StatusS
         daemon_running: env.daemon_reachable(),
         secret_count,
         channel_attention: Vec::new(),
+        proxy: None,
     }
 }

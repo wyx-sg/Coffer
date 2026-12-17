@@ -25,3 +25,15 @@ pub fn detect_untrusted_proxy_env() -> Vec<&'static str> {
         .filter(|key| std::env::var_os(key).is_some())
         .collect()
 }
+
+/// Strip untrusted proxy/CA environment variables at the earliest single-threaded
+/// entrypoint (daemon/proxy process startup, before spawning threads or runtimes).
+#[allow(unsafe_code)]
+pub fn strip_untrusted_proxy_env() {
+    for key in STRIPPED_PROXY_ENV_VARS {
+        // Safety: called before the process becomes multi-threaded.
+        unsafe {
+            std::env::remove_var(key);
+        }
+    }
+}

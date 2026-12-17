@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::RwLock;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -30,7 +31,7 @@ struct SealedEnvelope {
 
 pub struct PolicyStore {
     file_path: PathBuf,
-    keys: KeySet,
+    keys: RwLock<KeySet>,
 }
 
 impl PolicyStore {
@@ -38,8 +39,16 @@ impl PolicyStore {
         let keys = KeySet::derive(master_ikm)?;
         Ok(Self {
             file_path: policy_dir.join("tools.sealed.json"),
-            keys,
+            keys: RwLock::new(keys),
         })
+    }
+
+    pub fn reload_master_key(&self, master_ikm: &[u8]) -> Result<(), PolicyStoreError> {
+        let keys = KeySet::derive(master_ikm)?;
+        if let Ok(mut guard) = self.keys.write() {
+            *guard = keys;
+        }
+        Ok(())
     }
 
     /// Load and verify the sealed policy document.
@@ -57,8 +66,11 @@ impl PolicyStore {
         let tag = URL_SAFE_NO_PAD
             .decode(env.hmac_b64.as_bytes())
             .map_err(|_| PolicyStoreError::Tampered)?;
-        verify_seal(&self.keys, POLICY_SEAL_PURPOSE, &payload, &tag)
-            .map_err(|_| PolicyStoreError::Tampered)?;
+        {
+            let keys = self.keys.read().map_err(|_| PolicyStoreError::Tampered)?;
+            verify_seal(&keys, POLICY_SEAL_PURPOSE, &payload, &tag)
+                .map_err(|_| PolicyStoreError::Tampered)?;
+        }
         serde_json::from_slice(&payload).map_err(|_| PolicyStoreError::Tampered)
     }
 
@@ -67,7 +79,10 @@ impl PolicyStore {
             fs::create_dir_all(parent)?;
         }
         let payload = serde_json::to_vec(doc).map_err(|_| PolicyStoreError::Tampered)?;
-        let tag = seal_bytes(&self.keys, POLICY_SEAL_PURPOSE, &payload)?;
+        let tag = {
+            let keys = self.keys.read().map_err(|_| PolicyStoreError::Tampered)?;
+            seal_bytes(&keys, POLICY_SEAL_PURPOSE, &payload)?
+        };
         let env = SealedEnvelope {
             payload_b64: URL_SAFE_NO_PAD.encode(&payload),
             hmac_b64: URL_SAFE_NO_PAD.encode(tag),
@@ -97,8 +112,10 @@ mod tests {
 
         // Simulate same-UID prompt-injected agent tampering with policy file.
         let path = dir.join("tools.sealed.json");
-        let corrupted = fs::read_to_string(&path).unwrap().replace("A", "B");
-        fs::write(&path, corrupted).unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        value["payload_b64"] = serde_json::Value::String("AAAA".to_owned());
+        fs::write(&path, value.to_string()).unwrap();
         assert!(matches!(store.load(), Err(PolicyStoreError::Tampered)));
 
         let _ = fs::remove_dir_all(&dir);

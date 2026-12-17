@@ -10,6 +10,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use crate::uds_client;
 
 pub async fn run_mcp_shim(sock_path: &Path) -> Result<(), std::io::Error> {
+    let session_token = resolve_tool_session(sock_path).await;
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
     let mut lines = BufReader::new(stdin).lines();
@@ -28,7 +29,7 @@ pub async fn run_mcp_shim(sock_path: &Path) -> Result<(), std::io::Error> {
         };
         let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
         let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-        let response = handle_rpc(sock_path, id, method, params).await;
+        let response = handle_rpc(sock_path, session_token.as_deref(), id, method, params).await;
         let out = format!(
             "{}\n",
             serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_owned())
@@ -39,7 +40,33 @@ pub async fn run_mcp_shim(sock_path: &Path) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-async fn handle_rpc(sock_path: &Path, id: Value, method: &str, params: Value) -> Value {
+async fn resolve_tool_session(sock_path: &Path) -> Option<String> {
+    if let Ok(existing) = std::env::var("COFFER_TOOL_SESSION") {
+        let trimmed = existing.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_owned());
+        }
+    }
+    let (code, body) = uds_client::send_json(sock_path, "POST", "/v1/sessions/tool", None)
+        .await
+        .ok()?;
+    if !(200..300).contains(&code) {
+        return None;
+    }
+    serde_json::from_str::<Value>(&body)
+        .ok()?
+        .get("session_token")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+async fn handle_rpc(
+    sock_path: &Path,
+    session_token: Option<&str>,
+    id: Value,
+    method: &str,
+    params: Value,
+) -> Value {
     match method {
         "initialize" => json!({
             "jsonrpc": "2.0",
@@ -55,7 +82,7 @@ async fn handle_rpc(sock_path: &Path, id: Value, method: &str, params: Value) ->
             "id": id,
             "result": { "tools": tool_definitions() }
         }),
-        "tools/call" => dispatch_tool_call(sock_path, id, params).await,
+        "tools/call" => dispatch_tool_call(sock_path, session_token, id, params).await,
         _ => json!({
             "jsonrpc": "2.0",
             "id": id,
@@ -64,7 +91,12 @@ async fn handle_rpc(sock_path: &Path, id: Value, method: &str, params: Value) ->
     }
 }
 
-async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value {
+async fn dispatch_tool_call(
+    sock_path: &Path,
+    session_token: Option<&str>,
+    id: Value,
+    params: Value,
+) -> Value {
     let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let arguments = params
         .get("arguments")
@@ -80,9 +112,10 @@ async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value
             args: arguments,
             env: None,
             dry_run: false,
+            approval_id: None,
         })
         .unwrap_or_default();
-        let headers = turn_headers();
+        let headers = call_headers(session_token);
         let result = uds_client::send_json_with_headers(
             sock_path,
             "POST",
@@ -117,10 +150,20 @@ async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_owned();
+            let brief = arguments
+                .get("brief")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let limit = arguments
+                .get("limit")
+                .or_else(|| arguments.get("top_k"))
+                .and_then(Value::as_u64)
+                .unwrap_or(3)
+                .clamp(1, 20) as usize;
             let body = serde_json::to_string(&ToolSearchRequest {
                 query,
-                brief: false,
-                limit: Some(3),
+                brief,
+                limit: Some(limit),
             })
             .unwrap_or_default();
             uds_client::send_json(sock_path, "POST", "/v1/tools/search", Some(body)).await
@@ -140,14 +183,27 @@ async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value
                 .get("dry_run")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
+            let approval_id = arguments
+                .get("approval_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
             let body = serde_json::to_string(&ToolCallRequest {
                 name,
                 args,
                 env,
                 dry_run,
+                approval_id,
             })
             .unwrap_or_default();
-            uds_client::send_json(sock_path, "POST", "/v1/tools/call", Some(body)).await
+            let headers = call_headers(session_token);
+            uds_client::send_json_with_headers(
+                sock_path,
+                "POST",
+                "/v1/tools/call",
+                Some(body),
+                &headers,
+            )
+            .await
         }
         other => {
             return json!({
@@ -178,12 +234,15 @@ async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value
     }
 }
 
-fn turn_headers() -> Vec<(&'static str, String)> {
+fn call_headers(session_token: Option<&str>) -> Vec<(&'static str, String)> {
     let mut headers = Vec::new();
     if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
         if !token.trim().is_empty() {
             headers.push(("x-coffer-channel-turn-token", token));
         }
+    }
+    if let Some(token) = session_token {
+        headers.push(("x-coffer-tool-session", token.to_owned()));
     }
     headers
 }
@@ -195,7 +254,12 @@ fn tool_definitions() -> Vec<Value> {
             "description": "Search configured Coffer tools using CJK BM25 (returns top matches + schemas).",
             "inputSchema": {
                 "type": "object",
-                "properties": { "query": { "type": "string" } },
+                "properties": {
+                    "query": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 20 },
+                    "top_k": { "type": "integer", "minimum": 1, "maximum": 20 },
+                    "brief": { "type": "boolean" }
+                },
                 "required": ["query"]
             }
         }),
@@ -208,7 +272,8 @@ fn tool_definitions() -> Vec<Value> {
                     "name": { "type": "string" },
                     "args": { "type": "object" },
                     "env": { "type": "string" },
-                    "dry_run": { "type": "boolean" }
+                    "dry_run": { "type": "boolean" },
+                    "approval_id": { "type": "string" }
                 },
                 "required": ["name"]
             }
@@ -236,7 +301,7 @@ fn tool_definitions() -> Vec<Value> {
             }
         }),
     ];
-    if !turn_headers().is_empty() {
+    if !call_headers(None).is_empty() {
         tools.push(json!({
             "name": "coffer__channel_read_thread",
             "description": "Read earlier messages of the current channel thread (turn-scoped).",

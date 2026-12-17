@@ -113,6 +113,7 @@ description = "删除 Jira 工单"
         args: serde_json::json!({"key": "PROD-402"}),
         env: Some("live".to_owned()),
         dry_run: true,
+        approval_id: None,
     })
     .unwrap();
     let (code, body) = uds_request(&sock, "POST", "/v1/tools/call", Some(dry_body)).await;
@@ -131,6 +132,7 @@ description = "删除 Jira 工单"
         args: serde_json::json!({"key": "PROD-402"}),
         env: None,
         dry_run: false,
+        approval_id: None,
     })
     .unwrap();
     let (code, body) = uds_request(&sock, "POST", "/v1/tools/call", Some(del_body)).await;

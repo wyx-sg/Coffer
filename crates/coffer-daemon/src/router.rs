@@ -1,0 +1,235 @@
+//! Control-plane Axum router (UDS + dev TCP) with signed-peer guard for sensitive endpoints.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use axum::routing::{delete, get, post};
+use coffer_infra::uds_auth::{PeerIdentity, signed_peer_verification_available};
+
+use crate::DaemonState;
+use crate::{api_error, channel_handlers, channels, mcp_providers, provider_ext};
+
+pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
+    Router::new()
+        .route("/v1/status", get(crate::handle_status))
+        .route(
+            "/v1/secrets",
+            get(crate::handle_list_secrets).post(crate::handle_set_secret),
+        )
+        .route(
+            "/v1/secrets/details",
+            get(mcp_providers::handle_secret_details),
+        )
+        .route("/v1/secrets/{name}", delete(crate::handle_delete_secret))
+        .route(
+            "/v1/secrets/resolve",
+            post(crate::secret_ext::handle_resolve_secrets),
+        )
+        .route(
+            "/v1/secrets/key/fingerprint",
+            get(crate::secret_ext::handle_key_fingerprint),
+        )
+        .route(
+            "/v1/secrets/key/export",
+            post(crate::secret_ext::handle_key_export),
+        )
+        .route(
+            "/v1/secrets/key/preview",
+            post(crate::secret_ext::handle_key_preview),
+        )
+        .route(
+            "/v1/secrets/key/import",
+            post(crate::secret_ext::handle_key_import),
+        )
+        .route(
+            "/v1/mcp",
+            get(mcp_providers::handle_list_mcp).post(mcp_providers::handle_upsert_mcp),
+        )
+        .route("/v1/mcp/{name}", delete(mcp_providers::handle_delete_mcp))
+        .route(
+            "/v1/mcp/{name}/toggle",
+            post(mcp_providers::handle_toggle_mcp),
+        )
+        .route(
+            "/v1/mcp/{name}/refresh",
+            post(crate::tool_catalog_handlers::handle_refresh_mcp),
+        )
+        .route(
+            "/v1/providers",
+            get(crate::providers::handle_list_providers)
+                .post(crate::providers::handle_upsert_provider),
+        )
+        .route(
+            "/v1/providers/health",
+            get(provider_ext::handle_list_health),
+        )
+        .route(
+            "/v1/providers/project",
+            post(provider_ext::handle_project_provider),
+        )
+        .route(
+            "/v1/providers/deproject",
+            post(provider_ext::handle_deproject_provider),
+        )
+        .route(
+            "/v1/providers/bindings",
+            get(provider_ext::handle_list_bindings),
+        )
+        .route(
+            "/v1/providers/{name}",
+            delete(crate::providers::handle_delete_provider),
+        )
+        .route(
+            "/v1/providers/{name}/toggle",
+            post(crate::providers::handle_toggle_provider),
+        )
+        .route(
+            "/v1/providers/{name}/health",
+            get(provider_ext::handle_get_health).post(provider_ext::handle_probe_health),
+        )
+        .route("/v1/proxy/token", get(provider_ext::handle_proxy_token))
+        .route(
+            "/v1/tools",
+            get(crate::tool_catalog_handlers::handle_list_tools),
+        )
+        .route(
+            "/v1/tools/group",
+            post(crate::tools::handle_create_tool_group),
+        )
+        .route(
+            "/v1/tools/group/{group}",
+            get(mcp_providers::handle_get_tool_group)
+                .delete(mcp_providers::handle_delete_tool_group),
+        )
+        .route(
+            "/v1/tools/search",
+            post(crate::tool_catalog_handlers::handle_search_tools),
+        )
+        .route("/v1/tools/call", post(crate::tool_exec::handle_call_tool))
+        .route(
+            "/v1/tools/{group}/env",
+            post(crate::tools::handle_switch_env),
+        )
+        .route(
+            "/v1/sessions/tool",
+            post(crate::tool_catalog_handlers::handle_tool_session),
+        )
+        .route("/v1/usage", get(crate::routes::handle_usage))
+        .route("/v1/audit", get(crate::routes::handle_audit))
+        .route("/v1/sessions", get(crate::routes::handle_sessions))
+        .route("/v1/agents", get(crate::vault_content::handle_list_agents))
+        .route("/v1/agents/sync", post(crate::routes::handle_agents_sync))
+        .route(
+            "/v1/skills",
+            get(crate::routes::handle_skills).post(crate::vault_content::handle_save_skill),
+        )
+        .route(
+            "/v1/skills/{name}",
+            get(crate::vault_content::handle_get_skill)
+                .delete(crate::vault_content::handle_delete_skill),
+        )
+        .route(
+            "/v1/knowledge",
+            get(crate::routes::handle_knowledge)
+                .post(crate::vault_content::handle_save_knowledge_doc)
+                .delete(crate::vault_content::handle_delete_knowledge_doc),
+        )
+        .route(
+            "/v1/knowledge/doc",
+            get(crate::vault_content::handle_get_knowledge_doc),
+        )
+        .route(
+            "/v1/channels",
+            get(channel_handlers::handle_list_channels)
+                .post(channel_handlers::handle_upsert_channel),
+        )
+        .route(
+            "/v1/channels/notify",
+            post(channel_handlers::handle_channel_notify),
+        )
+        .route(
+            "/v1/channels/read-thread",
+            post(channel_handlers::handle_channel_read_thread),
+        )
+        .route(
+            "/v1/channels/{uid}",
+            delete(channel_handlers::handle_remove_channel),
+        )
+        .route(
+            "/v1/channels/{uid}/status",
+            get(channel_handlers::handle_channel_status),
+        )
+        .route(
+            "/v1/channels/{uid}/pair",
+            post(channel_handlers::handle_issue_pairing),
+        )
+        .route(
+            "/v1/channels/{uid}/unpair",
+            post(channel_handlers::handle_unpair),
+        )
+        .route(
+            "/v1/channels/{uid}/restart",
+            post(channel_handlers::handle_restart_channel),
+        )
+        .route(
+            "/v1/knowledge/search",
+            post(channel_handlers::handle_knowledge_search),
+        )
+        .route(
+            "/v1/approvals",
+            get(crate::approval_handlers::handle_list_approvals)
+                .post(crate::approval_handlers::handle_create_approval),
+        )
+        .route(
+            "/v1/approvals/{id}",
+            get(crate::approval_handlers::handle_get_approval),
+        )
+        .route(
+            "/v1/approvals/{id}/wait",
+            get(crate::approval_handlers::handle_wait_approval),
+        )
+        .route(
+            "/v1/approvals/{id}/resolve",
+            post(crate::approval_handlers::handle_resolve_approval),
+        )
+        .route(
+            "/v1/approvals/{id}/verify",
+            post(crate::approval_handlers::handle_verify_approval),
+        )
+        .route("/v1/vault/git", get(channels::handle_get_vault_git))
+        .route(
+            "/v1/vault/git/remote",
+            post(channels::handle_set_vault_remote),
+        )
+        .route("/v1/vault/push", post(channels::handle_vault_push))
+        .route("/v1/vault/pull", post(channels::handle_vault_pull))
+        .layer(middleware::from_fn(sensitive_peer_guard))
+        .with_state(state)
+}
+
+async fn sensitive_peer_guard(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let sensitive = (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
+        || path == "/v1/secrets/key/export"
+        || path == "/v1/secrets/key/import";
+    if sensitive && signed_peer_verification_available() {
+        let peer = req
+            .extensions()
+            .get::<ConnectInfo<PeerIdentity>>()
+            .map(|info| info.0.clone());
+        if !peer.is_some_and(|p| p.is_signed_coffer_app) {
+            return api_error(
+                StatusCode::FORBIDDEN,
+                "peer_not_authorized",
+                "sensitive endpoint requires a signed Coffer.app peer".to_owned(),
+                "Use Coffer.app with Touch ID approval",
+            );
+        }
+    }
+    let _ = req.extensions().get::<State<Arc<DaemonState>>>();
+    next.run(req).await
+}

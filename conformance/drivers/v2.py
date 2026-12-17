@@ -19,6 +19,7 @@ from .base import CliResult, IsolationGuard, free_port
 
 _V2_CAPABILITIES: frozenset[str] = frozenset(
     {
+        "approval.external_r3",
         "channels.pairing",
         "channels.owner_gate",
         "channels.persistent_conversation",
@@ -47,6 +48,18 @@ _V2_CAPABILITIES: frozenset[str] = frozenset(
         "gateway.dry_run",
         "gateway.risk_policy",
         "ops.log_cli",
+        "provider.project_claude",
+        "provider.project_codex",
+        "provider.project_opencode",
+        "provider.health",
+        "provider.managed_proxy",
+        "gateway.mcp_stdio",
+        "gateway.mcp_http",
+        "gateway.unified_search_call",
+        "gateway.dry_run",
+        "gateway.risk_policy",
+        "secret.run_masking",
+        "secret.master_key_backup",
     }
 )
 

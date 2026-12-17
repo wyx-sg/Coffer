@@ -20,6 +20,16 @@ fn main() -> ExitCode {
 }
 
 fn run_daemon_mode() -> ExitCode {
+    // Strip proxy/CA environment variables before the process becomes multi-threaded.
+    coffer_infra::env_hardening::strip_untrusted_proxy_env();
+    let paths = CofferPaths::default_for_build();
+    let (master_ikm, _origin) = match coffer_infra::master_key::load_or_init_master_key(&paths) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("coffer daemon master key error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
     let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -28,10 +38,8 @@ fn run_daemon_mode() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let paths = CofferPaths::default_for_build();
-    let dev_key = b"coffer-v2-dev-ephemeral-key-32b!";
     let result = rt.block_on(async move {
-        coffer_daemon::serve_uds(paths, dev_key, async {
+        coffer_daemon::serve_uds(paths, master_ikm.as_slice(), async {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await

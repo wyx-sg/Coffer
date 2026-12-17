@@ -43,6 +43,135 @@ const SYNONYMS: &[(&str, &[&str])] = &[
     ("代码", &["code", "repository"]),
 ];
 
+/// Tokenizer specialization: tool search drops CJK unigrams inside runs >= 2 and
+/// filters common stopwords; knowledge search keeps unigram + bigram + trigram recall.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenizerMode {
+    ToolSearch,
+    KnowledgeSearch,
+}
+
+const CJK_STOPWORDS: &[&str] = &[
+    "的", "了", "个", "一", "帮", "看", "下", "和", "与", "在", "是", "把", "给", "我", "你", "他",
+];
+
+fn is_cjk_stopword(token: &str) -> bool {
+    CJK_STOPWORDS.contains(&token)
+}
+
+const ASCII_STOPWORDS: &[&str] = &[
+    "a", "an", "the", "of", "to", "in", "on", "for", "and", "or", "is", "are", "was", "were", "be",
+    "been", "by", "with", "at", "from", "as", "this", "that", "these", "those", "it", "its", "my",
+    "our", "your", "me", "us", "them", "do", "does", "did", "can", "could", "should", "would",
+    "will", "shall", "may", "might", "have", "has", "had", "not", "no", "just", "so", "if", "then",
+    "than", "when", "where", "which", "what", "how", "about", "into", "over", "under", "after",
+    "before", "between", "up", "down", "out", "off", "again", "more", "most", "some", "any", "all",
+    "both", "each", "few", "other", "such", "only", "own", "same", "too", "very", "i", "s", "t",
+    "d", "ll", "m", "o", "re", "ve", "y",
+];
+
+fn is_ascii_stopword(word: &str) -> bool {
+    ASCII_STOPWORDS.contains(&word)
+}
+
+fn flush_ascii_mode(buf: &mut String, out: &mut Vec<String>, mode: TokenizerMode) {
+    if buf.is_empty() {
+        return;
+    }
+    let word = std::mem::take(buf);
+    let chars: Vec<char> = word.chars().collect();
+    let mut current = String::new();
+    for (idx, &ch) in chars.iter().enumerate() {
+        if idx > 0 {
+            let prev = chars.get(idx - 1).copied().unwrap_or(ch);
+            let next = chars.get(idx + 1).copied();
+            let split = (prev.is_ascii_lowercase() && ch.is_ascii_uppercase())
+                || (prev.is_ascii_uppercase()
+                    && ch.is_ascii_uppercase()
+                    && next.is_some_and(|c| c.is_ascii_lowercase()));
+            if split && !current.is_empty() {
+                let part = std::mem::take(&mut current);
+                if !(mode == TokenizerMode::ToolSearch && is_ascii_stopword(&part)) {
+                    out.push(light_stem(&part));
+                }
+            }
+        }
+        current.push(ch.to_ascii_lowercase());
+    }
+    if !(current.is_empty() || (mode == TokenizerMode::ToolSearch && is_ascii_stopword(&current))) {
+        out.push(light_stem(&current));
+    }
+}
+
+/// Tokenize according to an explicit mode.
+#[must_use]
+pub fn tokenize_with_mode(input: &str, mode: TokenizerMode) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut ascii_buf = String::new();
+    let mut cjk_run: Vec<char> = Vec::new();
+    for ch in input.chars() {
+        if ch.is_ascii_alphanumeric() {
+            flush_cjk_mode(&mut cjk_run, &mut tokens, mode);
+            ascii_buf.push(ch);
+        } else if is_cjk(ch) {
+            flush_ascii_mode(&mut ascii_buf, &mut tokens, mode);
+            cjk_run.push(ch);
+        } else {
+            flush_ascii_mode(&mut ascii_buf, &mut tokens, mode);
+            flush_cjk_mode(&mut cjk_run, &mut tokens, mode);
+        }
+    }
+    flush_ascii_mode(&mut ascii_buf, &mut tokens, mode);
+    flush_cjk_mode(&mut cjk_run, &mut tokens, mode);
+    tokens
+}
+
+fn flush_cjk_mode(run: &mut Vec<char>, out: &mut Vec<String>, mode: TokenizerMode) {
+    if run.is_empty() {
+        return;
+    }
+    match mode {
+        TokenizerMode::KnowledgeSearch => {
+            for &ch in run.iter() {
+                let unigram = ch.to_string();
+                if !is_cjk_stopword(&unigram) {
+                    out.push(unigram);
+                }
+            }
+            for pair in run.windows(2) {
+                if let [a, b] = pair {
+                    out.push(format!("{a}{b}"));
+                }
+            }
+            for triple in run.windows(3) {
+                if let [a, b, c] = triple {
+                    out.push(format!("{a}{b}{c}"));
+                }
+            }
+        }
+        TokenizerMode::ToolSearch => {
+            if run.len() == 1 {
+                if let Some(&ch) = run.first() {
+                    let unigram = ch.to_string();
+                    if !is_cjk_stopword(&unigram) {
+                        out.push(unigram);
+                    }
+                }
+            } else {
+                for pair in run.windows(2) {
+                    if let [a, b] = pair {
+                        let bigram = format!("{a}{b}");
+                        if !is_cjk_stopword(&bigram) {
+                            out.push(bigram);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    run.clear();
+}
+
 /// Tokenize ASCII words (splitting camelCase & punctuation, light stemming) and CJK unigrams/bigrams.
 #[must_use]
 pub fn tokenize_cjk(input: &str) -> Vec<String> {
@@ -79,7 +208,7 @@ fn flush_ascii(buf: &mut String, out: &mut Vec<String>) {
     out.push(stemmed);
 }
 
-fn light_stem(word: &str) -> String {
+pub(crate) fn light_stem(word: &str) -> String {
     if word.len() <= 3 {
         return word.to_owned();
     }

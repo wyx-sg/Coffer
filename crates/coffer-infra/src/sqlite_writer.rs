@@ -145,6 +145,7 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
         } => {
             let _ = reply.send(ch::place_for_conversation(conn, &conversation_id));
         }
+        DbCommand::Approval(cmd) => crate::sqlite_approvals::handle_writer(conn, cmd),
         DbCommand::Shutdown => {}
     }
 }

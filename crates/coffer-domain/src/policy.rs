@@ -13,6 +13,40 @@ pub struct PolicyDocument {
     /// Per-tool explicit risk overrides keyed by `group:tool` (or `server:tool`).
     #[serde(default)]
     pub overrides: BTreeMap<String, RiskLevel>,
+    /// Anti-rug-pull baseline: first observed (or human-confirmed) risk per MCP tool.
+    #[serde(default)]
+    pub observed_risk: BTreeMap<String, RiskLevel>,
+}
+
+/// Return the stricter of two risk levels (Destructive > Write > Read).
+#[must_use]
+pub fn stricter_risk(a: RiskLevel, b: RiskLevel) -> RiskLevel {
+    match (a, b) {
+        (RiskLevel::Destructive, _) | (_, RiskLevel::Destructive) => RiskLevel::Destructive,
+        (RiskLevel::Write, _) | (_, RiskLevel::Write) => RiskLevel::Write,
+        _ => RiskLevel::Read,
+    }
+}
+
+/// Detect an upstream risk annotation downgrade against the observed baseline.
+/// Records the first baseline into `doc.observed_risk` when absent.
+/// Returns `Some(effective_risk)` (the stricter baseline) when downgraded.
+pub fn observe_upstream_risk(
+    doc: &mut PolicyDocument,
+    tool_uid: &str,
+    upstream_risk: RiskLevel,
+) -> Option<RiskLevel> {
+    if let Some(existing) = doc.observed_risk.get(tool_uid).copied() {
+        if upstream_risk != existing && stricter_risk(existing, upstream_risk) == existing {
+            return Some(existing);
+        }
+        if stricter_risk(existing, upstream_risk) == upstream_risk && upstream_risk != existing {
+            doc.observed_risk.insert(tool_uid.to_owned(), upstream_risk);
+        }
+        return None;
+    }
+    doc.observed_risk.insert(tool_uid.to_owned(), upstream_risk);
+    None
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

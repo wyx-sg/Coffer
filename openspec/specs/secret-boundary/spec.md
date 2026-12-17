@@ -16,3 +16,12 @@ Signed builds SHALL never expose a global disable switch for approval checks. On
 
 ### Requirement: Honest cross-platform security tiers
 Coffer SHALL never silently fall back to an unencrypted `~/.coffer/master.key` file. `coffer status` SHALL report the active tier (`macos-hardened`, `linux-secret-service`, or `headless-passphrase`). On Linux without `Coffer.app`, approvals SHALL use `/dev/tty`-bound interactive passphrase verification.
+
+### Requirement: Controlled child injection and stream masking
+`coffer run` SHALL resolve secrets over UDS only when every secret holds a sealed `local_process` binding (else enqueue `SecretDestinationBinding`), inject into one child (`--secret` > `--env-file` > ambient `secret://`), propagate exit codes/signals, and mask values `>= 8` bytes across chunks and lines on stdout/stderr.
+
+### Requirement: Encrypted cross-machine master key backup
+Coffer SHALL export/import a single `.cfk` v2 backup using `Argon2id` (bounded params) plus `XChaCha20-Poly1305` bound to the 12-hex master-key fingerprint and a `>= 8` character passphrase, with `0600` writes, overwrite refusal, header-only preview, human-presence gating, audit entries, prior-key preservation, hot key reload and locked-secret reporting.
+
+### Requirement: External R3 out-of-band approval API
+`/v1/approvals` SHALL persist requests in `runs.db` V3 with `business_key` idempotency, pending cap 16, expiry, long-poll wait, and `verify` for daemon-signed `PresenceGrant`s checked by HMAC, digest, nonce and single-use consumption. CLI `coffer approval request|status|list|verify` SHALL never expose approve or reject; only daemon holds `K_grant_v2`.

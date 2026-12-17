@@ -27,6 +27,10 @@ pub enum McpTransportError {
     },
     #[error("mcp server returned error: {0}")]
     RpcError(String),
+    #[error("mcp authentication rejected: {0}")]
+    AuthRejected(String),
+    #[error("mcp session expired: {0}")]
+    SessionExpired(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -259,6 +263,17 @@ impl McpSessionPool {
         let mut guard = self.leases.lock().await;
         guard.insert(key, Arc::clone(&proc));
         Ok(proc)
+    }
+
+    /// Terminate and remove every active stdio lease.
+    pub async fn terminate_all(&self) {
+        let mut guard = self.leases.lock().await;
+        let drained = std::mem::take(&mut *guard);
+        drop(guard);
+        for (_, proc) in drained {
+            let mut locked = proc.lock().await;
+            locked.terminate().await;
+        }
     }
 
     /// Reclaim idle leases older than `idle_ttl`.

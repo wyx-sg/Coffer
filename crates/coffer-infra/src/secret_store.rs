@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -29,13 +30,25 @@ pub enum SecretStoreError {
 
 pub struct SecretStore {
     secrets_dir: PathBuf,
-    keys: KeySet,
+    keys: RwLock<KeySet>,
 }
 
 impl SecretStore {
     pub fn new(secrets_dir: PathBuf, master_ikm: &[u8]) -> Result<Self, SecretStoreError> {
         let keys = KeySet::derive(master_ikm)?;
-        Ok(Self { secrets_dir, keys })
+        Ok(Self {
+            secrets_dir,
+            keys: RwLock::new(keys),
+        })
+    }
+
+    /// Hot-reload derived keys after a master key import.
+    pub fn reload_master_key(&self, master_ikm: &[u8]) -> Result<(), SecretStoreError> {
+        let keys = KeySet::derive(master_ikm)?;
+        if let Ok(mut guard) = self.keys.write() {
+            *guard = keys;
+        }
+        Ok(())
     }
 
     pub fn set(&self, name: &str, plaintext: &[u8]) -> Result<SecretRef, SecretStoreError> {
@@ -43,7 +56,13 @@ impl SecretStore {
         fs::create_dir_all(&self.secrets_dir)?;
         let mut nonce = [0u8; NONCE_LEN];
         rand::rngs::OsRng.fill_bytes(&mut nonce);
-        let frame = encrypt_secret_v2(&self.keys, &secret_ref, &nonce, plaintext)?;
+        let frame = {
+            let keys = self
+                .keys
+                .read()
+                .map_err(|_| SecretStoreError::Crypto(CryptoError::EmptyMasterKey))?;
+            encrypt_secret_v2(&keys, &secret_ref, &nonce, plaintext)?
+        };
         let encoded = format!("{}\n", URL_SAFE_NO_PAD.encode(&frame));
         let path = self.secret_path(&secret_ref);
         atomic_write_0600(&path, encoded.as_bytes())?;
@@ -60,7 +79,13 @@ impl SecretStore {
         let frame = URL_SAFE_NO_PAD
             .decode(encoded.trim())
             .map_err(|e| SecretStoreError::InvalidEncoding(e.to_string()))?;
-        let plain = decrypt_secret_v2(&self.keys, &secret_ref, &frame)?;
+        let plain = {
+            let keys = self
+                .keys
+                .read()
+                .map_err(|_| SecretStoreError::Crypto(CryptoError::EmptyMasterKey))?;
+            decrypt_secret_v2(&keys, &secret_ref, &frame)?
+        };
         Ok(Zeroizing::new(plain))
     }
 

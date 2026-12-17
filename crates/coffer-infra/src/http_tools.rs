@@ -6,8 +6,8 @@ use std::path::Path;
 
 use coffer_domain::http_tool::effective_tool_risk;
 use coffer_domain::{
-    Bm25Document, HttpAuthConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup,
-    RequestState, RiskLevel, rank_bm25, render_path_template,
+    HttpAuthConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup, RequestState, RiskLevel,
+    render_path_template,
 };
 use coffer_ipc::{DryRunPreview, ToolSummary};
 use serde_json::Value;
@@ -32,6 +32,7 @@ pub enum HttpExecError {
     },
 }
 
+#[derive(Debug, Clone)]
 pub struct LoadedHttpTool {
     pub uid: String,
     pub group: HttpToolGroup,
@@ -147,21 +148,8 @@ pub fn search_catalog(
     limit: usize,
     brief: bool,
 ) -> Vec<ToolSummary> {
-    let docs: Vec<Bm25Document> = catalog
-        .iter()
-        .map(|t| Bm25Document {
-            id: t.uid.clone(),
-            text: format!(
-                "{} {} {}",
-                t.group.group.name, t.def.name, t.def.description
-            ),
-        })
-        .collect();
-    let hits = rank_bm25(&docs, query, limit);
-    hits.into_iter()
-        .filter_map(|hit| catalog.iter().find(|t| t.uid == hit.id))
-        .map(|tool| summarize_tool(tool, !brief))
-        .collect()
+    let unified = crate::tool_catalog::unified_from_http(catalog);
+    crate::tool_catalog::search_unified(&unified, query, limit, brief)
 }
 
 /// Build a redacted dry-run preview without touching network or exposing secret plaintext.

@@ -35,6 +35,9 @@ pub enum ToolCommand {
         /// Render resolved URL & redacted headers without sending network traffic
         #[arg(long)]
         dry_run: bool,
+        /// Approved one-time approval id for destructive calls
+        #[arg(long)]
+        approval_id: Option<String>,
     },
 }
 
@@ -90,6 +93,7 @@ pub async fn run_tool_cmd(
             args,
             env,
             dry_run,
+            approval_id,
         } => {
             let parsed_args = read_tool_args(stdin, args)?;
             let payload = serde_json::to_string(&ToolCallRequest {
@@ -97,6 +101,7 @@ pub async fn run_tool_cmd(
                 args: parsed_args,
                 env,
                 dry_run,
+                approval_id,
             })
             .map_err(|e| err("encode_failed", e.to_string(), "Check JSON arguments"))?;
             let (code, body) = uds_client::send_json_with_headers(
@@ -254,6 +259,11 @@ fn turn_headers() -> Vec<(&'static str, String)> {
     if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
         if !token.trim().is_empty() {
             headers.push(("x-coffer-channel-turn-token", token));
+        }
+    }
+    if let Ok(session) = std::env::var("COFFER_TOOL_SESSION") {
+        if !session.trim().is_empty() {
+            headers.push(("x-coffer-tool-session", session));
         }
     }
     headers

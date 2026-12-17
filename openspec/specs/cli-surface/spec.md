@@ -3,7 +3,7 @@
 ## Requirements
 
 ### Requirement: Full capability parity with the desktop app
-Every non-Touch-ID management action available in `Coffer.app` SHALL be available in `coffer` CLI (`status`, `doctor`, `tool`, `tools`, `secret`, `provider`, `skill`, `kb`, `vault`, `usage`, `log`, `resume`, `channel`), so terminal-only users never require the GUI.
+Every non-Touch-ID action in `Coffer.app` SHALL exist in `coffer` CLI (`status`, `doctor`, `tool`, `tools`, `secret`, `secret key`, `provider`, `proxy token`, `run`, `session start`, `approval request|status|list|verify`, `skill`, `kb`, `vault`, `usage`, `log`, `resume`, `channel`); macOS Tier 1 CLI SHALL never expose `approve` or `reject`.
 
 ### Requirement: AI-Native machine-readable JSON contract
 Every `coffer` subcommand SHALL support `--json` output. Failure responses SHALL return structured fields (`error_code`, `message`, `request_state`, `next_action`) suitable for automated agent decision-making and recovery without scraping human prose.
