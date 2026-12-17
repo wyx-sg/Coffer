@@ -4,6 +4,14 @@ use coffer_domain::{RequestState, RiskLevel, SecurityTier};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod channel;
+pub use channel::{
+    ChannelActionResponse, ChannelConfig, ChannelListResponse, ChannelNotifyRequest,
+    ChannelNotifyResponse, ChannelPeerView, ChannelPlaceView, ChannelReadThreadRequest,
+    ChannelReadThreadResponse, ChannelStatusResponse, ChannelSummary, ChannelThreadMessage,
+    ChannelsConfigFile, PairingClaimRequest, PairingIssueResponse,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSnapshot {
     pub version: String,
@@ -11,6 +19,8 @@ pub struct StatusSnapshot {
     pub security_tier: SecurityTier,
     pub daemon_running: bool,
     pub secret_count: usize,
+    #[serde(default)]
+    pub channel_attention: Vec<coffer_domain::channel::ChannelAttentionItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,6 +166,8 @@ pub struct RemoteSessionItem {
     pub cwd: String,
     pub title: String,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<channel::ChannelPlaceView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +219,7 @@ mod tests {
             security_tier: SecurityTier::MacosHardened,
             daemon_running: true,
             secret_count: 3,
+            channel_attention: Vec::new(),
         };
         let encoded = serde_json::to_string(&snap).unwrap();
         let decoded: StatusSnapshot = serde_json::from_str(&encoded).unwrap();

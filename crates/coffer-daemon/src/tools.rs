@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use coffer_domain::{PolicyDecision, RequestState, evaluate_risk};
 use coffer_infra::http_tools::{
@@ -20,6 +20,7 @@ use coffer_ipc::{
 use serde::{Deserialize, Serialize};
 
 use crate::DaemonState;
+use crate::tools_builtins::{builtin_summaries, handle_builtin_call};
 
 #[derive(Debug, Deserialize)]
 pub struct CreateToolGroupRequest {
@@ -124,7 +125,20 @@ pub async fn handle_search_tools(
     match resolve_catalog(&state.paths.http_tools_dir(), &state.paths.local_dir()) {
         Ok(catalog) => {
             let limit = req.limit.unwrap_or(3).clamp(1, 20);
-            let hits = search_catalog(&catalog, &req.query, limit, req.brief);
+            let mut hits = search_catalog(&catalog, &req.query, limit, req.brief);
+            let lower = req.query.to_lowercase();
+            for builtin in builtin_summaries() {
+                if hits.len() >= limit {
+                    break;
+                }
+                let haystack = format!("{} {}", builtin.name, builtin.description).to_lowercase();
+                let matches = lower
+                    .split_whitespace()
+                    .any(|token| !token.is_empty() && haystack.contains(token));
+                if matches || lower.trim().is_empty() {
+                    hits.push(builtin);
+                }
+            }
             Json(ToolSearchResponse { hits }).into_response()
         }
         Err(err) => tool_error(
@@ -139,8 +153,12 @@ pub async fn handle_search_tools(
 
 pub async fn handle_call_tool(
     State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
     Json(req): Json<ToolCallRequest>,
 ) -> Response {
+    if req.name.starts_with("coffer__") {
+        return handle_builtin_call(&state, &req, &headers).await;
+    }
     let catalog = match resolve_catalog(&state.paths.http_tools_dir(), &state.paths.local_dir()) {
         Ok(c) => c,
         Err(err) => {
@@ -346,7 +364,7 @@ pub async fn handle_switch_env(
     .into_response()
 }
 
-fn tool_error(
+pub(super) fn tool_error(
     status: StatusCode,
     code: &str,
     message: String,

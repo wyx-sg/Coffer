@@ -1,17 +1,15 @@
-//! Daemon HTTP handlers for Channels (`vault/channels.toml`) and Vault Git remote configuration.
+//! Vault Git remote configuration handlers (legacy channel config handlers were
+//! replaced by the machine-local channel manager).
 
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use coffer_infra::channels::{
-    ChannelsConfigFile, ExternalBridgeConfig, TelegramChannelConfig, load_channels_config,
-    save_channels_config,
-};
 use coffer_infra::sqlite::AuditRecord;
 use coffer_infra::vault_git;
+use coffer_ipc::VaultSyncResponse;
 use serde::{Deserialize, Serialize};
 
 use crate::{DaemonState, api_error};
@@ -25,102 +23,6 @@ pub struct VaultGitStatusResponse {
 #[derive(Debug, Deserialize)]
 pub struct SetVaultRemoteRequest {
     pub remote_url: String,
-}
-
-pub async fn handle_get_channels(State(state): State<Arc<DaemonState>>) -> Response {
-    match load_channels_config(&state.paths.vault_dir()) {
-        Ok(cfg) => Json(cfg).into_response(),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "channels_load_failed",
-            err.to_string(),
-            "Check ~/.coffer/vault/channels.toml",
-        ),
-    }
-}
-
-pub async fn handle_save_telegram(
-    State(state): State<Arc<DaemonState>>,
-    Json(req): Json<TelegramChannelConfig>,
-) -> Response {
-    let vault_dir = state.paths.vault_dir();
-    let mut cfg: ChannelsConfigFile = load_channels_config(&vault_dir).unwrap_or_default();
-    cfg.telegram = req;
-    if let Err(err) = save_channels_config(&vault_dir, &cfg) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "channels_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
-    }
-    let _ = state.db.record_audit(AuditRecord {
-        actor: "ui".to_owned(),
-        action: "channel.telegram_update".to_owned(),
-        target: "telegram".to_owned(),
-        outcome: if cfg.telegram.enabled {
-            "enabled".to_owned()
-        } else {
-            "disabled".to_owned()
-        },
-        detail: cfg.telegram.bot_token_secret.clone(),
-    });
-    Json(cfg).into_response()
-}
-
-pub async fn handle_upsert_bridge(
-    State(state): State<Arc<DaemonState>>,
-    Json(req): Json<ExternalBridgeConfig>,
-) -> Response {
-    let name = req.name.trim().to_owned();
-    if name.is_empty() || req.command.trim().is_empty() {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_bridge",
-            "Bridge name and command are required".to_owned(),
-            "Provide a bridge name and executable path",
-        );
-    }
-    let vault_dir = state.paths.vault_dir();
-    let mut cfg = load_channels_config(&vault_dir).unwrap_or_default();
-    let entry = ExternalBridgeConfig {
-        name: name.clone(),
-        enabled: req.enabled,
-        command: req.command.trim().to_owned(),
-        args: req.args,
-    };
-    if let Some(existing) = cfg.bridge.iter_mut().find(|b| b.name == name) {
-        *existing = entry;
-    } else {
-        cfg.bridge.push(entry);
-    }
-    if let Err(err) = save_channels_config(&vault_dir, &cfg) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "channels_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
-    }
-    Json(cfg).into_response()
-}
-
-pub async fn handle_delete_bridge(
-    State(state): State<Arc<DaemonState>>,
-    Path(name): Path<String>,
-) -> Response {
-    let vault_dir = state.paths.vault_dir();
-    let mut cfg = load_channels_config(&vault_dir).unwrap_or_default();
-    cfg.bridge.retain(|b| b.name != name);
-    if let Err(err) = save_channels_config(&vault_dir, &cfg) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "channels_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
-    }
-    Json(cfg).into_response()
 }
 
 pub async fn handle_get_vault_git(State(state): State<Arc<DaemonState>>) -> Response {
@@ -161,6 +63,65 @@ pub async fn handle_set_vault_remote(
             "vault_task_failed",
             err.to_string(),
             "Retry configuring vault remote",
+        ),
+    }
+}
+
+#[allow(dead_code)]
+pub(crate) fn record_channel_audit(state: &DaemonState, action: &str, target: &str, outcome: &str) {
+    let _ = state.db.record_audit(AuditRecord {
+        actor: "cli".to_owned(),
+        action: action.to_owned(),
+        target: target.to_owned(),
+        outcome: outcome.to_owned(),
+        detail: String::new(),
+    });
+}
+
+pub(crate) async fn handle_vault_push(State(state): State<Arc<DaemonState>>) -> Response {
+    let vault_dir = state.paths.vault_dir();
+    match tokio::task::spawn_blocking(move || vault_git::vault_push(&vault_dir)).await {
+        Ok(Ok(outcome)) => Json(VaultSyncResponse {
+            action: "push".to_owned(),
+            changed: outcome.changed,
+            detail: outcome.detail,
+        })
+        .into_response(),
+        Ok(Err(err)) => api_error(
+            StatusCode::BAD_GATEWAY,
+            "vault_push_failed",
+            err.to_string(),
+            "Verify your git remote and credentials under ~/.coffer/vault",
+        ),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "vault_task_failed",
+            err.to_string(),
+            "Retry `coffer vault push`",
+        ),
+    }
+}
+
+pub(crate) async fn handle_vault_pull(State(state): State<Arc<DaemonState>>) -> Response {
+    let vault_dir = state.paths.vault_dir();
+    match tokio::task::spawn_blocking(move || vault_git::vault_pull(&vault_dir)).await {
+        Ok(Ok(outcome)) => Json(VaultSyncResponse {
+            action: "pull".to_owned(),
+            changed: outcome.changed,
+            detail: outcome.detail,
+        })
+        .into_response(),
+        Ok(Err(err)) => api_error(
+            StatusCode::BAD_GATEWAY,
+            "vault_pull_failed",
+            err.to_string(),
+            "Resolve git divergence inside ~/.coffer/vault and retry",
+        ),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "vault_task_failed",
+            err.to_string(),
+            "Retry `coffer vault pull`",
         ),
     }
 }

@@ -67,6 +67,8 @@ class FakeTelegramServer(LocalHttpServer):
         thread_id: int | None = None,
         entities: list[dict[str, Any]] | None = None,
         reply_to: int | None = None,
+        reply_to_text: str | None = None,
+        forwarded: bool = False,
     ) -> dict[str, Any]:
         message: dict[str, Any] = {
             "message_id": message_id if message_id is not None else self._new_message_id(),
@@ -79,8 +81,17 @@ class FakeTelegramServer(LocalHttpServer):
             message["message_thread_id"] = thread_id
         if entities:
             message["entities"] = entities
-        if reply_to is not None:
-            message["reply_to_message"] = {"message_id": reply_to, "chat": {"id": chat_id}}
+        if reply_to is not None or reply_to_text is not None:
+            reply: dict[str, Any] = {
+                "message_id": reply_to if reply_to is not None else self._new_message_id(),
+                "chat": {"id": chat_id},
+                "from": {"id": 9999, "is_bot": False, "username": "someone"},
+            }
+            if reply_to_text is not None:
+                reply["text"] = reply_to_text
+            message["reply_to_message"] = reply
+        if forwarded:
+            message["forward_origin"] = {"type": "user", "date": int(time.time())}
         self._append_update({"message": message})
         return message
 
@@ -108,6 +119,88 @@ class FakeTelegramServer(LocalHttpServer):
             chat_type="supergroup",
             thread_id=thread_id,
             entities=entities,
+        )
+
+    def _inject_media_message(
+        self,
+        chat_id: int | str,
+        media: dict[str, Any],
+        *,
+        user_id: int = 1001,
+        username: str = "alice",
+        chat_type: str = "private",
+        thread_id: int | None = None,
+        caption: str | None = None,
+    ) -> dict[str, Any]:
+        message: dict[str, Any] = {
+            "message_id": self._new_message_id(),
+            "from": {"id": user_id, "is_bot": False, "username": username},
+            "chat": {"id": chat_id, "type": chat_type},
+            "date": int(time.time()),
+            **media,
+        }
+        if caption is not None:
+            message["caption"] = caption
+        if thread_id is not None:
+            message["message_thread_id"] = thread_id
+        self._append_update({"message": message})
+        return message
+
+    def inject_photo(
+        self,
+        chat_id: int | str = 1001,
+        *,
+        file_id: str = "photo-1",
+        caption: str | None = None,
+        user_id: int = 1001,
+        chat_type: str = "private",
+        thread_id: int | None = None,
+    ) -> dict[str, Any]:
+        return self._inject_media_message(
+            chat_id,
+            {"photo": [{"file_id": file_id, "file_unique_id": f"u-{file_id}", "width": 1, "height": 1}]},
+            user_id=user_id,
+            chat_type=chat_type,
+            thread_id=thread_id,
+            caption=caption,
+        )
+
+    def inject_document(
+        self,
+        chat_id: int | str = 1001,
+        *,
+        file_id: str = "doc-1",
+        filename: str = "report.pdf",
+        mime_type: str = "application/pdf",
+        caption: str | None = None,
+        user_id: int = 1001,
+        chat_type: str = "private",
+        thread_id: int | None = None,
+    ) -> dict[str, Any]:
+        return self._inject_media_message(
+            chat_id,
+            {"document": {"file_id": file_id, "file_unique_id": f"u-{file_id}", "file_name": filename, "mime_type": mime_type}},
+            user_id=user_id,
+            chat_type=chat_type,
+            thread_id=thread_id,
+            caption=caption,
+        )
+
+    def inject_voice(
+        self,
+        chat_id: int | str = 1001,
+        *,
+        file_id: str = "voice-1",
+        user_id: int = 1001,
+        chat_type: str = "private",
+        thread_id: int | None = None,
+    ) -> dict[str, Any]:
+        return self._inject_media_message(
+            chat_id,
+            {"voice": {"file_id": file_id, "file_unique_id": f"u-{file_id}", "duration": 2, "mime_type": "audio/ogg"}},
+            user_id=user_id,
+            chat_type=chat_type,
+            thread_id=thread_id,
         )
 
     def inject_callback_query(

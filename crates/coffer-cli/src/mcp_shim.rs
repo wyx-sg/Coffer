@@ -53,33 +53,7 @@ async fn handle_rpc(sock_path: &Path, id: Value, method: &str, params: Value) ->
         "tools/list" => json!({
             "jsonrpc": "2.0",
             "id": id,
-            "result": {
-                "tools": [
-                    {
-                        "name": "coffer__search_tools",
-                        "description": "Search configured Coffer tools using CJK BM25 (returns top matches + schemas).",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": { "query": { "type": "string" } },
-                            "required": ["query"]
-                        }
-                    },
-                    {
-                        "name": "coffer__call_tool",
-                        "description": "Invoke a Coffer tool by name with JSON arguments (enforces risk gating and secret injection).",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "name": { "type": "string" },
-                                "args": { "type": "object" },
-                                "env": { "type": "string" },
-                                "dry_run": { "type": "boolean" }
-                            },
-                            "required": ["name"]
-                        }
-                    }
-                ]
-            }
+            "result": { "tools": tool_definitions() }
         }),
         "tools/call" => dispatch_tool_call(sock_path, id, params).await,
         _ => json!({
@@ -97,6 +71,45 @@ async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value
         .cloned()
         .unwrap_or_else(|| json!({}));
 
+    if matches!(
+        tool_name,
+        "coffer__channel_notify" | "coffer__channel_read_thread" | "coffer__kb_search"
+    ) {
+        let body = serde_json::to_string(&ToolCallRequest {
+            name: tool_name.to_owned(),
+            args: arguments,
+            env: None,
+            dry_run: false,
+        })
+        .unwrap_or_default();
+        let headers = turn_headers();
+        let result = uds_client::send_json_with_headers(
+            sock_path,
+            "POST",
+            "/v1/tools/call",
+            Some(body),
+            &headers,
+        )
+        .await;
+        return match result {
+            Ok((code, text)) => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "isError": !(200..300).contains(&code),
+                    "content": [{ "type": "text", "text": text }]
+                }
+            }),
+            Err(err) => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "isError": true,
+                    "content": [{ "type": "text", "text": err.to_string() }]
+                }
+            }),
+        };
+    }
     let result = match tool_name {
         "coffer__search_tools" => {
             let query = arguments
@@ -163,4 +176,82 @@ async fn dispatch_tool_call(sock_path: &Path, id: Value, params: Value) -> Value
             }
         }),
     }
+}
+
+fn turn_headers() -> Vec<(&'static str, String)> {
+    let mut headers = Vec::new();
+    if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
+        if !token.trim().is_empty() {
+            headers.push(("x-coffer-channel-turn-token", token));
+        }
+    }
+    headers
+}
+
+fn tool_definitions() -> Vec<Value> {
+    let mut tools = vec![
+        json!({
+            "name": "coffer__search_tools",
+            "description": "Search configured Coffer tools using CJK BM25 (returns top matches + schemas).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string" } },
+                "required": ["query"]
+            }
+        }),
+        json!({
+            "name": "coffer__call_tool",
+            "description": "Invoke a Coffer tool by name with JSON arguments (enforces risk gating and secret injection).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "args": { "type": "object" },
+                    "env": { "type": "string" },
+                    "dry_run": { "type": "boolean" }
+                },
+                "required": ["name"]
+            }
+        }),
+        json!({
+            "name": "coffer__channel_notify",
+            "description": "Send the paired owner a direct message, optionally with local files. Never posts to a group.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string" },
+                    "channel": { "type": "string" },
+                    "files": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["text"]
+            }
+        }),
+        json!({
+            "name": "coffer__kb_search",
+            "description": "Search local knowledge documents; group turns exclude private collections.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string" } },
+                "required": ["query"]
+            }
+        }),
+    ];
+    if !turn_headers().is_empty() {
+        tools.push(json!({
+            "name": "coffer__channel_read_thread",
+            "description": "Read earlier messages of the current channel thread (turn-scoped).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "channel": { "type": "string" },
+                    "chat_id": { "type": "string" },
+                    "chat_kind": { "type": "string" },
+                    "thread_id": { "type": "string" },
+                    "before": { "type": "string" },
+                    "limit": { "type": "integer" }
+                }
+            }
+        }));
+    }
+    tools
 }

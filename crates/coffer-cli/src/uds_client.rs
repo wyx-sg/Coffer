@@ -23,6 +23,16 @@ pub async fn send_json(
     uri: &str,
     body: Option<String>,
 ) -> Result<(u16, String), UdsClientError> {
+    send_json_with_headers(sock_path, method, uri, body, &[]).await
+}
+
+pub async fn send_json_with_headers(
+    sock_path: &Path,
+    method: &str,
+    uri: &str,
+    body: Option<String>,
+    headers: &[(&str, String)],
+) -> Result<(u16, String), UdsClientError> {
     let stream = UnixStream::connect(sock_path)
         .await
         .map_err(|_| UdsClientError::Connect(sock_path.display().to_string()))?;
@@ -34,11 +44,15 @@ pub async fn send_json(
         let _ = conn.await;
     });
 
-    let req = Request::builder()
+    let mut builder = Request::builder()
         .method(method)
         .uri(uri)
         .header("host", "localhost")
-        .header("content-type", "application/json")
+        .header("content-type", "application/json");
+    for (name, value) in headers {
+        builder = builder.header(*name, value.as_str());
+    }
+    let req = builder
         .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(|e| UdsClientError::Http(e.to_string()))?;
 

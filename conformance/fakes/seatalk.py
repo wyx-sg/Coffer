@@ -131,6 +131,36 @@ class FakeSeaTalkServer(LocalHttpServer):
             self._remember_thread("group", group_id, thread_id, message, sender_id)
         return self._push_event("new_mentioned_message_received_from_group_chat", event, mid)
 
+    def inject_forwarded(
+        self,
+        employee_code: str = "emp-1",
+        texts: tuple[str, ...] = ("forwarded one", "forwarded two"),
+        message_id: str | None = None,
+    ) -> dict[str, Any]:
+        mid = message_id or self._next_message_id("dm")
+        content = []
+        for idx, text in enumerate(texts):
+            content.append(
+                {
+                    "tag": "text",
+                    "message_id": f"fwd-{mid}-{idx}",
+                    "message_sent_time": int(time.time()),
+                    "sender": {"email": f"fwd{idx}@example.com", "sender_type": 1},
+                    "text": {"content": text},
+                }
+            )
+        message: dict[str, Any] = {
+            "message_id": mid,
+            "tag": "combined_forwarded_chat_history",
+            "combined_forwarded_chat_history": {"content": content},
+        }
+        event = {
+            "employee_code": employee_code,
+            "email": f"{employee_code}@example.com",
+            "message": message,
+        }
+        return self._push_event("message_from_bot_subscriber", event, mid)
+
     def inject_quote(
         self,
         chat_id: str = "emp-1",

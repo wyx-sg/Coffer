@@ -46,7 +46,14 @@ pub async fn handle_sessions(
 ) -> Response {
     let limit = q.limit.unwrap_or(10).clamp(1, 50);
     match state.db.list_sessions(limit) {
-        Ok(sessions) => Json(RemoteSessionListResponse { sessions }).into_response(),
+        Ok(mut sessions) => {
+            for session in &mut sessions {
+                if session.place.is_none() {
+                    session.place = state.channels.place_for_conversation(&session.id).await;
+                }
+            }
+            Json(RemoteSessionListResponse { sessions }).into_response()
+        }
         Err(err) => err_resp("sessions_query_failed", err.to_string()),
     }
 }

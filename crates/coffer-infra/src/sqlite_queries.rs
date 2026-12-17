@@ -78,6 +78,7 @@ pub(crate) fn query_sessions(
             cwd: row.get(4)?,
             title: row.get(5)?,
             updated_at: row.get(6)?,
+            place: None,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)

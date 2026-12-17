@@ -15,6 +15,7 @@ from _common import (
     render_template,
     resolve_session,
     rule_chunks,
+    run_rule_commands,
     select_rule,
     sleep_before_finish,
 )
@@ -124,6 +125,7 @@ def process_turn(prompt, resume_id, model, fmt, stream_mode, initial_sid=None):
         model=model,
         session_id=sid,
     )
+    run_rule_commands(rule)
     finish_or_crash(rule, agent=AGENT, session_id=sid)
     chunks = rule_chunks(rule, prompt)
     full = "".join(chunks)

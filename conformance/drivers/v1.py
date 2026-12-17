@@ -167,6 +167,7 @@ class V1Driver:
             )
         self._env = dict(env)
         self._env["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
+        self._env["COFFER_BIN"] = str(self.venv_coffer)
 
         if "COFFER_PORT_RANGE_START" not in self._env or "COFFER_PORT_RANGE_END" not in self._env:
             start, end = find_free_port_range(20)

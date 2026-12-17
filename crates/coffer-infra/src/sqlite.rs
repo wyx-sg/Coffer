@@ -9,7 +9,14 @@ use coffer_ipc::{AuditLogEntry, RemoteSessionItem, UsageSummary};
 use rusqlite::{Connection, params};
 use thiserror::Error;
 
+use crate::sqlite_channels::{
+    ChannelReplyRow, ConversationRow, ThreadBindingRow, ThreadHistoryRow,
+};
 use crate::sqlite_queries::{query_audit, query_sessions, query_usage};
+use crate::sqlite_writer::run_writer_loop;
+
+pub(crate) type PlaceRow = (String, String, String, String);
+pub(crate) type PlaceQueryResult = Result<Option<PlaceRow>, DbError>;
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -41,7 +48,7 @@ pub struct ProxyUsageRecord {
     pub status_code: i64,
 }
 
-enum DbCommand {
+pub(crate) enum DbCommand {
     RecordAudit {
         record: AuditRecord,
         reply: mpsc::Sender<Result<(), DbError>>,
@@ -65,12 +72,83 @@ enum DbCommand {
         limit: i64,
         reply: mpsc::Sender<Result<Vec<RemoteSessionItem>, DbError>>,
     },
+    LoadThreadBinding {
+        channel_uid: String,
+        chat_id: String,
+        thread_id: String,
+        reply: mpsc::Sender<Result<Option<ThreadBindingRow>, DbError>>,
+    },
+    SaveThreadBinding {
+        row: ThreadBindingRow,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    LoadConversation {
+        conversation_id: String,
+        reply: mpsc::Sender<Result<Option<ConversationRow>, DbError>>,
+    },
+    SaveConversation {
+        row: ConversationRow,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    LoadPollOffset {
+        channel_uid: String,
+        reply: mpsc::Sender<Result<Option<i64>, DbError>>,
+    },
+    SavePollOffset {
+        channel_uid: String,
+        last_update_id: i64,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    RecordReply {
+        row: ChannelReplyRow,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    RecentReplies {
+        channel_uid: String,
+        chat_id: String,
+        limit: i64,
+        reply: mpsc::Sender<Result<Vec<ChannelReplyRow>, DbError>>,
+    },
+    InsertThreadHistory {
+        row: ThreadHistoryRow,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    ListThreadHistory {
+        channel_uid: String,
+        chat_id: String,
+        thread_id: String,
+        reply: mpsc::Sender<Result<Vec<ThreadHistoryRow>, DbError>>,
+    },
+    DeleteChannelData {
+        channel_uid: String,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
+    PlaceForConversation {
+        conversation_id: String,
+        reply: mpsc::Sender<PlaceQueryResult>,
+    },
+    LoadThreadCursor {
+        channel_uid: String,
+        chat_id: String,
+        thread_id: String,
+        conversation_id: String,
+        reply: mpsc::Sender<Result<Option<(String, i64)>, DbError>>,
+    },
+    SaveThreadCursor {
+        channel_uid: String,
+        chat_id: String,
+        thread_id: String,
+        conversation_id: String,
+        last_message_id: String,
+        last_message_at: i64,
+        reply: mpsc::Sender<Result<(), DbError>>,
+    },
     Shutdown,
 }
 
 #[derive(Clone)]
 pub struct RunsDb {
-    tx: mpsc::Sender<DbCommand>,
+    pub(crate) tx: mpsc::Sender<DbCommand>,
 }
 
 impl RunsDb {
@@ -100,67 +178,39 @@ impl RunsDb {
         Ok(Self { tx })
     }
 
-    pub fn record_audit(&self, record: AuditRecord) -> Result<(), DbError> {
+    pub(crate) fn send<T>(
+        &self,
+        build: impl FnOnce(mpsc::Sender<Result<T, DbError>>) -> DbCommand,
+    ) -> Result<T, DbError> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
-            .send(DbCommand::RecordAudit {
-                record,
-                reply: reply_tx,
-            })
+            .send(build(reply_tx))
             .map_err(|_| DbError::WriterClosed)?;
         reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+    }
+
+    pub fn record_audit(&self, record: AuditRecord) -> Result<(), DbError> {
+        self.send(|reply| DbCommand::RecordAudit { record, reply })
     }
 
     pub fn list_audit(&self, limit: i64) -> Result<Vec<AuditLogEntry>, DbError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx
-            .send(DbCommand::ListAudit {
-                limit,
-                reply: reply_tx,
-            })
-            .map_err(|_| DbError::WriterClosed)?;
-        reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+        self.send(|reply| DbCommand::ListAudit { limit, reply })
     }
 
     pub fn record_usage(&self, record: ProxyUsageRecord) -> Result<(), DbError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx
-            .send(DbCommand::RecordUsage {
-                record,
-                reply: reply_tx,
-            })
-            .map_err(|_| DbError::WriterClosed)?;
-        reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+        self.send(|reply| DbCommand::RecordUsage { record, reply })
     }
 
     pub fn usage_summary(&self) -> Result<UsageSummary, DbError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx
-            .send(DbCommand::UsageSummary { reply: reply_tx })
-            .map_err(|_| DbError::WriterClosed)?;
-        reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+        self.send(|reply| DbCommand::UsageSummary { reply })
     }
 
     pub fn upsert_session(&self, session: RemoteSessionItem) -> Result<(), DbError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx
-            .send(DbCommand::UpsertSession {
-                session,
-                reply: reply_tx,
-            })
-            .map_err(|_| DbError::WriterClosed)?;
-        reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+        self.send(|reply| DbCommand::UpsertSession { session, reply })
     }
 
     pub fn list_sessions(&self, limit: i64) -> Result<Vec<RemoteSessionItem>, DbError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx
-            .send(DbCommand::ListSessions {
-                limit,
-                reply: reply_tx,
-            })
-            .map_err(|_| DbError::WriterClosed)?;
-        reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+        self.send(|reply| DbCommand::ListSessions { limit, reply })
     }
 
     pub fn shutdown(&self) {
@@ -168,124 +218,92 @@ impl RunsDb {
     }
 }
 
-fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
+pub(crate) const V1_SQL: &str = "
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL DEFAULT (unixepoch()),
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS proxy_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL DEFAULT (unixepoch()),
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    ttft_ms INTEGER,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    status_code INTEGER NOT NULL DEFAULT 200
+);
+CREATE TABLE IF NOT EXISTS remote_sessions (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    native_session_id TEXT NOT NULL,
+    cwd TEXT NOT NULL,
+    title TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+";
+
+pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;
-         CREATE TABLE IF NOT EXISTS audit_log (
-             id INTEGER PRIMARY KEY AUTOINCREMENT,
-             ts INTEGER NOT NULL DEFAULT (unixepoch()),
-             actor TEXT NOT NULL,
-             action TEXT NOT NULL,
-             target TEXT NOT NULL,
-             outcome TEXT NOT NULL,
-             detail TEXT NOT NULL DEFAULT ''
-         );
-         CREATE TABLE IF NOT EXISTS proxy_usage (
-             id INTEGER PRIMARY KEY AUTOINCREMENT,
-             ts INTEGER NOT NULL DEFAULT (unixepoch()),
-             provider TEXT NOT NULL,
-             model TEXT NOT NULL,
-             input_tokens INTEGER NOT NULL DEFAULT 0,
-             output_tokens INTEGER NOT NULL DEFAULT 0,
-             cache_read_tokens INTEGER NOT NULL DEFAULT 0,
-             cache_write_tokens INTEGER NOT NULL DEFAULT 0,
-             ttft_ms INTEGER,
-             latency_ms INTEGER NOT NULL DEFAULT 0,
-             status_code INTEGER NOT NULL DEFAULT 200
-         );
-         CREATE TABLE IF NOT EXISTS remote_sessions (
-             id TEXT PRIMARY KEY,
-             source TEXT NOT NULL,
-             agent TEXT NOT NULL,
-             native_session_id TEXT NOT NULL,
-             cwd TEXT NOT NULL,
-             title TEXT NOT NULL,
-             updated_at INTEGER NOT NULL DEFAULT (unixepoch())
-         );",
+         PRAGMA foreign_keys = ON;",
     )?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version < 1 {
+        conn.execute_batch(V1_SQL)?;
+        conn.execute_batch("PRAGMA user_version = 1;")?;
+    }
+    if version < 2 {
+        crate::sqlite_channels::apply_v2(&conn)?;
+        conn.execute_batch("PRAGMA user_version = 2;")?;
+    }
     Ok(conn)
 }
 
-fn run_writer_loop(conn: Connection, rx: mpsc::Receiver<DbCommand>) {
-    while let Ok(cmd) = rx.recv() {
-        match cmd {
-            DbCommand::RecordAudit { record, reply } => {
-                let res = conn
-                    .execute(
-                        "INSERT INTO audit_log (actor, action, target, outcome, detail)
-                         VALUES (?1, ?2, ?3, ?4, ?5)",
-                        params![
-                            record.actor,
-                            record.action,
-                            record.target,
-                            record.outcome,
-                            record.detail
-                        ],
-                    )
-                    .map(|_| ())
-                    .map_err(DbError::from);
-                let _ = reply.send(res);
-            }
-            DbCommand::ListAudit { limit, reply } => {
-                let _ = reply.send(query_audit(&conn, limit));
-            }
-            DbCommand::RecordUsage { record, reply } => {
-                let res = conn
-                    .execute(
-                        "INSERT INTO proxy_usage
-                         (provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, ttft_ms, latency_ms, status_code)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                        params![
-                            record.provider,
-                            record.model,
-                            record.input_tokens,
-                            record.output_tokens,
-                            record.cache_read_tokens,
-                            record.cache_write_tokens,
-                            record.ttft_ms,
-                            record.latency_ms,
-                            record.status_code
-                        ],
-                    )
-                    .map(|_| ())
-                    .map_err(DbError::from);
-                let _ = reply.send(res);
-            }
-            DbCommand::UsageSummary { reply } => {
-                let _ = reply.send(query_usage(&conn));
-            }
-            DbCommand::UpsertSession { session, reply } => {
-                let res = conn
-                    .execute(
-                        "INSERT INTO remote_sessions (id, source, agent, native_session_id, cwd, title, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, unixepoch())
-                         ON CONFLICT(id) DO UPDATE SET
-                           native_session_id = excluded.native_session_id,
-                           cwd = excluded.cwd,
-                           title = excluded.title,
-                           updated_at = unixepoch()",
-                        params![
-                            session.id,
-                            session.source,
-                            session.agent,
-                            session.native_session_id,
-                            session.cwd,
-                            session.title
-                        ],
-                    )
-                    .map(|_| ())
-                    .map_err(DbError::from);
-                let _ = reply.send(res);
-            }
-            DbCommand::ListSessions { limit, reply } => {
-                let _ = reply.send(query_sessions(&conn, limit));
-            }
-            DbCommand::Shutdown => break,
-        }
-    }
+// Keep the small query helpers visible to the writer loop's non-channel arms.
+pub(crate) fn writer_query_audit(
+    conn: &Connection,
+    limit: i64,
+) -> Result<Vec<AuditLogEntry>, DbError> {
+    query_audit(conn, limit)
+}
+
+pub(crate) fn writer_query_usage(conn: &Connection) -> Result<UsageSummary, DbError> {
+    query_usage(conn)
+}
+
+pub(crate) fn writer_query_sessions(
+    conn: &Connection,
+    limit: i64,
+) -> Result<Vec<RemoteSessionItem>, DbError> {
+    query_sessions(conn, limit)
+}
+
+pub(crate) fn insert_audit(conn: &Connection, record: &AuditRecord) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO audit_log (actor, action, target, outcome, detail)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            record.actor,
+            record.action,
+            record.target,
+            record.outcome,
+            record.detail
+        ],
+    )
+    .map(|_| ())
+    .map_err(DbError::from)
 }
 
 #[cfg(test)]
@@ -333,6 +351,7 @@ mod tests {
             cwd: "/tmp".to_owned(),
             title: "Fix bug".to_owned(),
             updated_at: 0,
+            place: None,
         })
         .unwrap();
         assert_eq!(

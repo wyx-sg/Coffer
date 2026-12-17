@@ -15,6 +15,7 @@ from _common import (
     log_start,
     resolve_session,
     rule_chunks,
+    run_rule_commands,
     select_rule,
     sleep_before_finish,
 )
@@ -128,6 +129,7 @@ def process_turn(prompt, resume_id, model, json_mode, *, initial_sid=None, emit_
         model=model,
         session_id=sid,
     )
+    run_rule_commands(rule)
     finish_or_crash(rule, agent=AGENT, session_id=sid)
     chunks = rule_chunks(rule, prompt)
     if json_mode and emit_start:

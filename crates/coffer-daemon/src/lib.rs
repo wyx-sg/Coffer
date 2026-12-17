@@ -1,11 +1,13 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
 mod approvals;
+mod channel_handlers;
 mod channels;
 mod mcp_providers;
 mod providers;
 mod routes;
 mod tools;
+mod tools_builtins;
 mod vault_content;
 
 use std::sync::Arc;
@@ -15,16 +17,16 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use coffer_app::channel::tools::TurnRegistry;
 use coffer_app::collect_status;
 use coffer_domain::RequestState;
+use coffer_infra::channel_engine::ChannelManager;
 use coffer_infra::policy_store::{PolicyStore, PolicyStoreError};
 use coffer_infra::secret_store::{SecretStore, SecretStoreError};
 use coffer_infra::sqlite::{AuditRecord, DbError, RunsDb};
-use coffer_infra::vault_git;
 use coffer_infra::{CofferPaths, HostEnvironment};
 use coffer_ipc::{
     AgentErrorEnvelope, SecretListResponse, SecretMutateResponse, SecretSetRequest, StatusSnapshot,
-    VaultSyncResponse,
 };
 use thiserror::Error;
 use tokio::net::UnixListener;
@@ -43,24 +45,35 @@ pub enum DaemonError {
 
 pub struct DaemonState {
     pub(crate) paths: CofferPaths,
-    pub(crate) secrets: SecretStore,
+    pub(crate) secrets: Arc<SecretStore>,
     pub(crate) policy: PolicyStore,
     pub(crate) db: RunsDb,
     pub(crate) approvals: approvals::ApprovalInbox,
+    pub(crate) turn_registry: TurnRegistry,
+    pub(crate) channels: Arc<ChannelManager>,
 }
 
 impl DaemonState {
     pub fn open(paths: CofferPaths, master_ikm: &[u8]) -> Result<Self, DaemonError> {
         paths.ensure_layout()?;
         let db = RunsDb::open(&paths.runs_db())?;
-        let secrets = SecretStore::new(paths.secrets_dir(), master_ikm)?;
+        let secrets = Arc::new(SecretStore::new(paths.secrets_dir(), master_ikm)?);
         let policy = PolicyStore::new(paths.policy_dir(), master_ikm)?;
+        let turn_registry = TurnRegistry::new();
+        let channels = Arc::new(ChannelManager::new(
+            paths.clone(),
+            Arc::clone(&secrets),
+            db.clone(),
+            turn_registry.clone(),
+        ));
         Ok(Self {
             paths,
             secrets,
             policy,
             db,
             approvals: approvals::ApprovalInbox::new(),
+            turn_registry,
+            channels,
         })
     }
 
@@ -136,15 +149,42 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/knowledge/doc",
             get(vault_content::handle_get_knowledge_doc),
         )
-        .route("/v1/channels", get(channels::handle_get_channels))
         .route(
-            "/v1/channels/telegram",
-            post(channels::handle_save_telegram),
+            "/v1/channels",
+            get(channel_handlers::handle_list_channels)
+                .post(channel_handlers::handle_upsert_channel),
         )
-        .route("/v1/channels/bridges", post(channels::handle_upsert_bridge))
         .route(
-            "/v1/channels/bridges/{name}",
-            delete(channels::handle_delete_bridge),
+            "/v1/channels/notify",
+            post(channel_handlers::handle_channel_notify),
+        )
+        .route(
+            "/v1/channels/read-thread",
+            post(channel_handlers::handle_channel_read_thread),
+        )
+        .route(
+            "/v1/channels/{uid}",
+            delete(channel_handlers::handle_remove_channel),
+        )
+        .route(
+            "/v1/channels/{uid}/status",
+            get(channel_handlers::handle_channel_status),
+        )
+        .route(
+            "/v1/channels/{uid}/pair",
+            post(channel_handlers::handle_issue_pairing),
+        )
+        .route(
+            "/v1/channels/{uid}/unpair",
+            post(channel_handlers::handle_unpair),
+        )
+        .route(
+            "/v1/channels/{uid}/restart",
+            post(channel_handlers::handle_restart_channel),
+        )
+        .route(
+            "/v1/knowledge/search",
+            post(channel_handlers::handle_knowledge_search),
         )
         .route("/v1/approvals", get(approvals::handle_list_approvals))
         .route(
@@ -156,8 +196,8 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/vault/git/remote",
             post(channels::handle_set_vault_remote),
         )
-        .route("/v1/vault/push", post(handle_vault_push))
-        .route("/v1/vault/pull", post(handle_vault_pull))
+        .route("/v1/vault/push", post(channels::handle_vault_push))
+        .route("/v1/vault/pull", post(channels::handle_vault_pull))
         .with_state(state)
 }
 
@@ -171,6 +211,9 @@ where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     let state = Arc::new(DaemonState::open(paths.clone(), master_ikm)?);
+    if let Err(err) = state.channels.reload().await {
+        eprintln!("channel reload failed: {err}");
+    }
     let sock_path = paths.daemon_sock();
     if sock_path.exists() {
         let _ = std::fs::remove_file(&sock_path);
@@ -182,6 +225,7 @@ where
         .with_graceful_shutdown(shutdown)
         .await;
 
+    state.channels.shutdown().await;
     state.shutdown();
     let _ = std::fs::remove_file(&sock_path);
     serve_result.map_err(DaemonError::from)
@@ -201,11 +245,15 @@ where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     let state = Arc::new(DaemonState::open(paths, master_ikm)?);
+    if let Err(err) = state.channels.reload().await {
+        eprintln!("channel reload failed: {err}");
+    }
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
     let app = build_router(Arc::clone(&state));
     let serve_result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await;
+    state.channels.shutdown().await;
     state.shutdown();
     serve_result.map_err(DaemonError::from)
 }
@@ -215,6 +263,7 @@ async fn handle_status(State(state): State<Arc<DaemonState>>) -> Response {
     let env = HostEnvironment::from_paths(state.paths.clone());
     let mut snapshot: StatusSnapshot = collect_status(&env, secret_count);
     snapshot.daemon_running = true;
+    snapshot.channel_attention = state.channels.attention_items().await;
     Json(snapshot).into_response()
 }
 
@@ -288,54 +337,6 @@ async fn handle_delete_secret(
             "secret_delete_failed",
             err.to_string(),
             "Check secret name and vault permissions",
-        ),
-    }
-}
-
-async fn handle_vault_push(State(state): State<Arc<DaemonState>>) -> Response {
-    let vault_dir = state.paths.vault_dir();
-    match tokio::task::spawn_blocking(move || vault_git::vault_push(&vault_dir)).await {
-        Ok(Ok(outcome)) => Json(VaultSyncResponse {
-            action: "push".to_owned(),
-            changed: outcome.changed,
-            detail: outcome.detail,
-        })
-        .into_response(),
-        Ok(Err(err)) => api_error(
-            StatusCode::BAD_GATEWAY,
-            "vault_push_failed",
-            err.to_string(),
-            "Verify your git remote and credentials under ~/.coffer/vault",
-        ),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "vault_task_failed",
-            err.to_string(),
-            "Retry `coffer vault push`",
-        ),
-    }
-}
-
-async fn handle_vault_pull(State(state): State<Arc<DaemonState>>) -> Response {
-    let vault_dir = state.paths.vault_dir();
-    match tokio::task::spawn_blocking(move || vault_git::vault_pull(&vault_dir)).await {
-        Ok(Ok(outcome)) => Json(VaultSyncResponse {
-            action: "pull".to_owned(),
-            changed: outcome.changed,
-            detail: outcome.detail,
-        })
-        .into_response(),
-        Ok(Err(err)) => api_error(
-            StatusCode::BAD_GATEWAY,
-            "vault_pull_failed",
-            err.to_string(),
-            "Resolve git divergence inside ~/.coffer/vault and retry",
-        ),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "vault_task_failed",
-            err.to_string(),
-            "Retry `coffer vault pull`",
         ),
     }
 }

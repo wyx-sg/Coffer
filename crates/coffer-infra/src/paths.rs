@@ -81,6 +81,31 @@ impl CofferPaths {
     }
 
     #[must_use]
+    pub fn channels_config_path(&self) -> PathBuf {
+        self.local_dir().join("channels.toml")
+    }
+
+    #[must_use]
+    pub fn channel_peers_path(&self) -> PathBuf {
+        self.local_dir().join("channel-peers.json")
+    }
+
+    #[must_use]
+    pub fn media_dir(&self, channel_uid: &str) -> PathBuf {
+        self.local_dir().join("media").join(channel_uid)
+    }
+
+    #[must_use]
+    pub fn vendor_dir(&self) -> PathBuf {
+        self.home.join("vendor")
+    }
+
+    #[must_use]
+    pub fn experiments_path(&self) -> PathBuf {
+        self.local_dir().join("experiments.toml")
+    }
+
+    #[must_use]
     pub fn run_dir(&self) -> PathBuf {
         self.home.join("run")
     }

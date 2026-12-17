@@ -19,6 +19,25 @@ from .base import CliResult, IsolationGuard, free_port
 
 _V2_CAPABILITIES: frozenset[str] = frozenset(
     {
+        "channels.pairing",
+        "channels.owner_gate",
+        "channels.persistent_conversation",
+        "channels.auto_resume",
+        "channels.commands",
+        "channels.parallel_threads",
+        "channels.group_mention",
+        "channels.coalescing",
+        "channels.held_queue",
+        "channels.cards_buttons",
+        "channels.notify_tool",
+        "channels.read_thread_tool",
+        "channels.people_places",
+        "channels.reply_rewrite_chunk",
+        "channels.media_voice",
+        "channels.quote_forward",
+        "channels.health",
+        "channels.seatalk",
+        "channels.telegram",
         "core.status",
         "core.doctor",
         "core.vault_git",
@@ -61,6 +80,7 @@ class V2Driver:
         self._home = Path(home)
         self._guard = IsolationGuard(self._home)
         self._env = dict(env)
+        self._env["COFFER_BIN"] = str(self._v2_bin)
 
         doctor = subprocess.run(
             [str(self._v2_bin), "doctor", "--json"],

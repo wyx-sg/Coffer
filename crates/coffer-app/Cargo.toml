@@ -8,6 +8,9 @@ rust-version.workspace = true
 [dependencies]
 coffer-domain = { path = "../coffer-domain" }
 coffer-ipc = { path = "../coffer-ipc" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

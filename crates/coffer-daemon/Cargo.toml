@@ -9,7 +9,7 @@ rust-version.workspace = true
 axum.workspace = true
 coffer-app = { path = "../coffer-app" }
 coffer-domain = { path = "../coffer-domain" }
-coffer-infra = { path = "../coffer-infra" }
+coffer-infra = { path = "../coffer-infra", default-features = false }
 coffer-ipc = { path = "../coffer-ipc" }
 serde.workspace = true
 serde_json.workspace = true
@@ -20,6 +20,10 @@ tokio.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+
+[features]
+default = ["seatalk"]
+seatalk = ["coffer-infra/seatalk"]
 
 [lints]
 workspace = true

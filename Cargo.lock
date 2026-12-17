@@ -271,6 +271,24 @@ version = "1.0.0-alpha.1"
 dependencies = [
  "coffer-domain",
  "coffer-ipc",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "coffer-channel-seatalk"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "base64 0.22.1",
+ "coffer-app",
+ "coffer-domain",
+ "coffer-ipc",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -341,6 +359,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "coffer-app",
+ "coffer-channel-seatalk",
  "coffer-domain",
  "coffer-ipc",
  "futures-util",

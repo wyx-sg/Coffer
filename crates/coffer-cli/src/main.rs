@@ -1,5 +1,7 @@
 //! Zero-Keychain-entitlement `coffer` CLI entrypoint.
 
+mod channel_cmd;
+mod channel_cmd_add;
 mod extra_cmd;
 mod mcp_shim;
 mod tool_cmd;
@@ -32,6 +34,7 @@ struct Cli {
     command: Option<Command>,
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// Show daemon status and active security tier
@@ -89,6 +92,11 @@ enum Command {
         #[command(subcommand)]
         action: extra_cmd::VaultCommand,
     },
+    /// Manage chat channels (Telegram / SeaTalk / external bridge)
+    Channel {
+        #[command(subcommand)]
+        action: channel_cmd::ChannelCommand,
+    },
 }
 
 #[derive(Subcommand)]
@@ -144,11 +152,12 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<(), Ag
         Command::Usage => extra_cmd::cmd_usage(paths, json).await,
         Command::Log { limit } => extra_cmd::cmd_log(paths, limit, json).await,
         Command::Skill { action } => extra_cmd::cmd_skill(action, paths, json),
-        Command::Kb { action } => extra_cmd::cmd_kb(action, paths, json),
+        Command::Kb { action } => extra_cmd::cmd_kb(action, paths, json).await,
         Command::Agents { action } => extra_cmd::cmd_agents(action, paths, json),
         Command::Resume { session_id } => extra_cmd::cmd_resume(paths, session_id, json).await,
         Command::Secret { action } => cmd_secret(action, paths, json).await,
         Command::Vault { action } => extra_cmd::cmd_vault(action, paths, json),
+        Command::Channel { action } => channel_cmd::run_channel_cmd(action, paths, json).await,
     }
 }
 
@@ -181,6 +190,15 @@ async fn cmd_status(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnv
             snapshot.secret_count,
             snapshot.home_dir,
         );
+        for item in &snapshot.channel_attention {
+            println!(
+                "warning: channel {} is {}: {} ({})",
+                item.channel_name,
+                item.state.as_str(),
+                item.detail,
+                item.hint
+            );
+        }
     }
     Ok(())
 }
@@ -225,9 +243,12 @@ async fn cmd_daemon(
     let dev_key = b"coffer-v2-dev-ephemeral-key-32b!";
     #[cfg(debug_assertions)]
     if let Some(addr) = dev_http {
-        return coffer_daemon::serve_dev_tcp(paths.clone(), dev_key, &addr, async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        return coffer_daemon::serve_dev_tcp(
+            paths.clone(),
+            dev_key,
+            &addr,
+            wait_for_shutdown_signal(),
+        )
         .await
         .map_err(|err| {
             make_err(
@@ -240,17 +261,15 @@ async fn cmd_daemon(
     #[cfg(not(debug_assertions))]
     let _ = dev_http;
 
-    coffer_daemon::serve_uds(paths.clone(), dev_key, async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
-    .await
-    .map_err(|err| {
-        make_err(
-            "daemon_failed",
-            err.to_string(),
-            "Check permissions on ~/.coffer-v2/run and retry",
-        )
-    })
+    coffer_daemon::serve_uds(paths.clone(), dev_key, wait_for_shutdown_signal())
+        .await
+        .map_err(|err| {
+            make_err(
+                "daemon_failed",
+                err.to_string(),
+                "Check permissions on ~/.coffer-v2/run and retry",
+            )
+        })
 }
 
 async fn cmd_secret(
@@ -346,6 +365,21 @@ fn ensure_ok(status: u16, body: &str) -> Result<(), AgentErrorEnvelope> {
         format!("daemon returned HTTP {status}: {body}"),
         "Run `coffer doctor --json` for diagnostics",
     ))
+}
+
+async fn wait_for_shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 fn make_err(code: &str, message: String, next_action: &str) -> AgentErrorEnvelope {

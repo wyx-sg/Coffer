@@ -3,6 +3,10 @@
 //! Only `coffer-infra` (and `coffer-desktop`) may contain `#[cfg(target_os = ...)]`.
 
 pub mod agent_runner;
+pub mod channel_bridge;
+pub mod channel_engine;
+pub mod channel_store;
+pub mod channel_telegram;
 pub mod channels;
 pub mod env_hardening;
 pub mod http_tools;
@@ -16,7 +20,10 @@ pub mod proxy;
 pub mod reconciler;
 pub mod secret_store;
 pub mod sqlite;
+mod sqlite_channel_queries;
+mod sqlite_channels;
 mod sqlite_queries;
+mod sqlite_writer;
 pub mod vault_git;
 
 use coffer_app::EnvironmentPort;

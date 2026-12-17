@@ -77,6 +77,8 @@ pub enum SkillCommand {
 pub enum KbCommand {
     /// List pure Markdown docs under `~/.coffer/vault/knowledge/`
     List,
+    /// Search knowledge documents (respects COFFER_CHANNEL_TURN_TOKEN group privacy)
+    Search { query: String },
 }
 
 pub async fn cmd_usage(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
@@ -152,7 +154,7 @@ pub fn cmd_skill(
     }
 }
 
-pub fn cmd_kb(
+pub async fn cmd_kb(
     action: KbCommand,
     paths: &CofferPaths,
     json: bool,
@@ -174,6 +176,43 @@ pub fn cmd_kb(
             } else {
                 for d in docs {
                     println!("{}  —  {}", d.path, d.title);
+                }
+            }
+            Ok(())
+        }
+        KbCommand::Search { query } => {
+            let payload = serde_json::json!({"query": query}).to_string();
+            let mut headers: Vec<(&str, String)> = Vec::new();
+            if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
+                if !token.trim().is_empty() {
+                    headers.push(("x-coffer-channel-turn-token", token));
+                }
+            }
+            let (code, body) = uds_client::send_json_with_headers(
+                &paths.daemon_sock(),
+                "POST",
+                "/v1/knowledge/search",
+                Some(payload),
+                &headers,
+            )
+            .await
+            .map_err(offline)?;
+            ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&body) {
+                if let Some(docs) = parsed.get("docs").and_then(serde_json::Value::as_array) {
+                    for doc in docs {
+                        let path = doc
+                            .get("path")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("");
+                        let title = doc
+                            .get("title")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("");
+                        println!("{path}  —  {title}");
+                    }
                 }
             }
             Ok(())

@@ -1,0 +1,353 @@
+//! CLI handlers for `coffer channel list|add|rm|status|pair|unpair|restart|notify|read-thread`.
+
+use clap::Subcommand;
+use coffer_domain::RequestState;
+use coffer_infra::CofferPaths;
+use coffer_ipc::AgentErrorEnvelope;
+use coffer_ipc::channel::{
+    ChannelActionResponse, ChannelListResponse, ChannelNotifyRequest, ChannelReadThreadRequest,
+    ChannelStatusResponse, ChannelSummary, PairingIssueResponse,
+};
+
+use crate::channel_cmd_add::AddOptions;
+use crate::uds_client;
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Subcommand)]
+pub enum ChannelCommand {
+    /// List configured channels and their health
+    List,
+    /// Add or update a channel in machine-local channels.toml
+    Add {
+        name: String,
+        #[arg(long = "type", default_value = "telegram")]
+        channel_type: String,
+        #[command(flatten)]
+        options: AddOptions,
+    },
+    /// Remove a channel and its persisted state
+    Rm { target: String },
+    /// Show channel status (all channels when TARGET is omitted)
+    Status { target: Option<String> },
+    /// Issue an 8-character pairing code
+    Pair { target: String },
+    /// Remove a paired sender (and group peers they added)
+    Unpair { target: String, sender_id: String },
+    /// Restart a channel runtime
+    Restart { target: String },
+    /// Send a message to the paired owner's direct chat
+    Notify {
+        #[arg(long)]
+        text: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long)]
+        channel: Option<String>,
+        #[arg(long = "file")]
+        files: Vec<String>,
+    },
+    /// Read a thread page using the current turn token
+    ReadThread {
+        #[arg(long)]
+        token: Option<String>,
+        #[arg(long)]
+        channel: Option<String>,
+        #[arg(long)]
+        chat_id: Option<String>,
+        #[arg(long)]
+        chat_kind: Option<String>,
+        #[arg(long)]
+        thread_id: Option<String>,
+        #[arg(long)]
+        before: Option<String>,
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+}
+
+async fn call(
+    paths: &CofferPaths,
+    method: &str,
+    uri: &str,
+    body: Option<String>,
+    headers: &[(&str, String)],
+) -> Result<String, AgentErrorEnvelope> {
+    let (status, text) =
+        uds_client::send_json_with_headers(&paths.daemon_sock(), method, uri, body, headers)
+            .await
+            .map_err(|err| {
+                envelope(
+                    "daemon_unreachable",
+                    err.to_string(),
+                    "Start Coffer.app or run `coffer daemon` first",
+                )
+            })?;
+    if (200..300).contains(&status) {
+        return Ok(text);
+    }
+    if let Ok(env) = serde_json::from_str::<AgentErrorEnvelope>(&text) {
+        return Err(env);
+    }
+    Err(envelope(
+        "daemon_http_error",
+        format!("daemon returned HTTP {status}: {text}"),
+        "Run `coffer doctor --json` for diagnostics",
+    ))
+}
+
+fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
+    AgentErrorEnvelope {
+        error_code: code.to_owned(),
+        message,
+        request_state: RequestState::NotSent,
+        next_action: next.to_owned(),
+    }
+}
+
+fn emit(body: &str, json: bool) {
+    if json {
+        println!("{body}");
+    }
+}
+
+pub async fn run_channel_cmd(
+    action: ChannelCommand,
+    paths: &CofferPaths,
+    text_output: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    match action {
+        ChannelCommand::List => cmd_list(paths, text_output).await,
+        ChannelCommand::Add {
+            name,
+            channel_type,
+            options,
+        } => {
+            let config = crate::channel_cmd_add::build(name, channel_type, options);
+            let payload = serde_json::to_string(&config)
+                .map_err(|e| envelope("encode_failed", e.to_string(), "Retry command"))?;
+            let body = call(paths, "POST", "/v1/channels", Some(payload), &[]).await?;
+            if text_output {
+                println!("{body}");
+            } else if let Ok(summary) = serde_json::from_str::<ChannelSummary>(&body) {
+                println!(
+                    "saved {} ({}) health={}",
+                    summary.name,
+                    summary.uid,
+                    summary.health_state.as_str()
+                );
+            }
+            Ok(())
+        }
+        ChannelCommand::Rm { target } => {
+            let body = call(
+                paths,
+                "DELETE",
+                &format!("/v1/channels/{target}"),
+                None,
+                &[],
+            )
+            .await?;
+            if text_output {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<ChannelActionResponse>(&body) {
+                println!("{}", resp.detail);
+            }
+            Ok(())
+        }
+        ChannelCommand::Status { target } => cmd_status(target, paths, text_output).await,
+        ChannelCommand::Pair { target } => {
+            let body = call(
+                paths,
+                "POST",
+                &format!("/v1/channels/{target}/pair"),
+                Some("{}".to_owned()),
+                &[],
+            )
+            .await?;
+            if text_output {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<PairingIssueResponse>(&body) {
+                println!("pairing code: {}", resp.code);
+            }
+            Ok(())
+        }
+        ChannelCommand::Unpair { target, sender_id } => {
+            let payload = serde_json::json!({"sender_id": sender_id}).to_string();
+            let body = call(
+                paths,
+                "POST",
+                &format!("/v1/channels/{target}/unpair"),
+                Some(payload),
+                &[],
+            )
+            .await?;
+            if text_output {
+                println!("{body}");
+            } else if let Ok(resp) = serde_json::from_str::<ChannelActionResponse>(&body) {
+                println!("{}", resp.detail);
+            }
+            Ok(())
+        }
+        ChannelCommand::Restart { target } => {
+            let body = call(
+                paths,
+                "POST",
+                &format!("/v1/channels/{target}/restart"),
+                Some("{}".to_owned()),
+                &[],
+            )
+            .await?;
+            emit(&body, text_output);
+            Ok(())
+        }
+        ChannelCommand::Notify {
+            text,
+            title,
+            key,
+            channel,
+            files,
+        } => {
+            let payload = serde_json::to_string(&ChannelNotifyRequest {
+                text,
+                title,
+                key,
+                channel,
+                files,
+            })
+            .map_err(|e| envelope("encode_failed", e.to_string(), "Retry command"))?;
+            let body = call(paths, "POST", "/v1/channels/notify", Some(payload), &[]).await?;
+            emit(&body, text_output);
+            Ok(())
+        }
+        ChannelCommand::ReadThread {
+            token,
+            channel,
+            chat_id,
+            chat_kind,
+            thread_id,
+            before,
+            limit,
+        } => {
+            cmd_read_thread(
+                ThreadOptions {
+                    token,
+                    channel,
+                    chat_id,
+                    chat_kind,
+                    thread_id,
+                    before,
+                    limit,
+                },
+                paths,
+                text_output,
+            )
+            .await
+        }
+    }
+}
+
+async fn cmd_list(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
+    let body = call(paths, "GET", "/v1/channels", None, &[]).await?;
+    if json {
+        println!("{body}");
+    } else if let Ok(list) = serde_json::from_str::<ChannelListResponse>(&body) {
+        for channel in list.channels {
+            println!(
+                "{}  [{}]  {}  health={}  owners={}",
+                channel.name,
+                channel.uid,
+                channel.channel_type,
+                channel.health_state.as_str(),
+                channel.paired_owners
+            );
+        }
+    }
+    Ok(())
+}
+
+async fn cmd_status(
+    target: Option<String>,
+    paths: &CofferPaths,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let uri = match target {
+        Some(target) => format!("/v1/channels/{target}/status"),
+        None => "/v1/channels".to_owned(),
+    };
+    let body = call(paths, "GET", &uri, None, &[]).await?;
+    if json {
+        println!("{body}");
+        return Ok(());
+    }
+    if uri.ends_with("/status") {
+        if let Ok(status) = serde_json::from_str::<ChannelStatusResponse>(&body) {
+            println!(
+                "{}  [{}]  health={}  {}",
+                status.name,
+                status.uid,
+                status.health_state.as_str(),
+                status.health_detail
+            );
+            for diagnostic in status.diagnostics {
+                println!("diagnostic: {diagnostic}");
+            }
+        }
+    } else if let Ok(list) = serde_json::from_str::<ChannelListResponse>(&body) {
+        for channel in list.channels {
+            println!(
+                "{}  [{}]  health={}  {}",
+                channel.name,
+                channel.uid,
+                channel.health_state.as_str(),
+                channel.health_detail
+            );
+        }
+    }
+    Ok(())
+}
+
+struct ThreadOptions {
+    token: Option<String>,
+    channel: Option<String>,
+    chat_id: Option<String>,
+    chat_kind: Option<String>,
+    thread_id: Option<String>,
+    before: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn cmd_read_thread(
+    options: ThreadOptions,
+    paths: &CofferPaths,
+    output_json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let token = options
+        .token
+        .or_else(|| std::env::var("COFFER_CHANNEL_TURN_TOKEN").ok());
+    let payload = serde_json::to_string(&ChannelReadThreadRequest {
+        channel: options.channel,
+        chat_id: options.chat_id,
+        chat_kind: options.chat_kind,
+        thread_id: options.thread_id,
+        before: options.before,
+        limit: options.limit,
+        token: None,
+    })
+    .map_err(|e| envelope("encode_failed", e.to_string(), "Retry command"))?;
+    let mut headers: Vec<(&str, String)> = Vec::new();
+    if let Some(value) = token.filter(|value| !value.trim().is_empty()) {
+        headers.push(("x-coffer-channel-turn-token", value));
+    }
+    let body = call(
+        paths,
+        "POST",
+        "/v1/channels/read-thread",
+        Some(payload),
+        &headers,
+    )
+    .await?;
+    emit(&body, output_json);
+    Ok(())
+}

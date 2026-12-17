@@ -5,6 +5,7 @@
 
 pub mod approval;
 pub mod bm25;
+pub mod channel;
 pub mod crypto;
 pub mod http_tool;
 pub mod policy;

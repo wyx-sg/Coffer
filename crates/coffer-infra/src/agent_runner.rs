@@ -1,17 +1,12 @@
-//! Local coding agent subprocess executor (`claude` / `codex` / `gemini`)
-//! and generic `ExternalChannelBridge` stdin/stdout NDJSON runner (zero Keychain entitlements).
+//! Local coding agent subprocess executor (`claude` / `codex` / `gemini`),
+//! including line-by-line Codex JSONL parsing, `--resume`, per-turn
+//! `COFFER_CHANNEL_TURN_TOKEN` injection and invalid-session self-healing.
 
 use std::path::Path;
 use std::process::Stdio;
 
-use coffer_ipc::RemoteSessionItem;
-use serde_json::Value;
 use thiserror::Error;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
-
-use crate::channels::{BridgeInboundEvent, BridgeOutboundMessage};
-use crate::sqlite::RunsDb;
 
 #[derive(Debug, Error)]
 pub enum AgentRunnerError {
@@ -29,123 +24,259 @@ pub struct AgentTurnOutput {
     pub reply_text: String,
 }
 
-/// Dispatch a single prompt turn to a local coding agent and record the session in `runs.db`.
+#[derive(Debug, Clone)]
+pub struct ChannelAgentRequest {
+    pub agent: String,
+    pub prompt: String,
+    pub cwd: String,
+    pub resume_session_id: String,
+    pub model: String,
+    pub turn_token: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChannelAgentResult {
+    pub reply_text: String,
+    pub native_session_id: String,
+    pub exit_code: i32,
+    pub stderr: String,
+}
+
+/// Legacy single-turn helper kept for non-channel callers (no resume/model).
 pub async fn run_agent_turn(
     agent: &str,
     prompt: &str,
     cwd: &Path,
     source: &str,
-    db: Option<&RunsDb>,
+    _db: Option<&crate::sqlite::RunsDb>,
 ) -> Result<AgentTurnOutput, AgentRunnerError> {
-    let (program, args): (&str, Vec<&str>) = match agent {
-        "claude" => ("claude", vec!["-p", prompt, "--output-format", "json"]),
-        "codex" => ("codex", vec!["exec", prompt, "--json"]),
-        "gemini" => ("gemini", vec!["-p", prompt]),
-        other => return Err(AgentRunnerError::UnsupportedAgent(other.to_owned())),
-    };
+    let result = run_channel_agent(ChannelAgentRequest {
+        agent: agent.to_owned(),
+        prompt: prompt.to_owned(),
+        cwd: cwd.display().to_string(),
+        resume_session_id: String::new(),
+        model: String::new(),
+        turn_token: String::new(),
+    })
+    .await?;
+    let _ = source;
+    Ok(AgentTurnOutput {
+        native_session_id: result.native_session_id,
+        reply_text: result.reply_text,
+    })
+}
 
-    let output = Command::new(program)
-        .args(&args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .await?;
-
-    if !output.status.success() {
-        return Err(AgentRunnerError::NonZeroExit(
-            output.status.code().unwrap_or(-1),
-        ));
-    }
-
-    let stdout_str = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    let (native_session_id, reply_text) = extract_session_and_reply(&stdout_str);
-
-    if let Some(runs_db) = db
-        && !native_session_id.is_empty()
-    {
-        let title: String = prompt.chars().take(60).collect();
-        let _ = runs_db.upsert_session(RemoteSessionItem {
-            id: format!("{source}-{native_session_id}"),
-            source: source.to_owned(),
-            agent: agent.to_owned(),
-            native_session_id: native_session_id.clone(),
-            cwd: cwd.display().to_string(),
-            title,
-            updated_at: 0,
+/// Run one channel turn, self-healing once if a resumed session vanished.
+pub async fn run_channel_agent(
+    req: ChannelAgentRequest,
+) -> Result<ChannelAgentResult, AgentRunnerError> {
+    let mut resume = req.resume_session_id.clone();
+    let mut attempt = 0u8;
+    loop {
+        let (program, args) = build_command(&req, &resume)?;
+        let cwd = if req.cwd.trim().is_empty() {
+            std::env::current_dir()?
+        } else {
+            std::path::PathBuf::from(&req.cwd)
+        };
+        let mut command = Command::new(program);
+        command
+            .args(&args)
+            .current_dir(cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        if !req.turn_token.is_empty() {
+            command.env("COFFER_CHANNEL_TURN_TOKEN", &req.turn_token);
+        }
+        let output = command.output().await?;
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let exit_code = output.status.code().unwrap_or(-1);
+        if exit_code != 0
+            && attempt == 0
+            && !resume.is_empty()
+            && session_missing_in_stderr(&stderr)
+        {
+            resume.clear();
+            attempt = attempt.saturating_add(1);
+            continue;
+        }
+        let (sid, reply) = parse_agent_output(&req.agent, &stdout);
+        let native_session_id = if sid.is_empty() {
+            if exit_code == 0 {
+                resume_or_fallback(&resume, &stdout)
+            } else {
+                String::new()
+            }
+        } else {
+            sid
+        };
+        return Ok(ChannelAgentResult {
+            reply_text: reply,
+            native_session_id,
+            exit_code,
+            stderr,
         });
     }
+}
 
-    Ok(AgentTurnOutput {
-        native_session_id,
-        reply_text,
-    })
+fn resume_or_fallback(resume: &str, stdout: &str) -> String {
+    if !resume.is_empty() {
+        return resume.to_owned();
+    }
+    let mut fallback = String::new();
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('{') {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                if let Some(sid) = value.get("session_id").and_then(serde_json::Value::as_str) {
+                    fallback = sid.to_owned();
+                    break;
+                }
+            }
+        }
+    }
+    fallback
+}
+
+fn build_command(
+    req: &ChannelAgentRequest,
+    resume: &str,
+) -> Result<(&'static str, Vec<String>), AgentRunnerError> {
+    let mut args: Vec<String> = Vec::new();
+    let program = match req.agent.as_str() {
+        "claude" => {
+            args.push("-p".to_owned());
+            args.push(req.prompt.clone());
+            args.push("--output-format".to_owned());
+            args.push("json".to_owned());
+            if !req.model.trim().is_empty() {
+                args.push("--model".to_owned());
+                args.push(req.model.trim().to_owned());
+            }
+            if !resume.is_empty() {
+                args.push("--resume".to_owned());
+                args.push(resume.to_owned());
+            }
+            "claude"
+        }
+        "codex" => {
+            args.push("exec".to_owned());
+            args.push("--json".to_owned());
+            if !req.model.trim().is_empty() {
+                args.push("-m".to_owned());
+                args.push(req.model.trim().to_owned());
+            }
+            if !resume.is_empty() {
+                args.push("resume".to_owned());
+                args.push(resume.to_owned());
+            }
+            args.push(req.prompt.clone());
+            "codex"
+        }
+        "gemini" => {
+            args.push("-p".to_owned());
+            args.push(req.prompt.clone());
+            if !req.model.trim().is_empty() {
+                args.push("--model".to_owned());
+                args.push(req.model.trim().to_owned());
+            }
+            "gemini"
+        }
+        other => return Err(AgentRunnerError::UnsupportedAgent(other.to_owned())),
+    };
+    Ok((program, args))
+}
+
+/// True when stderr indicates a stale native session id that Coffer can safely
+/// recover from by opening a fresh session once.
+#[must_use]
+pub fn session_missing_in_stderr(stderr: &str) -> bool {
+    let lower = stderr.to_lowercase();
+    let mentions_session =
+        lower.contains("session") || lower.contains("conversation") || lower.contains("thread");
+    let missing = lower.contains("not found")
+        || lower.contains("no conversation")
+        || lower.contains("does not exist")
+        || lower.contains("unknown session")
+        || lower.contains("no such session")
+        || lower.contains("invalid session");
+    mentions_session && missing
+}
+
+/// Extract `(session_id, reply_text)` from Claude JSON or Codex JSONL output.
+#[must_use]
+pub fn parse_agent_output(agent: &str, stdout: &str) -> (String, String) {
+    if agent == "codex" {
+        return parse_codex_jsonl(stdout);
+    }
+    extract_session_and_reply(stdout)
+}
+
+fn parse_codex_jsonl(stdout: &str) -> (String, String) {
+    let mut session_id = String::new();
+    let mut reply = String::new();
+    let mut saw_json = false;
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+            continue;
+        };
+        saw_json = true;
+        match value.get("type").and_then(serde_json::Value::as_str) {
+            Some("thread.started") => {
+                if let Some(id) = value.get("thread_id").and_then(serde_json::Value::as_str) {
+                    session_id = id.to_owned();
+                }
+            }
+            Some("item.completed") => {
+                let item = value.get("item");
+                let is_message = item
+                    .and_then(|i| i.get("type"))
+                    .and_then(serde_json::Value::as_str)
+                    == Some("agent_message");
+                if is_message {
+                    if let Some(text) = item
+                        .and_then(|i| i.get("text"))
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        reply.push_str(text);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !saw_json {
+        return (String::new(), stdout.trim().to_owned());
+    }
+    (session_id, reply)
 }
 
 /// Extract `(session_id, result_text)` from structured JSON output or fall back to raw text.
 #[must_use]
 pub fn extract_session_and_reply(stdout: &str) -> (String, String) {
-    if let Ok(val) = serde_json::from_str::<Value>(stdout) {
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(stdout) {
         let session = val
             .get("session_id")
             .or_else(|| val.get("thread_id"))
-            .and_then(Value::as_str)
+            .and_then(serde_json::Value::as_str)
             .unwrap_or("")
             .to_owned();
         let reply = val
             .get("result")
             .or_else(|| val.get("text"))
-            .and_then(Value::as_str)
+            .and_then(serde_json::Value::as_str)
             .unwrap_or(stdout)
             .to_owned();
         return (session, reply);
     }
     (String::new(), stdout.to_owned())
-}
-
-/// Run a generic `ExternalChannelBridge` child process exchanging NDJSON over stdin/stdout.
-/// Any private IM adapter (e.g., internal SeaTalk bridge) plugs in here with zero Keychain access.
-pub async fn run_external_bridge_once<F, Fut>(
-    command: &str,
-    args: &[String],
-    mut on_event: F,
-) -> Result<(), std::io::Error>
-where
-    F: FnMut(BridgeInboundEvent) -> Fut,
-    Fut: std::future::Future<Output = Option<BridgeOutboundMessage>>,
-{
-    let mut child = Command::new(command)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
-
-    let Some(mut stdin) = child.stdin.take() else {
-        return Ok(());
-    };
-    let Some(stdout) = child.stdout.take() else {
-        return Ok(());
-    };
-
-    let mut lines = BufReader::new(stdout).lines();
-    while let Some(line) = lines.next_line().await? {
-        let Ok(event) = serde_json::from_str::<BridgeInboundEvent>(line.trim()) else {
-            continue;
-        };
-        if let Some(reply) = on_event(event).await {
-            let encoded = format!(
-                "{}\n",
-                serde_json::to_string(&reply).unwrap_or_else(|_| "{}".to_owned())
-            );
-            stdin.write_all(encoded.as_bytes()).await?;
-            stdin.flush().await?;
-        }
-    }
-    let _ = child.wait().await;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -158,5 +289,15 @@ mod tests {
         let (sid, reply) = extract_session_and_reply(raw);
         assert_eq!(sid, "sess-99");
         assert_eq!(reply, "All tests pass.");
+    }
+
+    #[test]
+    fn parses_codex_jsonl_and_detects_stale_session() {
+        let raw = "{\"type\":\"thread.started\",\"thread_id\":\"thr-1\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Hel\"}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"lo\"}}\n{\"type\":\"turn.completed\"}\n";
+        let (sid, reply) = parse_codex_jsonl(raw);
+        assert_eq!(sid, "thr-1");
+        assert_eq!(reply, "Hello");
+        assert!(session_missing_in_stderr("Error: session abc not found"));
+        assert!(!session_missing_in_stderr("simulated agent crash"));
     }
 }

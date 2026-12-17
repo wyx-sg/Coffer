@@ -99,10 +99,15 @@ pub async fn run_tool_cmd(
                 dry_run,
             })
             .map_err(|e| err("encode_failed", e.to_string(), "Check JSON arguments"))?;
-            let (code, body) =
-                uds_client::send_json(&sock, "POST", "/v1/tools/call", Some(payload))
-                    .await
-                    .map_err(offline)?;
+            let (code, body) = uds_client::send_json_with_headers(
+                &sock,
+                "POST",
+                "/v1/tools/call",
+                Some(payload),
+                &turn_headers(),
+            )
+            .await
+            .map_err(offline)?;
             ensure_ok(code, &body)?;
             if json {
                 println!("{body}");
@@ -242,4 +247,14 @@ fn err(code: &str, message: String, next_action: &str) -> AgentErrorEnvelope {
         request_state: RequestState::NotSent,
         next_action: next_action.to_owned(),
     }
+}
+
+fn turn_headers() -> Vec<(&'static str, String)> {
+    let mut headers = Vec::new();
+    if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
+        if !token.trim().is_empty() {
+            headers.push(("x-coffer-channel-turn-token", token));
+        }
+    }
+    headers
 }

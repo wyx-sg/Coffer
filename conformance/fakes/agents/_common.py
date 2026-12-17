@@ -11,6 +11,7 @@ import json
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 from typing import Any
@@ -181,6 +182,51 @@ def log_start(
             "env": redact_env(dict(os.environ)),
         }
     )
+
+
+def run_rule_commands(rule: dict[str, Any]) -> None:
+    commands = rule.get("run_command")
+    if not isinstance(commands, list) or not commands:
+        return
+    argv: list[str] = []
+    for item in commands:
+        text = str(item)
+        if text.startswith("$") and text[1:] in os.environ:
+            argv.append(os.environ[text[1:]])
+        else:
+            argv.append(text)
+    capture = rule.get("capture_output")
+    try:
+        proc = subprocess.run(
+            argv,
+            env=os.environ.copy(),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        entry: dict[str, Any] = {
+            "argv": argv,
+            "exit_code": proc.returncode,
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+            "ts": time.time(),
+        }
+    except Exception as exc:  # noqa: BLE001 - fake diagnostics
+        entry = {
+            "argv": argv,
+            "exit_code": -1,
+            "stdout": "",
+            "stderr": str(exc),
+            "ts": time.time(),
+        }
+    if capture:
+        path = str(capture)
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
 
 
 def finish_or_crash(rule: dict[str, Any], *, agent: str, session_id: str) -> None:
