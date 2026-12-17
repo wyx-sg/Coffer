@@ -1,5 +1,5 @@
-//! Daemon HTTP handlers for telemetry (`/v1/usage`, `/v1/audit`), shared context
-//! (`/v1/skills`, `/v1/knowledge`, `/v1/agents/sync`), and remote sessions (`/v1/sessions`).
+//! Daemon HTTP handlers for telemetry (`/v1/usage`, `/v1/audit`), knowledge listing
+//! and remote sessions (`/v1/sessions`).
 
 use std::sync::Arc;
 
@@ -11,7 +11,6 @@ use coffer_domain::RequestState;
 use coffer_infra::reconciler;
 use coffer_ipc::{
     AgentErrorEnvelope, AuditLogResponse, KnowledgeListResponse, RemoteSessionListResponse,
-    SkillListResponse,
 };
 use serde::Deserialize;
 
@@ -58,29 +57,10 @@ pub async fn handle_sessions(
     }
 }
 
-pub async fn handle_skills(State(state): State<Arc<DaemonState>>) -> Response {
-    match reconciler::list_skills(&state.paths.skills_dir()) {
-        Ok(skills) => Json(SkillListResponse { skills }).into_response(),
-        Err(err) => err_resp("skills_list_failed", err.to_string()),
-    }
-}
-
 pub async fn handle_knowledge(State(state): State<Arc<DaemonState>>) -> Response {
     match reconciler::list_knowledge_docs(&state.paths.knowledge_dir()) {
         Ok(docs) => Json(KnowledgeListResponse { docs }).into_response(),
         Err(err) => err_resp("knowledge_list_failed", err.to_string()),
-    }
-}
-
-pub async fn handle_agents_sync(State(state): State<Arc<DaemonState>>) -> Response {
-    let user_home = reconciler::user_home_dir();
-    match reconciler::reconcile_agents(
-        &user_home,
-        &state.paths.skills_dir(),
-        &state.paths.knowledge_dir(),
-    ) {
-        Ok(res) => Json(res).into_response(),
-        Err(err) => err_resp("reconcile_failed", err.to_string()),
     }
 }
 

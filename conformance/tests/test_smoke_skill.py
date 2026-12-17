@@ -22,7 +22,11 @@ def test_skill_list_and_agents_sync_non_invasive(driver, isolated_home: Path) ->
 
     listed = driver.cli("skill", "list", "--json")
     assert listed.exit_code == 0, listed.stderr
-    assert "demo-skill" in listed.json()["skills"]
+    names = [
+        item["name"] if isinstance(item, dict) else item
+        for item in listed.json()["skills"]
+    ]
+    assert "demo-skill" in names
 
     claude_dir = isolated_home / ".claude"
     hand_written = claude_dir / "skills" / "hand-written"

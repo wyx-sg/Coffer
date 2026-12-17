@@ -1,6 +1,5 @@
 //! Daemon HTTP handlers for Skills CRUD, Knowledge Markdown CRUD, and Agents inspection.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path as StdPath, PathBuf};
 use std::sync::Arc;
@@ -9,18 +8,10 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use coffer_infra::reconciler;
 use coffer_infra::sqlite::AuditRecord;
-use coffer_ipc::AgentStatusItem;
 use serde::{Deserialize, Serialize};
 
 use crate::{DaemonState, api_error};
-
-#[derive(Debug, Serialize)]
-pub struct AgentsInspectResponse {
-    pub agents: Vec<AgentStatusItem>,
-    pub skill_agents: BTreeMap<String, Vec<String>>,
-}
 
 #[derive(Debug, Serialize)]
 pub struct SkillDetailResponse {
@@ -54,23 +45,6 @@ pub struct SaveKnowledgeRequest {
 #[derive(Debug, Serialize)]
 pub struct OkFlag {
     pub ok: bool,
-}
-
-pub async fn handle_list_agents(State(state): State<Arc<DaemonState>>) -> Response {
-    let user_home = reconciler::user_home_dir();
-    match reconciler::inspect_agents(&user_home, &state.paths.skills_dir()) {
-        Ok(inspected) => Json(AgentsInspectResponse {
-            agents: inspected.agents,
-            skill_agents: inspected.skill_agents,
-        })
-        .into_response(),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "agents_inspect_failed",
-            err.to_string(),
-            "Check home directory and vault/skills permissions",
-        ),
-    }
 }
 
 pub async fn handle_get_skill(
@@ -236,6 +210,7 @@ pub async fn handle_save_knowledge_doc(
             "Check vault/knowledge permissions",
         );
     }
+    let _ = state.kb_index.sync(&state.paths.knowledge_dir());
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "knowledge.save".to_owned(),
@@ -270,6 +245,7 @@ pub async fn handle_delete_knowledge_doc(
             "Refresh the knowledge list",
         );
     }
+    let _ = state.kb_index.sync(&state.paths.knowledge_dir());
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "knowledge.delete".to_owned(),

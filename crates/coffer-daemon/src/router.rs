@@ -121,11 +121,69 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/v1/usage", get(crate::routes::handle_usage))
         .route("/v1/audit", get(crate::routes::handle_audit))
         .route("/v1/sessions", get(crate::routes::handle_sessions))
-        .route("/v1/agents", get(crate::vault_content::handle_list_agents))
-        .route("/v1/agents/sync", post(crate::routes::handle_agents_sync))
+        .route("/v1/agents", get(crate::agents_routes::handle_status))
+        .route("/v1/agents/sync", post(crate::agents_routes::handle_sync))
+        .route(
+            "/v1/agents/unsync",
+            post(crate::agents_routes::handle_unsync),
+        )
+        .route(
+            "/v1/agents/global",
+            get(crate::agents_routes::handle_global_status),
+        )
+        .route(
+            "/v1/agents/{id}/toggle",
+            post(crate::agents_routes::handle_toggle),
+        )
         .route(
             "/v1/skills",
-            get(crate::routes::handle_skills).post(crate::vault_content::handle_save_skill),
+            get(crate::skills_routes::handle_list_skills)
+                .post(crate::vault_content::handle_save_skill),
+        )
+        .route(
+            "/v1/skills/import",
+            post(crate::skills_routes::handle_import_skill),
+        )
+        .route(
+            "/v1/skills/import/stage",
+            post(crate::skills_routes::handle_stage_import),
+        )
+        .route(
+            "/v1/skills/import/confirm",
+            post(crate::skills_routes::handle_confirm_import),
+        )
+        .route(
+            "/v1/skills/unmanaged",
+            get(crate::skills_routes::handle_unmanaged_skills),
+        )
+        .route(
+            "/v1/skills/adopt",
+            post(crate::skills_routes::handle_adopt_skill),
+        )
+        .route(
+            "/v1/skills/check",
+            get(crate::skills_routes::handle_check_all),
+        )
+        .route("/v1/skills/drift", get(crate::skills_routes::handle_drift))
+        .route(
+            "/v1/skills/drift/repair",
+            post(crate::skills_routes::handle_drift_repair),
+        )
+        .route(
+            "/v1/skills/{name}/toggle",
+            post(crate::skills_routes::handle_toggle_skill),
+        )
+        .route(
+            "/v1/skills/{name}/check",
+            get(crate::skills_routes::handle_check_one),
+        )
+        .route(
+            "/v1/skills/{name}/history",
+            get(crate::skills_routes::handle_skill_history),
+        )
+        .route(
+            "/v1/skills/{name}/rollback",
+            post(crate::skills_routes::handle_skill_rollback),
         )
         .route(
             "/v1/skills/{name}",
@@ -142,6 +200,11 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/knowledge/doc",
             get(crate::vault_content::handle_get_knowledge_doc),
         )
+        .route(
+            "/v1/knowledge/collections",
+            get(crate::kb_routes::handle_collections),
+        )
+        .route("/v1/knowledge/lint", post(crate::kb_routes::handle_lint))
         .route(
             "/v1/channels",
             get(channel_handlers::handle_list_channels)
@@ -177,7 +240,7 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         )
         .route(
             "/v1/knowledge/search",
-            post(channel_handlers::handle_knowledge_search),
+            post(crate::kb_routes::handle_search),
         )
         .route(
             "/v1/approvals",

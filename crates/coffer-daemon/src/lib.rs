@@ -1,17 +1,21 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
+mod agents_routes;
 mod approval_handlers;
 mod approval_service;
 mod approvals;
 mod channel_handlers;
 mod channels;
+mod kb_routes;
 mod mcp_providers;
 mod provider_ext;
+mod provider_reconcile;
 mod providers;
 mod proxy_runtime;
 mod router;
 mod routes;
 mod secret_ext;
+mod skills_routes;
 mod tool_catalog_handlers;
 mod tool_errors;
 mod tool_exec;
@@ -90,6 +94,7 @@ pub struct DaemonState {
             std::sync::Arc<coffer_infra::tool_catalog::PreparedUnifiedCatalog>,
         )>,
     >,
+    pub(crate) kb_index: Arc<coffer_infra::kb_index::KbIndex>,
 }
 
 fn normalize_master_key(master_ikm: &[u8]) -> [u8; 32] {
@@ -144,6 +149,10 @@ impl DaemonState {
         let mcp_stdio_pool = Arc::new(McpSessionPool::new(idle));
         let mcp_http_pool = Arc::new(HttpMcpSessionPool::new(idle));
         let mcp_cache = Arc::new(McpCatalogCache::new(Duration::from_secs(300)));
+        let kb_index = Arc::new(
+            coffer_infra::kb_index::KbIndex::open(&paths.local_dir())
+                .map_err(|e| DaemonError::Io(std::io::Error::other(e)))?,
+        );
         Ok(Self {
             paths,
             secrets,
@@ -163,6 +172,7 @@ impl DaemonState {
             mcp_http_pool,
             mcp_cache,
             http_catalog_cache: std::sync::Mutex::new(None),
+            kb_index,
         })
     }
 

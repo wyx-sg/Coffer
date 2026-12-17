@@ -14,6 +14,27 @@ pub enum VaultGitError {
     Io(#[from] std::io::Error),
     #[error("git command failed ({code}): {stderr}")]
     GitFailed { code: i32, stderr: String },
+    #[error("vault_git_uninitialized: vault is not a git repository")]
+    Uninitialized,
+    #[error("invalid_revision: {0}")]
+    InvalidRevision(String),
+    #[error("commit_not_found: {0}")]
+    CommitNotFound(String),
+    #[error("skill_not_in_revision: {0}")]
+    SkillNotInRevision(String),
+    #[error("skill_worktree_dirty: {0}")]
+    WorktreeDirty(String),
+    #[error("vault_index_dirty: {0}")]
+    IndexDirty(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SkillRollbackResponse {
+    pub name: String,
+    pub rev: String,
+    pub short_rev: String,
+    pub changed: bool,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +52,7 @@ fn git_cmd(cwd: &Path) -> Command {
     cmd
 }
 
-fn run_git(cwd: &Path, args: &[&str]) -> Result<String, VaultGitError> {
+pub(crate) fn run_git(cwd: &Path, args: &[&str]) -> Result<String, VaultGitError> {
     let output = git_cmd(cwd).args(args).output()?;
     if !output.status.success() {
         return Err(VaultGitError::GitFailed {
@@ -201,6 +222,8 @@ pub fn set_remote_url(vault_dir: &Path, url: &str) -> Result<VaultGitOutcome, Va
         detail: format!("configured origin remote: {trimmed}"),
     })
 }
+
+pub use crate::skill_history::{SkillHistory, SkillHistoryEntry, skill_history, skill_rollback};
 
 #[cfg(test)]
 mod tests {

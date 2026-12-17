@@ -65,7 +65,13 @@ pub(super) fn builtin_summaries() -> Vec<ToolSummary> {
                     .to_owned(),
             input_schema: Some(serde_json::json!({
                 "type": "object",
-                "properties": {"query": {"type": "string"}},
+                "properties": {
+                    "query": {"type": "string"},
+                    "collections": {"type": "array", "items": {"type": "string"}},
+                    "exclude_collections": {"type": "array", "items": {"type": "string"}},
+                    "limit": {"type": "integer"},
+                    "include_sources": {"type": "boolean"}
+                },
                 "required": ["query"]
             })),
         },
@@ -197,15 +203,57 @@ pub(super) async fn handle_builtin_call(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("")
                 .to_owned();
+            let collections = args
+                .get("collections")
+                .and_then(serde_json::Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                });
+            let exclude_collections = args
+                .get("exclude_collections")
+                .and_then(serde_json::Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                });
+            let limit = args
+                .get("limit")
+                .and_then(serde_json::Value::as_u64)
+                .map(|v| v as usize);
+            let include_sources = args
+                .get("include_sources")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
             let group_turn = token
                 .map(|value| state.turn_registry.is_group_turn(value).unwrap_or(false))
                 .unwrap_or(false);
-            let docs = crate::channel_handlers::search_knowledge_docs(
-                &state.paths.knowledge_dir(),
-                &query,
-                group_turn,
-            );
-            builtin_ok(&req.name, serde_json::json!({"docs": docs}))
+            let request = coffer_ipc::KbSearchRequest {
+                query,
+                collections,
+                exclude_collections,
+                limit: Some(limit.unwrap_or(8).clamp(1, 20)),
+                include_sources,
+            };
+            match state.kb_index.search(&state.paths, &request, group_turn) {
+                Ok(response) => builtin_ok(
+                    &req.name,
+                    serde_json::to_value(response).unwrap_or(serde_json::Value::Null),
+                ),
+                Err(message) => tool_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "kb_search_failed",
+                    message,
+                    RequestState::NotSent,
+                    "Check knowledge files and local/kb-index.db permissions",
+                ),
+            }
         }
         other => tool_error(
             StatusCode::NOT_FOUND,

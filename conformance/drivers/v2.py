@@ -20,6 +20,17 @@ from .base import CliResult, IsolationGuard, free_port
 _V2_CAPABILITIES: frozenset[str] = frozenset(
     {
         "approval.external_r3",
+        "skill.import_local_archive_git",
+        "skill.adopt",
+        "skill.requires_check",
+        "skill.history_rollback",
+        "skill.drift",
+        "kb.lint",
+        "kb.search",
+        "kb.group_privacy",
+        "agents.five_hosts",
+        "agents.global_instructions",
+        "agents.unsync",
         "channels.pairing",
         "channels.owner_gate",
         "channels.persistent_conversation",

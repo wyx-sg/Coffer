@@ -1,0 +1,113 @@
+//! Git subprocess helpers for skill Git URL imports.
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
+use crate::skill_import::SkillImportError;
+
+pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, SkillImportError> {
+    let mut cmd = Command::new("git");
+    if let Some(cwd) = cwd {
+        cmd.current_dir(cwd);
+    }
+    for var in STRIPPED_PROXY_ENV_VARS {
+        cmd.env_remove(var);
+    }
+    cmd.env("GIT_ALLOW_PROTOCOL", "https:http:ssh:git:file")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    cmd.args(args);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| SkillImportError::SourceUnreachable(e.to_string()))?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if started.elapsed() > Duration::from_secs(300) {
+                    let _ = child.kill();
+                    return Err(SkillImportError::SourceUnreachable(
+                        "git clone timed out".to_owned(),
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(err) => return Err(SkillImportError::SourceUnreachable(err.to_string())),
+        }
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| SkillImportError::SourceUnreachable(e.to_string()))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(SkillImportError::SourceUnreachable(stderr));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+pub(crate) fn clone_git_source(
+    url: &str,
+    git_ref: Option<&str>,
+    dest: &Path,
+) -> Result<String, SkillImportError> {
+    let dest_str = dest.to_string_lossy().into_owned();
+    let mut cloned = false;
+    if let Some(reference) = git_ref {
+        let args = [
+            "clone", "--depth", "1", "--branch", reference, url, &dest_str,
+        ];
+        if run_git(&args, None).is_ok() {
+            cloned = true;
+        } else {
+            let _ = fs::remove_dir_all(dest);
+        }
+    }
+    if !cloned {
+        run_git(&["clone", "--depth", "1", url, &dest_str], None)?;
+        if let Some(reference) = git_ref {
+            run_git(&["fetch", "--depth", "1", "origin", reference], Some(dest))?;
+            run_git(&["checkout", "FETCH_HEAD"], Some(dest))?;
+        }
+    }
+    run_git(&["rev-parse", "HEAD"], Some(dest))
+}
+
+pub(crate) fn copy_tree(
+    source: &Path,
+    target: &Path,
+    canonical_root: &Path,
+) -> Result<(), SkillImportError> {
+    fs::create_dir_all(target).map_err(|e| SkillImportError::Io(e.to_string()))?;
+    let entries = fs::read_dir(source).map_err(|e| SkillImportError::Io(e.to_string()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| SkillImportError::Io(e.to_string()))?;
+        let name = entry.file_name();
+        if name == ".git" || name == "__MACOSX" || name == ".DS_Store" {
+            continue;
+        }
+        let src = entry.path();
+        let dst = target.join(&name);
+        let meta = fs::symlink_metadata(&src).map_err(|e| SkillImportError::Io(e.to_string()))?;
+        if meta.file_type().is_symlink() {
+            let canonical =
+                fs::canonicalize(&src).map_err(|e| SkillImportError::Io(e.to_string()))?;
+            if !canonical.starts_with(canonical_root) || canonical.is_dir() {
+                return Err(SkillImportError::InvalidSkill(
+                    "unsafe symlink in skill".to_owned(),
+                ));
+            }
+            fs::copy(&canonical, &dst).map_err(|e| SkillImportError::Io(e.to_string()))?;
+        } else if meta.is_dir() {
+            copy_tree(&src, &dst, canonical_root)?;
+        } else {
+            fs::copy(&src, &dst).map_err(|e| SkillImportError::Io(e.to_string()))?;
+        }
+    }
+    Ok(())
+}

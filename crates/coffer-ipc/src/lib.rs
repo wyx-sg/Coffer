@@ -5,12 +5,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod channel;
+pub mod skill_kb_types;
 pub use channel::{
     ChannelActionResponse, ChannelConfig, ChannelListResponse, ChannelNotifyRequest,
     ChannelNotifyResponse, ChannelPeerView, ChannelPlaceView, ChannelReadThreadRequest,
     ChannelReadThreadResponse, ChannelStatusResponse, ChannelSummary, ChannelThreadMessage,
     ChannelsConfigFile, PairingClaimRequest, PairingIssueResponse,
 };
+pub use skill_kb_types::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSnapshot {

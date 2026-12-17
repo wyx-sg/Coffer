@@ -83,6 +83,12 @@ pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
     let untrusted_env = detect_untrusted_proxy_env();
     let tier = coffer_infra::detect_security_tier().as_str();
     let git_ok = paths.vault_dir().join(".git").exists();
+    let agents = coffer_infra::agent_sync::agents_status(
+        paths,
+        &coffer_infra::reconciler::user_home_dir(),
+        None,
+    )
+    .ok();
     if json {
         println!(
             "{}",
@@ -94,6 +100,9 @@ pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
                 "vault_git_initialized": git_ok,
                 "untrusted_proxy_env": untrusted_env,
                 "proxy": proxy_status,
+                "agents": agents.as_ref().map(|a| &a.agents),
+                "skill_drift": agents.as_ref().map(|a| &a.skill_drift),
+                "global_md": agents.as_ref().map(|a| &a.global_md),
             })
         );
     } else {

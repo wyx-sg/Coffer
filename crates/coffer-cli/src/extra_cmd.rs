@@ -1,11 +1,11 @@
-//! CLI handlers for `usage`, `log`, `skill`, `kb`, `agents`, and `resume`.
+//! CLI handlers for `usage`, `log`, `vault`, and `resume`.
 
 use clap::Subcommand;
 use coffer_domain::RequestState;
-use coffer_infra::{CofferPaths, channels, reconciler, vault_git};
+use coffer_infra::{CofferPaths, channels, vault_git};
 use coffer_ipc::{
-    AgentErrorEnvelope, AuditLogResponse, KnowledgeListResponse, RemoteSessionListResponse,
-    SkillListResponse, UsageSummary, VaultSyncResponse,
+    AgentErrorEnvelope, AuditLogResponse, RemoteSessionListResponse, UsageSummary,
+    VaultSyncResponse,
 };
 
 use crate::uds_client;
@@ -61,26 +61,6 @@ pub fn cmd_vault(
     Ok(())
 }
 
-#[derive(Subcommand)]
-pub enum AgentsCommand {
-    /// Sync shared skills and `coffer-guide` to installed Claude Code / Codex / Gemini
-    Sync,
-}
-
-#[derive(Subcommand)]
-pub enum SkillCommand {
-    /// List shared skills under `~/.coffer/vault/skills/`
-    List,
-}
-
-#[derive(Subcommand)]
-pub enum KbCommand {
-    /// List pure Markdown docs under `~/.coffer/vault/knowledge/`
-    List,
-    /// Search knowledge documents (respects COFFER_CHANNEL_TURN_TOKEN group privacy)
-    Search { query: String },
-}
-
 pub async fn cmd_usage(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
     let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/usage", None)
         .await
@@ -123,140 +103,6 @@ pub async fn cmd_log(
         }
     }
     Ok(())
-}
-
-pub fn cmd_skill(
-    action: SkillCommand,
-    paths: &CofferPaths,
-    json: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    match action {
-        SkillCommand::List => {
-            let skills = reconciler::list_skills(&paths.skills_dir()).map_err(|e| {
-                err(
-                    "skills_list_failed",
-                    e.to_string(),
-                    "Check ~/.coffer/vault/skills",
-                )
-            })?;
-            if json {
-                println!(
-                    "{}",
-                    serde_json::to_string(&SkillListResponse { skills }).unwrap_or_default()
-                );
-            } else {
-                for s in skills {
-                    println!("{s}");
-                }
-            }
-            Ok(())
-        }
-    }
-}
-
-pub async fn cmd_kb(
-    action: KbCommand,
-    paths: &CofferPaths,
-    json: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    match action {
-        KbCommand::List => {
-            let docs = reconciler::list_knowledge_docs(&paths.knowledge_dir()).map_err(|e| {
-                err(
-                    "kb_list_failed",
-                    e.to_string(),
-                    "Check ~/.coffer/vault/knowledge",
-                )
-            })?;
-            if json {
-                println!(
-                    "{}",
-                    serde_json::to_string(&KnowledgeListResponse { docs }).unwrap_or_default()
-                );
-            } else {
-                for d in docs {
-                    println!("{}  —  {}", d.path, d.title);
-                }
-            }
-            Ok(())
-        }
-        KbCommand::Search { query } => {
-            let payload = serde_json::json!({"query": query}).to_string();
-            let mut headers: Vec<(&str, String)> = Vec::new();
-            if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
-                if !token.trim().is_empty() {
-                    headers.push(("x-coffer-channel-turn-token", token));
-                }
-            }
-            let (code, body) = uds_client::send_json_with_headers(
-                &paths.daemon_sock(),
-                "POST",
-                "/v1/knowledge/search",
-                Some(payload),
-                &headers,
-            )
-            .await
-            .map_err(offline)?;
-            ensure_ok(code, &body)?;
-            if json {
-                println!("{body}");
-            } else if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&body) {
-                if let Some(docs) = parsed.get("docs").and_then(serde_json::Value::as_array) {
-                    for doc in docs {
-                        let path = doc
-                            .get("path")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or("");
-                        let title = doc
-                            .get("title")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or("");
-                        println!("{path}  —  {title}");
-                    }
-                }
-            }
-            Ok(())
-        }
-    }
-}
-
-pub fn cmd_agents(
-    action: AgentsCommand,
-    paths: &CofferPaths,
-    json: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    match action {
-        AgentsCommand::Sync => {
-            let user_home = reconciler::user_home_dir();
-            let res = reconciler::reconcile_agents(
-                &user_home,
-                &paths.skills_dir(),
-                &paths.knowledge_dir(),
-            )
-            .map_err(|e| {
-                err(
-                    "reconcile_failed",
-                    e.to_string(),
-                    "Check agent home permissions",
-                )
-            })?;
-            if json {
-                println!("{}", serde_json::to_string(&res).unwrap_or_default());
-            } else {
-                for a in res.agents {
-                    println!(
-                        "{:<12} installed={:<5} synced_skills={}",
-                        a.display_name, a.installed, a.synced_skills
-                    );
-                }
-                println!(
-                    "coffer-guide updated (knowledge_docs={})",
-                    res.knowledge_docs
-                );
-            }
-            Ok(())
-        }
-    }
 }
 
 pub async fn cmd_resume(

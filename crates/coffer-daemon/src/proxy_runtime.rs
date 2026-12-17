@@ -130,6 +130,7 @@ pub async fn probe_provider_by_name(
 }
 
 pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
+    let _ = state.kb_index.sync(&state.paths.knowledge_dir());
     refresh_proxy_config(state);
     state.proxy_manager.start();
 

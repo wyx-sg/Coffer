@@ -293,10 +293,15 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "coffer__kb_search",
-            "description": "Search local knowledge documents; group turns exclude private collections.",
+            "description": "Four-signal search over local knowledge documents; group turns exclude private collections.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "query": { "type": "string" } },
+                "properties": {
+                    "query": { "type": "string" },
+                    "collections": { "type": "array", "items": { "type": "string" } },
+                    "exclude_collections": { "type": "array", "items": { "type": "string" } },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+                },
                 "required": ["query"]
             }
         }),

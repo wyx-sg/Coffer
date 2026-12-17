@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path as AxumPath, Query, State};
@@ -21,7 +20,9 @@ use coffer_infra::proxy_tokens::{default_listen_addr, ensure_agent_token};
 use coffer_infra::sqlite::AuditRecord;
 use serde::{Deserialize, Serialize};
 
-use crate::proxy_runtime::{PROJECTABLE_AGENTS, cached_health, probe_provider_by_name};
+use crate::proxy_runtime::{
+    PROJECTABLE_AGENTS, cached_health, probe_provider_by_name, refresh_proxy_config,
+};
 use crate::{DaemonState, api_error};
 
 #[derive(Debug, Serialize)]
@@ -59,18 +60,18 @@ pub struct TokenQuery {
     pub agent: String,
 }
 
-fn bindings_path(state: &DaemonState) -> std::path::PathBuf {
+pub(crate) fn bindings_path(state: &DaemonState) -> std::path::PathBuf {
     state.paths.local_dir().join("agent-providers.json")
 }
 
-fn load_bindings_file(path: &Path) -> AgentProviderStore {
+pub(crate) fn load_bindings_file(path: &Path) -> AgentProviderStore {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|raw| serde_json::from_str::<AgentProviderStore>(&raw).ok())
         .unwrap_or_default()
 }
 
-fn save_bindings_file(path: &Path, store: &AgentProviderStore) -> std::io::Result<()> {
+pub(crate) fn save_bindings_file(path: &Path, store: &AgentProviderStore) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -338,7 +339,8 @@ pub async fn handle_proxy_token(
     }
 }
 
-pub fn refresh_proxy_tokens_and_routes(state: &DaemonState) {
-    crate::proxy_runtime::refresh_proxy_config(state);
-    let _ = Duration::from_millis(1);
+pub(crate) fn refresh_proxy_tokens_and_routes(state: &DaemonState) {
+    refresh_proxy_config(state);
 }
+
+pub use crate::provider_reconcile::{deproject_bound_agents, reconcile_bound_agents};

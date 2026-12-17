@@ -18,7 +18,7 @@ Every tool SHALL be classified as `read`, `write` (default for unmarked MCP tool
 Every tool invocation response SHALL include `request_state` (`not_sent`, `sent_unknown`, or `completed`). Automatic retry SHALL occur only when `risk == read` and `request_state == not_sent`. Stdio pipe errors after write SHALL report `sent_unknown`.
 
 ### Requirement: Optional thin MCP compatibility bridge
-`coffer mcp-shim` SHALL expose a thin stdio MCP interface over UDS for clients without shell execution, delegating discovery, risk gating, and invocation to the same daemon gateway.
+`coffer mcp-shim` SHALL expose a thin stdio MCP interface over UDS with exactly `coffer__search_tools`, `coffer__call_tool`, and `coffer__kb_search`, delegating discovery, risk gating, invocation and knowledge search to the same daemon gateway and forwarding `COFFER_TOOL_SESSION`/turn headers.
 
 ### Requirement: Presence-grant redemption for destructive tools
 A destructive tool call SHALL enqueue a digest-bound `DestructiveToolCall` approval (reusing pending digests) and return `403 approval_required`. Execution SHALL require an approved `--approval-id` matching the call digest, not expired, atomically consumed once to prevent replay, and audited. Policy-downgrade approvals SHALL preserve the sealed observed-risk baseline.

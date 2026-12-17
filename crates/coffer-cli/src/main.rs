@@ -1,15 +1,19 @@
 //! Zero-Keychain-entitlement `coffer` CLI entrypoint.
 
+mod agents_cmd;
 mod approval_cmd;
 mod basic_cmd;
 mod channel_cmd;
 mod channel_cmd_add;
 mod extra_cmd;
+mod kb_cmd;
 mod mcp_shim;
 mod provider_cmd;
 mod run_cmd;
 mod secret_key_cmd;
 mod session_cmd;
+mod skill_cmd;
+mod skill_cmd_common;
 mod tool_cmd;
 mod uds_client;
 
@@ -100,17 +104,17 @@ enum Command {
     /// Manage shared skills under `~/.coffer/vault/skills/`
     Skill {
         #[command(subcommand)]
-        action: extra_cmd::SkillCommand,
+        action: skill_cmd::SkillCommand,
     },
-    /// List pure Markdown knowledge docs under `~/.coffer/vault/knowledge/`
+    /// Knowledge collections, lint and four-signal search
     Kb {
         #[command(subcommand)]
-        action: extra_cmd::KbCommand,
+        action: kb_cmd::KbCommand,
     },
-    /// Sync shared skills to installed Claude Code / Codex / Gemini
+    /// Manage five local agent hosts (status/sync/unsync/enable/disable)
     Agents {
         #[command(subcommand)]
-        action: extra_cmd::AgentsCommand,
+        action: agents_cmd::AgentsCommand,
     },
     /// List or hand off recent remote channel sessions to your native terminal
     Resume { session_id: Option<String> },
@@ -187,6 +191,7 @@ fn main() -> ExitCode {
     }
 }
 
+#[allow(clippy::cognitive_complexity)]
 async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, AgentErrorEnvelope> {
     match command {
         Command::Status => basic_cmd::cmd_status(paths, json).await.map(|()| 0),
@@ -231,9 +236,13 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
             .map(|()| 0),
         Command::Usage => extra_cmd::cmd_usage(paths, json).await.map(|()| 0),
         Command::Log { limit } => extra_cmd::cmd_log(paths, limit, json).await.map(|()| 0),
-        Command::Skill { action } => extra_cmd::cmd_skill(action, paths, json).map(|()| 0),
-        Command::Kb { action } => extra_cmd::cmd_kb(action, paths, json).await.map(|()| 0),
-        Command::Agents { action } => extra_cmd::cmd_agents(action, paths, json).map(|()| 0),
+        Command::Skill { action } => skill_cmd::run_skill_cmd(action, paths, json)
+            .await
+            .map(|()| 0),
+        Command::Kb { action } => kb_cmd::run_kb_cmd(action, paths, json).await,
+        Command::Agents { action } => agents_cmd::run_agents_cmd(action, paths, json)
+            .await
+            .map(|()| 0),
         Command::Resume { session_id } => extra_cmd::cmd_resume(paths, session_id, json)
             .await
             .map(|()| 0),
