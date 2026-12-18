@@ -104,7 +104,8 @@ pub async fn update_install(app: tauri::AppHandle, yes: bool) -> Result<String, 
         let _ = std::fs::remove_file(&marker);
         return Err(format!("update_install_failed: {err}"));
     }
-    Ok(format!("installed {}", update.version))
+    // macOS/Linux updater installs replace the bundle on disk; relaunch into the new app.
+    app.restart();
 }
 
 fn run_json_doctor(program: &str, args: &[&str]) -> Option<bool> {

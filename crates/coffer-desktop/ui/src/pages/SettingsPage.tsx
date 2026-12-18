@@ -476,6 +476,7 @@ function AboutSettings() {
   const [update, setUpdate] = useState<{ configured: boolean; current_version: string; latest_version?: string | null; available: boolean; status: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
+  const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
   const [purgeVault, setPurgeVault] = useState(false);
   const [uninstallReport, setUninstallReport] = useState<unknown>(null);
 
@@ -487,6 +488,17 @@ function AboutSettings() {
       toast.success(res?.available ? tr("Update available: {version}", { version: res.latest_version ?? "" }) : tr("Up to date"));
     } catch (err) {
       toast.info(tr("Updater unavailable in browser mode"), { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function installUpdate() {
+    setBusy(true);
+    try {
+      await invokeTauri<string>("update_install", { yes: true });
+    } catch (err) {
+      toast.error(tr("Update install failed"), { description: err instanceof Error ? err.message : undefined });
     } finally {
       setBusy(false);
     }
@@ -540,7 +552,12 @@ function AboutSettings() {
             <div className="font-label">{update ? update.status : tr("Not checked")}</div>
             <div className="text-2xs text-text-muted">{update?.available ? tr("{version} is available", { version: update.latest_version ?? "" }) : tr("Signed in-app updates verify archives with the compile-time public key.")}</div>
           </div>
-          <Button size="sm" variant="outline" loading={busy} onClick={() => void checkUpdates()}><RefreshCw /> {tr("Check now")}</Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void checkUpdates()}><RefreshCw /> {tr("Check now")}</Button>
+            {update?.available ? (
+              <Button size="sm" loading={busy} onClick={() => setUpdateConfirmOpen(true)}><Download /> {tr("Download & restart")}</Button>
+            ) : null}
+          </div>
         </div>
       </Card>
       <Card title={tr("Danger zone")}>
@@ -550,6 +567,15 @@ function AboutSettings() {
         </div>
       </Card>
 
+      <ConfirmDialog
+        open={updateConfirmOpen}
+        onOpenChange={setUpdateConfirmOpen}
+        title={tr("Install update")}
+        description={tr("Download {version}, verify its signature, replace Coffer.app and restart. Vault and secrets stay on this Mac.", { version: update?.latest_version ?? "" })}
+        confirmLabel={tr("Download & restart")}
+        destructive={false}
+        onConfirm={installUpdate}
+      />
       <ConfirmDialog
         open={uninstallOpen}
         onOpenChange={setUninstallOpen}

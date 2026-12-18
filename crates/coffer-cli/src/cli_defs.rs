@@ -179,7 +179,7 @@ pub(crate) enum Command {
     /// Check for signed application updates
     Update {
         #[command(subcommand)]
-        action: crate::ops_cmd::UpdateCommand,
+        action: crate::update_cmd::UpdateCommand,
     },
     /// Clean uninstall (preserves vault unless --purge-vault)
     Uninstall {

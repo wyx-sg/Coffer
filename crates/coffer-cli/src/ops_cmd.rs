@@ -27,12 +27,6 @@ pub enum ServiceCommand {
 }
 
 #[derive(Subcommand)]
-pub enum UpdateCommand {
-    /// Check the latest release metadata
-    Check,
-}
-
-#[derive(Subcommand)]
 pub enum ConfigCommand {
     /// Manage local experiment flags
     Experiment {
@@ -200,37 +194,6 @@ fn print_service_status(status: &ServiceStatusResponse, json: bool) {
             "label={} installed={} loaded={} plist={}",
             status.label, status.installed, status.loaded, status.plist_path
         );
-    }
-}
-
-pub fn run_update_cmd(action: UpdateCommand, json: bool) -> Result<(), AgentErrorEnvelope> {
-    match action {
-        UpdateCommand::Check => {
-            let configured = option_env!("COFFER_UPDATER_PUBKEY")
-                .map(|v| !v.trim().is_empty())
-                .unwrap_or(false);
-            let payload = serde_json::json!({
-                "configured": configured,
-                "current_version": env!("CARGO_PKG_VERSION"),
-                "latest_version": serde_json::Value::Null,
-                "available": false,
-                "update_available": false,
-                "status": if configured { "no_update" } else { "not_configured" },
-                "verification": if configured { "ed25519" } else { "unconfigured" },
-                "notes_url": serde_json::Value::Null,
-            });
-            if json {
-                println!("{}", json_string(&payload));
-            } else if configured {
-                println!("current {} is up to date", env!("CARGO_PKG_VERSION"));
-            } else {
-                println!(
-                    "updater is not configured in this build (current {})",
-                    env!("CARGO_PKG_VERSION")
-                );
-            }
-            Ok(())
-        }
     }
 }
 

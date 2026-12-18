@@ -28,6 +28,7 @@ mod sync_cmd_local;
 mod sync_pair_cmd;
 mod tool_cmd;
 mod uds_client;
+mod update_cmd;
 
 use std::process::ExitCode;
 
@@ -182,7 +183,7 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
         Command::Db { action } => ops_cmd::run_db_cmd(action, paths, json).await.map(|()| 0),
         Command::Config { action } => ops_cmd::run_config_cmd(action, paths, json).map(|()| 0),
         Command::Service { action } => ops_cmd::run_service_cmd(action, paths, json).map(|()| 0),
-        Command::Update { action } => ops_cmd::run_update_cmd(action, json).map(|()| 0),
+        Command::Update { action } => update_cmd::run_update_cmd(action, json).await.map(|()| 0),
         Command::Uninstall {
             dry_run,
             purge_vault,
