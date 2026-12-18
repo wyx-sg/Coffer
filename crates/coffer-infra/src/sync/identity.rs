@@ -1,13 +1,15 @@
 //! Per-machine device identity: Ed25519 SSH signing key + X25519 pairing key.
 //!
 //! The 32-byte seed is stored under `local/sync/device.seed` (0600, never synced);
-//! the OpenSSH private key used by `git -S` is rendered deterministically from it.
+//! independent signing and pairing seeds are derived with HKDF-SHA256.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use ed25519_dalek::SigningKey;
+use hmac::{Hmac, Mac};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -19,10 +21,15 @@ use super::SyncError;
 
 const SEED_FILE: &str = "device.seed";
 const SIGNING_KEY_FILE: &str = "device_signing_key";
+const SIGNING_INFO: &[u8] = b"coffer/device-signing-key/v1";
+const PAIRING_INFO: &[u8] = b"coffer/device-pairing-key/v1";
+
+type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Debug, Clone)]
 pub struct DeviceIdentity {
-    seed: Zeroizing<[u8; 32]>,
+    signing_seed: Zeroizing<[u8; 32]>,
+    pairing_seed: Zeroizing<[u8; 32]>,
     pub pubkey_openssh: String,
     pub signing_key_path: PathBuf,
     pub pairing_pubkey_b64: String,
@@ -31,7 +38,17 @@ pub struct DeviceIdentity {
 impl DeviceIdentity {
     #[must_use]
     pub fn seed_bytes(&self) -> &[u8; 32] {
-        &self.seed
+        &self.signing_seed
+    }
+
+    #[must_use]
+    pub fn signing_seed_bytes(&self) -> &[u8; 32] {
+        &self.signing_seed
+    }
+
+    #[must_use]
+    pub fn pairing_seed_bytes(&self) -> &[u8; 32] {
+        &self.pairing_seed
     }
 }
 
@@ -44,14 +61,45 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), SyncError> {
         fs::create_dir_all(parent)
             .map_err(|err| io_err(err, "Check permissions on ~/.coffer/local/sync"))?;
     }
-    fs::write(path, bytes)
-        .map_err(|err| io_err(err, "Check permissions on ~/.coffer/local/sync"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    let temp = crate::sync::fs_util::unique_temp_path(path);
+    let result = (|| -> Result<(), SyncError> {
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp)
+            .map_err(|err| io_err(err, "Check permissions on ~/.coffer/local/sync"))?;
+        file.write_all(bytes)
+            .map_err(|err| io_err(err, "Check permissions on ~/.coffer/local/sync"))?;
+        let _ = file.sync_all();
+        drop(file);
+        fs::rename(&temp, path)
+            .map_err(|err| io_err(err, "Check permissions on ~/.coffer/local/sync"))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
     }
-    Ok(())
+    result
+}
+
+fn hkdf_sha256(ikm: &[u8], info: &[u8]) -> Result<Zeroizing<[u8; 32]>, SyncError> {
+    let mut extract = <HmacSha256 as Mac>::new_from_slice(&[0u8; 32])
+        .map_err(|err| io_err(err, "Retry generating the device key"))?;
+    extract.update(ikm);
+    let prk = extract.finalize().into_bytes();
+    let mut expand = <HmacSha256 as Mac>::new_from_slice(&prk)
+        .map_err(|err| io_err(err, "Retry generating the device key"))?;
+    expand.update(info);
+    expand.update(&[1u8]);
+    let block = expand.finalize().into_bytes();
+    let mut out = Zeroizing::new([0u8; 32]);
+    out.copy_from_slice(&block);
+    Ok(out)
 }
 
 fn ssh_string(out: &mut Vec<u8>, data: &[u8]) {
@@ -75,24 +123,36 @@ fn openssh_public_key(pub_bytes: &[u8; 32]) -> String {
     )
 }
 
-fn openssh_private_key(seed: &[u8; 32], pub_bytes: &[u8; 32]) -> Result<String, SyncError> {
-    let mut key = b"openssh-key-v1\0".to_vec();
+fn deterministic_checkint(seed: &[u8; 32]) -> [u8; 4] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"coffer-checkint/v1");
+    hasher.update(seed);
+    let digest = hasher.finalize();
+    let mut check = [0u8; 4];
+    for (slot, byte) in check.iter_mut().zip(digest.iter()) {
+        *slot = *byte;
+    }
+    check
+}
+
+fn openssh_private_key(
+    seed: &[u8; 32],
+    pub_bytes: &[u8; 32],
+) -> Result<Zeroizing<String>, SyncError> {
+    let mut key = Zeroizing::new(b"openssh-key-v1\0".to_vec());
     ssh_string(&mut key, b"none");
     ssh_string(&mut key, b"none");
     ssh_string(&mut key, b"");
     key.extend_from_slice(&1u32.to_be_bytes());
     let pub_blob = openssh_pubkey_blob(pub_bytes);
     ssh_string(&mut key, &pub_blob);
-    let mut private = Vec::new();
-    let mut check = [0u8; 4];
-    rand::rngs::OsRng
-        .try_fill_bytes(&mut check)
-        .map_err(|err| io_err(err, "Retry generating the device key"))?;
+    let mut private = Zeroizing::new(Vec::new());
+    let check = deterministic_checkint(seed);
     private.extend_from_slice(&check);
     private.extend_from_slice(&check);
     ssh_string(&mut private, b"ssh-ed25519");
     ssh_string(&mut private, pub_bytes);
-    let mut secret_blob = Vec::with_capacity(64);
+    let mut secret_blob = Zeroizing::new(Vec::with_capacity(64));
     secret_blob.extend_from_slice(seed);
     secret_blob.extend_from_slice(pub_bytes);
     ssh_string(&mut private, &secret_blob);
@@ -103,8 +163,8 @@ fn openssh_private_key(seed: &[u8; 32], pub_bytes: &[u8; 32]) -> Result<String, 
         pad = pad.wrapping_add(1);
     }
     ssh_string(&mut key, &private);
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&key);
-    let mut out = String::from("-----BEGIN OPENSSH PRIVATE KEY-----\n");
+    let encoded = Zeroizing::new(base64::engine::general_purpose::STANDARD.encode(&*key));
+    let mut out = Zeroizing::new(String::from("-----BEGIN OPENSSH PRIVATE KEY-----\n"));
     for chunk in encoded.as_bytes().chunks(70) {
         if let Ok(text) = std::str::from_utf8(chunk) {
             out.push_str(text);
@@ -125,7 +185,7 @@ fn read_or_create_seed(path: &Path) -> Result<Zeroizing<[u8; 32]>, SyncError> {
     rand::rngs::OsRng
         .try_fill_bytes(seed.as_mut())
         .map_err(|err| io_err(err, "Retry generating the device key"))?;
-    let hex = crate::master_key::encode_hex_key(&seed);
+    let hex = Zeroizing::new(crate::master_key::encode_hex_key(&seed));
     write_private(path, hex.as_bytes())?;
     Ok(seed)
 }
@@ -140,22 +200,25 @@ pub fn ensure_identity(paths: &CofferPaths) -> Result<DeviceIdentity, SyncError>
         let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
     }
     let seed = read_or_create_seed(&dir.join(SEED_FILE))?;
-    let signing = SigningKey::from_bytes(&seed);
+    let signing_seed = hkdf_sha256(&*seed, SIGNING_INFO)?;
+    let pairing_seed = hkdf_sha256(&*seed, PAIRING_INFO)?;
+    let signing = SigningKey::from_bytes(&signing_seed);
     let verifying = signing.verifying_key();
     let pub_bytes = verifying.to_bytes();
     let pubkey_openssh = openssh_public_key(&pub_bytes);
     let signing_key_path = dir.join(SIGNING_KEY_FILE);
-    let private = openssh_private_key(&seed, &pub_bytes)?;
+    let private = openssh_private_key(&signing_seed, &pub_bytes)?;
     let existing = fs::read_to_string(&signing_key_path).unwrap_or_default();
-    if existing != private {
+    if existing != private.as_str() {
         write_private(&signing_key_path, private.as_bytes())?;
     }
-    let pairing_secret = x25519_dalek::StaticSecret::from(*seed);
+    let pairing_secret = x25519_dalek::StaticSecret::from(*pairing_seed);
     let pairing_public = x25519_dalek::PublicKey::from(&pairing_secret);
     let pairing_pubkey_b64 =
         base64::engine::general_purpose::STANDARD_NO_PAD.encode(pairing_public.as_bytes());
     Ok(DeviceIdentity {
-        seed,
+        signing_seed,
+        pairing_seed,
         pubkey_openssh,
         signing_key_path,
         pairing_pubkey_b64,
@@ -249,20 +312,5 @@ pub fn ssh_pubkey_fingerprint(pubkey: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn public_key_fingerprint_matches_ssh_format() {
-        let identity = ensure_identity(&CofferPaths::new(
-            std::env::temp_dir().join(format!("coffer-ident-test-{}", std::process::id())),
-        ))
-        .unwrap();
-        assert!(identity.pubkey_openssh.starts_with("ssh-ed25519 "));
-        let fp = ssh_pubkey_fingerprint(&identity.pubkey_openssh).unwrap();
-        assert!(fp.starts_with("SHA256:"));
-        let _ = fs::remove_dir_all(
-            std::env::temp_dir().join(format!("coffer-ident-test-{}", std::process::id())),
-        );
-    }
-}
+#[path = "identity_tests.rs"]
+mod tests;

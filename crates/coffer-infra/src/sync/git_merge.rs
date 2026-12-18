@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use coffer_domain::sync_layout::validate_branch_name;
 use coffer_domain::sync_plaintext::sanitize_git_text;
 
 use crate::sync::git::{
@@ -186,20 +187,14 @@ pub fn read_tree(vault: &Path, treeish: &str) -> Result<(), GitError> {
     run_ok(vault, &["read-tree", treeish]).map(|_| ())
 }
 
-pub fn set_head_branch_to_commit(vault: &Path, branch: &str, commit: &str) -> Result<(), GitError> {
-    let refname = format!("refs/heads/{branch}");
-    run_ok(vault, &["symbolic-ref", "HEAD", &refname])?;
-    run_ok(vault, &["update-ref", &refname, commit])?;
-    read_tree(vault, commit)?;
-    Ok(())
+fn invalid_branch(branch: &str) -> GitError {
+    GitError::Failed {
+        code: -1,
+        message: format!("invalid branch name: {branch}"),
+    }
 }
 
-pub fn run_fetch(
-    vault: &Path,
-    url_or_origin: &str,
-    branch: &str,
-) -> Result<GitFetchOutcome, GitError> {
-    let out = run_allow_fail(vault, &["fetch", "--no-tags", url_or_origin, branch])?;
+fn classify_fetch_failure(out: &GitOutput) -> Result<GitFetchOutcome, GitError> {
     if out.success {
         return Ok(GitFetchOutcome::Fetched);
     }
@@ -216,6 +211,47 @@ pub fn run_fetch(
     })
 }
 
+pub fn set_head_branch_to_commit(vault: &Path, branch: &str, commit: &str) -> Result<(), GitError> {
+    validate_branch_name(branch).map_err(|_| invalid_branch(branch))?;
+    let refname = format!("refs/heads/{branch}");
+    run_ok(vault, &["symbolic-ref", "HEAD", &refname])?;
+    run_ok(vault, &["update-ref", &refname, commit])?;
+    read_tree(vault, commit)?;
+    Ok(())
+}
+
+pub fn run_fetch(
+    vault: &Path,
+    url_or_origin: &str,
+    branch: &str,
+) -> Result<GitFetchOutcome, GitError> {
+    validate_branch_name(branch).map_err(|_| invalid_branch(branch))?;
+    let out = run_allow_fail(vault, &["fetch", "--no-tags", "--", url_or_origin, branch])?;
+    classify_fetch_failure(&out)
+}
+
+/// Fetch a remote branch into a dedicated preview ref without clobbering FETCH_HEAD.
+pub(crate) fn run_fetch_preview(
+    vault: &Path,
+    url: &str,
+    branch: &str,
+) -> Result<GitFetchOutcome, GitError> {
+    validate_branch_name(branch).map_err(|_| invalid_branch(branch))?;
+    let refspec = format!("+refs/heads/{branch}:refs/coffer/join-preview");
+    let out = run_allow_fail(
+        vault,
+        &[
+            "fetch",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--",
+            url,
+            &refspec,
+        ],
+    )?;
+    classify_fetch_failure(&out)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GitFetchOutcome {
     Fetched,
@@ -223,8 +259,9 @@ pub enum GitFetchOutcome {
 }
 
 pub fn run_push(vault: &Path, sha: &str, branch: &str) -> Result<GitOutput, GitError> {
+    validate_branch_name(branch).map_err(|_| invalid_branch(branch))?;
     let refspec = format!("{sha}:refs/heads/{branch}");
-    let out = run_allow_fail(vault, &["push", "origin", &refspec])?;
+    let out = run_allow_fail(vault, &["push", "origin", "--", &refspec])?;
     Ok(out)
 }
 

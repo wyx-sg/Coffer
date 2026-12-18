@@ -178,6 +178,8 @@ pub async fn handle_pause(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SyncPauseRequest>,
 ) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     match blocking(&state, move |paths, _secrets, fp| {
         sync_remote::pause(&paths, &req, &fp)
     })
@@ -192,6 +194,8 @@ pub async fn handle_pause(
 }
 
 pub async fn handle_resume(State(state): State<Arc<DaemonState>>) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     match blocking(&state, |paths, _secrets, fp| {
         sync_remote::resume(&paths, &fp)
     })
@@ -206,10 +210,11 @@ pub async fn handle_resume(State(state): State<Arc<DaemonState>>) -> Response {
 }
 
 pub async fn handle_holds(State(state): State<Arc<DaemonState>>) -> Response {
-    Json(SyncHoldsResponse {
-        holds: sync_records::list_holds(&state.paths),
-    })
-    .into_response()
+    let paths = state.paths.clone();
+    let holds = tokio::task::spawn_blocking(move || sync_records::list_holds(&paths))
+        .await
+        .unwrap_or_default();
+    Json(SyncHoldsResponse { holds }).into_response()
 }
 
 pub async fn handle_hold_action(
@@ -259,6 +264,15 @@ pub async fn handle_move_secret(
     Path(id): Path<String>,
     Json(req): Json<SyncMoveSecretRequest>,
 ) -> Response {
+    if crate::sync_doctor::vault_key_differs(&state) {
+        return api_error(
+            StatusCode::CONFLICT,
+            "key_differs",
+            "Local master key differs from this vault's key; import the matching key before moving a secret"
+                .to_owned(),
+            "Import the matching key backup (.cfk), then retry Move to secret",
+        );
+    }
     let lock = Arc::clone(&state.sync_lock);
     let _guard = lock.lock().await;
     let name_for_audit = req.name.clone();

@@ -1,17 +1,23 @@
-//! Sanitized git CLI wrapper with no interactive prompts and proxy-env hygiene.
+//! Sanitized git CLI wrapper with no interactive prompts, proxy-env hygiene and timeout.
 
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use coffer_domain::sync_plaintext::sanitize_git_text;
 use thiserror::Error;
 
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
 
+const DEFAULT_TIMEOUT_SECS: u64 = 120;
+
 #[derive(Debug, Error)]
 pub enum GitError {
     #[error("failed to execute git: {0}")]
     Io(#[from] std::io::Error),
+    #[error("git command timed out after {seconds}s")]
+    Timeout { seconds: u64 },
     #[error("git command failed ({code}): {message}")]
     Failed { code: i32, message: String },
     #[error("unexpected empty git output: {0}")]
@@ -46,10 +52,56 @@ pub struct MergeTreeOutcome {
     pub conflicts: Vec<String>,
 }
 
+fn timeout_secs() -> u64 {
+    std::env::var("COFFER_GIT_TIMEOUT_SECS")
+        .ok()
+        .or_else(|| std::env::var("COFFER_SYNC_GIT_TIMEOUT_SECS").ok())
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(DEFAULT_TIMEOUT_SECS)
+}
+
+fn harden_args(args: &[String]) -> Vec<String> {
+    let mut out = vec![
+        "-c".to_owned(),
+        "core.hooksPath=/dev/null".to_owned(),
+        "-c".to_owned(),
+        "core.fsmonitor=false".to_owned(),
+        "-c".to_owned(),
+        "protocol.ext.allow=never".to_owned(),
+    ];
+    let mut index = 0usize;
+    let mut seen_subcommand = false;
+    while index < args.len() {
+        if let Some(arg) = args.get(index) {
+            if matches!(arg.as_str(), "-c" | "-C" | "--git-dir" | "--work-tree") {
+                out.push(arg.clone());
+                if let Some(next) = args.get(index + 1) {
+                    out.push(next.clone());
+                }
+                index += 2;
+                continue;
+            }
+            out.push(arg.clone());
+            if !seen_subcommand && !arg.starts_with('-') {
+                seen_subcommand = true;
+                if arg == "commit" {
+                    let has_no_verify = args.get(index + 1).is_some_and(|v| v == "--no-verify");
+                    if !has_no_verify {
+                        out.push("--no-verify".to_owned());
+                    }
+                }
+            }
+        }
+        index += 1;
+    }
+    out
+}
+
 pub(crate) fn make_command(cwd: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(cwd);
-    cmd.args(args);
+    cmd.args(harden_args(args));
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);
     }
@@ -64,8 +116,60 @@ pub(crate) fn make_command(cwd: &Path, args: &[String]) -> Command {
     cmd
 }
 
+fn spawn_with_timeout(mut cmd: Command) -> Result<Output, GitError> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn()?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdout_thread = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut reader) = stdout {
+            let _ = reader.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let stderr_thread = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut reader) = stderr {
+            let _ = reader.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let limit = Duration::from_secs(timeout_secs());
+    let started = Instant::now();
+    let mut status = None;
+    loop {
+        match child.try_wait()? {
+            Some(exit) => {
+                status = Some(exit);
+                break;
+            }
+            None if started.elapsed() >= limit => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    let Some(status) = status else {
+        return Err(GitError::Timeout {
+            seconds: timeout_secs(),
+        });
+    };
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
 pub(crate) fn spawn_output(cwd: &Path, args: &[String]) -> Result<Output, GitError> {
-    Ok(make_command(cwd, args).output()?)
+    spawn_with_timeout(make_command(cwd, args))
 }
 
 pub(crate) fn opts(args: &[&str]) -> Vec<String> {
@@ -116,8 +220,8 @@ pub fn run_allow_fail(cwd: &Path, args: &[&str]) -> Result<GitOutput, GitError> 
     Ok(GitOutput {
         success: out.status.success(),
         code: out.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        stdout: sanitize_git_text(String::from_utf8_lossy(&out.stdout).trim()),
+        stderr: sanitize_git_text(String::from_utf8_lossy(&out.stderr).trim()),
     })
 }
 
@@ -130,11 +234,11 @@ pub(crate) fn run_with_env_allowed(
     for (key, value) in envs {
         cmd.env(key, value);
     }
-    let out = cmd.output()?;
+    let out = spawn_with_timeout(cmd)?;
     Ok(GitOutput {
         success: out.status.success(),
         code: out.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
+        stdout: sanitize_git_text(String::from_utf8_lossy(&out.stdout).trim()),
         stderr: sanitize_git_text(String::from_utf8_lossy(&out.stderr).trim()),
     })
 }

@@ -1,9 +1,9 @@
 //! Tree/blob helpers on top of the git CLI wrapper.
 
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Child, Output, Stdio};
 
 use coffer_domain::sync_plaintext::sanitize_git_text;
 
@@ -87,23 +87,33 @@ pub fn rev_list_count(vault: &Path, range: &str) -> usize {
 }
 
 pub fn ls_remote_heads(url: &str) -> Result<Vec<(String, String)>, GitError> {
-    let out = run_allow_fail(Path::new("."), &["ls-remote", "--heads", url])?;
-    if !out.success {
-        return Err(GitError::Failed {
-            code: out.code,
-            message: sanitize_git_text(&out.stderr),
-        });
-    }
-    Ok(out
-        .stdout
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.split_whitespace();
-            let sha = parts.next()?.to_owned();
-            let refname = parts.next()?.to_owned();
-            Some((sha, refname))
-        })
-        .collect())
+    let temp = std::env::temp_dir().join(format!(
+        "coffer-sync-ls-remote-{}-{}",
+        std::process::id(),
+        rand::random::<u64>()
+    ));
+    std::fs::create_dir_all(&temp)?;
+    let result = (|| -> Result<Vec<(String, String)>, GitError> {
+        let out = run_allow_fail(&temp, &["ls-remote", "--heads", "--", url])?;
+        if !out.success {
+            return Err(GitError::Failed {
+                code: out.code,
+                message: sanitize_git_text(&out.stderr),
+            });
+        }
+        Ok(out
+            .stdout
+            .lines()
+            .filter_map(|line| {
+                let mut parts = line.split_whitespace();
+                let sha = parts.next()?.to_owned();
+                let refname = parts.next()?.to_owned();
+                Some((sha, refname))
+            })
+            .collect())
+    })();
+    let _ = std::fs::remove_dir_all(&temp);
+    result
 }
 
 pub fn ls_tree(vault: &Path, rev: &str) -> Result<Vec<TreeEntry>, GitError> {
@@ -176,16 +186,34 @@ pub fn cat_blob(vault: &Path, sha: &str) -> Result<Vec<u8>, GitError> {
     run_bytes_ok(vault, &opts(&["cat-file", "blob", sha]))
 }
 
+fn wait_with_stdin(mut child: Child, payload: Vec<u8>) -> Result<Output, GitError> {
+    let stdin = child.stdin.take();
+    let (out_result, write_result) = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || -> io::Result<()> {
+            if let Some(mut sink) = stdin {
+                sink.write_all(&payload)?;
+            }
+            Ok(())
+        });
+        let out = child.wait_with_output();
+        let joined = writer
+            .join()
+            .map_err(|_| io::Error::other("git stdin writer panicked"))
+            .and_then(|result| result);
+        (out, joined)
+    });
+    let out = out_result?;
+    write_result?;
+    Ok(out)
+}
+
 pub fn hash_object(vault: &Path, bytes: &[u8]) -> Result<String, GitError> {
     let mut cmd = make_command(vault, &opts(&["hash-object", "-w", "--stdin"]));
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(bytes)?;
-    }
-    let out = child.wait_with_output()?;
+    let child = cmd.spawn()?;
+    let out = wait_with_stdin(child, bytes.to_vec())?;
     if !out.status.success() {
         return Err(failed(
             out.status.code().unwrap_or(-1),
@@ -206,16 +234,13 @@ pub fn hash_paths(vault: &Path, paths: &[String]) -> Result<Vec<String>, GitErro
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let mut payload = String::new();
-        for path in paths {
-            payload.push_str(path);
-            payload.push('\n');
-        }
-        stdin.write_all(payload.as_bytes())?;
+    let child = cmd.spawn()?;
+    let mut payload = String::new();
+    for path in paths {
+        payload.push_str(path);
+        payload.push('\n');
     }
-    let out = child.wait_with_output()?;
+    let out = wait_with_stdin(child, payload.into_bytes())?;
     if !out.status.success() {
         return Err(failed(
             out.status.code().unwrap_or(-1),

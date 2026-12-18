@@ -4,11 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use coffer_domain::sync_layout::validate_symlink_target;
 use coffer_ipc::{SyncRestoreRequest, SyncRestoreResponse, SyncRunRequest};
 
 use crate::paths::CofferPaths;
 use crate::secret_store::SecretStore;
 use crate::sync::git::{self, TreeEntry};
+use crate::sync::safe_path::check_parent_components;
 use crate::sync::{SyncError, round, round_settle::git_err, state, status};
 
 fn safe_join(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
@@ -42,25 +44,58 @@ fn safe_join(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
 fn write_entry(vault: &Path, rel: &str, entry: &TreeEntry) -> Result<(), SyncError> {
     let full = safe_join(vault, rel)?;
     let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
+    let symlink_target = if entry.mode == "120000" {
+        let target = String::from_utf8(bytes.clone()).map_err(|_| {
+            SyncError::new(
+                "sync_unsafe_symlink",
+                format!("Symlink target is not UTF-8: {rel}"),
+                "Choose a file from history",
+            )
+        })?;
+        validate_symlink_target(rel, &target).map_err(|detail| {
+            SyncError::new(
+                "sync_unsafe_symlink",
+                format!("Unsafe symlink {rel}: {detail}"),
+                "Choose a file from history",
+            )
+        })?;
+        Some(target)
+    } else {
+        None
+    };
+    check_parent_components(vault, rel).map_err(|detail| {
+        SyncError::new(
+            "sync_unsafe_path",
+            detail,
+            "Remove unsafe parent symlinks in the vault and retry",
+        )
+    })?;
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent).map_err(|err| {
             SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
         })?;
     }
-    if fs::symlink_metadata(&full).is_ok() {
-        let _ = fs::remove_file(&full);
+    if let Ok(meta) = fs::symlink_metadata(&full) {
+        if meta.is_dir() {
+            fs::remove_dir_all(&full).map_err(|err| {
+                SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
+            })?;
+        } else {
+            fs::remove_file(&full).map_err(|err| {
+                SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
+            })?;
+        }
     }
-    if entry.mode == "120000" {
+    if let Some(target) = symlink_target {
         #[cfg(unix)]
         {
-            let target = String::from_utf8_lossy(&bytes).into_owned();
             std::os::unix::fs::symlink(target, &full).map_err(|err| {
                 SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
             })?;
         }
         #[cfg(not(unix))]
         {
-            fs::write(&full, bytes).map_err(|err| {
+            fs::write(&full, target.as_bytes()).map_err(|err| {
                 SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
             })?;
         }
@@ -132,6 +167,12 @@ struct RestorePlan {
     deleted: usize,
 }
 
+fn protected_metadata_path(path: &str) -> bool {
+    path == ".coffer/vault.toml"
+        || path.starts_with(".coffer/machines/")
+        || path.starts_with(".coffer/conflicts/")
+}
+
 fn build_plan(
     vault: &Path,
     sha: &str,
@@ -141,8 +182,16 @@ fn build_plan(
     let mut target: BTreeMap<String, TreeEntry> = BTreeMap::new();
     let mut relevant: BTreeSet<String> = BTreeSet::new();
     if paths.is_empty() {
-        target = entries_map(vault, Some(sha))?;
-        relevant.extend(from_entries.keys().cloned());
+        target = entries_map(vault, Some(sha))?
+            .into_iter()
+            .filter(|(path, _)| !protected_metadata_path(path))
+            .collect();
+        relevant.extend(
+            from_entries
+                .keys()
+                .filter(|path| !protected_metadata_path(path))
+                .cloned(),
+        );
         relevant.extend(target.keys().cloned());
     } else {
         for raw in paths {
@@ -224,6 +273,21 @@ pub fn restore(
             round: None,
             status: None,
         });
+    }
+    let status = git::run_allow_fail(&vault, &["status", "--porcelain"]).map_err(git_err)?;
+    if !status.success {
+        return Err(SyncError::new(
+            "sync_git_failed",
+            status.stderr,
+            "Inspect ~/.coffer/vault with Git and retry restore",
+        ));
+    }
+    if !status.stdout.trim().is_empty() {
+        return Err(SyncError::new(
+            "worktree_dirty",
+            "Uncommitted local changes must be committed or discarded before restoring history",
+            "Run Sync now or discard local edits, then retry restore",
+        ));
     }
     for (path, entry) in &plan.writes {
         write_entry(&vault, path, entry)?;

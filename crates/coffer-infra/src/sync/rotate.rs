@@ -1,14 +1,23 @@
-//! Vault master-key rotation: re-encrypt all local secrets and update metadata.
+//! Vault master-key rotation: staged secret re-encryption, local store re-sealing,
+//! metadata updates and keyshare cleanup.
 
 use std::fs;
+use std::path::Path;
 
+use base64::Engine as _;
+use coffer_domain::{KeySet, seal_bytes, verify_seal};
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::paths::CofferPaths;
 use crate::secret_store::SecretStore;
 use crate::sync::SyncError;
+use crate::sync::fs_util;
 use crate::sync::state;
+
+const POLICY_SEAL_PURPOSE: &str = "coffer-policy-seal/v1";
+const BINDINGS_SEAL_PURPOSE: &str = "coffer-secret-bindings-seal/v1";
 
 #[derive(Debug, Clone)]
 pub struct RotateOutcome {
@@ -18,52 +27,180 @@ pub struct RotateOutcome {
     pub secrets_reencrypted: usize,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct SealedEnvelope {
+    payload_b64: String,
+    hmac_b64: String,
+}
+
 pub fn generate_key() -> Zeroizing<[u8; 32]> {
     let mut key = Zeroizing::new([0u8; 32]);
     rand::rngs::OsRng.fill_bytes(key.as_mut());
     key
 }
 
-/// Re-encrypt every secret under `new_key` using the current store to read values.
+fn rotate_err(detail: impl Into<String>, next: &str) -> SyncError {
+    SyncError::new("rotate_secret_failed", detail.into(), next)
+}
+
+/// Re-encrypt every secret under `new_key` atomically. All secrets are read and
+/// decrypted first, staged ciphertexts are written under a temp directory, then
+/// `store_master_key` is committed before any live `secrets/*.enc` is replaced.
 pub fn reencrypt_secrets(
     paths: &CofferPaths,
     secrets: &SecretStore,
+    old_key: &[u8; 32],
     new_key: &[u8; 32],
 ) -> Result<usize, SyncError> {
     let names = secrets.list().map_err(|err| {
-        SyncError::new(
-            "rotate_secret_failed",
+        rotate_err(
             err.to_string(),
             "Check permissions on ~/.coffer/vault/secrets",
         )
     })?;
-    let new_store = SecretStore::new(paths.secrets_dir(), new_key).map_err(|err| {
-        SyncError::new(
-            "rotate_secret_failed",
-            err.to_string(),
-            "Retry rotating the vault key",
-        )
-    })?;
-    let mut count = 0usize;
+    let mut plaintexts: Vec<(String, Zeroizing<Vec<u8>>)> = Vec::with_capacity(names.len());
     for uri in names {
-        let name = uri.strip_prefix("secret://").unwrap_or(&uri);
-        let plaintext = secrets.get(name).map_err(|err| {
-            SyncError::new(
-                "rotate_secret_failed",
+        let name = uri.strip_prefix("secret://").unwrap_or(&uri).to_owned();
+        let plaintext = secrets.get(&name).map_err(|err| {
+            rotate_err(
                 format!("Could not read secret://{name}: {err}"),
                 "Fix unreadable secrets before rotating the vault key",
             )
         })?;
-        new_store.set(name, &plaintext).map_err(|err| {
+        plaintexts.push((name, plaintext));
+    }
+    let staging = paths
+        .secrets_dir()
+        .join(format!(".rotate-tmp-{}", state::random_id("r")));
+    fs::create_dir_all(&staging).map_err(|err| {
+        rotate_err(
+            err.to_string(),
+            "Check permissions on ~/.coffer/vault/secrets",
+        )
+    })?;
+    let mut key_committed = false;
+    let result = (|| -> Result<usize, SyncError> {
+        let staged_store = SecretStore::new(staging.clone(), new_key)
+            .map_err(|err| rotate_err(err.to_string(), "Retry rotating the vault key"))?;
+        for (name, plaintext) in &plaintexts {
+            staged_store.set(name, plaintext).map_err(|err| {
+                rotate_err(
+                    format!("Could not re-encrypt secret://{name}: {err}"),
+                    "Check permissions on ~/.coffer/vault/secrets",
+                )
+            })?;
+        }
+        crate::master_key::store_master_key(paths, new_key, Some(old_key)).map_err(|err| {
             SyncError::new(
-                "rotate_secret_failed",
-                format!("Could not re-encrypt secret://{name}: {err}"),
-                "Check permissions on ~/.coffer/vault/secrets",
+                "master_key_store_failed",
+                err.to_string(),
+                "Check Keychain access or ~/.coffer/local permissions",
             )
         })?;
-        count += 1;
+        key_committed = true;
+        for (name, _) in &plaintexts {
+            let from = staging.join(format!("{name}.enc"));
+            let to = paths.secrets_dir().join(format!("{name}.enc"));
+            fs::rename(&from, &to).map_err(|err| {
+                rotate_err(
+                    format!("Could not activate re-encrypted secret://{name}: {err}"),
+                    "Check permissions on ~/.coffer/vault/secrets",
+                )
+            })?;
+        }
+        Ok(plaintexts.len())
+    })();
+    if result.is_err() && key_committed {
+        if let Ok(restore) = SecretStore::new(paths.secrets_dir(), old_key) {
+            for (name, plaintext) in &plaintexts {
+                let _ = restore.set(name, plaintext);
+            }
+        }
+        let _ = crate::master_key::store_master_key(paths, old_key, Some(new_key));
     }
-    Ok(count)
+    let _ = fs::remove_dir_all(&staging);
+    result
+}
+
+fn reseal_file(
+    path: &Path,
+    old_keys: &KeySet,
+    new_keys: &KeySet,
+    purpose: &str,
+) -> Result<(), SyncError> {
+    let raw = fs::read_to_string(path).map_err(|err| {
+        rotate_err(
+            err.to_string(),
+            "Check permissions on ~/.coffer/local/policy",
+        )
+    })?;
+    let envelope: SealedEnvelope = serde_json::from_str(&raw).map_err(|_| {
+        rotate_err(
+            format!("{} is malformed", path.display()),
+            "Restore the local sealed policy file from backup",
+        )
+    })?;
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(envelope.payload_b64.as_bytes())
+        .map_err(|_| {
+            rotate_err(
+                format!("{} payload is malformed", path.display()),
+                "Restore the local sealed policy file from backup",
+            )
+        })?;
+    let tag = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(envelope.hmac_b64.as_bytes())
+        .map_err(|_| {
+            rotate_err(
+                format!("{} seal is malformed", path.display()),
+                "Restore the local sealed policy file from backup",
+            )
+        })?;
+    verify_seal(old_keys, purpose, &payload, &tag).map_err(|_| {
+        rotate_err(
+            format!("{} failed seal verification", path.display()),
+            "Restore the local sealed policy file from backup",
+        )
+    })?;
+    let new_tag = seal_bytes(new_keys, purpose, &payload)
+        .map_err(|err| rotate_err(err.to_string(), "Retry rotating the vault key"))?;
+    let next = SealedEnvelope {
+        payload_b64: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
+        hmac_b64: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(new_tag),
+    };
+    let text = serde_json::to_vec_pretty(&next)
+        .map_err(|err| rotate_err(err.to_string(), "Retry rotating the vault key"))?;
+    fs_util::atomic_write_mode(path, &text, Some(0o600)).map_err(|err| {
+        rotate_err(
+            err.to_string(),
+            "Check permissions on ~/.coffer/local/policy",
+        )
+    })
+}
+
+/// Re-seal local HMAC-protected policy/bindings files from `old_key` to `new_key`.
+/// Missing files are skipped; tampered or malformed files fail closed.
+pub fn reseal_local_stores(
+    paths: &CofferPaths,
+    old_key: &[u8; 32],
+    new_key: &[u8; 32],
+) -> Result<(), SyncError> {
+    let policy_dir = paths.policy_dir();
+    let old_keys = KeySet::derive(old_key)
+        .map_err(|err| rotate_err(err.to_string(), "Retry rotating the vault key"))?;
+    let new_keys = KeySet::derive(new_key)
+        .map_err(|err| rotate_err(err.to_string(), "Retry rotating the vault key"))?;
+    for (name, purpose) in [
+        ("tools.sealed.json", POLICY_SEAL_PURPOSE),
+        ("policy.sealed.json", POLICY_SEAL_PURPOSE),
+        ("bindings.sealed.json", BINDINGS_SEAL_PURPOSE),
+    ] {
+        let path = policy_dir.join(name);
+        if path.exists() {
+            reseal_file(&path, &old_keys, &new_keys, purpose)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn update_vault_fingerprint(

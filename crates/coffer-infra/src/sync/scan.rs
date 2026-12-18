@@ -102,6 +102,8 @@ fn skip_large_walk(rel: &str, name: &str) -> bool {
         || rel.starts_with(".trash/")
         || name == ".DS_Store"
         || name == "__pycache__"
+        || name == "node_modules"
+        || name == "target"
         || name.ends_with(".tmp")
         || name.ends_with(".bak")
         || name.contains(".db")
@@ -126,12 +128,17 @@ fn walk_large(
         if skip_large_walk(&rel, &name) {
             continue;
         }
-        let Ok(meta) = entry.metadata() else {
+        let Ok(file_type) = entry.file_type() else {
             continue;
         };
-        if meta.is_dir() {
+        if file_type.is_dir() {
             walk_large(root, &path, limit, allow_large, out)?;
-        } else if meta.is_file() && meta.len() > limit && !allow_large.contains(&rel) {
+        } else if file_type.is_file()
+            && let Ok(meta) = fs::symlink_metadata(&path)
+            && meta.is_file()
+            && meta.len() > limit
+            && !allow_large.contains(&rel)
+        {
             out.push(SyncExcludedFile {
                 path: rel,
                 size: meta.len(),
@@ -175,12 +182,18 @@ pub fn scan_working_tree(
         };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name == ".git" || name == ".trash" {
+            if name == ".git" || name == ".trash" || name == "node_modules" || name == "target" {
                 continue;
             }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
             let path = entry.path();
-            if path.is_dir() {
+            if file_type.is_dir() {
                 visit(root, &path, values, findings, scanned);
+                continue;
+            }
+            if !file_type.is_file() {
                 continue;
             }
             let Ok(rel) = path.strip_prefix(root) else {
@@ -221,18 +234,21 @@ pub fn vault_mtime_ns(vault: &Path) -> u128 {
         let mut max_mtime = 0u128;
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name == ".git" || name == ".trash" {
+            if name == ".git" || name == ".trash" || name == "node_modules" || name == "target" {
                 continue;
             }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
             let path = entry.path();
-            if let Ok(meta) = entry.metadata() {
-                if meta.is_dir() {
-                    max_mtime = max_mtime.max(walk(&path));
-                } else if let Ok(modified) = meta.modified() {
-                    if let Ok(duration) = modified.duration_since(std::time::UNIX_EPOCH) {
-                        max_mtime = max_mtime.max(duration.as_nanos());
-                    }
-                }
+            if file_type.is_dir() {
+                max_mtime = max_mtime.max(walk(&path));
+            } else if file_type.is_file()
+                && let Ok(meta) = fs::symlink_metadata(&path)
+                && let Ok(modified) = meta.modified()
+                && let Ok(duration) = modified.duration_since(std::time::UNIX_EPOCH)
+            {
+                max_mtime = max_mtime.max(duration.as_nanos());
             }
         }
         max_mtime
@@ -281,7 +297,7 @@ pub fn scan_history(
             break;
         }
         let Ok(line) = line else {
-            break;
+            continue;
         };
         if line.starts_with("diff --git ") {
             current_path = None;

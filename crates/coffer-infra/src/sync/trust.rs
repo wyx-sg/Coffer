@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::paths::CofferPaths;
 use crate::sync::SyncError;
+use crate::sync::fs_util;
 use crate::sync::identity::ssh_pubkey_fingerprint;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -34,7 +34,7 @@ fn read_file(paths: &CofferPaths) -> TrustedFile {
     fs::read_to_string(paths.sync_trusted_path())
         .ok()
         .and_then(|raw| toml::from_str::<TrustedFile>(&raw).ok())
-        .unwrap_or_else(|| TrustedFile {
+        .unwrap_or(TrustedFile {
             version: 1,
             machines: BTreeMap::new(),
         })
@@ -43,15 +43,7 @@ fn read_file(paths: &CofferPaths) -> TrustedFile {
 fn write_file(paths: &CofferPaths, file: &TrustedFile) -> Result<(), SyncError> {
     fs::create_dir_all(paths.sync_dir()).map_err(io_err)?;
     let text = toml::to_string_pretty(file).map_err(io_err)?;
-    let path = paths.sync_trusted_path();
-    let temp = path.with_extension("toml.tmp");
-    fs::write(&temp, text).map_err(io_err)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&temp, &path).map_err(io_err)
+    fs_util::atomic_write_string(&paths.sync_trusted_path(), &text, Some(0o600)).map_err(io_err)
 }
 
 #[must_use]
@@ -103,17 +95,14 @@ pub fn untrust_machine(paths: &CofferPaths, machine_id: &str) -> Result<(), Sync
     Ok(())
 }
 
-/// Write an `allowed_signers` file for `git log %G?` verification.
+/// Write an `allowed_signers` file for `git log %G?` verification, using ONLY
+/// keys from the local trusted registry.
 pub fn write_allowed_signers(
     paths: &CofferPaths,
     trusted: &BTreeMap<String, String>,
-    descriptors: &BTreeMap<String, super::state::MachineFile>,
 ) -> Result<std::path::PathBuf, SyncError> {
     let mut lines: BTreeMap<String, String> = BTreeMap::new();
-    for pubkey in trusted
-        .values()
-        .chain(descriptors.values().map(|m| &m.device_pubkey))
-    {
+    for pubkey in trusted.values() {
         let Some((key_type, key_data)) = key_pair(pubkey) else {
             continue;
         };
@@ -123,7 +112,7 @@ pub fn write_allowed_signers(
     let path = paths.sync_dir().join("allowed_signers");
     fs::create_dir_all(paths.sync_dir()).map_err(io_err)?;
     let content = lines.into_values().collect::<Vec<_>>().join("\n");
-    write_allowed_file(&path, &content)?;
+    fs_util::atomic_write_string(&path, &content, Some(0o600)).map_err(io_err)?;
     Ok(path)
 }
 
@@ -134,34 +123,6 @@ fn key_pair(pubkey: &str) -> Option<(&str, &str)> {
     (key_type == "ssh-ed25519" && !key_data.is_empty()).then_some((key_type, key_data))
 }
 
-fn write_allowed_file(path: &Path, content: &str) -> Result<(), SyncError> {
-    fs::write(path, content).map_err(io_err)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trusted_file_roundtrips_with_mode() {
-        let base = std::env::temp_dir().join(format!("coffer-trust-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
-        let paths = CofferPaths::new(base.clone());
-        let pubkey =
-            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
-        trust_machine(&paths, "m_test", pubkey).unwrap();
-        assert_eq!(
-            load_machines(&paths).get("m_test").map(String::as_str),
-            Some(pubkey)
-        );
-        untrust_machine(&paths, "m_test").unwrap();
-        assert!(load_machines(&paths).is_empty());
-        let _ = fs::remove_dir_all(&base);
-    }
-}
+#[path = "trust_tests.rs"]
+mod tests;

@@ -10,10 +10,15 @@ use coffer_ipc::{
 };
 
 use crate::paths::CofferPaths;
-use crate::sync::records;
+use crate::sync::records::{self, ConflictRecord};
 use crate::sync::{SyncError, git};
 
 const MAX_PREVIEW_BYTES: usize = 1_048_576;
+
+fn is_sensitive_conflict(record: &ConflictRecord) -> bool {
+    record.kind == "binary"
+        || (record.path.starts_with("secrets/") && record.path.ends_with(".enc"))
+}
 
 pub fn list(paths: &CofferPaths) -> SyncConflictListResponse {
     let vault = paths.vault_dir();
@@ -176,6 +181,13 @@ pub fn resolve(
         )
     })?;
     let choice = req.choice.trim().to_ascii_lowercase();
+    if is_sensitive_conflict(&record) && matches!(choice.as_str(), "edited" | "delete") {
+        return Err(SyncError::new(
+            "conflict_choice_unsupported",
+            "Encrypted or binary conflicts cannot be edited or deleted here",
+            "Use keep or other to resolve this conflict",
+        ));
+    }
     match choice.as_str() {
         "keep" | "edited" => {}
         "other" => {
@@ -225,6 +237,35 @@ pub fn undo(paths: &CofferPaths, id: &str) -> Result<SyncResolveResponse, SyncEr
             "Refresh the Sync page",
         )
     })?;
+    let full = safe_target(&vault, &record.path)?;
+    let stale = || {
+        SyncError::new(
+            "conflict_undo_stale",
+            "The file changed since this conflict was resolved",
+            "Review the current file and reopen the conflict manually",
+        )
+    };
+    if record.other.deleted || record.other.blob.trim().is_empty() {
+        if fs::symlink_metadata(&full).is_ok() {
+            return Err(stale());
+        }
+    } else {
+        let expected = git::cat_blob(&vault, &record.other.blob).map_err(|err| {
+            SyncError::new(
+                "sync_blob_missing",
+                format!("Conflict blob unavailable: {}", err.message()),
+                "Inspect ~/.coffer/vault with Git",
+            )
+        })?;
+        let meta = fs::symlink_metadata(&full).map_err(|_| stale())?;
+        if !meta.is_file() {
+            return Err(stale());
+        }
+        let current = fs::read(&full).map_err(|_| stale())?;
+        if current != expected {
+            return Err(stale());
+        }
+    }
     if record.kept.deleted || record.kept.blob.trim().is_empty() {
         delete_target(&vault, &record.path)?;
     } else {
@@ -260,6 +301,13 @@ pub fn export_other(
             "Refresh the Sync page",
         )
     })?;
+    if is_sensitive_conflict(&record) {
+        return Err(SyncError::new(
+            "conflict_export_unsupported",
+            "Encrypted or binary conflicts cannot be exported as text",
+            "Use keep or other to resolve this conflict",
+        ));
+    }
     let dir = paths.sync_conflict_export_dir().join(id);
     fs::create_dir_all(&dir).map_err(|err| {
         SyncError::new(
@@ -312,6 +360,13 @@ pub fn conflict_prompt(paths: &CofferPaths, id: &str) -> Result<String, SyncErro
             "Refresh the Sync page",
         )
     })?;
+    if is_sensitive_conflict(&record) {
+        return Err(SyncError::new(
+            "conflict_prompt_unsupported",
+            "Encrypted or binary conflicts do not expose a text merge prompt",
+            "Use keep or other to resolve this conflict",
+        ));
+    }
     Ok(format!(
         "Two machines changed `{}` since they last synced. The current file at ~/.coffer/vault/{} keeps the temporarily-newer version; the other version is saved as Git blob `{}` (commit `{}`). Inspect both versions, merge any desired changes into the current file, do not run git commands or touch `secrets/`, then mark the conflict resolved in Coffer Sync.",
         record.path, record.path, record.other.blob, record.other.commit

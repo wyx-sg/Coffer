@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use coffer_infra::CofferPaths;
 use coffer_infra::sync::{round, scan, state};
 use coffer_ipc::SyncRunRequest;
 
@@ -35,6 +36,18 @@ pub fn spawn(state: &Arc<DaemonState>) {
     });
 }
 
+async fn load_state_blocking(paths: CofferPaths) -> state::SyncLocalState {
+    tokio::task::spawn_blocking(move || state::load_state(&paths))
+        .await
+        .unwrap_or_default()
+}
+
+async fn vault_mtime_blocking(paths: CofferPaths) -> u128 {
+    tokio::task::spawn_blocking(move || scan::vault_mtime_ns(&paths.vault_dir()))
+        .await
+        .unwrap_or(0)
+}
+
 async fn run_loop(state: Arc<DaemonState>) {
     let mut ticker = tokio::time::interval(Duration::from_secs(TICK_SECONDS));
     let paths = state.paths.clone();
@@ -43,7 +56,7 @@ async fn run_loop(state: Arc<DaemonState>) {
     let mut last_auto_run = state::now_epoch();
     loop {
         ticker.tick().await;
-        let local = state::load_state(&paths);
+        let local = load_state_blocking(paths.clone()).await;
         let now = state::now_epoch();
         let active = local
             .remote
@@ -52,12 +65,12 @@ async fn run_loop(state: Arc<DaemonState>) {
             && local.auto_sync
             && !paused_now(&local, now);
         if !active {
-            last_mtime = scan::vault_mtime_ns(&paths.vault_dir());
+            last_mtime = vault_mtime_blocking(paths.clone()).await;
             last_change_at = 0;
             last_auto_run = now;
             continue;
         }
-        let current_mtime = scan::vault_mtime_ns(&paths.vault_dir());
+        let current_mtime = vault_mtime_blocking(paths.clone()).await;
         if current_mtime != last_mtime {
             last_mtime = current_mtime;
             last_change_at = now;
@@ -95,6 +108,6 @@ async fn run_loop(state: Arc<DaemonState>) {
         }
         last_change_at = 0;
         last_auto_run = state::now_epoch();
-        last_mtime = scan::vault_mtime_ns(&paths.vault_dir());
+        last_mtime = vault_mtime_blocking(paths.clone()).await;
     }
 }

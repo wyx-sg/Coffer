@@ -110,31 +110,6 @@ pub fn action(
     })
 }
 
-fn extract_toml_string_value(line: &str) -> Option<(String, char, String)> {
-    let trimmed = line.trim_end_matches(['\r', '\n']);
-    let eq = trimmed.find('=')?;
-    let (left, right) = trimmed.split_at(eq);
-    let after = right.strip_prefix('=')?.trim();
-    let quote = after.chars().next()?;
-    if quote != '"' && quote != '\'' {
-        return None;
-    }
-    let inner = after.strip_prefix(quote)?;
-    let end = inner.find(quote)?;
-    let value = inner.get(..end)?.to_owned();
-    let rest = inner.get(end + quote.len_utf8()..).unwrap_or("");
-    Some((
-        format!("{left}="),
-        quote,
-        format!(
-            "{value}{}|{rest}",
-            after
-                .get(..after.len() - inner.len() - quote.len_utf8())
-                .unwrap_or("")
-        ),
-    ))
-}
-
 fn replace_line_value(line: &str, secret_uri: &str) -> Option<String> {
     let trimmed = line.trim_end_matches(['\r', '\n']);
     let newline = line.get(trimmed.len()..).unwrap_or("");
@@ -211,6 +186,15 @@ pub fn move_to_secret(
     let content = fs::read_to_string(&full).map_err(|err| {
         SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
     })?;
+    if let Some(expected) = hold.blob.as_deref().filter(|value| !value.is_empty())
+        && records::content_hash_hex(content.as_bytes()) != expected
+    {
+        return Err(SyncError::new(
+            "hold_stale",
+            "The held file changed since the plaintext hold was created",
+            "Run Sync scan again or resolve the plaintext secret manually",
+        ));
+    }
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
     let line_no = hold.line.unwrap_or(1) as usize;
     let Some(line) = line_no.checked_sub(1).and_then(|idx| lines.get(idx)) else {
@@ -220,7 +204,6 @@ pub fn move_to_secret(
             "Open the file and resolve the plaintext secret manually",
         ));
     };
-    let _ = extract_toml_string_value(line);
     let value = {
         let trimmed = line.trim_end_matches(['\r', '\n']);
         let eq = trimmed.find('=').ok_or_else(|| {
@@ -244,6 +227,13 @@ pub fn move_to_secret(
         ));
     }
     let uri = format!("secret://{}", secret_name.trim());
+    let Some(replaced) = replace_line_value(line, &uri) else {
+        return Err(SyncError::new(
+            "move_to_secret_unsupported",
+            "Held line is not a simple quoted TOML assignment",
+            "Replace the literal value with secret:// manually",
+        ));
+    };
     secrets
         .set(secret_name.trim(), value.as_bytes())
         .map_err(|err| {
@@ -253,13 +243,6 @@ pub fn move_to_secret(
                 "Use ASCII letters, digits, '-', '_' or '.' for the secret name",
             )
         })?;
-    let Some(replaced) = replace_line_value(line, &uri) else {
-        return Err(SyncError::new(
-            "move_to_secret_unsupported",
-            "Held line is not a simple quoted TOML assignment",
-            "Replace the literal value with secret:// manually",
-        ));
-    };
     let mut updated = String::new();
     for (idx, current) in lines.iter().enumerate() {
         if idx + 1 == line_no {

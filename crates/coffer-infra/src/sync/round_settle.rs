@@ -52,9 +52,9 @@ fn ensure_origin(vault: &Path, remote: &str) -> Result<(), SyncError> {
         return Ok(());
     }
     let result = if current.success {
-        git::run_allow_fail(vault, &["remote", "set-url", "origin", remote])
+        git::run_allow_fail(vault, &["remote", "set-url", "origin", "--", remote])
     } else {
-        git::run_allow_fail(vault, &["remote", "add", "origin", remote])
+        git::run_allow_fail(vault, &["remote", "add", "origin", "--", remote])
     }
     .map_err(git_err)?;
     if result.success {
@@ -184,27 +184,6 @@ fn upsert_round_hold(
     Ok(())
 }
 
-fn unstage_secret_changes(
-    vault: &Path,
-    base: &BTreeMap<String, TreeEntry>,
-    staged: &BTreeMap<String, TreeEntry>,
-) -> Result<(), SyncError> {
-    let mut paths = Vec::new();
-    for (path, entry) in staged {
-        if !path.starts_with("secrets/") {
-            continue;
-        }
-        let unchanged = base
-            .get(path)
-            .map(|old| old.sha == entry.sha)
-            .unwrap_or(false);
-        if !unchanged {
-            paths.push(path.clone());
-        }
-    }
-    git::unstage_paths(vault, &paths).map_err(git_err)
-}
-
 /// Stage changes, enforce plaintext and deletion protections, then commit L.
 pub fn settle_and_commit(
     paths: &CofferPaths,
@@ -234,7 +213,7 @@ pub fn settle_and_commit(
     git::add_all_excluding(&vault, &large_paths).map_err(git_err)?;
     let mut staged = git::staged_entries(&vault).map_err(git_err)?;
     if pre.key_state == "differs" {
-        unstage_secret_changes(&vault, &base_entries, &staged)?;
+        crate::sync::round_settle_secrets::unstage_secret_changes(&vault, &base_entries, &staged)?;
         staged = git::staged_entries(&vault).map_err(git_err)?;
     }
     let mut holds_created = 0usize;

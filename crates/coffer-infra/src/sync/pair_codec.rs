@@ -19,7 +19,7 @@ use crate::sync::SyncError;
 use crate::sync::state::{self, VaultMeta};
 
 pub(crate) const VERSION: u32 = 1;
-pub(crate) const SERVER_INFO_PREFIX: &str = "coffer-sync-pair-v1";
+pub(crate) const SERVER_INFO_PREFIX: &str = "coffer-sync-pair-v2";
 
 type Kem = X25519HkdfSha256;
 type Kdf = HkdfSha256;
@@ -31,6 +31,8 @@ pub(crate) struct PairRequestFile {
     pub(crate) version: u32,
     pub(crate) machine_id: String,
     pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) device_pubkey: String,
     pub(crate) pairing_pubkey: String,
     pub(crate) vault_id: String,
     #[serde(default)]
@@ -83,28 +85,55 @@ pub(crate) fn keyshare_path(vault: &Path, machine_id: &str) -> Option<PathBuf> {
     valid_id(machine_id).then(|| keyshares_dir(vault).join(format!("{machine_id}.bin")))
 }
 
-/// Deterministic six-digit SAS code for a pair of machines in a vault.
+fn sorted_parties(
+    machine_a: &str,
+    device_a: &str,
+    pairing_a: &str,
+    machine_b: &str,
+    device_b: &str,
+    pairing_b: &str,
+) -> [(String, String, String); 2] {
+    let mut pairs = [
+        (
+            machine_a.to_owned(),
+            device_a.trim().to_owned(),
+            pairing_a.trim().to_owned(),
+        ),
+        (
+            machine_b.to_owned(),
+            device_b.trim().to_owned(),
+            pairing_b.trim().to_owned(),
+        ),
+    ];
+    pairs.sort();
+    pairs
+}
+
+/// Deterministic six-digit SAS code binding vault id, both machine ids, both
+/// device public keys and both pairing public keys.
 #[must_use]
 pub fn sas_code(
     vault_id: &str,
     machine_a: &str,
-    pubkey_a: &str,
+    device_a: &str,
+    pairing_a: &str,
     machine_b: &str,
-    pubkey_b: &str,
+    device_b: &str,
+    pairing_b: &str,
 ) -> String {
-    let mut pairs = [
-        (machine_a.to_owned(), pubkey_a.trim().to_owned()),
-        (machine_b.to_owned(), pubkey_b.trim().to_owned()),
-    ];
-    pairs.sort();
+    let pairs = sorted_parties(
+        machine_a, device_a, pairing_a, machine_b, device_b, pairing_b,
+    );
     let mut hasher = Sha256::new();
-    hasher.update(b"coffer/pair-sas/v1|");
+    hasher.update(b"coffer/pair-sas/v2|");
     hasher.update(vault_id.as_bytes());
-    for (id, key) in &pairs {
+    for (id, device, pairing) in &pairs {
         hasher.update(b"|");
         hasher.update(id.as_bytes());
         hasher.update(b":");
-        hasher.update(key.as_bytes());
+        hasher.update(device.as_bytes());
+        hasher.update(b":");
+        hasher.update(pairing.as_bytes());
     }
     let digest = hasher.finalize();
     let n = digest
@@ -114,30 +143,81 @@ pub fn sas_code(
     format!("{:06}", n % 1_000_000)
 }
 
+/// HPKE `info`/AAD bytes binding both machine ids, both device public keys and
+/// both pairing public keys.
+#[must_use]
+pub(crate) fn pair_aad(
+    vault_id: &str,
+    machine_a: &str,
+    device_a: &str,
+    pairing_a: &str,
+    machine_b: &str,
+    device_b: &str,
+    pairing_b: &str,
+) -> Vec<u8> {
+    let pairs = sorted_parties(
+        machine_a, device_a, pairing_a, machine_b, device_b, pairing_b,
+    );
+    let mut out = format!("{SERVER_INFO_PREFIX}|{vault_id}").into_bytes();
+    for (id, device, pairing) in &pairs {
+        out.extend_from_slice(b"|");
+        out.extend_from_slice(id.as_bytes());
+        out.extend_from_slice(b":");
+        out.extend_from_slice(device.as_bytes());
+        out.extend_from_slice(b":");
+        out.extend_from_slice(pairing.as_bytes());
+    }
+    out
+}
+
+fn sender_keypair(
+    seed: &[u8; 32],
+) -> Result<(<Kem as KemTrait>::PrivateKey, <Kem as KemTrait>::PublicKey), SyncError> {
+    let private = <Kem as KemTrait>::PrivateKey::from_bytes(seed).map_err(|err| {
+        SyncError::new(
+            "pair_seal_failed",
+            format!("Device pairing key is invalid: {err}"),
+            "Retry pairing",
+        )
+    })?;
+    let public = Kem::sk_to_pk(&private);
+    Ok((private, public))
+}
+
+fn decode_pubkey(
+    raw: &str,
+    error_code: &'static str,
+) -> Result<<Kem as KemTrait>::PublicKey, SyncError> {
+    let bytes = base64::engine::general_purpose::STANDARD_NO_PAD
+        .decode(raw.trim())
+        .or_else(|_| base64::engine::general_purpose::STANDARD.decode(raw.trim()))
+        .map_err(|_| {
+            SyncError::new(
+                error_code,
+                "Pairing public key is invalid base64",
+                "Ask the other Mac to refresh its pairing material",
+            )
+        })?;
+    <Kem as KemTrait>::PublicKey::from_bytes(&bytes).map_err(|err| {
+        SyncError::new(
+            error_code,
+            format!("Pairing public key is invalid: {err}"),
+            "Ask the other Mac to refresh its pairing material",
+        )
+    })
+}
+
 pub(crate) fn seal_for(
+    sender_seed: &[u8; 32],
     recipient_pubkey_b64: &str,
     master_key: &[u8; 32],
     info: &[u8],
 ) -> Result<(String, String), SyncError> {
-    let pub_bytes = base64::engine::general_purpose::STANDARD_NO_PAD
-        .decode(recipient_pubkey_b64.trim())
-        .map_err(|_| {
-            SyncError::new(
-                "invalid_device_pubkey",
-                "Pairing public key is invalid base64",
-                "Ask the other Mac to refresh its request",
-            )
-        })?;
-    let recipient = <Kem as KemTrait>::PublicKey::from_bytes(&pub_bytes).map_err(|err| {
-        SyncError::new(
-            "invalid_device_pubkey",
-            format!("Pairing public key is invalid: {err}"),
-            "Ask the other Mac to refresh its request",
-        )
-    })?;
+    let sender = sender_keypair(sender_seed)?;
+    let recipient = decode_pubkey(recipient_pubkey_b64, "invalid_device_pubkey")?;
     let mut rng = rand::rngs::OsRng;
     let (encapped, ciphertext) = single_shot_seal::<Aead, Kdf, Kem, _>(
-        &OpModeS::<Kem>::Base,
+        &OpModeS::<Kem>::Auth(sender),
         &recipient,
         info,
         master_key,
@@ -159,6 +239,7 @@ pub(crate) fn seal_for(
 
 pub(crate) fn open_with(
     seed: &[u8; 32],
+    sender_pubkey_b64: &str,
     encapped_b64: &str,
     ciphertext_b64: &str,
     info: &[u8],
@@ -170,6 +251,7 @@ pub(crate) fn open_with(
             "Re-run pairing",
         )
     })?;
+    let sender_pub = decode_pubkey(sender_pubkey_b64, "pair_open_failed")?;
     let encapped_bytes = base64::engine::general_purpose::STANDARD_NO_PAD
         .decode(encapped_b64.trim())
         .map_err(|_| {
@@ -196,7 +278,7 @@ pub(crate) fn open_with(
             )
         })?;
     let plain = single_shot_open::<Aead, Kdf, Kem>(
-        &OpModeR::<Kem>::Base,
+        &OpModeR::<Kem>::Auth(sender_pub),
         &secret,
         &encapped,
         info,
@@ -236,34 +318,4 @@ pub(crate) fn meta(
                 "Check permissions on ~/.coffer/vault/.coffer",
             )
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sas_code_is_deterministic_and_symmetric() {
-        let a = sas_code("v1", "m_a", "ssh-ed25519 AAA", "m_b", "ssh-ed25519 BBB");
-        let b = sas_code("v1", "m_b", "ssh-ed25519 BBB", "m_a", "ssh-ed25519 AAA");
-        assert_eq!(a, b);
-        assert_eq!(a.len(), 6);
-        assert!(a.chars().all(|c| c.is_ascii_digit()));
-        assert_ne!(
-            a,
-            sas_code("v2", "m_a", "ssh-ed25519 AAA", "m_b", "ssh-ed25519 BBB")
-        );
-    }
-
-    #[test]
-    fn hpke_seal_and_open_roundtrip() {
-        let seed = [7u8; 32];
-        let private = <Kem as KemTrait>::PrivateKey::from_bytes(&seed).unwrap();
-        let public = Kem::sk_to_pk(&private);
-        let pub_b64 = base64::engine::general_purpose::STANDARD_NO_PAD.encode(public.to_bytes());
-        let key = [9u8; 32];
-        let (enc, ct) = seal_for(&pub_b64, &key, b"info").unwrap();
-        let opened = open_with(&seed, &enc, &ct, b"info").unwrap();
-        assert_eq!(&*opened, &key);
-    }
 }

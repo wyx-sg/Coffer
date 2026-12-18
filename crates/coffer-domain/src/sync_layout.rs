@@ -1,5 +1,7 @@
 //! Sync layout constants and pure path/content classification helpers.
 
+use std::path::{Component, Path};
+
 pub const SUPPORTED_VAULT_FORMAT: i64 = 2;
 pub const DEFAULT_MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
 
@@ -69,32 +71,134 @@ fn authority_has_userinfo(url: &str) -> Option<(String, String)> {
     ))
 }
 
-/// Validate a Git remote URL: non-empty, no control/whitespace, and no
-/// embedded credentials (`user:token@` or `https://token@`).
+/// Validate a Git remote URL. Only `https://`, `ssh://`, scp-style
+/// `user@host:path`, and absolute local paths are accepted. Leading `-`,
+/// remote-helper schemes (`ext::`, `fd::`), embedded credentials, control
+/// characters and whitespace are rejected.
 pub fn validate_remote_url(raw: &str) -> Result<(), String> {
-    let trimmed = raw.trim();
+    let trimmed = raw;
     if trimmed.is_empty() {
         return Err("remote URL must not be empty".to_owned());
     }
     if trimmed.len() > 2048 || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("remote URL contains invalid whitespace or control characters".to_owned());
     }
-    if let Some((scheme, parts)) = authority_has_userinfo(trimmed) {
-        let (userinfo, _host) = parts.split_once('|').unwrap_or(("", ""));
-        if matches!(scheme.as_str(), "http" | "https" | "git") || userinfo.contains(':') {
+    if trimmed.starts_with('-') {
+        return Err("remote URL must not start with '-'".to_owned());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("ext::") || lower.starts_with("fd::") || lower.contains("::") {
+        return Err("remote URL must not use a Git remote helper".to_owned());
+    }
+    if let Some((scheme, rest)) = trimmed.split_once("://") {
+        let scheme_lower = scheme.to_ascii_lowercase();
+        if scheme_lower != "https" && scheme_lower != "ssh" {
+            return Err("remote URL must use https:// or ssh://".to_owned());
+        }
+        if rest.is_empty() || rest.starts_with('/') {
+            return Err("remote URL host must not be empty".to_owned());
+        }
+        if let Some((scheme, parts)) = authority_has_userinfo(trimmed) {
+            let (userinfo, _host) = parts.split_once('|').unwrap_or(("", ""));
+            if matches!(scheme.as_str(), "http" | "https" | "git") || userinfo.contains(':') {
+                return Err(
+                    "remote URL must not contain credentials (user:token@); use SSH or git credential helper"
+                        .to_owned(),
+                );
+            }
+        }
+        return Ok(());
+    }
+    if trimmed.starts_with('/') {
+        if Path::new(trimmed)
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err("remote path must not contain '..'".to_owned());
+        }
+        return Ok(());
+    }
+    // scp-style `user@host:path`: reject credential-like forms.
+    if let Some((user, rest)) = trimmed.split_once('@') {
+        let Some((host, path)) = rest.split_once(':') else {
             return Err(
-                "remote URL must not contain credentials (user:token@); use SSH or git credential helper"
+                "remote URL must be https://, ssh://, user@host:path or an absolute path"
                     .to_owned(),
             );
+        };
+        let user_ok = !user.is_empty()
+            && !user.contains('/')
+            && !user.contains(':')
+            && !user.starts_with('-');
+        let host_ok = !host.is_empty() && !host.starts_with('-') && !host.contains('/');
+        let path_ok = !path.is_empty() && !path.starts_with('-');
+        if user_ok && host_ok && path_ok {
+            return Ok(());
+        }
+        return Err("remote URL must not contain credentials; use SSH key auth".to_owned());
+    }
+    Err("remote URL must be https://, ssh://, user@host:path or an absolute path".to_owned())
+}
+
+/// Validate a branch name used in Git refspecs.
+pub fn validate_branch_name(raw: &str) -> Result<(), String> {
+    let trimmed = raw;
+    if trimmed.is_empty() || trimmed.len() > 255 {
+        return Err("branch name must not be empty".to_owned());
+    }
+    if trimmed.starts_with('-') || trimmed.starts_with(':') || trimmed.contains("..") {
+        return Err("branch name contains an unsafe prefix or sequence".to_owned());
+    }
+    if trimmed.chars().any(|c| {
+        c.is_control() || c.is_whitespace() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+    }) {
+        return Err("branch name contains invalid characters".to_owned());
+    }
+    if trimmed.contains("//")
+        || trimmed.contains("@{")
+        || trimmed.starts_with('/')
+        || trimmed.ends_with('/')
+        || trimmed.ends_with('.')
+        || trimmed.ends_with(".lock")
+    {
+        return Err("branch name is malformed".to_owned());
+    }
+    Ok(())
+}
+
+/// Validate a symlink target for a link stored at `link_rel` so it cannot be
+/// absolute or escape the vault root with `..` components.
+pub fn validate_symlink_target(link_rel: &str, target: &str) -> Result<(), String> {
+    if target.is_empty() {
+        return Err("symlink target must not be empty".to_owned());
+    }
+    if target.chars().any(|c| c.is_control()) {
+        return Err("symlink target contains control characters".to_owned());
+    }
+    let target_path = Path::new(target);
+    if target_path.is_absolute() {
+        return Err("symlink target must be relative".to_owned());
+    }
+    let mut stack: Vec<String> = Vec::new();
+    if let Some(parent) = Path::new(link_rel).parent() {
+        for comp in parent.components() {
+            match comp {
+                Component::Normal(part) => stack.push(part.to_string_lossy().into_owned()),
+                Component::CurDir => {}
+                _ => return Err("unsafe symlink path".to_owned()),
+            }
         }
     }
-    if !trimmed.contains("://") {
-        // scp-style `user@host:path`: reject `user:pass@host:path` patterns.
-        if let Some((before_slash, after_at)) = trimmed.split_once('@') {
-            let user_part = before_slash.split('/').next_back().unwrap_or(before_slash);
-            if user_part.contains(':') || after_at.trim().is_empty() {
-                return Err("remote URL must not contain credentials; use SSH key auth".to_owned());
+    for comp in target_path.components() {
+        match comp {
+            Component::Normal(part) => stack.push(part.to_string_lossy().into_owned()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if stack.pop().is_none() {
+                    return Err("symlink target escapes the vault".to_owned());
+                }
             }
+            _ => return Err("symlink target must be relative".to_owned()),
         }
     }
     Ok(())
@@ -122,35 +226,5 @@ pub fn display_remote_url(raw: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn areas_sizes_and_binary_probe() {
-        assert_eq!(area_of("knowledge/acct/a.md"), "knowledge");
-        assert_eq!(area_of("mcp.toml"), "root-config");
-        assert_eq!(area_of(".coffer/conflicts/c.toml"), "metadata");
-        assert_eq!(parse_size_bytes("10MB"), Some(10 * 1024 * 1024));
-        assert_eq!(parse_size_bytes("512 kb"), Some(512 * 1024));
-        assert_eq!(parse_size_bytes("oops"), None);
-        assert!(is_binary_bytes(b"abc\0def"));
-        assert!(!is_binary_bytes(b"plain text"));
-    }
-
-    #[test]
-    fn validates_and_displays_remote_urls() {
-        assert!(validate_remote_url("git@github.com:me/vault.git").is_ok());
-        assert!(validate_remote_url("ssh://git@host/me/vault.git").is_ok());
-        assert!(validate_remote_url("https://user:token@github.com/me/vault.git").is_err());
-        assert!(validate_remote_url("https://ghp_secret@github.com/me/vault.git").is_err());
-        assert!(validate_remote_url("").is_err());
-        assert_eq!(
-            display_remote_url("https://user:token@github.com/me/vault.git"),
-            "https://github.com/me/vault.git"
-        );
-        assert_eq!(
-            display_remote_url("git@github.com:me/vault.git"),
-            "github.com/me/vault.git"
-        );
-    }
-}
+#[path = "sync_layout_tests.rs"]
+mod tests;

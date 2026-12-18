@@ -4,12 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use coffer_domain::sync_conflict::{SyncSide, classify_conflict, pick_newer};
-use coffer_domain::sync_layout::is_binary_bytes;
-use coffer_ipc::SyncConflictSide;
+use coffer_domain::sync_toml_merge::is_structured_merge_path;
 
 use crate::sync::SyncError;
 use crate::sync::git::{self, TreeEntry};
 use crate::sync::records::{self, ConflictRecord};
+use crate::sync::round_merge_support::{
+    blobs_look_binary, conflict_file_override, find_invalid_toml, resolve_invalid_toml, side_info,
+};
 use crate::sync::round_settle::git_err;
 use crate::sync::round_toml_merge;
 
@@ -18,52 +20,6 @@ pub struct MergeOutcome {
     pub need_push: bool,
     pub apply_needed: bool,
     pub conflicts: Vec<ConflictRecord>,
-}
-
-fn side_info(vault: &Path, rev: &str, path: &str, entry: Option<&TreeEntry>) -> SyncConflictSide {
-    let (at, machine, commit) = match git::last_change(vault, rev, path) {
-        Some((at, machine, commit)) => (at, machine, commit),
-        None => (0, String::new(), rev.to_owned()),
-    };
-    SyncConflictSide {
-        machine,
-        commit,
-        blob: entry.map(|e| e.sha.clone()).unwrap_or_default(),
-        at,
-        deleted: entry.is_none(),
-    }
-}
-
-fn blobs_look_binary(vault: &Path, left: Option<&TreeEntry>, right: Option<&TreeEntry>) -> bool {
-    for entry in [left, right].into_iter().flatten() {
-        if let Ok(bytes) = git::cat_blob(vault, &entry.sha) {
-            if is_binary_bytes(&bytes) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn conflict_file_override(
-    vault: &Path,
-    record: &ConflictRecord,
-    overrides: &mut BTreeMap<String, Option<TreeEntry>>,
-) -> Result<(), SyncError> {
-    let content = toml::to_string(record).map_err(|err| {
-        SyncError::new("sync_conflict_record_failed", err.to_string(), "Retry sync")
-    })?;
-    let sha = git::hash_object(vault, content.as_bytes()).map_err(git_err)?;
-    let path = format!(".coffer/conflicts/{}.toml", record.id);
-    overrides.insert(
-        path.clone(),
-        Some(TreeEntry {
-            mode: "100644".to_owned(),
-            sha,
-            path,
-        }),
-    );
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -147,79 +103,6 @@ fn resolve_one_conflict(
     Ok(())
 }
 
-fn find_invalid_toml(
-    vault: &Path,
-    tree: &str,
-    protected: &BTreeSet<String>,
-) -> Result<Option<String>, SyncError> {
-    let entries = git::ls_tree(vault, tree).map_err(git_err)?;
-    for entry in entries {
-        if !entry.path.ends_with(".toml") || protected.contains(&entry.path) {
-            continue;
-        }
-        let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
-        let text = String::from_utf8_lossy(&bytes);
-        if toml::from_str::<toml::Value>(&text).is_err() {
-            return Ok(Some(entry.path));
-        }
-    }
-    Ok(None)
-}
-
-fn resolve_invalid_toml(
-    vault: &Path,
-    left: &str,
-    right: &str,
-    path: &str,
-    round_id: &str,
-    overrides: &mut BTreeMap<String, Option<TreeEntry>>,
-    conflicts: &mut Vec<ConflictRecord>,
-) -> Result<(), SyncError> {
-    let left_entry = git::ls_tree_path(vault, left, path).map_err(git_err)?;
-    let right_entry = git::ls_tree_path(vault, right, path).map_err(git_err)?;
-    let left_side = side_info(vault, left, path, left_entry.as_ref());
-    let right_side = side_info(vault, right, path, right_entry.as_ref());
-    let valid_entry = |entry: &Option<TreeEntry>| -> bool {
-        match entry {
-            None => true,
-            Some(entry) => git::cat_blob(vault, &entry.sha).is_ok_and(|bytes| {
-                toml::from_str::<toml::Value>(&String::from_utf8_lossy(&bytes)).is_ok()
-            }),
-        }
-    };
-    let left_valid = valid_entry(&left_entry);
-    let right_valid = valid_entry(&right_entry);
-    let left_wins = if left_valid != right_valid {
-        left_valid
-    } else {
-        pick_newer(
-            left_side.at,
-            &left_side.machine,
-            &left_side.commit,
-            right_side.at,
-            &right_side.machine,
-            &right_side.commit,
-        ) == SyncSide::Left
-    };
-    let (kept_side, other_side, kept_entry) = if left_wins {
-        (left_side, right_side, left_entry)
-    } else {
-        (right_side, left_side, right_entry)
-    };
-    overrides.insert(path.to_owned(), kept_entry);
-    let record = records::create_conflict_record(
-        path,
-        "invalid_merge",
-        kept_side,
-        other_side,
-        None,
-        round_id,
-    );
-    conflict_file_override(vault, &record, overrides)?;
-    conflicts.push(record);
-    Ok(())
-}
-
 #[allow(clippy::too_many_arguments)]
 fn build_merge_commit(
     vault: &Path,
@@ -251,31 +134,59 @@ fn build_merge_commit(
             "Inspect ~/.coffer/vault with Git",
         ));
     }
-    let mut paths = conflict_paths.to_vec();
+    let left_changed: BTreeSet<String> = git::diff_names_between(vault, &base, left)
+        .map_err(git_err)?
+        .into_iter()
+        .collect();
+    let right_changed: BTreeSet<String> = git::diff_names_between(vault, &base, right)
+        .map_err(git_err)?
+        .into_iter()
+        .collect();
+    let mut merge_modified_toml: BTreeSet<String> = BTreeSet::new();
+    for path in left_changed.iter().chain(right_changed.iter()) {
+        if path.ends_with(".toml") {
+            merge_modified_toml.insert(path.clone());
+        }
+    }
+    let mut pending: Vec<String> = conflict_paths.to_vec();
+    for path in left_changed.intersection(&right_changed) {
+        if is_structured_merge_path(path) && !pending.contains(path) {
+            pending.push(path.clone());
+        }
+    }
     let mut tree = base_merge_tree.to_owned();
-    for _ in 0..4 {
-        for path in &paths {
-            resolve_one_conflict(
-                vault,
-                &base,
-                left,
-                right,
-                path,
-                round_id,
-                &mut overrides,
-                &mut conflicts,
-            )?;
-            protected.insert(path.clone());
+    let mut tree_dirty = false;
+    for round_index in 0..8 {
+        if !pending.is_empty() {
+            tree_dirty = true;
+            let current_paths = std::mem::take(&mut pending);
+            for path in &current_paths {
+                resolve_one_conflict(
+                    vault,
+                    &base,
+                    left,
+                    right,
+                    path,
+                    round_id,
+                    &mut overrides,
+                    &mut conflicts,
+                )?;
+                protected.insert(path.clone());
+            }
         }
         for record in &conflicts {
             protected.insert(record.path.clone());
             protected.insert(format!(".coffer/conflicts/{}.toml", record.id));
         }
-        tree = git::write_tree_with_overrides(vault, &tree, &overrides).map_err(git_err)?;
-        let invalid = find_invalid_toml(vault, &tree, &protected)?;
+        if tree_dirty || round_index == 0 {
+            tree = git::write_tree_with_overrides(vault, &tree, &overrides).map_err(git_err)?;
+            tree_dirty = false;
+        }
+        let invalid = find_invalid_toml(vault, &tree, &protected, &merge_modified_toml)?;
         let Some(path) = invalid else {
             break;
         };
+        let before = conflicts.len();
         resolve_invalid_toml(
             vault,
             left,
@@ -285,10 +196,14 @@ fn build_merge_commit(
             &mut overrides,
             &mut conflicts,
         )?;
-        if let Some(last) = conflicts.last() {
-            protected.insert(format!(".coffer/conflicts/{}.toml", last.id));
+        for record in conflicts.iter().skip(before) {
+            protected.insert(record.path.clone());
+            protected.insert(format!(".coffer/conflicts/{}.toml", record.id));
         }
-        paths.clear();
+        tree_dirty = true;
+    }
+    if tree_dirty {
+        tree = git::write_tree_with_overrides(vault, &tree, &overrides).map_err(git_err)?;
     }
     let mut message = format!(
         "chore(sync): merge remote changes\n\nCoffer-Machine: {machine_id}\nCoffer-Round: {round_id}\nCoffer-Actor: {actor}"

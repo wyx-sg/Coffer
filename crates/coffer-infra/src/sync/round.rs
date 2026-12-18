@@ -234,19 +234,26 @@ pub fn run_round(
     round.conflicts_new = result.conflicts_new;
     round.result_commit = Some(result.result_commit.clone());
     round.pushed = result.pushed;
-    state.last_seen_remote_tip = Some(result.result_commit.clone());
-    state.last_synced_at = Some(state::now_epoch());
-    state.consecutive_failures = 0;
-    state.last_error_code = None;
-    state.last_error_detail = None;
-    state.behind = 0;
-    state.deletion_allow_outbound.clear();
-    state.deletion_allow_inbound.clear();
-    state.keep_local_inbound.clear();
+    let apply_deferred = result.apply_deferred;
+    if !apply_deferred {
+        state.last_seen_remote_tip = Some(result.result_commit.clone());
+        state.last_synced_at = Some(state::now_epoch());
+        state.consecutive_failures = 0;
+        state.last_error_code = None;
+        state.last_error_detail = None;
+        state.behind = 0;
+        state.deletion_allow_outbound.clear();
+        state.deletion_allow_inbound.clear();
+        state.keep_local_inbound.clear();
+    }
     if files_in > 0 || round.files_out > 0 {
         update_machine_timestamp(paths, &state, &pre);
     }
-    round.status = "ok".to_owned();
+    round.status = if apply_deferred {
+        "deferred".to_owned()
+    } else {
+        "ok".to_owned()
+    };
     let mut detail = if files_in == 0 && round.files_out == 0 && !result.pushed {
         "Already up to date".to_owned()
     } else {
@@ -262,7 +269,7 @@ pub fn run_round(
         detail.push_str(&apply_detail);
     }
     round.detail = detail;
-    let ok = true;
+    let ok = !apply_deferred;
     finish_round(
         paths,
         &mut state,

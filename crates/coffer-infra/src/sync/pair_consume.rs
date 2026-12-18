@@ -1,0 +1,128 @@
+//! Consuming a locally-addressed pairing keyshare and cleaning local pairing files.
+
+use std::fs;
+
+use zeroize::Zeroizing;
+
+use crate::paths::CofferPaths;
+use crate::sync::SyncError;
+use crate::sync::identity;
+use crate::sync::pair_codec::{
+    KeyshareFile, io_err, keyshare_path, meta, open_with, pair_aad, request_path, sas_code,
+    valid_id,
+};
+use crate::sync::pair_support::verified_sender;
+use crate::sync::state;
+
+pub type ConsumedKey = (Zeroizing<[u8; 32]>, String);
+
+/// Check for a keyshare addressed to this Mac and decrypt it.
+pub fn consume_own_keyshare(
+    paths: &CofferPaths,
+    local_key_fingerprint: &str,
+) -> Result<Option<ConsumedKey>, SyncError> {
+    let vault = paths.vault_dir();
+    let identity = identity::ensure_identity(paths)?;
+    let local_state = state::load_state(paths);
+    if !valid_id(&local_state.machine_id) {
+        return Ok(None);
+    }
+    let Some(path) = keyshare_path(&vault, &local_state.machine_id) else {
+        return Ok(None);
+    };
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let raw = fs::read_to_string(&path).map_err(io_err)?;
+    let keyshare: KeyshareFile = serde_json::from_str(&raw).map_err(|err| {
+        SyncError::new(
+            "pair_keyshare_invalid",
+            format!("Vault keyshare is malformed: {err}"),
+            "Ask the other Mac to approve pairing again",
+        )
+    })?;
+    let meta = meta(paths, local_key_fingerprint)?;
+    if keyshare.machine_id != local_state.machine_id || keyshare.request_id != keyshare.machine_id {
+        return Err(SyncError::new(
+            "pair_keyshare_mismatch",
+            "Vault keyshare is addressed to a different machine",
+            "Refresh the Sync page",
+        ));
+    }
+    if keyshare.vault_id != meta.vault_id {
+        return Err(SyncError::new(
+            "vault_id_mismatch",
+            "Vault keyshare belongs to a different vault",
+            "Refresh the Sync page",
+        ));
+    }
+    if keyshare.from_machine == local_state.machine_id {
+        return Err(SyncError::new(
+            "pair_keyshare_invalid",
+            "Vault keyshare claims to come from this same machine",
+            "Ask the other Mac to approve pairing again",
+        ));
+    }
+    let sender = verified_sender(&vault, paths, &keyshare.from_machine)?;
+    let expected_code = sas_code(
+        &meta.vault_id,
+        &keyshare.from_machine,
+        &sender.device_pubkey,
+        &sender.pairing_pubkey,
+        &keyshare.machine_id,
+        &identity.pubkey_openssh,
+        &identity.pairing_pubkey_b64,
+    );
+    if keyshare.code.trim() != expected_code {
+        return Err(SyncError::new(
+            "pair_code_mismatch",
+            "Pairing keyshare code does not match the locally computed SAS",
+            "Verify the six-digit code on both Macs and approve pairing again",
+        ));
+    }
+    let info = pair_aad(
+        &meta.vault_id,
+        &keyshare.from_machine,
+        &sender.device_pubkey,
+        &sender.pairing_pubkey,
+        &keyshare.machine_id,
+        &identity.pubkey_openssh,
+        &identity.pairing_pubkey_b64,
+    );
+    let key = open_with(
+        identity.pairing_seed_bytes(),
+        &sender.pairing_pubkey,
+        &keyshare.encapped_key,
+        &keyshare.ciphertext,
+        &info,
+    )?;
+    let fingerprint = coffer_domain::master_key_fingerprint(&*key);
+    if fingerprint != meta.key_fingerprint || keyshare.fingerprint != meta.key_fingerprint {
+        return Err(SyncError::new(
+            "pair_key_fingerprint_mismatch",
+            "Keyshare fingerprint does not match this vault",
+            "Ask the other Mac to approve pairing again",
+        ));
+    }
+    Ok(Some((key, fingerprint)))
+}
+
+/// Remove this Mac's consumed keyshare and any stale local request file.
+pub fn cleanup_own_files(paths: &CofferPaths) -> Result<bool, SyncError> {
+    let vault = paths.vault_dir();
+    let local_state = state::load_state(paths);
+    let mut removed = false;
+    if let Some(path) = keyshare_path(&vault, &local_state.machine_id)
+        && path.is_file()
+    {
+        fs::remove_file(&path).map_err(io_err)?;
+        removed = true;
+    }
+    if let Some(path) = request_path(&vault, &local_state.machine_id)
+        && path.is_file()
+    {
+        fs::remove_file(&path).map_err(io_err)?;
+        removed = true;
+    }
+    Ok(removed)
+}

@@ -117,6 +117,25 @@ fn copy_dir(source: &Path, target: &Path) -> Result<(), RollbackError> {
     Ok(())
 }
 
+fn sync_signing_machine(vault_dir: &Path) -> Result<Option<String>, RollbackError> {
+    let Some(home) = vault_dir.parent() else {
+        return Ok(None);
+    };
+    let paths = crate::paths::CofferPaths::new(home.to_path_buf());
+    let local = crate::sync::state::load_state(&paths);
+    let identity_exists = paths.sync_dir().join("device_signing_key").is_file();
+    let configured =
+        !local.machine_id.trim().is_empty() && (local.remote.is_some() || identity_exists);
+    if !configured {
+        return Ok(None);
+    }
+    let identity = crate::sync::identity::ensure_identity(&paths)
+        .map_err(|err| RollbackError::Failed(err.message))?;
+    crate::sync::identity::configure_git_signing(vault_dir, &identity)
+        .map_err(|err| RollbackError::Failed(err.message))?;
+    Ok(Some(local.machine_id))
+}
+
 /// Roll back only `skills/<name>` to `<rev>`, commit a new forward revision and
 /// protect dirty worktrees / unrelated staged changes.
 pub fn skill_rollback(
@@ -206,20 +225,43 @@ pub fn skill_rollback(
         });
     }
     let message = format!("revert(skill): rollback {name} to {short_rev}");
-    if let Err(err) = run_git(
-        vault_dir,
-        &[
-            "-c",
-            "user.name=Coffer",
-            "-c",
-            "user.email=coffer@local",
-            "commit",
-            "-m",
-            &message,
-            "--",
-            &spec,
-        ],
-    ) {
+    let sync_machine = sync_signing_machine(vault_dir)?;
+    let commit_result = if let Some(machine_id) = sync_machine {
+        let signed_message = format!("{message}\n\nCoffer-Machine: {machine_id}");
+        run_git(
+            vault_dir,
+            &[
+                "-c",
+                "user.name=Coffer",
+                "-c",
+                "user.email=coffer@local",
+                "commit",
+                "-S",
+                "--no-verify",
+                "-m",
+                &signed_message,
+                "--",
+                &spec,
+            ],
+        )
+    } else {
+        run_git(
+            vault_dir,
+            &[
+                "-c",
+                "user.name=Coffer",
+                "-c",
+                "user.email=coffer@local",
+                "commit",
+                "--no-verify",
+                "-m",
+                &message,
+                "--",
+                &spec,
+            ],
+        )
+    };
+    if let Err(err) = commit_result {
         restore();
         return Err(RollbackError::Git(err));
     }

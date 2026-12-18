@@ -1,14 +1,22 @@
-//! CAS-verified worktree application of L→M changes with apply-stash safety.
+//! CAS-verified worktree application of L→M changes with apply-stash safety,
+//! atomic replacement, rollback and deferred-apply reporting.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
+
+use coffer_domain::sync_layout::validate_symlink_target;
 
 use crate::paths::CofferPaths;
 use crate::sync::SyncError;
+use crate::sync::fs_util;
 use crate::sync::git::{self, TreeEntry};
 use crate::sync::records;
+use crate::sync::round_apply_verify::{
+    check_ancestors_for_new, dir_contains_unexpected, validate_entry_bytes,
+};
 use crate::sync::round_settle::git_err;
+use crate::sync::safe_path::{check_no_symlink_ancestors, check_parent_components, safe_join};
 
 pub struct ApplyOutcome {
     pub applied: usize,
@@ -18,52 +26,26 @@ pub struct ApplyOutcome {
 
 struct Change {
     path: String,
+    old: Option<TreeEntry>,
     new: Option<TreeEntry>,
     old_bytes: Option<Vec<u8>>,
     new_bytes: Option<Vec<u8>>,
 }
 
-fn safe_join(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
-    let mut out = vault.to_path_buf();
-    let mut components = 0usize;
-    for comp in Path::new(rel).components() {
-        match comp {
-            Component::Normal(part) => {
-                out.push(part);
-                components += 1;
-            }
-            _ => {
-                return Err(SyncError::new(
-                    "sync_unsafe_path",
-                    format!("Unsafe path in Git tree: {rel}"),
-                    "Inspect ~/.coffer/vault with Git",
-                ));
-            }
+fn read_worktree_bytes(full: &Path, mode: &str) -> Option<Vec<u8>> {
+    let meta = fs::symlink_metadata(full).ok()?;
+    if mode == "120000" {
+        if !meta.file_type().is_symlink() {
+            return None;
         }
-    }
-    if components == 0 {
-        return Err(SyncError::new(
-            "sync_unsafe_path",
-            "Empty path in Git tree",
-            "Inspect ~/.coffer/vault with Git",
-        ));
-    }
-    Ok(out)
-}
-
-fn read_worktree_bytes(full: &Path, mode: Option<&str>) -> Option<Vec<u8>> {
-    if mode == Some("120000") {
         let target = fs::read_link(full).ok()?;
         Some(target.to_string_lossy().into_owned().into_bytes())
     } else {
+        if !meta.is_file() {
+            return None;
+        }
         fs::read(full).ok()
     }
-}
-
-fn is_symlink_path(full: &Path) -> bool {
-    fs::symlink_metadata(full)
-        .map(|meta| meta.file_type().is_symlink())
-        .unwrap_or(false)
 }
 
 fn verify_change(
@@ -71,11 +53,21 @@ fn verify_change(
     path: &str,
     old: Option<&TreeEntry>,
     new: Option<&TreeEntry>,
+    from_entries: &BTreeMap<String, TreeEntry>,
+    to_entries: &BTreeMap<String, TreeEntry>,
 ) -> Result<Result<Change, String>, SyncError> {
     let full = safe_join(vault, path)?;
+    if let Err(detail) = check_no_symlink_ancestors(vault, path) {
+        return Ok(Err(format!("{detail}: {path}")));
+    }
+    if new.is_some() {
+        if let Err(detail) = check_ancestors_for_new(vault, path, from_entries, to_entries)? {
+            return Ok(Err(detail));
+        }
+    }
     match old {
         Some(old_entry) => {
-            let Some(current) = read_worktree_bytes(&full, Some(&old_entry.mode)) else {
+            let Some(current) = read_worktree_bytes(&full, &old_entry.mode) else {
                 return Ok(Err(format!("worktree file missing or unreadable: {path}")));
             };
             let old_blob = git::cat_blob(vault, &old_entry.sha).map_err(git_err)?;
@@ -83,26 +75,51 @@ fn verify_change(
                 return Ok(Err(format!("worktree file changed during sync: {path}")));
             }
             let new_bytes = match new {
-                Some(entry) => Some(git::cat_blob(vault, &entry.sha).map_err(git_err)?),
+                Some(entry) => {
+                    let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
+                    validate_entry_bytes(path, entry, &bytes)?;
+                    Some(bytes)
+                }
                 None => None,
             };
             Ok(Ok(Change {
                 path: path.to_owned(),
+                old: Some(old_entry.clone()),
                 new: new.cloned(),
                 old_bytes: Some(current),
                 new_bytes,
             }))
         }
         None => {
-            if fs::symlink_metadata(&full).is_ok() {
-                return Ok(Err(format!("worktree path appeared during sync: {path}")));
+            match fs::symlink_metadata(&full) {
+                Ok(meta) if meta.is_dir() => {
+                    let prefix = format!("{path}/");
+                    let has_removed_child = from_entries
+                        .keys()
+                        .any(|p| p.starts_with(&prefix) && !to_entries.contains_key(p));
+                    let has_to_child = to_entries.keys().any(|p| p.starts_with(&prefix));
+                    if !has_removed_child
+                        || has_to_child
+                        || dir_contains_unexpected(vault, path, from_entries)
+                    {
+                        return Ok(Err(format!("worktree path appeared during sync: {path}")));
+                    }
+                }
+                Ok(_) => return Ok(Err(format!("worktree path appeared during sync: {path}"))),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Ok(Err(format!("worktree path unreadable during sync: {path}"))),
             }
             let new_bytes = match new {
-                Some(entry) => Some(git::cat_blob(vault, &entry.sha).map_err(git_err)?),
+                Some(entry) => {
+                    let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
+                    validate_entry_bytes(path, entry, &bytes)?;
+                    Some(bytes)
+                }
                 None => None,
             };
             Ok(Ok(Change {
                 path: path.to_owned(),
+                old: None,
                 new: new.cloned(),
                 old_bytes: None,
                 new_bytes,
@@ -111,79 +128,111 @@ fn verify_change(
     }
 }
 
-fn remove_existing(full: &Path) -> Result<(), String> {
-    let Ok(meta) = fs::symlink_metadata(full) else {
-        return Ok(());
-    };
-    if meta.is_dir() {
-        return Err(format!(
-            "cannot replace directory with file: {}",
-            full.display()
-        ));
-    }
-    fs::remove_file(full).map_err(|e| e.to_string())
-}
-
-fn write_regular(full: &Path, bytes: &[u8], mode: &str) -> Result<(), String> {
-    let parent = full
-        .parent()
-        .ok_or_else(|| "missing parent directory".to_owned())?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let name = full
-        .file_name()
-        .map(|v| v.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".to_owned());
-    let temp = parent.join(format!(".{name}.coffer-tmp-{}", std::process::id()));
-    fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = if mode == "100755" { 0o755 } else { 0o644 };
-        let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(perms));
-    }
-    #[cfg(not(unix))]
-    {
+fn write_regular_atomic(
+    full: &Path,
+    bytes: &[u8],
+    mode: &str,
+    tmp_dir: &Path,
+) -> Result<(), String> {
+    fs::create_dir_all(tmp_dir).map_err(|e| e.to_string())?;
+    let temp = fs_util::unique_temp_path(&tmp_dir.join("apply-file"));
+    let result = (|| -> Result<(), String> {
+        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let perms = if mode == "100755" { 0o755 } else { 0o644 };
+            let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(perms));
+        }
+        #[cfg(not(unix))]
         let _ = mode;
+        fs::rename(&temp, full).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
     }
-    fs::rename(&temp, full).map_err(|e| e.to_string())
+    result
 }
 
-fn write_symlink(full: &Path, bytes: &[u8]) -> Result<(), String> {
-    let target = String::from_utf8_lossy(bytes).into_owned();
-    let parent = full
-        .parent()
-        .ok_or_else(|| "missing parent directory".to_owned())?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+fn write_symlink_atomic(full: &Path, target: &str, tmp_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(tmp_dir).map_err(|e| e.to_string())?;
+    let temp = fs_util::unique_temp_path(&tmp_dir.join("apply-link"));
     #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, full).map_err(|e| e.to_string())
-    }
+    let result = (|| -> Result<(), String> {
+        std::os::unix::fs::symlink(target, &temp).map_err(|e| e.to_string())?;
+        fs::rename(&temp, full).map_err(|e| e.to_string())
+    })();
     #[cfg(not(unix))]
-    {
-        fs::write(full, target.as_bytes()).map_err(|e| e.to_string())
+    let result = (|| -> Result<(), String> {
+        fs::write(&temp, target.as_bytes()).map_err(|e| e.to_string())?;
+        fs::rename(&temp, full).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+fn remove_path(full: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(full) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(full).map_err(|e| e.to_string()),
+        Ok(_) => fs::remove_file(full).map_err(|e| e.to_string()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.to_string()),
     }
 }
 
-fn apply_change(change: &Change, vault: &Path) -> Result<(), String> {
+fn apply_change(change: &Change, vault: &Path, tmp_dir: &Path) -> Result<(), String> {
     let full = safe_join(vault, &change.path).map_err(|e| e.message)?;
     if let Some(new_entry) = &change.new {
+        check_parent_components(vault, &change.path)?;
         if let Some(parent) = full.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        if is_symlink_path(&full) || full.exists() {
-            remove_existing(&full)?;
+        if let Ok(meta) = fs::symlink_metadata(&full)
+            && meta.is_dir()
+        {
+            fs::remove_dir_all(&full).map_err(|e| e.to_string())?;
         }
         let bytes = change
             .new_bytes
             .as_deref()
             .ok_or_else(|| "missing new blob bytes".to_owned())?;
         if new_entry.mode == "120000" {
-            write_symlink(&full, bytes)?;
+            let target = String::from_utf8(bytes.to_vec())
+                .map_err(|_| "symlink target is not UTF-8".to_owned())?;
+            validate_symlink_target(&change.path, &target)?;
+            write_symlink_atomic(&full, &target, tmp_dir)?;
         } else {
-            write_regular(&full, bytes, &new_entry.mode)?;
+            write_regular_atomic(&full, bytes, &new_entry.mode, tmp_dir)?;
         }
     } else {
-        remove_existing(&full)?;
+        remove_path(&full)?;
+    }
+    Ok(())
+}
+
+fn rollback_change(change: &Change, vault: &Path, tmp_dir: &Path) -> Result<(), String> {
+    let full = safe_join(vault, &change.path).map_err(|e| e.message)?;
+    match (&change.old, &change.old_bytes) {
+        (Some(old_entry), Some(old_bytes)) => {
+            check_parent_components(vault, &change.path)?;
+            if let Some(parent) = full.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            if let Ok(meta) = fs::symlink_metadata(&full)
+                && meta.is_dir()
+            {
+                fs::remove_dir_all(&full).map_err(|e| e.to_string())?;
+            }
+            if old_entry.mode == "120000" {
+                let target = String::from_utf8_lossy(old_bytes).into_owned();
+                write_symlink_atomic(&full, &target, tmp_dir)?;
+            } else {
+                write_regular_atomic(&full, old_bytes, &old_entry.mode, tmp_dir)?;
+            }
+        }
+        _ => remove_path(&full)?,
     }
     Ok(())
 }
@@ -222,7 +271,7 @@ pub fn apply_to_worktree(
         if old == new {
             continue;
         }
-        match verify_change(&vault, &path, old, new)? {
+        match verify_change(&vault, &path, old, new, &from_entries, &to_entries)? {
             Ok(change) => changes.push(change),
             Err(detail) => {
                 return Ok(ApplyOutcome {
@@ -233,6 +282,7 @@ pub fn apply_to_worktree(
             }
         }
     }
+    changes.sort_by_key(|a| (a.new.is_some(), a.path.clone()));
     for change in &changes {
         if let Some(old_bytes) = &change.old_bytes {
             records::write_apply_stash(paths, round_id, &change.path, old_bytes).map_err(
@@ -246,14 +296,20 @@ pub fn apply_to_worktree(
             )?;
         }
     }
+    let tmp_dir = paths.sync_dir().join("tmp");
+    let mut applied: Vec<&Change> = Vec::new();
     for change in &changes {
-        apply_change(change, &vault).map_err(|err| {
-            SyncError::new(
+        applied.push(change);
+        if let Err(err) = apply_change(change, &vault, &tmp_dir) {
+            for prior in applied.iter().rev() {
+                let _ = rollback_change(prior, &vault, &tmp_dir);
+            }
+            return Err(SyncError::new(
                 "sync_apply_failed",
                 err,
                 "Inspect ~/.coffer/vault and retry sync",
-            )
-        })?;
+            ));
+        }
     }
     git::update_head(&vault, to_commit, Some(from_commit)).map_err(git_err)?;
     git::read_tree(&vault, to_commit).map_err(git_err)?;

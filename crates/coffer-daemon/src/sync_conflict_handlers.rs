@@ -44,6 +44,8 @@ pub async fn handle_conflict_resolve(
     Path(id): Path<String>,
     Json(req): Json<SyncResolveRequest>,
 ) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     let id_for_audit = id.clone();
     let choice = req.choice.clone();
     match blocking(&state, move |paths, _secrets, _fp| {
@@ -69,6 +71,8 @@ pub async fn handle_conflict_undo(
     State(state): State<Arc<DaemonState>>,
     Path(id): Path<String>,
 ) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     let id_for_audit = id.clone();
     match blocking(&state, move |paths, _secrets, _fp| {
         sync_conflicts::undo(&paths, &id)

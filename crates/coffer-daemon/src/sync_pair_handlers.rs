@@ -18,6 +18,7 @@ use coffer_ipc::{
     SyncPairRequestResponse, SyncRotateKeyResponse, SyncRunRequest, SyncRunResponse,
     SyncStatusResponse,
 };
+use zeroize::Zeroizing;
 
 use crate::DaemonState;
 use crate::proxy_runtime::refresh_proxy_config;
@@ -165,14 +166,15 @@ pub async fn handle_pair_approve(
 pub(crate) async fn auto_consume_keyshare(
     state: &Arc<DaemonState>,
 ) -> Result<Option<SyncRunResponse>, Response> {
-    let old_key = state.master_key_copy();
+    let old_key = Zeroizing::new(state.master_key_copy());
     let consumed = blocking(state, move |paths, _secrets, fp| {
         let Some((new_key, fingerprint)) = sync_pair::consume_own_keyshare(&paths, &fp)? else {
             return Ok::<_, SyncError>(None);
         };
         store_master_key(&paths, &new_key, Some(&old_key)).map_err(master_key_error)?;
         sync_pair::cleanup_own_files(&paths)?;
-        Ok(Some((*new_key, fingerprint)))
+        sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
+        Ok(Some((new_key, fingerprint)))
     })
     .await?;
     let Some((new_key, _fingerprint)) = consumed else {
@@ -237,17 +239,17 @@ pub async fn handle_rotate_key(State(state): State<Arc<DaemonState>>) -> Respons
     }
     let lock = Arc::clone(&state.sync_lock);
     let _guard = lock.lock().await;
-    let old_key = state.master_key_copy();
-    let previous = master_key_fingerprint(&old_key);
+    let old_key = Zeroizing::new(state.master_key_copy());
+    let previous = master_key_fingerprint(&*old_key);
     let rotated = blocking(&state, move |paths, secrets, _fp| {
         let new_key = sync_rotate::generate_key();
         let new_fp = master_key_fingerprint(&*new_key);
-        let count = sync_rotate::reencrypt_secrets(&paths, &secrets, &new_key)?;
-        store_master_key(&paths, &new_key, Some(&old_key)).map_err(master_key_error)?;
+        let count = sync_rotate::reencrypt_secrets(&paths, &secrets, &old_key, &new_key)?;
         sync_rotate::update_vault_fingerprint(&paths, &new_fp)?;
         sync_rotate::update_self_machine_fingerprint(&paths, &new_fp)?;
         let cleared = sync_rotate::clear_key_shares(&paths);
-        Ok::<_, SyncError>((*new_key, new_fp, count, cleared))
+        sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
+        Ok::<_, SyncError>((new_key, new_fp, count, cleared))
     })
     .await;
     let (new_key, new_fp, count, cleared) = match rotated {

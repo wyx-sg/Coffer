@@ -4,8 +4,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use coffer_domain::sync_layout::{
+    SUPPORTED_VAULT_FORMAT, validate_remote_url, validate_symlink_target,
+};
+
 use crate::paths::CofferPaths;
 use crate::sync::git::{self, TreeEntry};
+use crate::sync::safe_path::check_parent_components;
 use crate::sync::state::{VaultMeta, VaultSyncConfig};
 use crate::sync::{SyncError, round_settle::git_err};
 
@@ -133,25 +138,58 @@ fn safe_join(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
 pub fn write_remote_entry(vault: &Path, entry: &TreeEntry) -> Result<(), SyncError> {
     let full = safe_join(vault, &entry.path)?;
     let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
+    let symlink_target = if entry.mode == "120000" {
+        let target = String::from_utf8(bytes.clone()).map_err(|_| {
+            SyncError::new(
+                "sync_unsafe_path",
+                format!("Symlink target is not UTF-8: {}", entry.path),
+                "Inspect the remote repository",
+            )
+        })?;
+        validate_symlink_target(&entry.path, &target).map_err(|detail| {
+            SyncError::new(
+                "sync_unsafe_symlink",
+                format!("Unsafe symlink {}: {detail}", entry.path),
+                "Inspect the remote repository",
+            )
+        })?;
+        Some(target)
+    } else {
+        None
+    };
+    check_parent_components(vault, &entry.path).map_err(|err| {
+        SyncError::new(
+            "sync_io_failed",
+            err,
+            "Check vault permissions and remove unsafe parent symlinks",
+        )
+    })?;
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent).map_err(|err| {
             SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
         })?;
     }
-    if fs::symlink_metadata(&full).is_ok() {
-        let _ = fs::remove_file(&full);
+    if let Ok(meta) = fs::symlink_metadata(&full) {
+        if meta.is_dir() {
+            fs::remove_dir_all(&full).map_err(|err| {
+                SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
+            })?;
+        } else {
+            fs::remove_file(&full).map_err(|err| {
+                SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
+            })?;
+        }
     }
-    if entry.mode == "120000" {
+    if let Some(target) = symlink_target {
         #[cfg(unix)]
         {
-            let target = String::from_utf8_lossy(&bytes).into_owned();
             std::os::unix::fs::symlink(target, &full).map_err(|err| {
                 SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
             })?;
         }
         #[cfg(not(unix))]
         {
-            fs::write(&full, bytes).map_err(|err| {
+            fs::write(&full, target.as_bytes()).map_err(|err| {
                 SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
             })?;
         }
@@ -181,13 +219,21 @@ pub fn read_remote_meta(vault: &Path, entries: &[git::TreeEntry]) -> Result<Vaul
             )
         })?;
     let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
-    toml::from_str::<VaultMeta>(&String::from_utf8_lossy(&bytes)).map_err(|_| {
+    let meta = toml::from_str::<VaultMeta>(&String::from_utf8_lossy(&bytes)).map_err(|_| {
         SyncError::new(
             "remote_vault_meta_invalid",
             "Remote .coffer/vault.toml is malformed",
             "Inspect the remote vault repository",
         )
-    })
+    })?;
+    if meta.format > SUPPORTED_VAULT_FORMAT {
+        return Err(SyncError::new(
+            "remote_too_new",
+            "Another Mac uses a newer Coffer. Update Coffer to keep syncing.",
+            "Update Coffer on this Mac, then retry sync",
+        ));
+    }
+    Ok(meta)
 }
 
 pub fn fetch_branch(
@@ -199,7 +245,7 @@ pub fn fetch_branch(
     if !git::is_repo(&vault) {
         git::init_repo(&vault).map_err(git_err)?;
     }
-    match git::run_fetch(&vault, url, branch).map_err(git_err)? {
+    match git::run_fetch_preview(&vault, url, branch).map_err(git_err)? {
         git::GitFetchOutcome::BranchMissing => {
             return Err(SyncError::new(
                 "remote_branch_missing",
@@ -209,7 +255,7 @@ pub fn fetch_branch(
         }
         git::GitFetchOutcome::Fetched => {}
     }
-    let rev = git::rev_parse(&vault, "FETCH_HEAD").ok_or_else(|| {
+    let rev = git::rev_parse(&vault, "refs/coffer/join-preview").ok_or_else(|| {
         SyncError::new(
             "sync_fetch_failed",
             "Could not resolve fetched remote commit",
@@ -218,4 +264,16 @@ pub fn fetch_branch(
     })?;
     let entries = git::ls_tree(&vault, &rev).map_err(git_err)?;
     Ok((rev, entries))
+}
+
+pub(crate) fn validate_join_url(url: &str) -> Result<String, SyncError> {
+    let trimmed = url.trim();
+    validate_remote_url(trimmed).map_err(|msg| {
+        SyncError::new(
+            "invalid_remote_url",
+            msg,
+            "Use an SSH URL or an HTTPS URL without embedded credentials",
+        )
+    })?;
+    Ok(trimmed.to_owned())
 }

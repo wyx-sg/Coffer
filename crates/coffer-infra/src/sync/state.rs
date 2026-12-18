@@ -174,9 +174,8 @@ pub fn save_state(paths: &CofferPaths, state: &SyncLocalState) -> Result<(), Str
     };
     let text = toml::to_string(&file).map_err(|e| e.to_string())?;
     let target = paths.sync_state_path();
-    let temp = target.with_extension("toml.tmp");
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &target).map_err(|e| e.to_string())
+    crate::sync::fs_util::atomic_write_string(&target, &text, Some(0o600))
+        .map_err(|e| e.to_string())
 }
 
 pub fn ensure_machine_id(_paths: &CofferPaths, state: &mut SyncLocalState) -> String {

@@ -80,6 +80,8 @@ pub async fn handle_set_remote(
 }
 
 pub async fn handle_stop_remote(State(state): State<Arc<DaemonState>>) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     match blocking(&state, |paths, _secrets, fp| {
         sync_remote::stop_remote(&paths, &fp)
     })
@@ -108,6 +110,8 @@ pub async fn handle_rename_self(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SyncMachineRenameRequest>,
 ) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     match blocking(&state, move |paths, _secrets, fp| {
         sync_machines::rename_self(&paths, &fp, &req)
     })
@@ -126,6 +130,8 @@ pub async fn handle_forget_machine(
     Path(id): Path<String>,
     Json(req): Json<SyncExpectedHeadRequest>,
 ) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     let id_for_audit = id.clone();
     match blocking(&state, move |paths, _secrets, fp| {
         sync_machines::forget(&paths, &fp, &id, req.expected_head.as_deref())
@@ -209,6 +215,8 @@ pub async fn handle_join_preview(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SyncJoinPreviewRequest>,
 ) -> Response {
+    let lock = Arc::clone(&state.sync_lock);
+    let _guard = lock.lock().await;
     match blocking(&state, move |paths, _secrets, fp| {
         sync_join::preview(&paths, &fp, &req)
     })

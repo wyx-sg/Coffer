@@ -119,3 +119,22 @@ fn handles_providers_and_skills_entry_keys_and_invalid_input() {
         TomlMergeResult::Conflict
     );
 }
+
+#[test]
+fn rejects_duplicate_entry_names_within_one_side_and_across_sides() {
+    let duplicate_side = "[[server]]\nname = \"dup\"\ntransport = \"http\"\nurl = \"https://a.invalid/mcp\"\n\n[[server]]\nname = \"dup\"\ntransport = \"http\"\nurl = \"https://b.invalid/mcp\"\n";
+    assert_eq!(
+        merge_toml_config("mcp.toml", None, duplicate_side, BASE_MCP),
+        TomlMergeResult::Conflict
+    );
+    let local = format!(
+        "{BASE_MCP}\n[[server]]\nname = \"dup\"\ntransport = \"http\"\nurl = \"https://local.invalid/mcp\"\n"
+    );
+    let remote = format!(
+        "{BASE_MCP}\n[[server]]\nname = \"dup\"\ntransport = \"http\"\nurl = \"https://remote.invalid/mcp\"\n"
+    );
+    assert_eq!(
+        merge_toml_config("mcp.toml", Some(BASE_MCP), &local, &remote),
+        TomlMergeResult::Conflict
+    );
+}

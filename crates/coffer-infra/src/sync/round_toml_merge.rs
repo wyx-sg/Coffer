@@ -15,6 +15,16 @@ fn blob_text(vault: &Path, entry: &TreeEntry) -> Result<Option<String>, SyncErro
     Ok(String::from_utf8(bytes).ok())
 }
 
+/// Validate the merged text with the same parser the daemon uses for each config.
+fn validate_domain_config(path: &str, text: &str) -> bool {
+    match path {
+        "mcp.toml" => coffer_app::mcp_config::parse_mcp_config(text).is_ok(),
+        "providers.toml" => toml::from_str::<crate::providers::ProvidersFile>(text).is_ok(),
+        "skills.toml" => toml::from_str::<crate::skill_config::SkillsConfigFile>(text).is_ok(),
+        _ => false,
+    }
+}
+
 /// Try a structured merge for Coffer-owned config paths. `Ok(None)` means the
 /// caller should fall back to the existing whole-file conflict handling.
 pub(super) fn structured_merge(
@@ -43,6 +53,9 @@ pub(super) fn structured_merge(
     match merge_toml_config(path, base_text.as_deref(), &left_text, &right_text) {
         TomlMergeResult::Merged(text) => {
             if toml::from_str::<toml::Value>(&text).is_err() {
+                return Ok(None);
+            }
+            if !validate_domain_config(path, &text) {
                 return Ok(None);
             }
             Ok(Some(text))

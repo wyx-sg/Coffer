@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use coffer_domain::sync_layout::{display_remote_url, validate_remote_url};
+use coffer_domain::sync_layout::{display_remote_url, validate_branch_name, validate_remote_url};
 use coffer_ipc::{
     SyncOkResponse, SyncPauseRequest, SyncRemoteCheckResponse, SyncRemoteInfo,
     SyncSetRemoteResponse,
@@ -31,18 +31,22 @@ fn failure_info(url: &str, err: &SyncError) -> SyncRemoteInfo {
     }
 }
 
-fn choose_branch(heads: &[(String, String)]) -> Option<(String, String)> {
+pub(crate) fn choose_branch(heads: &[(String, String)]) -> Option<(String, String)> {
     for (refname, branch_name) in [("refs/heads/main", "main"), ("refs/heads/master", "master")] {
+        if validate_branch_name(branch_name).is_err() {
+            continue;
+        }
         if let Some((sha, _)) = heads.iter().find(|(_, name)| name == refname) {
             return Some((branch_name.to_owned(), sha.clone()));
         }
     }
-    heads.first().map(|(sha, name)| {
-        (
-            name.strip_prefix("refs/heads/").unwrap_or(name).to_owned(),
-            sha.clone(),
-        )
-    })
+    for (sha, name) in heads {
+        let candidate = name.strip_prefix("refs/heads/").unwrap_or(name);
+        if validate_branch_name(candidate).is_ok() {
+            return Some((candidate.to_owned(), sha.clone()));
+        }
+    }
+    None
 }
 
 fn inspect_repo(paths: &CofferPaths, url: &str, branch: &str) -> Result<SyncRemoteInfo, SyncError> {
@@ -67,7 +71,10 @@ fn inspect_repo(paths: &CofferPaths, url: &str, branch: &str) -> Result<SyncRemo
                 "Check git is installed",
             ));
         }
-        let fetch = git::run_allow_fail(&temp, &["fetch", "--no-tags", "--depth=1", url, branch])?;
+        let fetch = git::run_allow_fail(
+            &temp,
+            &["fetch", "--no-tags", "--depth=1", "--", url, branch],
+        )?;
         if !fetch.success {
             let err = classify_failure(&format!("{}\n{}", fetch.stderr, fetch.stdout));
             return Err(err);
@@ -192,9 +199,9 @@ pub(crate) fn ensure_origin_url(vault: &std::path::Path, url: &str) -> Result<()
         if current.stdout.trim() == url {
             return Ok(());
         }
-        git::run_allow_fail(vault, &["remote", "set-url", "origin", url]).map_err(git_err)?
+        git::run_allow_fail(vault, &["remote", "set-url", "origin", "--", url]).map_err(git_err)?
     } else {
-        git::run_allow_fail(vault, &["remote", "add", "origin", url]).map_err(git_err)?
+        git::run_allow_fail(vault, &["remote", "add", "origin", "--", url]).map_err(git_err)?
     };
     if out.success {
         Ok(())

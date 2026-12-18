@@ -67,7 +67,16 @@ pub fn fetch_remote(
 ) -> Result<Option<String>, SyncError> {
     let vault = paths.vault_dir();
     match git::run_fetch(&vault, "origin", &pre.branch).map_err(round_settle::git_err)? {
-        git::GitFetchOutcome::BranchMissing => return Ok(None),
+        git::GitFetchOutcome::BranchMissing => {
+            if state.last_seen_remote_tip.is_some() {
+                return Err(SyncError::new(
+                    "remote_rewritten",
+                    "The remote branch was deleted or rewritten. Coffer stopped syncing so nothing is lost.",
+                    "Inspect the remote or recreate the branch from this Mac after verifying",
+                ));
+            }
+            return Ok(None);
+        }
         git::GitFetchOutcome::Fetched => {}
     }
     let Some(remote_tip) = git::rev_parse(&vault, "FETCH_HEAD") else {
@@ -93,32 +102,42 @@ pub fn fetch_remote(
         state.last_seen_remote_tip.as_deref(),
         &remote_tip,
     )?;
-    if let Some(entry) = git::ls_tree_path(&vault, &remote_tip, ".coffer/vault.toml")
+    match git::ls_tree_path(&vault, &remote_tip, ".coffer/vault.toml")
         .map_err(round_settle::git_err)?
     {
-        let bytes = git::cat_blob(&vault, &entry.sha).map_err(round_settle::git_err)?;
-        let meta: state::VaultMeta =
-            toml::from_str(&String::from_utf8_lossy(&bytes)).map_err(|_| {
-                SyncError::new(
-                    "remote_vault_meta_invalid",
-                    "Remote .coffer/vault.toml is malformed",
-                    "Inspect the remote vault repository",
-                )
-            })?;
-        if meta.format > SUPPORTED_VAULT_FORMAT {
+        Some(entry) => {
+            let bytes = git::cat_blob(&vault, &entry.sha).map_err(round_settle::git_err)?;
+            let meta: state::VaultMeta =
+                toml::from_str(&String::from_utf8_lossy(&bytes)).map_err(|_| {
+                    SyncError::new(
+                        "remote_vault_meta_invalid",
+                        "Remote .coffer/vault.toml is malformed",
+                        "Inspect the remote vault repository",
+                    )
+                })?;
+            if meta.format > SUPPORTED_VAULT_FORMAT {
+                return Err(SyncError::new(
+                    "remote_too_new",
+                    "Another Mac uses a newer Coffer. Update Coffer to keep syncing.",
+                    "Update Coffer on this Mac, then retry sync",
+                ));
+            }
+            if meta.vault_id != pre.meta.vault_id {
+                return Err(SyncError::new(
+                    "vault_id_mismatch",
+                    "The remote belongs to a different Coffer vault",
+                    "Point origin at the vault repository created for this vault",
+                ));
+            }
+        }
+        None if state.last_seen_remote_tip.is_some() => {
             return Err(SyncError::new(
-                "remote_too_new",
-                "Another Mac uses a newer Coffer. Update Coffer to keep syncing.",
-                "Update Coffer on this Mac, then retry sync",
+                "remote_vault_meta_missing",
+                "Remote .coffer/vault.toml is missing from a previously synced vault",
+                "Inspect the remote vault repository before syncing again",
             ));
         }
-        if meta.vault_id != pre.meta.vault_id {
-            return Err(SyncError::new(
-                "vault_id_mismatch",
-                "The remote belongs to a different Coffer vault",
-                "Point origin at the vault repository created for this vault",
-            ));
-        }
+        None => {}
     }
     state.behind = git::rev_list_count(&vault, &format!("{local_commit}..{remote_tip}"));
     Ok(Some(remote_tip))
@@ -208,6 +227,7 @@ pub struct PushedRound {
     pub pushed: bool,
     pub apply_needed: bool,
     pub conflicts_new: usize,
+    pub apply_deferred: bool,
     pub apply_deferred_detail: Option<String>,
 }
 
@@ -262,11 +282,13 @@ pub fn merge_and_push_attempt(
         }
         pushed = true;
     }
+    let mut apply_deferred = false;
     let mut apply_deferred_detail = None;
     if outcome.apply_needed && outcome.result_commit != local_commit {
         let apply =
             round_apply::apply_to_worktree(paths, round_id, local_commit, &outcome.result_commit)?;
         if apply.deferred {
+            apply_deferred = true;
             apply_deferred_detail = apply.detail;
         }
     }
@@ -275,6 +297,7 @@ pub fn merge_and_push_attempt(
         pushed,
         apply_needed: outcome.apply_needed,
         conflicts_new: outcome.conflicts.len(),
+        apply_deferred,
         apply_deferred_detail,
     }))
 }
