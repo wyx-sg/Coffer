@@ -245,6 +245,23 @@ def test_sync_conflict_use_other_undo_reopens_record(
 
 
 @requires("sync.mvp")
+def test_sync_default_excludes_backup_work_sql(driver, isolated_home: Path) -> None:
+    bare = _bare(isolated_home)
+    assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0
+    work_sql = driver.vault() / "backup" / "work.sql"
+    work_sql.parent.mkdir(parents=True, exist_ok=True)
+    work_sql.write_text("-- work state dump\nCREATE TABLE tasks(id INTEGER);\n")
+    _write(driver.vault() / "instructions" / "global.md", "keep me\n")
+    res = driver.cli("sync", "now", "--json")
+    assert res.exit_code == 0, res.stderr
+    assert "backup/work.sql" in (driver.vault() / ".gitignore").read_text()
+    tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)
+    assert "backup/work.sql" not in tree
+    assert "instructions/global.md" in tree
+    assert work_sql.exists()
+
+
+@requires("sync.mvp")
 def test_sync_large_file_allow_and_keep_local(driver, isolated_home: Path) -> None:
     bare = _bare(isolated_home)
     assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0

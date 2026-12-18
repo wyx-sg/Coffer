@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use coffer_infra::sync::{state as sync_state, status as sync_status};
+use coffer_infra::sync::{git as sync_git, state as sync_state, status as sync_status};
 
 use crate::DaemonState;
 use crate::sync_handlers::key_fingerprint;
@@ -129,6 +129,22 @@ pub(crate) async fn doctor_checks(state: &Arc<DaemonState>) -> Vec<Value> {
             "info",
             format!("{} large file(s) are not synced", st.not_synced.len()),
             Some("Open Sync → Not synced for details"),
+        ));
+    }
+    let vault = state.paths.vault_dir();
+    if sync_git::is_repo(&vault)
+        && sync_git::run_allow_fail(
+            &vault,
+            &["ls-files", "--error-unmatch", "--", "backup/work.sql"],
+        )
+        .map(|out| out.success)
+        .unwrap_or(false)
+    {
+        checks.push(check(
+            "sync_work_sql_tracked",
+            "warn",
+            "vault/backup/work.sql is tracked and would sync across Macs",
+            Some("Move it outside the vault (for example ~/.local/state/work/backup/) and commit the removal"),
         ));
     }
     if checks.is_empty() {

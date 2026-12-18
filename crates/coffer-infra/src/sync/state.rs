@@ -338,6 +338,7 @@ pub fn ensure_managed_gitignore(vault: &Path, extra_excludes: &[String]) -> Resu
         "*.tmp".to_owned(),
         "*.bak".to_owned(),
         ".trash/".to_owned(),
+        "backup/work.sql".to_owned(),
     ];
     for item in extra_excludes {
         let trimmed = item.trim();

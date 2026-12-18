@@ -3,7 +3,7 @@
 ## Requirements
 
 ### Requirement: Three-store local layout
-Coffer SHALL use `~/.coffer/vault/` Git repo (`http-tools/`, `mcp.toml`, `skills/`, `skills.toml`, `knowledge/`, `instructions/global.md`, `secrets/*.enc`), `~/.coffer/local/` (sealed policy/bindings, `agents.toml`, `config-backups/`, derived `kb-index.db`), and `~/.coffer/runs.db` single-writer SQLite WAL (audit, usage, sessions, channels V2, approvals/health V3).
+Coffer SHALL use `~/.coffer/vault/` Git repo (`http-tools/`, `mcp.toml`, `skills/`, `knowledge/`, `instructions/global.md`, `secrets/*.enc`), `~/.coffer/local/` (policy/bindings, `agents.toml`, `config-backups/`, derived `kb-index.db`, local-only sync excludes, migrated `backup/work.sql`), and `~/.coffer/runs.db` single-writer SQLite WAL (audit, usage, sessions, channels, approvals, sync rounds).
 
 ### Requirement: Multi-machine sync via Git transport and Coffer policy
 Coffer SHALL sync `vault/` between machines via a private Git repo with Coffer-owned safety: local commits, fetch/merge-tree, newer-wins whole-file conflict records without blocking, plaintext/deletion holds, rollback refusal, format/vault-id checks, join preview with backup, and machine descriptors. Argon2id `.cfk` backups carry the vault key out-of-band.
@@ -15,4 +15,4 @@ Debug builds (`debug_assertions`) SHALL default to `~/.coffer-v2` to avoid colli
 Knowledge SHALL use pure Markdown collections with README (`rules`/`entry`/`uploads`/`stale_days`/`visibility`/`allow_group_chat`) and frontmatter (`title`/`type`/`aliases`/`sources`/`verified_at`/`applies_to`; legacy `verified` migrated), four-state verification, lint lines/groups/prompts, create-only writes, trash restore, and four-signal search with group-privacy simulation.
 
 ### Requirement: Versioned SQLite migrations and automatic backups
-`runs.db` SHALL enforce linear forward-only schema versions (V1–V4), fail fast on newer-than-supported schemas, create a parameterized `VACUUM INTO` snapshot (`runs.db.pre-v<N>`, retaining newest 3) before every migration, and rotate daily automatic backups under `backups/` (retaining newest 7).
+`runs.db` SHALL enforce linear forward-only schema versions (V1–V5), fail fast on newer-than-supported schemas, create a parameterized `VACUUM INTO` snapshot (`runs.db.pre-v<N>`, retaining newest 3) before every migration, and rotate daily automatic backups under `backups/` (retaining newest 7).

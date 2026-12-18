@@ -251,6 +251,16 @@ fn execute_migration(
     let knowledge_docs = count_files(&target_vault.join("knowledge"), "md");
     let whitelist = copy_whitelist(&source_vault(source_abs), &target_vault, WHITELIST)
         .map_err(|e| MigrateError::Failed(e.to_string()))?;
+    let work_sql = target_vault.join("backup").join("work.sql");
+    if work_sql.is_file() {
+        let dest_dir = target_local.join("backup");
+        fs::create_dir_all(&dest_dir).map_err(|e| MigrateError::Failed(e.to_string()))?;
+        let dest = dest_dir.join("work.sql");
+        fs::copy(&work_sql, &dest).map_err(|e| MigrateError::Failed(e.to_string()))?;
+        set_mode(&dest, 0o600);
+        fs::remove_file(&work_sql).map_err(|e| MigrateError::Failed(e.to_string()))?;
+        skipped.push("vault/backup/work.sql".to_owned());
+    }
     let git_src = source_vault(source_abs).join(".git");
     if git_src.is_dir() {
         copy_tree_exact(&git_src, &target_vault.join(".git"))
@@ -310,11 +320,14 @@ pub fn run_migration(opts: &MigrateOptions) -> Result<MigrationReport, MigrateEr
     let decrypted = decrypt_all_secrets(&source_abs, &fernet)?;
     let notes = load_notes(&source_abs);
     let (mappings, map) = plan_mappings(&decrypted, &notes);
-    let skipped: Vec<String> = SKIP_CANDIDATES
+    let mut skipped: Vec<String> = SKIP_CANDIDATES
         .iter()
         .filter(|rel| source_abs.join(rel).exists())
         .map(|rel| (*rel).to_owned())
         .collect();
+    if source_vault(&source_abs).join("backup/work.sql").is_file() {
+        skipped.push("vault/backup/work.sql".to_owned());
+    }
     let whitelist_present: Vec<String> = WHITELIST
         .iter()
         .filter(|rel| source_vault(&source_abs).join(rel).exists())

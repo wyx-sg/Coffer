@@ -178,6 +178,7 @@ def _build_fixture(source: Path) -> tuple[bytes, dict[str, str], dict[str, bytes
         target = source / "vault" / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
+    (source / "vault" / "backup" / "work.sql").write_text("-- v1 work backup\n")
 
     (source / "vault" / "memory").mkdir(parents=True, exist_ok=True)
     (source / "vault" / "memory" / "old.md").write_text("memory should be skipped\n")
@@ -325,6 +326,10 @@ def test_migrate_from_v1_fixture_roundtrip(driver, isolated_home: Path, driver_f
     # Skipped memory; whitelist copied byte-for-byte; skills/knowledge copied cleanly.
     assert not (target / "vault" / "memory").exists()
     assert "vault/memory" in parsed_report["skipped"]
+    # work.sql is moved out of the synced vault into local/backup.
+    assert not (target / "vault" / "backup" / "work.sql").exists()
+    assert (target / "local" / "backup" / "work.sql").read_text() == "-- v1 work backup\n"
+    assert "vault/backup/work.sql" in parsed_report["skipped"]
     for rel, content in whitelist.items():
         assert (target / "vault" / rel).read_bytes() == content, rel
     assert (target / "vault" / "skills" / "demo" / "SKILL.md").read_bytes() == (
