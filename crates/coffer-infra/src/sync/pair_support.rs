@@ -7,6 +7,7 @@ use coffer_ipc::SyncPairCode;
 
 use crate::paths::CofferPaths;
 use crate::sync::pair_codec::{PairRequestFile, request_path, sas_code};
+use crate::sync::pair_remote;
 use crate::sync::state::{self, MachineFile};
 use crate::sync::{SyncError, identity, trust};
 
@@ -18,20 +19,22 @@ pub(crate) fn read_request(vault: &Path, request_id: &str) -> Result<PairRequest
             "Refresh the Sync page",
         )
     })?;
-    let raw = fs::read_to_string(&path).map_err(|_| {
-        SyncError::new(
-            "pair_request_not_found",
-            format!("Pairing request {request_id} was not found"),
-            "Run Sync now to fetch the latest pairing request",
-        )
-    })?;
-    serde_json::from_str::<PairRequestFile>(&raw).map_err(|err| {
-        SyncError::new(
-            "pair_request_invalid",
-            format!("Pairing request is malformed: {err}"),
-            "Ask the other Mac to create a new pairing request",
-        )
-    })
+    match fs::read_to_string(&path) {
+        Ok(raw) => serde_json::from_str::<PairRequestFile>(&raw).map_err(|err| {
+            SyncError::new(
+                "pair_request_invalid",
+                format!("Pairing request is malformed: {err}"),
+                "Ask the other Mac to create a new pairing request",
+            )
+        }),
+        Err(_) => pair_remote::read_remote_request(vault, request_id).ok_or_else(|| {
+            SyncError::new(
+                "pair_request_not_found",
+                format!("Pairing request {request_id} was not found"),
+                "Run Sync now to fetch the latest pairing request",
+            )
+        }),
+    }
 }
 
 pub(crate) fn ensure_self_persisted(
@@ -87,6 +90,21 @@ pub(crate) fn codes_for(
     codes
 }
 
+pub(crate) fn resolve_request_descriptor(
+    vault: &Path,
+    request_id: &str,
+) -> Result<MachineFile, SyncError> {
+    state::read_machine(vault, request_id)
+        .or_else(|| pair_remote::read_remote_machine(vault, request_id))
+        .ok_or_else(|| {
+            SyncError::new(
+                "pair_machine_missing",
+                "The requesting machine descriptor is missing from the vault",
+                "Run Sync now on both Macs and retry pairing",
+            )
+        })
+}
+
 pub(crate) fn verify_request_descriptor(
     vault: &Path,
     request_id: &str,
@@ -106,14 +124,9 @@ pub(crate) fn verify_request_descriptor(
             "Ask the other Mac to refresh its pairing request",
         ));
     }
-    let Some(descriptor) = state::read_machine(vault, &request.machine_id) else {
-        return Err(SyncError::new(
-            "pair_machine_missing",
-            "The requesting machine descriptor is missing from the vault",
-            "Run Sync now on both Macs and retry pairing",
-        ));
-    };
-    if descriptor.device_pubkey.trim() != request.device_pubkey.trim()
+    let descriptor = resolve_request_descriptor(vault, &request.machine_id)?;
+    if descriptor.machine_id != request.machine_id
+        || descriptor.device_pubkey.trim() != request.device_pubkey.trim()
         || descriptor.pairing_pubkey.trim() != request.pairing_pubkey.trim()
     {
         return Err(SyncError::new(

@@ -19,6 +19,7 @@ pub mod machines;
 pub mod pair;
 mod pair_codec;
 mod pair_consume;
+mod pair_remote;
 mod pair_support;
 pub mod records;
 pub mod remote;
@@ -51,6 +52,8 @@ mod tests_git;
 mod tests_guards;
 #[cfg(test)]
 mod tests_merge;
+#[cfg(test)]
+mod tests_pair_remote;
 #[cfg(test)]
 mod tests_support;
 

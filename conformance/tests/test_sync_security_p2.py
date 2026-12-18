@@ -93,7 +93,25 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         joined = second.cli("sync", "join", str(bare), "--json")
         assert joined.exit_code == 0, joined.stderr
         assert joined.json()["status"]["key_state"] == "differs"
-        assert driver.cli("sync", "now", "--json").exit_code == 0
+
+        # BLK-05: the first Mac must not auto-trust the untrusted signed join commit.
+        blocked_join = driver.cli("sync", "now", "--json")
+        assert blocked_join.exit_code == 1, blocked_join.stderr + blocked_join.stdout
+        assert "unverified" in (blocked_join.stderr + blocked_join.stdout).lower()
+        status_after_join = driver.cli("sync", "status", "--json").json()
+        assert status_after_join["state"] == "remote_error"
+        assert any(
+            item["kind"] == "unverified"
+            for item in status_after_join["needs_you"]
+        ), status_after_join
+        second_state = (
+            second.vault().parent / "local" / "sync" / "state.toml"
+        ).read_text()
+        second_id_match = re.search(r'machine_id = "([^"]+)"', second_state)
+        assert second_id_match, second_state
+        second_machine_id = second_id_match.group(1)
+        trusted_path = driver.vault().parent / "local" / "sync" / "trusted.toml"
+        assert second_machine_id not in trusted_path.read_text()
 
         fp_second = second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
         assert fp_second != fp_first
@@ -106,8 +124,11 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         expected_code = data["codes"][0]["code"]
         assert re.fullmatch(r"\d{6}", expected_code)
 
+        # The request commit arrives via fetch, but remains unmerged/untrusted.
         fetched = driver.cli("sync", "now", "--json")
-        assert fetched.exit_code == 0, fetched.stderr + fetched.stdout
+        assert fetched.exit_code == 1, fetched.stderr + fetched.stdout
+        assert "unverified" in (fetched.stderr + fetched.stdout).lower()
+        assert request_id not in trusted_path.read_text()
         listed = driver.cli("sync", "pair", "--list", "--json")
         assert listed.exit_code == 0, listed.stderr
         pending = listed.json()["requests"]

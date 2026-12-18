@@ -1,5 +1,6 @@
 //! Six-digit SAS pairing requests and HPKE vault-key handoff approval.
 
+use std::collections::BTreeSet;
 use std::fs;
 
 use coffer_ipc::SyncPairCode;
@@ -9,8 +10,10 @@ use crate::sync::pair_codec::{
     KeyshareFile, PairRequestFile, VERSION, io_err, keyshare_path, keyshares_dir, meta, pair_aad,
     request_path, sas_code, seal_for, valid_id,
 };
+use crate::sync::pair_remote;
 use crate::sync::pair_support::{
-    codes_for, ensure_self_persisted, read_request, verify_request_descriptor,
+    codes_for, ensure_self_persisted, read_request, resolve_request_descriptor,
+    verify_request_descriptor,
 };
 use crate::sync::state;
 use crate::sync::{SyncError, identity, trust};
@@ -75,28 +78,60 @@ pub fn list(
     let Some(meta) = state::read_vault_meta(&vault) else {
         return Ok((local_state.machine_id, Vec::new()));
     };
-    let Ok(entries) = fs::read_dir(keyshares_dir(&vault)) else {
-        return Ok((local_state.machine_id, Vec::new()));
-    };
+    let trusted = trust::load_machines(paths);
     let mut views = Vec::new();
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(request_id) = name.strip_suffix(".request.json") else {
-            continue;
-        };
-        let Some(request_id) = Some(request_id.to_owned()).filter(|id| valid_id(id)) else {
-            continue;
-        };
-        if request_id == local_state.machine_id {
-            continue;
+    let mut seen = BTreeSet::new();
+    if let Ok(entries) = fs::read_dir(keyshares_dir(&vault)) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(request_id) = name.strip_suffix(".request.json") else {
+                continue;
+            };
+            let Some(request_id) = Some(request_id.to_owned()).filter(|id| valid_id(id)) else {
+                continue;
+            };
+            if request_id == local_state.machine_id {
+                continue;
+            }
+            let Ok(raw) = fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            let Ok(request) = serde_json::from_str::<PairRequestFile>(&raw) else {
+                continue;
+            };
+            if request.machine_id != request_id
+                || request.vault_id != meta.vault_id
+                || request.pairing_pubkey.trim().is_empty()
+                || request.device_pubkey.trim().is_empty()
+            {
+                continue;
+            }
+            let code = sas_code(
+                &meta.vault_id,
+                &local_state.machine_id,
+                &identity.pubkey_openssh,
+                &identity.pairing_pubkey_b64,
+                &request.machine_id,
+                &request.device_pubkey,
+                &request.pairing_pubkey,
+            );
+            seen.insert(request_id.clone());
+            views.push(coffer_ipc::SyncPairRequestView {
+                request_id,
+                machine_id: request.machine_id,
+                name: request.name,
+                created_at: request.created_at,
+                code,
+            });
         }
-        let Ok(raw) = fs::read_to_string(entry.path()) else {
-            continue;
-        };
-        let Ok(request) = serde_json::from_str::<PairRequestFile>(&raw) else {
-            continue;
-        };
-        if request.machine_id != request_id
+    }
+    for request in pair_remote::list_remote_requests(&vault) {
+        let request_id = request.machine_id.clone();
+        if !valid_id(&request_id)
+            || request_id == local_state.machine_id
+            || seen.contains(&request_id)
+            || trusted.contains_key(&request_id)
+            || keyshare_path(&vault, &request_id).is_some_and(|path| path.is_file())
             || request.vault_id != meta.vault_id
             || request.pairing_pubkey.trim().is_empty()
             || request.device_pubkey.trim().is_empty()
@@ -112,6 +147,7 @@ pub fn list(
             &request.device_pubkey,
             &request.pairing_pubkey,
         );
+        seen.insert(request_id.clone());
         views.push(coffer_ipc::SyncPairRequestView {
             request_id,
             machine_id: request.machine_id,
@@ -157,6 +193,7 @@ pub fn approve(
     })?;
     let request = read_request(&vault, request_id)?;
     verify_request_descriptor(&vault, request_id, &request)?;
+    let descriptor = resolve_request_descriptor(&vault, &request.machine_id)?;
     if request.vault_id != meta.vault_id {
         return Err(SyncError::new(
             "vault_id_mismatch",
@@ -209,17 +246,27 @@ pub fn approve(
     fs::create_dir_all(keyshares_dir(&vault)).map_err(io_err)?;
     let text = serde_json::to_string_pretty(&keyshare).map_err(io_err)?;
     fs::write(&path, text).map_err(io_err)?;
-    if let Some(req_path) = request_path(&vault, &request.machine_id) {
-        let _ = fs::remove_file(req_path);
-    }
-    if let Some(machine) = state::read_machine(&vault, &request.machine_id)
-        && !machine.device_pubkey.trim().is_empty()
-    {
-        trust::trust_machine(paths, &request.machine_id, &machine.device_pubkey)?;
-    }
+    trust::trust_machine(paths, &request.machine_id, &descriptor.device_pubkey)?;
+    remove_local_request(paths, &request.machine_id)?;
     Ok(PairApproveResult {
         request_id: request.machine_id,
         code,
         keyshare_path: path.display().to_string(),
     })
+}
+
+/// Remove a pairing request file from the local worktree if it exists.
+pub fn remove_local_request(paths: &CofferPaths, request_id: &str) -> Result<bool, SyncError> {
+    let vault = paths.vault_dir();
+    let Some(path) = request_path(&vault, request_id) else {
+        return Ok(false);
+    };
+    let Ok(metadata) = fs::symlink_metadata(&path) else {
+        return Ok(false);
+    };
+    if !metadata.file_type().is_file() {
+        return Ok(false);
+    }
+    fs::remove_file(&path).map_err(io_err)?;
+    Ok(true)
 }

@@ -129,7 +129,11 @@ pub async fn handle_pair_approve(
     let master_key = state.master_key_copy();
     let result = blocking(&state, move |paths, secrets, fp| {
         let approved = sync_pair::approve(&paths, &id, &master_key)?;
-        let run = followup(&paths, &secrets, &fp, "pair")?;
+        let request_id = approved.request_id.clone();
+        let mut run = followup(&paths, &secrets, &fp, "pair")?;
+        if sync_pair::remove_local_request(&paths, &request_id)? {
+            run = followup(&paths, &secrets, &fp, "pair")?;
+        }
         let status = match &run {
             Some(response) => response.status.clone(),
             None => status_for(&paths, &fp)?,
