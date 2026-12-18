@@ -1,0 +1,20 @@
+cask "coffer" do
+  version "@VERSION@"
+
+  name "Coffer"
+  desc "Local-first AI agent control plane, tool gateway and encrypted secrets"
+  homepage "https://github.com/wyx-sg/Coffer"
+
+  depends_on macos: ">= :ventura"
+
+@ARCH_BLOCKS@
+  app "Coffer.app"
+
+  zap trash: [
+    "~/.coffer",
+    "~/Library/Application Support/dev.coffer.desktop",
+    "~/Library/Caches/dev.coffer.desktop",
+    "~/Library/LaunchAgents/dev.coffer.daemon.plist",
+    "~/Library/LaunchAgents/dev.coffer.v2.daemon.plist",
+  ]
+end

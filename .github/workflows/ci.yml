@@ -25,6 +25,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run fast verification suite
         run: make verify-fast
+      - name: Verify release scripts dry-run
+        run: scripts/check-release-ops.sh
 
   cargo-deny:
     name: License & Advisory Gate
