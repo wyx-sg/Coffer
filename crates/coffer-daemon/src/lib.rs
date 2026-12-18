@@ -11,6 +11,8 @@ mod core_handlers;
 mod doctor;
 mod kb_routes;
 mod knowledge_admin;
+mod knowledge_asset;
+mod knowledge_watch;
 mod mcp_extras;
 mod mcp_invocation;
 mod mcp_providers;
@@ -50,23 +52,18 @@ mod vault_content;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use coffer_app::channel::tools::TurnRegistry;
-use coffer_app::supervisor::TaskSupervisor;
+use coffer_app::{channel::tools::TurnRegistry, supervisor::TaskSupervisor};
 use coffer_domain::KeySet;
-use coffer_infra::CofferPaths;
 use coffer_infra::bindings_store::{BindingsStore, BindingsStoreError};
-use coffer_infra::channel_engine::ChannelManager;
-use coffer_infra::mcp_client::McpSessionPool;
-use coffer_infra::mcp_http_pool::HttpMcpSessionPool;
 use coffer_infra::policy_store::{PolicyStore, PolicyStoreError};
 use coffer_infra::provider_projector::HostProviderProjector;
-use coffer_infra::proxy_supervisor::ProxyManager;
-use coffer_infra::proxy_tokens::default_listen_addr;
-use coffer_infra::reconciler;
 use coffer_infra::secret_store::{SecretStore, SecretStoreError};
 use coffer_infra::sqlite::{DbError, RunsDb};
 use coffer_infra::tool_catalog::McpCatalogCache;
 use coffer_infra::uds_auth::PeerListener;
+use coffer_infra::{CofferPaths, channel_engine::ChannelManager, reconciler};
+use coffer_infra::{mcp_client::McpSessionPool, mcp_http_pool::HttpMcpSessionPool};
+use coffer_infra::{proxy_supervisor::ProxyManager, proxy_tokens::default_listen_addr};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -262,6 +259,7 @@ where
         eprintln!("channel reload failed: {err}");
     }
     proxy_runtime::spawn_background_tasks(&state);
+    knowledge_watch::spawn(&state);
     sync_scheduler::spawn(&state);
     let sock_path = paths.daemon_sock();
     if sock_path.exists() {
@@ -338,6 +336,7 @@ where
         eprintln!("channel reload failed: {err}");
     }
     proxy_runtime::spawn_background_tasks(&state);
+    knowledge_watch::spawn(&state);
     sync_scheduler::spawn(&state);
     let listener_addr = listener.local_addr()?;
     if !listener_addr.ip().is_loopback() {

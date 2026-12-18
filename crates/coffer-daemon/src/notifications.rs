@@ -26,6 +26,40 @@ pub struct SystemNotificationEvent {
     pub resolved: bool,
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct KnowledgeChangedEvent {
+    pub event: String,
+    pub reason: String,
+    pub at: i64,
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum HubEvent {
+    System(SystemNotificationEvent),
+    Knowledge(KnowledgeChangedEvent),
+}
+
+impl HubEvent {
+    #[must_use]
+    pub fn event_name(&self) -> &'static str {
+        match self {
+            Self::System(_) => "system_notification",
+            Self::Knowledge(_) => "knowledge.changed",
+        }
+    }
+
+    fn frame(&self) -> Option<String> {
+        let payload = match self {
+            Self::System(event) => serde_json::to_string(event).ok()?,
+            Self::Knowledge(event) => serde_json::to_string(event).ok()?,
+        };
+        Some(format!("event: {}\ndata: {payload}\n\n", self.event_name()))
+    }
+}
+
 const MAX_ACTIVE_DEDUP: usize = 1024;
 const DEDUP_TTL_SECS: u64 = 300;
 const SUBSCRIBER_STALE_SECS: u64 = 45;
@@ -35,7 +69,7 @@ pub struct NotificationHub {
     active: Mutex<HashMap<String, Instant>>,
     subscribers: Mutex<HashMap<u64, Instant>>,
     next_subscriber: AtomicU64,
-    tx: broadcast::Sender<SystemNotificationEvent>,
+    tx: broadcast::Sender<HubEvent>,
 }
 
 fn dedup_ttl() -> Duration {
@@ -83,7 +117,11 @@ impl NotificationHub {
     }
 
     pub fn publish(&self, event: SystemNotificationEvent) -> bool {
-        self.tx.send(event).is_ok()
+        self.tx.send(HubEvent::System(event)).is_ok()
+    }
+
+    pub fn publish_knowledge_changed(&self, event: KnowledgeChangedEvent) -> bool {
+        self.tx.send(HubEvent::Knowledge(event)).is_ok()
     }
 
     pub fn notify_system(&self, req: &SystemNotificationRequest) -> SystemNotificationResponse {
@@ -219,9 +257,10 @@ pub async fn handle_events(State(state): State<Arc<DaemonState>>) -> Response {
                     result = rx.recv() => match result {
                         Ok(event) => {
                             guard.hub.touch_subscriber(guard.id);
-                            let data = serde_json::to_string(&event).unwrap_or_else(|_| "{}".to_owned());
-                            let frame = format!("event: system_notification\ndata: {data}\n\n");
-                            return Some((Ok::<Bytes, Infallible>(Bytes::from(frame)), (rx, guard, ticker)));
+                            if let Some(frame) = event.frame() {
+                                return Some((Ok::<Bytes, Infallible>(Bytes::from(frame)), (rx, guard, ticker)));
+                            }
+                            continue;
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(broadcast::error::RecvError::Closed) => return None,

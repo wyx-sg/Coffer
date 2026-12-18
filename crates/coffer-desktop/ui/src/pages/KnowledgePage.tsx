@@ -39,7 +39,7 @@ import {
   StatusPill,
   type StatusTone,
 } from "@/components/AppUi";
-import { copyText, formatRelative, navigate, useApi, useQueryState } from "@/lib/hooks";
+import { copyText, formatRelative, navigate, useApi, useKnowledgeChanged, useQueryState } from "@/lib/hooks";
 import type {
   GlobalMdStatus,
   KbCollectionSummary,
@@ -187,6 +187,9 @@ function KnowledgeHome() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [reloadAll]);
+  useKnowledgeChanged(() => {
+    void reloadAll();
+  });
 
   const allCollections = collections.data?.collections ?? [];
   const allDocs = docs.data?.docs ?? [];
@@ -1136,6 +1139,11 @@ function CollectionPage({ collection }: { collection: string }) {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [docsApi, collections, runLint]);
+  useKnowledgeChanged(() => {
+    void docsApi.reload();
+    void collections.reload();
+    void runLint();
+  });
 
   const info = collections.data?.collections.find((item) => item.name === collection);
   const allDocs = docsApi.data?.docs ?? [];

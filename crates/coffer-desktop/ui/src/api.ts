@@ -11,6 +11,12 @@ export interface ApiResult<T> {
 
 interface TauriInternals {
   invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+  transformCallback?: (callback: (message: unknown) => void, once?: boolean) => number;
+  unregisterCallback?: (id: number) => void;
+}
+
+interface TauriEventInternals {
+  unregisterListener?: (event: string, eventId: number) => void;
 }
 
 function tauriInvoke(): TauriInternals["invoke"] | null {
@@ -252,4 +258,45 @@ export async function invokeTauri<T = unknown>(cmd: string, args?: Record<string
     throw new Error(tr("Tauri IPC bridge is not available in this build"));
   }
   return (await invoke(cmd, args)) as T;
+}
+
+export function listenAppEvent(event: string, handler: (payload: unknown) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
+  const invoke = internals?.invoke;
+  if (!invoke || typeof internals?.transformCallback !== "function") return () => {};
+  const callbackId = internals.transformCallback((message) => {
+    const payload = message && typeof message === "object"
+      ? (message as { payload?: unknown }).payload
+      : undefined;
+    handler(payload);
+  });
+  let disposed = false;
+  let eventId: number | null = null;
+  const remove = () => {
+    if (eventId === null) return;
+    const current = eventId;
+    eventId = null;
+    const eventInternals = (window as unknown as { __TAURI_EVENT_PLUGIN_INTERNALS__?: TauriEventInternals })
+      .__TAURI_EVENT_PLUGIN_INTERNALS__;
+    eventInternals?.unregisterListener?.(event, current);
+    void invoke("plugin:event|unlisten", { event, eventId: current }).catch(() => {});
+  };
+  void invoke("plugin:event|listen", {
+    event,
+    target: { kind: "Any" },
+    handler: callbackId,
+  })
+    .then((id) => {
+      if (typeof id === "number") {
+        eventId = id;
+        if (disposed) remove();
+      }
+    })
+    .catch(() => {});
+  return () => {
+    disposed = true;
+    if (eventId !== null) remove();
+    else internals.unregisterCallback?.(callbackId);
+  };
 }

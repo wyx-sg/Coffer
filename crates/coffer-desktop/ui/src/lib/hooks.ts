@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "@/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, isTauriRuntime, listenAppEvent } from "@/api";
 import { getLanguage, tr } from "@/i18n";
 
 export interface ApiState<T> {
@@ -174,4 +174,43 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   return `${unit === 0 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
+}
+
+export function useKnowledgeChanged(onChange: () => void): void {
+  const handlerRef = useRef(onChange);
+  useEffect(() => {
+    handlerRef.current = onChange;
+  }, [onChange]);
+  useEffect(() => {
+    let timer: number | undefined;
+    const fire = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        handlerRef.current();
+      }, 150);
+    };
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    if (isTauriRuntime()) {
+      const unlisten = listenAppEvent("knowledge.changed", fire);
+      return () => {
+        clearTimer();
+        unlisten();
+      };
+    }
+    if (typeof EventSource === "undefined") return clearTimer;
+    const source = new EventSource("/v1/events");
+    const onEvent = () => fire();
+    source.addEventListener("knowledge.changed", onEvent);
+    return () => {
+      clearTimer();
+      source.removeEventListener("knowledge.changed", onEvent);
+      source.close();
+    };
+  }, []);
 }

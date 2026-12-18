@@ -79,6 +79,10 @@ pub(crate) fn knowledge_routes() -> Router<Arc<DaemonState>> {
             get(crate::knowledge_admin::handle_get_knowledge_doc),
         )
         .route(
+            "/v1/knowledge/asset",
+            get(crate::knowledge_asset::handle_knowledge_asset),
+        )
+        .route(
             "/v1/knowledge/docs",
             get(crate::knowledge_admin::handle_list_docs),
         )

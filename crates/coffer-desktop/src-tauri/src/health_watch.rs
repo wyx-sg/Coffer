@@ -9,6 +9,7 @@ use hyper::Request;
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
+use tauri::Emitter;
 use tauri_plugin_notification::NotificationExt;
 use tokio::net::UnixStream;
 
@@ -73,39 +74,98 @@ fn emit_transition(app: &tauri::AppHandle, transition: Transition) {
     }
 }
 
-fn handle_sse_line(app: &tauri::AppHandle, line: &str) {
-    let trimmed = line.trim();
-    let Some(data) = trimmed.strip_prefix("data: ") else {
-        return;
-    };
+#[derive(Debug, Default)]
+struct SseParser {
+    pending: String,
+    event: String,
+}
+
+#[derive(Debug, PartialEq)]
+enum SsePayload {
+    Notification {
+        title: String,
+        text: String,
+        resolved: bool,
+    },
+    KnowledgeChanged(Value),
+    Ignore,
+}
+
+fn parse_sse_payload(event: &str, data: &str) -> SsePayload {
     let Ok(value) = serde_json::from_str::<Value>(data) else {
-        return;
+        return SsePayload::Ignore;
     };
+    if event == "knowledge.changed" {
+        return SsePayload::KnowledgeChanged(value);
+    }
+    if !event.is_empty() && event != "system_notification" {
+        return SsePayload::Ignore;
+    }
     let title = value
         .get("title")
         .and_then(Value::as_str)
-        .unwrap_or("Coffer notification");
-    let text = value.get("text").and_then(Value::as_str).unwrap_or("");
+        .unwrap_or("Coffer notification")
+        .to_owned();
+    let text = value
+        .get("text")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     let resolved = value
         .get("resolved")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let body = if resolved {
-        format!("Recovered: {text}")
-    } else {
-        text.to_owned()
-    };
-    let _ = app.notification().builder().title(title).body(body).show();
+    SsePayload::Notification {
+        title,
+        text,
+        resolved,
+    }
 }
 
-fn feed_event_chunk(app: &tauri::AppHandle, pending: &mut String, chunk: &[u8]) {
-    pending.push_str(&String::from_utf8_lossy(chunk));
-    while let Some(idx) = pending.find('\n') {
-        let line: String = pending.drain(..=idx).collect();
-        handle_sse_line(app, &line);
+fn handle_sse_event(app: &tauri::AppHandle, event: &str, data: &str) {
+    match parse_sse_payload(event, data) {
+        SsePayload::KnowledgeChanged(payload) => {
+            let _ = app.emit("knowledge.changed", payload);
+        }
+        SsePayload::Notification {
+            title,
+            text,
+            resolved,
+        } => {
+            let body = if resolved {
+                format!("Recovered: {text}")
+            } else {
+                text
+            };
+            let _ = app.notification().builder().title(title).body(body).show();
+        }
+        SsePayload::Ignore => {}
     }
-    if pending.len() > 64 * 1024 {
-        pending.clear();
+}
+
+fn feed_event_chunk(app: &tauri::AppHandle, parser: &mut SseParser, chunk: &[u8]) {
+    parser.pending.push_str(&String::from_utf8_lossy(chunk));
+    while let Some(idx) = parser.pending.find('\n') {
+        let line: String = parser.pending.drain(..=idx).collect();
+        let line = line.trim_end_matches(['\n', '\r']);
+        if line.is_empty() {
+            parser.event.clear();
+            continue;
+        }
+        if line.starts_with(':') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("event:") {
+            parser.event = rest.trim().to_owned();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("data:") {
+            handle_sse_event(app, &parser.event, rest.trim_start());
+        }
+    }
+    if parser.pending.len() > 64 * 1024 {
+        parser.pending.clear();
+        parser.event.clear();
     }
 }
 
@@ -128,13 +188,13 @@ async fn consume_system_events(app: tauri::AppHandle) {
                     && let Ok(response) = sender.send_request(request).await
                 {
                     let mut body = response.into_body();
-                    let mut pending = String::new();
+                    let mut parser = SseParser::default();
                     while let Some(frame) = body.frame().await {
                         let Ok(frame) = frame else {
                             break;
                         };
                         if let Some(data) = frame.data_ref() {
-                            feed_event_chunk(&app, &mut pending, data);
+                            feed_event_chunk(&app, &mut parser, data);
                         }
                     }
                 }
@@ -224,6 +284,38 @@ pub fn spawn(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_knowledge_and_system_events_separately() {
+        assert_eq!(
+            parse_sse_payload(
+                "knowledge.changed",
+                r#"{"event":"knowledge.changed","reason":"external_change","added":1,"updated":0,"removed":0}"#
+            ),
+            SsePayload::KnowledgeChanged(serde_json::json!({
+                "event": "knowledge.changed",
+                "reason": "external_change",
+                "added": 1,
+                "updated": 0,
+                "removed": 0
+            }))
+        );
+        assert_eq!(
+            parse_sse_payload(
+                "system_notification",
+                r#"{"title":"Alert","text":"Down","resolved":false}"#
+            ),
+            SsePayload::Notification {
+                title: "Alert".to_owned(),
+                text: "Down".to_owned(),
+                resolved: false
+            }
+        );
+        assert_eq!(
+            parse_sse_payload("other.event", r#"{"title":"Ignored"}"#),
+            SsePayload::Ignore
+        );
+    }
 
     #[test]
     fn alerts_once_and_recovers_once() {
