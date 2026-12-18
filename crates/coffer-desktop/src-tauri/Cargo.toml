@@ -28,7 +28,7 @@ hyper.workspace = true
 hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api", "custom-protocol"] }
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 thiserror.workspace = true
