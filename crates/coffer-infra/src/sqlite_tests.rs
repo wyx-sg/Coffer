@@ -52,6 +52,50 @@ async fn single_writer_records_audit_usage_and_sessions() {
         "sess-abc"
     );
 
+    db.record_sync_round(crate::sqlite_sync_rounds::SyncRoundRecord {
+        id: "r_test".to_owned(),
+        started_at: 10,
+        ended_at: 20,
+        trigger: "manual".to_owned(),
+        actor: "cli".to_owned(),
+        status: "ok".to_owned(),
+        local_before: "aaa".to_owned(),
+        remote_before: String::new(),
+        result_commit: "bbb".to_owned(),
+        pushed: true,
+        files_in: 1,
+        files_out: 2,
+        conflicts_new: 0,
+        holds: 0,
+        error_code: String::new(),
+        detail: "Synced".to_owned(),
+        files: vec![crate::sqlite_sync_rounds::SyncRoundFileRecord {
+            path: "knowledge/a.md".to_owned(),
+            direction: "out".to_owned(),
+            change: "M".to_owned(),
+        }],
+    })
+    .await
+    .unwrap();
+
     db.shutdown();
+    let conn = rusqlite::Connection::open(dir.join("runs.db")).unwrap();
+    let round_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_rounds WHERE id='r_test'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let file_path: String = conn
+        .query_row(
+            "SELECT path FROM sync_round_files WHERE round_id='r_test'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(round_count, 1);
+    assert_eq!(file_path, "knowledge/a.md");
+    drop(conn);
     let _ = std::fs::remove_dir_all(&dir);
 }

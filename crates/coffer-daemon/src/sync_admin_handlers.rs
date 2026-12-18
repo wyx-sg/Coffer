@@ -20,7 +20,7 @@ use coffer_ipc::{
 use serde::Deserialize;
 
 use crate::DaemonState;
-use crate::sync_handlers::{blocking, record_sync_audit};
+use crate::sync_handlers::{blocking, record_sync_audit, record_sync_round_db};
 
 #[derive(Debug, Deserialize)]
 pub struct HistoryQuery {
@@ -233,6 +233,9 @@ pub async fn handle_join(
     match result {
         Ok(response) => {
             record_sync_audit(&state, "join", &target, "ok", response.backup_path.clone());
+            if let Some(round) = response.status.last_round.as_ref() {
+                record_sync_round_db(&state, round, &[]).await;
+            }
             Json::<SyncJoinResponse>(response).into_response()
         }
         Err(response) => response,

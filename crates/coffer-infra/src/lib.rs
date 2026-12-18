@@ -88,6 +88,7 @@ mod sqlite_channel_queries;
 mod sqlite_channels;
 mod sqlite_migrate;
 mod sqlite_queries;
+pub mod sqlite_sync_rounds;
 mod sqlite_writer;
 pub mod sync;
 pub mod tool_catalog;

@@ -54,6 +54,9 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
         DbCommand::RecordMcpInvocation { record, reply } => {
             let _ = reply.send(insert_mcp_invocation(conn, &record));
         }
+        DbCommand::RecordSyncRound { record, reply } => {
+            let _ = reply.send(crate::sqlite_sync_rounds::insert_sync_round(conn, &record));
+        }
         DbCommand::ListMcpInvocations {
             limit,
             trace_id,

@@ -105,11 +105,20 @@ pub struct SyncRunRequest {
     pub trigger: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncRoundFile {
+    pub path: String,
+    pub direction: String,
+    pub change: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncRunResponse {
     pub ok: bool,
     pub round: SyncLastRound,
     pub status: SyncStatusResponse,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<SyncRoundFile>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -7,7 +7,7 @@ use coffer_infra::sync::{round, scan, state};
 use coffer_ipc::SyncRunRequest;
 
 use crate::DaemonState;
-use crate::sync_handlers::key_fingerprint;
+use crate::sync_handlers::{key_fingerprint, record_sync_round_db};
 
 const TICK_SECONDS: u64 = 10;
 const DEBOUNCE_SECONDS: i64 = 30;
@@ -86,10 +86,13 @@ async fn run_loop(state: Arc<DaemonState>) {
             actor: Some("scheduler".to_owned()),
             trigger: Some(trigger.to_owned()),
         };
-        let _ = tokio::task::spawn_blocking(move || {
+        let run_result = tokio::task::spawn_blocking(move || {
             round::run_round(&run_paths, &secrets, &fp, &request)
         })
         .await;
+        if let Ok(Ok(response)) = run_result {
+            record_sync_round_db(&state, &response.round, &response.files).await;
+        }
         last_change_at = 0;
         last_auto_run = state::now_epoch();
         last_mtime = scan::vault_mtime_ns(&paths.vault_dir());

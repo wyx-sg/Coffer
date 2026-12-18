@@ -8,14 +8,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use coffer_infra::secret_store::SecretStore;
 use coffer_infra::sqlite::AuditRecord;
+use coffer_infra::sqlite_sync_rounds::{SyncRoundFileRecord, SyncRoundRecord};
 use coffer_infra::sync::{
     SyncError, holds as sync_holds, records as sync_records, remote as sync_remote, round,
     scan as sync_scan, status as sync_status,
 };
 use coffer_ipc::{
-    SyncExcludedResponse, SyncHoldActionResponse, SyncHoldsResponse, SyncMoveSecretRequest,
-    SyncOkResponse, SyncPauseRequest, SyncRunRequest, SyncRunResponse, SyncScanRequest,
-    SyncScanResponse, SyncStatusResponse,
+    SyncExcludedResponse, SyncHoldActionResponse, SyncHoldsResponse, SyncLastRound,
+    SyncMoveSecretRequest, SyncOkResponse, SyncPauseRequest, SyncRoundFile, SyncRunRequest,
+    SyncRunResponse, SyncScanRequest, SyncScanResponse, SyncStatusResponse,
 };
 
 use crate::{DaemonState, api_error};
@@ -91,6 +92,40 @@ pub(crate) fn record_sync_audit(
     });
 }
 
+pub(crate) async fn record_sync_round_db(
+    state: &DaemonState,
+    round: &SyncLastRound,
+    files: &[SyncRoundFile],
+) {
+    let record = SyncRoundRecord {
+        id: round.id.clone(),
+        started_at: round.started_at,
+        ended_at: round.ended_at,
+        trigger: round.trigger.clone(),
+        actor: round.actor.clone(),
+        status: round.status.clone(),
+        local_before: round.local_before.clone(),
+        remote_before: round.remote_before.clone().unwrap_or_default(),
+        result_commit: round.result_commit.clone().unwrap_or_default(),
+        pushed: round.pushed,
+        files_in: i64::try_from(round.files_in).unwrap_or(i64::MAX),
+        files_out: i64::try_from(round.files_out).unwrap_or(i64::MAX),
+        conflicts_new: i64::try_from(round.conflicts_new).unwrap_or(i64::MAX),
+        holds: i64::try_from(round.holds_created).unwrap_or(i64::MAX),
+        error_code: round.error_code.clone().unwrap_or_default(),
+        detail: round.detail.clone(),
+        files: files
+            .iter()
+            .map(|file| SyncRoundFileRecord {
+                path: file.path.clone(),
+                direction: file.direction.clone(),
+                change: file.change.clone(),
+            })
+            .collect(),
+    };
+    let _ = state.db.record_sync_round(record).await;
+}
+
 pub async fn handle_status(State(state): State<Arc<DaemonState>>) -> Response {
     match blocking(&state, |paths, _secrets, fp| {
         sync_status::compute_status(&paths, &fp)
@@ -122,6 +157,7 @@ pub async fn handle_run(
                 &response.round.status,
                 response.round.detail.clone(),
             );
+            record_sync_round_db(&state, &response.round, &response.files).await;
             Json::<SyncRunResponse>(response).into_response()
         }
         Err(response) => response,

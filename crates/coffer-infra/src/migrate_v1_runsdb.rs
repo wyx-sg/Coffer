@@ -1,4 +1,4 @@
-//! Read-only v1 `runs.db` thread/session extraction into fresh v2 V4 schema.
+//! Read-only v1 `runs.db` thread/session extraction into fresh v2 V5 schema.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -110,7 +110,7 @@ fn copy_exact_table(
     Ok(count)
 }
 
-/// Initialize a fresh v2 V4 `runs.db` at `target_db`. When `import_active` is
+/// Initialize a fresh v2 V5 `runs.db` at `target_db`. When `import_active` is
 /// true and `source_db` exists, copy active thread/session rows read-only.
 pub fn init_and_import(
     source_db: &Path,
@@ -212,7 +212,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         let remote: i64 = conn
             .query_row("SELECT COUNT(*) FROM remote_sessions", [], |r| r.get(0))
             .unwrap();

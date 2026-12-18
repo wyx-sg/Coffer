@@ -16,6 +16,7 @@ pub mod remote;
 pub mod restore;
 pub mod round;
 pub mod round_apply;
+pub mod round_files;
 pub mod round_merge;
 pub mod round_remote;
 pub mod round_settle;

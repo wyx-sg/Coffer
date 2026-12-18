@@ -116,6 +116,10 @@ pub(crate) enum DbCommand {
         record: McpInvocationRecord,
         reply: oneshot::Sender<Result<(), DbError>>,
     },
+    RecordSyncRound {
+        record: crate::sqlite_sync_rounds::SyncRoundRecord,
+        reply: oneshot::Sender<Result<(), DbError>>,
+    },
     ListMcpInvocations {
         limit: i64,
         trace_id: Option<String>,

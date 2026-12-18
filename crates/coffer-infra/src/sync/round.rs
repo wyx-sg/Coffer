@@ -1,11 +1,11 @@
 //! One sync round: preflight → settle/commit → fetch/guard → merge → push → apply → record.
 
-use coffer_ipc::{SyncLastRound, SyncRunRequest, SyncRunResponse};
+use coffer_ipc::{SyncLastRound, SyncRoundFile, SyncRunRequest, SyncRunResponse};
 
 use crate::paths::CofferPaths;
 use crate::secret_store::SecretStore;
 use crate::sync::round_remote::{AttemptResult, merge_and_push_attempt};
-use crate::sync::{SyncError, git, round_settle, state, status};
+use crate::sync::{SyncError, git, round_files, round_settle, state, status};
 fn update_machine_timestamp(
     paths: &CofferPaths,
     state: &state::SyncLocalState,
@@ -23,6 +23,7 @@ fn finish_round(
     state: &mut state::SyncLocalState,
     local_key_fingerprint: &str,
     mut round: SyncLastRound,
+    files: Vec<SyncRoundFile>,
     ok: bool,
 ) -> Result<SyncRunResponse, SyncError> {
     round.ended_at = state::now_epoch();
@@ -30,7 +31,12 @@ fn finish_round(
     state::save_state(paths, state)
         .map_err(|err| SyncError::new("sync_state_failed", err, "Check local/sync permissions"))?;
     let status = status::compute_status(paths, local_key_fingerprint)?;
-    Ok(SyncRunResponse { ok, round, status })
+    Ok(SyncRunResponse {
+        ok,
+        round,
+        status,
+        files,
+    })
 }
 
 fn fail_round(
@@ -38,6 +44,7 @@ fn fail_round(
     state: &mut state::SyncLocalState,
     local_key_fingerprint: &str,
     mut round: SyncLastRound,
+    files: Vec<SyncRoundFile>,
     err: &SyncError,
 ) -> SyncRunResponse {
     round.status = "error".to_owned();
@@ -53,6 +60,7 @@ fn fail_round(
         ok: false,
         round,
         status,
+        files,
     }
 }
 
@@ -120,6 +128,7 @@ pub fn run_round(
             ok: true,
             round,
             status,
+            files: Vec::new(),
         });
     }
     let pre = match round_settle::preflight(paths, &mut state, local_key_fingerprint) {
@@ -130,6 +139,7 @@ pub fn run_round(
                 &mut state,
                 local_key_fingerprint,
                 round,
+                Vec::new(),
                 &err,
             ));
         }
@@ -146,6 +156,7 @@ pub fn run_round(
                 &mut state,
                 local_key_fingerprint,
                 round,
+                Vec::new(),
                 &err,
             ));
         }
@@ -154,6 +165,8 @@ pub fn run_round(
     round.holds_created = settle.holds_created;
     round.remote_before = state.last_seen_remote_tip.clone();
     let local_commit = settle.local_commit;
+    let mut round_files =
+        round_files::outbound(&paths.vault_dir(), &round.local_before, &local_commit);
     let mut final_result: Option<crate::sync::round_remote::PushedRound> = None;
     let mut last_error: Option<SyncError> = None;
     for _attempt in 0..3 {
@@ -164,7 +177,14 @@ pub fn run_round(
                 round.holds_created += created;
                 round.detail = detail;
                 let _ = last_error.take();
-                return finish_round(paths, &mut state, local_key_fingerprint, round, false);
+                return finish_round(
+                    paths,
+                    &mut state,
+                    local_key_fingerprint,
+                    round,
+                    round_files,
+                    false,
+                );
             }
             Ok(AttemptResult::Pushed(result)) => {
                 final_result = Some(result);
@@ -189,9 +209,15 @@ pub fn run_round(
             &mut state,
             local_key_fingerprint,
             round,
+            round_files,
             &err,
         ));
     };
+    round_files.extend(round_files::inbound(
+        &paths.vault_dir(),
+        &local_commit,
+        &result.result_commit,
+    ));
     let files_in = if result.result_commit != local_commit {
         git::diff_names_between(&paths.vault_dir(), &local_commit, &result.result_commit)
             .map(|paths| {
@@ -237,5 +263,12 @@ pub fn run_round(
     }
     round.detail = detail;
     let ok = true;
-    finish_round(paths, &mut state, local_key_fingerprint, round, ok)
+    finish_round(
+        paths,
+        &mut state,
+        local_key_fingerprint,
+        round,
+        round_files,
+        ok,
+    )
 }

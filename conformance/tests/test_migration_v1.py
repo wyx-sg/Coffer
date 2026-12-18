@@ -338,7 +338,7 @@ def test_migrate_from_v1_fixture_roundtrip(driver, isolated_home: Path, driver_f
 
     # runs.db V4 with imported active thread bindings.
     db = sqlite3.connect(target / "runs.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 5
     assert db.execute("SELECT COUNT(*) FROM channel_thread_conversations").fetchone()[0] >= 1
     row = db.execute(
         "SELECT channel_uid, chat_id, thread_id, active_conversation_id FROM channel_thread_conversations"

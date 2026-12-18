@@ -1,4 +1,4 @@
-//! Linear forward-only `runs.db` schema migrations (V1 → V4) with pre-migration
+//! Linear forward-only `runs.db` schema migrations (V1 → V5) with pre-migration
 //! `VACUUM INTO ?1` snapshots and newer-schema fail-fast guard.
 
 use std::fs;
@@ -8,7 +8,7 @@ use rusqlite::{Connection, params};
 
 use crate::sqlite::DbError;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 4;
+pub const CURRENT_SCHEMA_VERSION: i64 = 5;
 pub const KEEP_PRE_MIGRATION_COPIES: usize = 3;
 
 pub(crate) const V1_SQL: &str = "
@@ -78,6 +78,38 @@ INSERT OR IGNORE INTO schema_migrations(version, name) VALUES
   (2, 'channels'),
   (3, 'approvals_provider_health'),
   (4, 'observability_task_usage');
+";
+
+const V5_SQL: &str = "
+CREATE TABLE IF NOT EXISTS sync_rounds (
+    id TEXT PRIMARY KEY,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    ended_at INTEGER NOT NULL DEFAULT 0,
+    trigger TEXT NOT NULL DEFAULT '',
+    actor TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '',
+    local_before TEXT NOT NULL DEFAULT '',
+    remote_before TEXT NOT NULL DEFAULT '',
+    result_commit TEXT NOT NULL DEFAULT '',
+    pushed INTEGER NOT NULL DEFAULT 0,
+    files_in INTEGER NOT NULL DEFAULT 0,
+    files_out INTEGER NOT NULL DEFAULT 0,
+    conflicts_new INTEGER NOT NULL DEFAULT 0,
+    holds INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sync_rounds_started_at ON sync_rounds(started_at DESC);
+CREATE TABLE IF NOT EXISTS sync_round_files (
+    round_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    change TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (round_id, path, direction)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_round_files_round ON sync_round_files(round_id);
+INSERT OR IGNORE INTO schema_migrations(version, name) VALUES
+  (5, 'sync_rounds');
 ";
 
 fn table_exists(conn: &Connection, table: &str) -> Result<bool, DbError> {
@@ -152,6 +184,7 @@ fn apply_version(conn: &mut Connection, version: i64) -> Result<(), DbError> {
         2 => crate::sqlite_channels::apply_v2(&tx)?,
         3 => crate::sqlite_approvals::apply_v3(&tx)?,
         4 => tx.execute_batch(V4_SQL)?,
+        5 => tx.execute_batch(V5_SQL)?,
         other => {
             return Err(DbError::Migration(format!(
                 "unknown migration version {other}"
@@ -198,7 +231,7 @@ pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
                 applied_at INTEGER NOT NULL DEFAULT (unixepoch()));
              INSERT OR IGNORE INTO schema_migrations(version, name) VALUES
                (1, 'baseline'), (2, 'channels'), (3, 'approvals_provider_health'),
-               (4, 'observability_task_usage');",
+               (4, 'observability_task_usage'), (5, 'sync_rounds');",
         )?;
     }
     Ok(conn)
@@ -228,7 +261,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         assert!(dir.join("runs.db.pre-v1").exists());
         let audit_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM audit_log", [], |r| r.get(0))

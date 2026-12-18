@@ -193,3 +193,31 @@ def test_sync_rollback_guard_refuses_rewritten_remote(
     assert "remote_rewritten" in (res.stderr + res.stdout)
     status = driver.cli("sync", "status", "--json").json()
     assert any(item["kind"] == "remote_rewritten" for item in status["needs_you"])
+
+
+@requires("sync.mvp", "ops.sqlite_migrations")
+def test_sync_rounds_persist_in_runs_db_v5(driver, isolated_home: Path) -> None:
+    import sqlite3
+
+    bare = _bare(isolated_home)
+    assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0
+    _write(driver.vault() / "notes" / "one.md", "one\n")
+    res = driver.cli("sync", "now", "--json")
+    assert res.exit_code == 0, res.stderr
+    round_id = res.json()["round"]["id"]
+    db_path = driver.vault().parent / "runs.db"
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM sync_rounds").fetchone()[0] >= 1
+        row = conn.execute(
+            "SELECT status, trig, files_out FROM (SELECT status, \"trigger\" AS trig, files_out FROM sync_rounds WHERE id = ?)",
+            (round_id,),
+        ).fetchone()
+        assert row is not None
+        assert row[0] == "ok"
+        assert row[1] == "manual"
+        assert row[2] >= 1
+        files = conn.execute(
+            "SELECT path, direction, change FROM sync_round_files WHERE round_id = ? ORDER BY path",
+            (round_id,),
+        ).fetchall()
+        assert ("notes/one.md", "out", "A") in files

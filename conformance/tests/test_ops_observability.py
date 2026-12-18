@@ -423,13 +423,13 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
         version = check.execute("PRAGMA user_version").fetchone()[0]
         rows = check.execute("SELECT actor, action FROM audit_log").fetchall()
         check.close()
-        assert version == 4
+        assert version == 5
         assert ("legacy", "legacy.action") in rows
         status = drv.cli("db", "status", "--json")
         assert status.exit_code == 0, status.stderr
         status_json = status.json()
-        assert status_json["schema_version"] == 4
-        assert status_json["supported_version"] == 4
+        assert status_json["schema_version"] == 5
+        assert status_json["supported_version"] == 5
         backups = []
         for _ in range(8):
             made = drv.cli("db", "backup", "--json")
@@ -440,7 +440,7 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
         files = sorted((coffer_home / "backups").glob("runs-*.db"))
         assert len(files) == 7
         with sqlite3.connect(files[-1]) as bconn:
-            assert bconn.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert bconn.execute("PRAGMA user_version").fetchone()[0] == 5
             assert bconn.execute(
                 "SELECT COUNT(*) FROM audit_log WHERE actor='legacy'"
             ).fetchone()[0] == 1
@@ -475,6 +475,45 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
     assert verify.execute("PRAGMA user_version").fetchone()[0] == 999
     assert verify.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0] == 1
     verify.close()
+
+
+@requires("ops.sqlite_migrations")
+def test_sqlite_v4_to_v5_snapshot_and_sync_tables(driver_factory, home_factory) -> None:
+    home = home_factory()
+    coffer_home = home / ".coffer-v2"
+    coffer_home.mkdir(parents=True, exist_ok=True)
+    with driver_factory.start(home) as drv:
+        assert drv.cli("db", "status", "--json").exit_code == 0
+    db_path = coffer_home / "runs.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        DROP TABLE IF EXISTS sync_round_files;
+        DROP TABLE IF EXISTS sync_rounds;
+        DELETE FROM schema_migrations WHERE version = 5;
+        PRAGMA user_version = 4;
+        """
+    )
+    conn.commit()
+    conn.close()
+    with driver_factory.start(home):
+        assert (coffer_home / "runs.db.pre-v4").exists()
+        check = sqlite3.connect(db_path)
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 5
+        tables = {
+            row[0]
+            for row in check.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('sync_rounds','sync_round_files')"
+            ).fetchall()
+        }
+        assert tables == {"sync_rounds", "sync_round_files"}
+        assert (
+            check.execute(
+                "SELECT COUNT(*) FROM schema_migrations WHERE version = 5"
+            ).fetchone()[0]
+            == 1
+        )
+        check.close()
 
 
 @requires("ops.launch_agent")

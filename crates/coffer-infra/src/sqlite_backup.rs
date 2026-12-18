@@ -262,7 +262,7 @@ mod tests {
         assert!(backups.len() <= KEEP_BACKUPS);
         assert_eq!(backups.len(), KEEP_BACKUPS);
         let status = db_status(&db_path, &backup_dir);
-        assert_eq!(status.schema_version, 4);
+        assert_eq!(status.schema_version, 5);
         let _ = fs::remove_dir_all(&dir);
     }
 }
