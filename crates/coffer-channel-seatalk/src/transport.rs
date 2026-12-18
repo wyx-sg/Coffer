@@ -154,18 +154,130 @@ pub(crate) async fn send_message(
         .to_owned())
 }
 
-pub(crate) async fn download_file_bytes(adapter: &SeaTalkAdapter, url: &str) -> Option<Vec<u8>> {
-    let token = ensure_token(adapter).await.ok()?;
-    let response = adapter
+const MAX_MEDIA_FILE_BYTES: u64 = coffer_domain::channel::reply_rewrite::MAX_MEDIA_FILE_BYTES;
+const ALLOWED_MEDIA_HOST_SUFFIXES: [&str; 8] = [
+    "seatalk.io",
+    "seatalk.biz",
+    "seatalk.cn",
+    "shopee.io",
+    "shopee.sg",
+    "shopee.com",
+    "shopee.com.my",
+    "shopee.cn",
+];
+
+fn host_matches(host: &str, suffix: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    host == suffix || host.ends_with(&format!(".{suffix}"))
+}
+
+fn base_host(base_url: &str) -> Option<String> {
+    reqwest::Url::parse(base_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+}
+
+/// Validate an attachment download URL before any network or credential work.
+pub(crate) fn validate_download_url(base_url: &str, raw: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(raw.trim()).map_err(|e| format!("invalid media url: {e}"))?;
+    if url.scheme() != "https" {
+        return Err("media url must use https".to_owned());
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("media url must not contain credentials".to_owned());
+    }
+    let Some(host) = url.host_str() else {
+        return Err("media url has no host".to_owned());
+    };
+    let same_base = base_host(base_url).is_some_and(|base| host.eq_ignore_ascii_case(&base));
+    let suffix_allowed = ALLOWED_MEDIA_HOST_SUFFIXES
+        .iter()
+        .any(|suffix| host_matches(host, suffix));
+    if !same_base && !suffix_allowed {
+        return Err(format!("media url host is not allowed: {host}"));
+    }
+    Ok(url)
+}
+
+pub(crate) async fn download_file_to(
+    adapter: &SeaTalkAdapter,
+    url: &str,
+    target: &std::path::Path,
+) -> Option<u64> {
+    let parsed = validate_download_url(&adapter.base_url, url).ok()?;
+    let same_base = parsed.host_str().is_some_and(|host| {
+        base_host(&adapter.base_url).is_some_and(|base| host.eq_ignore_ascii_case(&base))
+    });
+    let mut request = adapter
         .client
-        .get(url)
-        .bearer_auth(token)
-        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECONDS))
-        .send()
-        .await
-        .ok()?;
+        .get(parsed)
+        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECONDS));
+    if same_base {
+        let token = ensure_token(adapter).await.ok()?;
+        request = request.bearer_auth(token);
+    }
+    let mut response = request.send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
-    response.bytes().await.ok().map(|b| b.to_vec())
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_MEDIA_FILE_BYTES)
+    {
+        return None;
+    }
+    let mut file = tokio::fs::File::create(target).await.ok()?;
+    let mut written: u64 = 0;
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                written = written.saturating_add(chunk.len() as u64);
+                if written > MAX_MEDIA_FILE_BYTES
+                    || tokio::io::AsyncWriteExt::write_all(&mut file, chunk.as_ref())
+                        .await
+                        .is_err()
+                {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(target).await;
+                    return None;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => {
+                drop(file);
+                let _ = tokio::fs::remove_file(target).await;
+                return None;
+            }
+        }
+    }
+    if tokio::io::AsyncWriteExt::flush(&mut file).await.is_err() {
+        drop(file);
+        let _ = tokio::fs::remove_file(target).await;
+        return None;
+    }
+    Some(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_https_seatalk_hosts_and_same_base_host() {
+        let base = "https://openapi.seatalk.io";
+        assert!(validate_download_url(base, "https://openapi.seatalk.io/file/1").is_ok());
+        assert!(validate_download_url(base, "https://cdn.seatalk.io/file/1").is_ok());
+        assert!(validate_download_url(base, "https://files.shopee.io/a.jpg").is_ok());
+        assert!(validate_download_url(base, "http://openapi.seatalk.io/file/1").is_err());
+        assert!(validate_download_url(base, "https://evil.example.com/file/1").is_err());
+        assert!(validate_download_url(base, "https://evilseatalk.io/file/1").is_err());
+        assert!(validate_download_url(base, "https://user:pass@openapi.seatalk.io/a").is_err());
+        assert!(
+            validate_download_url("https://custom.internal", "https://custom.internal/x").is_ok()
+        );
+        assert!(
+            validate_download_url("https://custom.internal", "https://openapi.seatalk.io/x")
+                .is_ok()
+        );
+    }
 }

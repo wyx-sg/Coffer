@@ -11,6 +11,19 @@ use super::TelegramAdapter;
 
 const ALLOWED_REACTIONS: [&str; 5] = ["👀", "👨‍💻", "👌", "😢", "🤷"];
 
+fn escape_header_value(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\r' | '\n' => {}
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 pub(super) fn render_keyboard(buttons: &[ChoiceButton]) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut current: Vec<Value> = Vec::new();
@@ -261,7 +274,7 @@ pub(super) async fn send_media(
         return Err(format!("file exceeds 50MB limit: {path}"));
     }
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    let filename = path.rsplit('/').next().unwrap_or("file.bin").to_owned();
+    let filename = escape_header_value(path.rsplit('/').next().unwrap_or("file.bin"));
     let field = if as_photo { "photo" } else { "document" };
     let method = if as_photo {
         "sendPhoto"
@@ -293,14 +306,16 @@ pub(super) async fn send_media(
         }
         body.extend_from_slice(
             format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{value}\r\n",
+                escape_header_value(name)
             )
             .as_bytes(),
         );
     }
     body.extend_from_slice(
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n",
+            escape_header_value(field)
         )
         .as_bytes(),
     );

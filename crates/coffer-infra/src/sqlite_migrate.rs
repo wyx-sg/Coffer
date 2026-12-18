@@ -1,14 +1,15 @@
-//! Linear forward-only `runs.db` schema migrations (V1 → V5) with pre-migration
+//! Linear forward-only `runs.db` schema migrations (V1 → V6) with pre-migration
 //! `VACUUM INTO ?1` snapshots and newer-schema fail-fast guard.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::{Connection, params};
 
 use crate::sqlite::DbError;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 5;
+pub const CURRENT_SCHEMA_VERSION: i64 = 6;
 pub const KEEP_PRE_MIGRATION_COPIES: usize = 3;
 
 pub(crate) const V1_SQL: &str = "
@@ -112,6 +113,19 @@ INSERT OR IGNORE INTO schema_migrations(version, name) VALUES
   (5, 'sync_rounds');
 ";
 
+const V6_SQL: &str = "
+CREATE INDEX IF NOT EXISTS idx_approvals_status_expires_at
+    ON approvals(status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_approvals_status_target_digest
+    ON approvals(status, target_digest);
+CREATE INDEX IF NOT EXISTS idx_remote_sessions_updated_at
+    ON remote_sessions(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mcp_invocations_server_id
+    ON mcp_invocations(server, id DESC);
+INSERT OR IGNORE INTO schema_migrations(version, name) VALUES
+  (6, 'query_indexes');
+";
+
 fn table_exists(conn: &Connection, table: &str) -> Result<bool, DbError> {
     let count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
@@ -161,6 +175,7 @@ fn pre_migration_snapshot(path: &Path, version: i64) -> Result<(), DbError> {
     let snapshot = snapshot_candidate(base_dir, version);
     let snapshot_str = snapshot.to_string_lossy().into_owned();
     let conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(5))?;
     let result = conn.execute("VACUUM INTO ?1", params![snapshot_str]);
     if let Err(err) = result {
         let _ = fs::remove_file(&snapshot);
@@ -185,6 +200,7 @@ fn apply_version(conn: &mut Connection, version: i64) -> Result<(), DbError> {
         3 => crate::sqlite_approvals::apply_v3(&tx)?,
         4 => tx.execute_batch(V4_SQL)?,
         5 => tx.execute_batch(V5_SQL)?,
+        6 => tx.execute_batch(V6_SQL)?,
         other => {
             return Err(DbError::Migration(format!(
                 "unknown migration version {other}"
@@ -199,7 +215,13 @@ fn apply_version(conn: &mut Connection, version: i64) -> Result<(), DbError> {
 pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
     let existed = path.exists();
     let mut conn = Connection::open(path)?;
-    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    conn.busy_timeout(Duration::from_secs(5))?;
+    if table_exists(&conn, "alembic_version")? {
+        return Err(DbError::Migration(format!(
+            "v1_layout_detected: runs.db {} contains an alembic_version table; run `coffer migrate` first",
+            path.display()
+        )));
+    }
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
@@ -231,7 +253,7 @@ pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
                 applied_at INTEGER NOT NULL DEFAULT (unixepoch()));
              INSERT OR IGNORE INTO schema_migrations(version, name) VALUES
                (1, 'baseline'), (2, 'channels'), (3, 'approvals_provider_health'),
-               (4, 'observability_task_usage'), (5, 'sync_rounds');",
+               (4, 'observability_task_usage'), (5, 'sync_rounds'), (6, 'query_indexes');",
         )?;
     }
     Ok(conn)
@@ -261,12 +283,28 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(version, 6);
         assert!(dir.join("runs.db.pre-v1").exists());
         let audit_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM audit_log", [], |r| r.get(0))
             .unwrap();
         assert_eq!(audit_count, 1);
+        for index in [
+            "idx_approvals_status_expires_at",
+            "idx_approvals_status_target_digest",
+            "idx_remote_sessions_updated_at",
+            "idx_mcp_invocations_server_id",
+        ] {
+            let found: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                    params![index],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(found, 1, "missing index {index}");
+        }
         drop(conn);
         {
             let conn = Connection::open(&path).unwrap();
@@ -276,6 +314,64 @@ mod tests {
             open_and_migrate(&path),
             Err(DbError::SchemaTooNew { .. })
         ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v5_migrates_to_v6_with_snapshot() {
+        let dir = std::env::temp_dir().join(format!("coffer-mig-v5-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("runs.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(V1_SQL).unwrap();
+            conn.execute_batch(crate::sqlite_approvals::V3_SQL).unwrap();
+            conn.execute_batch(V4_SQL).unwrap();
+            conn.execute_batch(V5_SQL).unwrap();
+            conn.execute_batch("PRAGMA user_version = 5;").unwrap();
+        }
+        let conn = open_and_migrate(&path).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 6);
+        assert!(dir.join("runs.db.pre-v5").exists());
+        drop(conn);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_v1_alembic_database_before_wal_or_migration() {
+        let dir =
+            std::env::temp_dir().join(format!("coffer-mig-alembic-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("runs.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE alembic_version (version_num TEXT);
+                 INSERT INTO alembic_version VALUES ('abc');",
+            )
+            .unwrap();
+        }
+        let err = open_and_migrate(&path).unwrap_err();
+        assert!(err.to_string().contains("alembic_version"));
+        let conn = Connection::open(&path).unwrap();
+        let journal: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        assert_ne!(journal.to_lowercase(), "wal");
+        let tables: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(tables, 0);
+        drop(conn);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -187,6 +187,8 @@ pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
                 coffer_infra::sqlite_backup::prune_log_dir(&logs_dir);
             })
             .await;
+            let retention_cutoff = now_unix().saturating_sub(90 * 86_400);
+            let _ = backup_state.db.prune_older_than(retention_cutoff).await;
             tokio::time::sleep(Duration::from_secs(86_400)).await;
         }
     });

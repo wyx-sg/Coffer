@@ -55,19 +55,24 @@ pub async fn trace_middleware(
     } else {
         "INFO"
     };
-    coffer_infra::logging::append_daemon_log(
-        &state.paths,
-        level,
-        "http",
-        &format!("{method} {path} -> {}", status.as_u16()),
-        json!({
-            "method": method,
-            "path": path,
-            "status": status.as_u16(),
-            "latency_ms": latency_ms,
-            "task_id": task_id,
-        }),
-        &trace_id,
-    );
+    let paths = state.paths.clone();
+    let log_trace = trace_id.clone();
+    let log_method = method.clone();
+    let log_path = path.clone();
+    let log_task = task_id.clone();
+    let message = format!("{method} {path} -> {}", status.as_u16());
+    let fields = json!({
+        "method": log_method,
+        "path": log_path,
+        "status": status.as_u16(),
+        "latency_ms": latency_ms,
+        "task_id": log_task,
+    });
+    let _ = tokio::task::spawn_blocking(move || {
+        coffer_infra::logging::append_daemon_log(
+            &paths, level, "http", &message, fields, &log_trace,
+        );
+    })
+    .await;
     response
 }

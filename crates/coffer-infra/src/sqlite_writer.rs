@@ -1,24 +1,135 @@
 //! Dedicated SQLite writer thread loop dispatching `DbCommand`s.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::mpsc;
+use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
 
 use coffer_ipc::RemoteSessionItem;
 use rusqlite::{Connection, params};
+use tokio::sync::oneshot;
 
-use crate::sqlite::{
-    AuditRecord, DbCommand, DbError, McpInvocationRecord, ProxyUsageRecord, writer_query_audit,
-    writer_query_mcp_invocations, writer_query_sessions, writer_query_usage,
-    writer_query_usage_by_task,
-};
+use crate::sqlite::{AuditRecord, DbCommand, DbError, McpInvocationRecord, ProxyUsageRecord};
 use crate::sqlite_channel_queries as ch;
+use crate::sqlite_queries::{
+    prune_old_data, query_audit, query_mcp_invocations, query_sessions, query_usage,
+    query_usage_by_task,
+};
+
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Awaitable graceful shutdown handle returned by `RunsDb::shutdown`.
+pub struct DbShutdown {
+    tx: mpsc::SyncSender<DbCommand>,
+    reply: Option<oneshot::Receiver<()>>,
+    sleep: Option<Pin<Box<tokio::time::Sleep>>>,
+    deadline: Instant,
+    complete: bool,
+}
+
+impl DbShutdown {
+    pub(crate) fn new(tx: mpsc::SyncSender<DbCommand>) -> Self {
+        Self {
+            tx,
+            reply: None,
+            sleep: None,
+            deadline: Instant::now() + SHUTDOWN_TIMEOUT,
+            complete: false,
+        }
+    }
+
+    fn start(&mut self) {
+        if self.reply.is_some() || self.complete {
+            return;
+        }
+        let (reply_tx, reply_rx) = oneshot::channel();
+        match self.tx.send(DbCommand::Shutdown(reply_tx)) {
+            Ok(()) => self.reply = Some(reply_rx),
+            Err(_) => self.complete = true,
+        }
+    }
+}
+
+impl Future for DbShutdown {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.complete {
+            return Poll::Ready(());
+        }
+        if self.reply.is_none() {
+            self.start();
+            if self.complete {
+                return Poll::Ready(());
+            }
+        }
+        if self.sleep.is_none() {
+            let deadline = tokio::time::Instant::from_std(self.deadline);
+            self.sleep = Some(Box::pin(tokio::time::sleep_until(deadline)));
+        }
+        let timed_out = self
+            .sleep
+            .as_mut()
+            .is_some_and(|sleep| sleep.as_mut().poll(cx).is_ready());
+        let replied = self
+            .reply
+            .as_mut()
+            .is_some_and(|reply| Pin::new(reply).poll(cx).is_ready());
+        if timed_out || replied {
+            self.complete = true;
+            return Poll::Ready(());
+        }
+        Poll::Pending
+    }
+}
+
+impl Drop for DbShutdown {
+    fn drop(&mut self) {
+        if self.complete {
+            return;
+        }
+        self.start();
+        if self.complete {
+            return;
+        }
+        let Some(mut reply) = self.reply.take() else {
+            return;
+        };
+        while Instant::now() < self.deadline {
+            match reply.try_recv() {
+                Ok(()) | Err(oneshot::error::TryRecvError::Closed) => return,
+                Err(oneshot::error::TryRecvError::Empty) => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
+}
 
 pub(crate) fn run_writer_loop(conn: Connection, rx: mpsc::Receiver<DbCommand>) {
-    while let Ok(cmd) = rx.recv() {
-        if matches!(cmd, DbCommand::Shutdown) {
+    let mut conn = Some(conn);
+    loop {
+        let Ok(cmd) = rx.recv() else {
             break;
+        };
+        if let DbCommand::Shutdown(reply) = cmd {
+            drop(conn.take());
+            let _ = reply.send(());
+            return;
         }
-        handle_command(&conn, cmd);
+        if let Some(connection) = conn.as_ref() {
+            handle_command(connection, cmd);
+        }
     }
+    drop(conn.take());
+}
+
+fn report<T>(reply: oneshot::Sender<Result<T, DbError>>, result: Result<T, DbError>) {
+    if let Err(err) = &result {
+        eprintln!("coffer sqlite writer error: {err}");
+    }
+    let _ = reply.send(result);
 }
 
 fn handle_command(conn: &Connection, cmd: DbCommand) {
@@ -28,7 +139,7 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             trace_id,
             reply,
         } => {
-            let _ = reply.send(insert_audit(conn, &record, &trace_id));
+            report(reply, insert_audit(conn, &record, &trace_id));
         }
         DbCommand::ListAudit {
             limit,
@@ -36,26 +147,29 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             since,
             reply,
         } => {
-            let _ = reply.send(writer_query_audit(conn, limit, trace_id.as_deref(), since));
+            report(reply, query_audit(conn, limit, trace_id.as_deref(), since));
         }
         DbCommand::RecordUsage { record, reply } => {
-            let _ = reply.send(insert_usage(conn, &record));
+            report(reply, insert_usage(conn, &record));
         }
         DbCommand::UsageSummary { since, reply } => {
-            let _ = reply.send(writer_query_usage(conn, since));
+            report(reply, query_usage(conn, since));
         }
         DbCommand::UsageByTask {
             since,
             task_id,
             reply,
         } => {
-            let _ = reply.send(writer_query_usage_by_task(conn, since, task_id.as_deref()));
+            report(reply, query_usage_by_task(conn, since, task_id.as_deref()));
         }
         DbCommand::RecordMcpInvocation { record, reply } => {
-            let _ = reply.send(insert_mcp_invocation(conn, &record));
+            report(reply, insert_mcp_invocation(conn, &record));
         }
         DbCommand::RecordSyncRound { record, reply } => {
-            let _ = reply.send(crate::sqlite_sync_rounds::insert_sync_round(conn, &record));
+            report(
+                reply,
+                crate::sqlite_sync_rounds::insert_sync_round(conn, &record),
+            );
         }
         DbCommand::ListMcpInvocations {
             limit,
@@ -64,19 +178,16 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             server,
             reply,
         } => {
-            let _ = reply.send(writer_query_mcp_invocations(
-                conn,
-                limit,
-                trace_id.as_deref(),
-                since,
-                server.as_deref(),
-            ));
+            report(
+                reply,
+                query_mcp_invocations(conn, limit, trace_id.as_deref(), since, server.as_deref()),
+            );
         }
         DbCommand::UpsertSession { session, reply } => {
-            let _ = reply.send(upsert_session(conn, &session));
+            report(reply, upsert_session(conn, &session));
         }
         DbCommand::ListSessions { limit, reply } => {
-            let _ = reply.send(writer_query_sessions(conn, limit));
+            report(reply, query_sessions(conn, limit));
         }
         DbCommand::LoadThreadBinding {
             channel_uid,
@@ -84,37 +195,38 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             thread_id,
             reply,
         } => {
-            let _ = reply.send(ch::load_thread_binding(
-                conn,
-                &channel_uid,
-                &chat_id,
-                &thread_id,
-            ));
+            report(
+                reply,
+                ch::load_thread_binding(conn, &channel_uid, &chat_id, &thread_id),
+            );
         }
         DbCommand::SaveThreadBinding { row, reply } => {
-            let _ = reply.send(ch::save_thread_binding(conn, &row));
+            report(reply, ch::save_thread_binding(conn, &row));
         }
         DbCommand::LoadConversation {
             conversation_id,
             reply,
         } => {
-            let _ = reply.send(ch::load_conversation(conn, &conversation_id));
+            report(reply, ch::load_conversation(conn, &conversation_id));
         }
         DbCommand::SaveConversation { row, reply } => {
-            let _ = reply.send(ch::save_conversation(conn, &row));
+            report(reply, ch::save_conversation(conn, &row));
         }
         DbCommand::LoadPollOffset { channel_uid, reply } => {
-            let _ = reply.send(ch::load_poll_offset(conn, &channel_uid));
+            report(reply, ch::load_poll_offset(conn, &channel_uid));
         }
         DbCommand::SavePollOffset {
             channel_uid,
             last_update_id,
             reply,
         } => {
-            let _ = reply.send(ch::save_poll_offset(conn, &channel_uid, last_update_id));
+            report(
+                reply,
+                ch::save_poll_offset(conn, &channel_uid, last_update_id),
+            );
         }
         DbCommand::RecordReply { row, reply } => {
-            let _ = reply.send(ch::record_reply(conn, &row));
+            report(reply, ch::record_reply(conn, &row));
         }
         DbCommand::RecentReplies {
             channel_uid,
@@ -122,10 +234,13 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             limit,
             reply,
         } => {
-            let _ = reply.send(ch::recent_replies(conn, &channel_uid, &chat_id, limit));
+            report(
+                reply,
+                ch::recent_replies(conn, &channel_uid, &chat_id, limit),
+            );
         }
         DbCommand::InsertThreadHistory { row, reply } => {
-            let _ = reply.send(ch::insert_thread_history(conn, &row));
+            report(reply, ch::insert_thread_history(conn, &row));
         }
         DbCommand::ListThreadHistory {
             channel_uid,
@@ -133,15 +248,13 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             thread_id,
             reply,
         } => {
-            let _ = reply.send(ch::list_thread_history(
-                conn,
-                &channel_uid,
-                &chat_id,
-                &thread_id,
-            ));
+            report(
+                reply,
+                ch::list_thread_history(conn, &channel_uid, &chat_id, &thread_id),
+            );
         }
         DbCommand::DeleteChannelData { channel_uid, reply } => {
-            let _ = reply.send(ch::delete_channel_data(conn, &channel_uid));
+            report(reply, ch::delete_channel_data(conn, &channel_uid));
         }
         DbCommand::LoadThreadCursor {
             channel_uid,
@@ -150,13 +263,10 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             conversation_id,
             reply,
         } => {
-            let _ = reply.send(ch::load_thread_cursor(
-                conn,
-                &channel_uid,
-                &chat_id,
-                &thread_id,
-                &conversation_id,
-            ));
+            report(
+                reply,
+                ch::load_thread_cursor(conn, &channel_uid, &chat_id, &thread_id, &conversation_id),
+            );
         }
         DbCommand::SaveThreadCursor {
             channel_uid,
@@ -167,24 +277,30 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
             last_message_at,
             reply,
         } => {
-            let _ = reply.send(ch::save_thread_cursor(
-                conn,
-                &channel_uid,
-                &chat_id,
-                &thread_id,
-                &conversation_id,
-                &last_message_id,
-                last_message_at,
-            ));
+            report(
+                reply,
+                ch::save_thread_cursor(
+                    conn,
+                    &channel_uid,
+                    &chat_id,
+                    &thread_id,
+                    &conversation_id,
+                    &last_message_id,
+                    last_message_at,
+                ),
+            );
         }
         DbCommand::PlaceForConversation {
             conversation_id,
             reply,
         } => {
-            let _ = reply.send(ch::place_for_conversation(conn, &conversation_id));
+            report(reply, ch::place_for_conversation(conn, &conversation_id));
+        }
+        DbCommand::PruneOlderThan { cutoff, reply } => {
+            report(reply, prune_old_data(conn, cutoff));
         }
         DbCommand::Approval(cmd) => crate::sqlite_approvals::handle_writer(conn, cmd),
-        DbCommand::Shutdown => {}
+        DbCommand::Shutdown(_) => {}
     }
 }
 

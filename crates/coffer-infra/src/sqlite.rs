@@ -10,18 +10,17 @@ use tokio::sync::oneshot;
 use coffer_ipc::{
     AuditLogEntry, McpInvocationEntry, RemoteSessionItem, TaskUsageSummary, UsageSummary,
 };
-use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::sqlite_channels::{
     ChannelReplyRow, ConversationRow, ThreadBindingRow, ThreadHistoryRow,
 };
 use crate::sqlite_migrate::open_and_migrate;
-use crate::sqlite_queries::{
-    query_audit, query_mcp_invocations, query_sessions, query_usage, query_usage_by_task,
-};
 use crate::sqlite_writer::run_writer_loop;
+
+pub use crate::sqlite_queries::{AuditRecord, McpInvocationRecord, ProxyUsageRecord};
+
+const DB_COMMAND_QUEUE_CAPACITY: usize = 4096;
 
 pub(crate) type PlaceRow = (String, String, String, String);
 pub(crate) type PlaceQueryResult = Result<Option<PlaceRow>, DbError>;
@@ -44,47 +43,6 @@ pub enum DbError {
     },
     #[error("database migration failed: {0}")]
     Migration(String),
-}
-
-#[derive(Debug, Clone)]
-pub struct AuditRecord {
-    pub actor: String,
-    pub action: String,
-    pub target: String,
-    pub outcome: String,
-    pub detail: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct McpInvocationRecord {
-    pub trace_id: String,
-    pub server: String,
-    pub tool: String,
-    pub env: String,
-    pub risk: String,
-    pub request_state: String,
-    pub outcome: String,
-    pub latency_ms: i64,
-    pub error_code: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProxyUsageRecord {
-    pub provider: String,
-    pub model: String,
-    pub input_tokens: i64,
-    pub output_tokens: i64,
-    pub cache_read_tokens: i64,
-    pub cache_write_tokens: i64,
-    pub ttft_ms: Option<i64>,
-    pub latency_ms: i64,
-    pub status_code: i64,
-    #[serde(default)]
-    pub connect_error: bool,
-    #[serde(default)]
-    pub task_id: Option<String>,
-    #[serde(default)]
-    pub trace_id: String,
 }
 
 pub(crate) enum DbCommand {
@@ -207,19 +165,25 @@ pub(crate) enum DbCommand {
         last_message_at: i64,
         reply: oneshot::Sender<Result<(), DbError>>,
     },
-    Shutdown,
+    PruneOlderThan {
+        cutoff: i64,
+        reply: oneshot::Sender<Result<usize, DbError>>,
+    },
+    Shutdown(oneshot::Sender<()>),
 }
 
 #[derive(Clone)]
 pub struct RunsDb {
-    pub(crate) tx: mpsc::Sender<DbCommand>,
+    pub(crate) tx: mpsc::SyncSender<DbCommand>,
 }
+
+pub use crate::sqlite_writer::DbShutdown;
 
 impl RunsDb {
     pub fn open(path: &Path) -> Result<Self, DbError> {
         let path_owned = path.to_path_buf();
         let (init_tx, init_rx) = mpsc::channel::<Result<(), DbError>>();
-        let (tx, rx) = mpsc::channel::<DbCommand>();
+        let (tx, rx) = mpsc::sync_channel::<DbCommand>(DB_COMMAND_QUEUE_CAPACITY);
 
         thread::Builder::new()
             .name("coffer-sqlite-writer".to_owned())
@@ -346,51 +310,14 @@ impl RunsDb {
             .await
     }
 
-    pub fn shutdown(&self) {
-        let _ = self.tx.send(DbCommand::Shutdown);
+    pub async fn prune_older_than(&self, cutoff: i64) -> Result<usize, DbError> {
+        self.send(|reply| DbCommand::PruneOlderThan { cutoff, reply })
+            .await
     }
-}
 
-// Keep the small query helpers visible to the writer loop's non-channel arms.
-pub(crate) fn writer_query_audit(
-    conn: &Connection,
-    limit: i64,
-    trace_id: Option<&str>,
-    since: Option<i64>,
-) -> Result<Vec<AuditLogEntry>, DbError> {
-    query_audit(conn, limit, trace_id, since)
-}
-
-pub(crate) fn writer_query_usage(
-    conn: &Connection,
-    since: Option<i64>,
-) -> Result<UsageSummary, DbError> {
-    query_usage(conn, since)
-}
-
-pub(crate) fn writer_query_usage_by_task(
-    conn: &Connection,
-    since: Option<i64>,
-    task_id: Option<&str>,
-) -> Result<Vec<TaskUsageSummary>, DbError> {
-    query_usage_by_task(conn, since, task_id)
-}
-
-pub(crate) fn writer_query_mcp_invocations(
-    conn: &Connection,
-    limit: i64,
-    trace_id: Option<&str>,
-    since: Option<i64>,
-    server: Option<&str>,
-) -> Result<Vec<McpInvocationEntry>, DbError> {
-    query_mcp_invocations(conn, limit, trace_id, since, server)
-}
-
-pub(crate) fn writer_query_sessions(
-    conn: &Connection,
-    limit: i64,
-) -> Result<Vec<RemoteSessionItem>, DbError> {
-    query_sessions(conn, limit)
+    pub fn shutdown(&self) -> DbShutdown {
+        DbShutdown::new(self.tx.clone())
+    }
 }
 
 #[cfg(test)]

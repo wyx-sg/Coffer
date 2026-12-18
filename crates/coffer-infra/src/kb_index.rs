@@ -168,8 +168,9 @@ impl KbIndex {
             file_map.insert(file.rel.clone(), file);
         }
         let conn = self.lock_conn()?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         let existing: HashMap<String, (i64, i64)> = {
-            let mut stmt = conn
+            let mut stmt = tx
                 .prepare("SELECT path, mtime_ns, size_bytes FROM kb_docs")
                 .map_err(|e| e.to_string())?;
             let rows = stmt
@@ -190,7 +191,7 @@ impl KbIndex {
         let mut updated = 0usize;
         for path in existing.keys() {
             if !file_map.contains_key(path) {
-                conn.execute("DELETE FROM kb_docs WHERE path = ?1", params![path])
+                tx.execute("DELETE FROM kb_docs WHERE path = ?1", params![path])
                     .map_err(|e| e.to_string())?;
                 updated += 1;
             }
@@ -222,7 +223,7 @@ impl KbIndex {
                 serde_json::to_string(&page.aliases).unwrap_or_else(|_| "[]".to_owned());
             let headings_json =
                 serde_json::to_string(&page.headings).unwrap_or_else(|_| "[]".to_owned());
-            conn.execute(
+            tx.execute(
                 "INSERT INTO kb_docs
                  (path, collection, title, summary, aliases_json, headings_json, body, verified_at,
                   description, doc_type, malformed, mtime_ns, size_bytes, is_source, out_links_json)
@@ -254,7 +255,10 @@ impl KbIndex {
             .map_err(|e| e.to_string())?;
             updated += 1;
         }
-        Self::rebuild_links(&conn)?;
+        if updated > 0 {
+            Self::rebuild_links(&tx)?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(updated)
     }
 
@@ -278,29 +282,27 @@ impl KbIndex {
                 docs.push(row.map_err(|e| e.to_string())?);
             }
         }
-        struct WikiEntry {
-            path: String,
-            collection: String,
-            stem: String,
-            aliases: BTreeSet<String>,
-        }
-        let entries: Vec<WikiEntry> = docs
-            .iter()
-            .map(|(path, collection, aliases_json, _)| {
-                let stem = Path::new(path)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(normalize_kb_key)
-                    .unwrap_or_default();
-                let aliases: Vec<String> = serde_json::from_str(aliases_json).unwrap_or_default();
-                WikiEntry {
-                    path: path.clone(),
-                    collection: collection.clone(),
-                    stem,
-                    aliases: aliases.iter().map(|a| normalize_kb_key(a)).collect(),
+        let mut entries: HashMap<(String, String), Vec<String>> = HashMap::new();
+        for (path, collection, aliases_json, _) in &docs {
+            let stem = Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(normalize_kb_key)
+                .unwrap_or_default();
+            entries
+                .entry((collection.clone(), stem))
+                .or_default()
+                .push(path.clone());
+            let aliases: Vec<String> = serde_json::from_str(aliases_json).unwrap_or_default();
+            for alias in aliases {
+                let key = normalize_kb_key(&alias);
+                let key = (collection.clone(), key);
+                let bucket = entries.entry(key).or_default();
+                if !bucket.iter().any(|existing| existing == path) {
+                    bucket.push(path.clone());
                 }
-            })
-            .collect();
+            }
+        }
         conn.execute("DELETE FROM kb_links", [])
             .map_err(|e| e.to_string())?;
         for (path, collection, _, body) in &docs {
@@ -312,17 +314,11 @@ impl KbIndex {
                     Some((col, rest)) => (Some(col.to_owned()), rest.to_owned()),
                     None => (Some(collection.clone()), key),
                 };
-                let targets: Vec<&WikiEntry> = entries
-                    .iter()
-                    .filter(|e| {
-                        col_filter.as_deref().is_none_or(|c| e.collection == c)
-                            && (e.stem == key || e.aliases.contains(&key))
-                    })
-                    .collect();
-                if targets.len() == 1
+                if let Some(targets) = entries.get(&(col_filter.unwrap_or_default(), key))
+                    && targets.len() == 1
                     && let Some(target) = targets.first()
                 {
-                    resolved.insert(target.path.clone());
+                    resolved.insert(target.clone());
                 }
             }
             for link in links.markdown {

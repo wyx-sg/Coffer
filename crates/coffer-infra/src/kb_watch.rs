@@ -30,20 +30,26 @@ fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, (u64, u64)>) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
+        if name.starts_with('.') || matches!(name.as_str(), "node_modules" | "target") {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
             continue;
         }
         let path = entry.path();
-        let Ok(meta) = entry.metadata() else {
-            continue;
-        };
-        if meta.is_dir() {
+        if file_type.is_dir() {
             walk(root, &path, out);
             continue;
         }
-        if !meta.is_file() {
+        if !file_type.is_file() {
             continue;
         }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
         let Ok(rel) = path.strip_prefix(root) else {
             continue;
         };
@@ -111,6 +117,38 @@ mod tests {
         fs::remove_file(&file).unwrap();
         let third = snapshot_knowledge(&root);
         assert_eq!(diff_snapshots(&second, &third).removed, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ignores_junk_dirs_and_symlink_loops() {
+        let root = std::env::temp_dir().join(format!(
+            "coffer-kb-watch-loop-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("team/node_modules/pkg")).unwrap();
+        fs::create_dir_all(root.join("team/target/debug")).unwrap();
+        fs::write(root.join("team/keep.md"), "keep").unwrap();
+        fs::write(root.join("team/node_modules/pkg/x.md"), "skip").unwrap();
+        fs::write(root.join("team/target/debug/y.md"), "skip").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&root, root.join("team/loop")).unwrap();
+            std::os::unix::fs::symlink(root.join("team/keep.md"), root.join("team/link.md"))
+                .unwrap();
+        }
+        let snapshot = snapshot_knowledge(&root);
+        assert_eq!(
+            diff_snapshots(&KnowledgeSnapshot::default(), &snapshot).added,
+            1
+        );
+        #[cfg(unix)]
+        assert_eq!(snapshot.entries.len(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 }

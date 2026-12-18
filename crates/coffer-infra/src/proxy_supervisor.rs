@@ -209,6 +209,16 @@ async fn run_child_session(
     ready_deadline: Instant,
 ) -> Result<(), String> {
     let (parent_fd, child_fd) = create_socketpair().map_err(|e| e.to_string())?;
+    // Own the child fd for the duration of the parent-side setup/spawn so any
+    // early `?` return closes it instead of leaking a descriptor.
+    #[cfg(unix)]
+    let child_guard = {
+        use std::os::fd::FromRawFd;
+        #[allow(unsafe_code)]
+        unsafe {
+            std::os::fd::OwnedFd::from_raw_fd(child_fd)
+        }
+    };
     let std_stream = unix_stream_from_raw_fd(parent_fd).map_err(|e| e.to_string())?;
     std_stream
         .set_nonblocking(true)
@@ -241,12 +251,7 @@ async fn run_child_session(
         .spawn()
         .map_err(|e| format!("spawn coffer-proxy: {e}"))?;
     #[cfg(unix)]
-    {
-        #[allow(unsafe_code)]
-        unsafe {
-            libc::close(child_fd);
-        }
-    }
+    drop(child_guard);
     let tokio_stream = UnixStream::from_std(std_stream).map_err(|e| e.to_string())?;
     let (mut reader, mut writer) = tokio::io::split(tokio_stream);
     let mut config = initial_config;

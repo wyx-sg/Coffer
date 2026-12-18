@@ -114,8 +114,10 @@ pub struct DaemonState {
     pub(crate) kb_index: Arc<coffer_infra::kb_index::KbIndex>,
     pub(crate) notifications: Arc<notifications::NotificationHub>,
     pub(crate) sync_lock: Arc<tokio::sync::Mutex<()>>,
-    shutdown_notify: Arc<tokio::sync::Notify>,
+    pub(crate) shutdown_tx: tokio::sync::watch::Sender<bool>,
 }
+
+pub use notifications::wait_for_shutdown_signal;
 
 fn normalize_master_key(master_ikm: &[u8]) -> [u8; 32] {
     if master_ikm.len() == 32 {
@@ -148,9 +150,11 @@ impl DaemonState {
         let channels = Arc::new(ChannelManager::new(
             paths.clone(),
             Arc::clone(&secrets),
+            Arc::clone(&bindings),
             db.clone(),
             turn_registry.clone(),
         ));
+        let (shutdown_tx, _) = tokio::sync::watch::channel(false);
         let supervisor = Arc::new(TaskSupervisor::new());
         let proxy_manager = Arc::new(ProxyManager::new(
             paths.clone(),
@@ -196,8 +200,13 @@ impl DaemonState {
             kb_index,
             notifications: Arc::new(notifications::NotificationHub::new()),
             sync_lock: Arc::new(tokio::sync::Mutex::new(())),
-            shutdown_notify: Arc::new(tokio::sync::Notify::new()),
+            shutdown_tx,
         })
+    }
+
+    #[must_use]
+    pub fn subscribe_shutdown(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shutdown_tx.subscribe()
     }
 
     pub(crate) fn master_key_copy(&self) -> [u8; 32] {
@@ -235,12 +244,12 @@ impl DaemonState {
         Ok(())
     }
 
-    pub fn shutdown(&self) {
-        self.db.shutdown();
+    pub async fn shutdown(&self) {
+        self.db.shutdown().await;
     }
 
     pub(crate) fn request_shutdown(&self) {
-        self.shutdown_notify.notify_waiters();
+        let _ = self.shutdown_tx.send(true);
     }
 }
 
@@ -262,108 +271,34 @@ where
     knowledge_watch::spawn(&state);
     sync_scheduler::spawn(&state);
     let sock_path = paths.daemon_sock();
-    if sock_path.exists() {
-        let _ = std::fs::remove_file(&sock_path);
-    }
-    let listener = PeerListener::bind(&sock_path)?;
-    let app = router::build_router(Arc::clone(&state));
-    let notify = Arc::clone(&state.shutdown_notify);
-    let combined = async move {
-        tokio::select! {
-            () = shutdown => {}
-            () = notify.notified() => {}
+    routes::remove_socket_file(&sock_path);
+    let listener = match PeerListener::bind(&sock_path) {
+        Ok(listener) => listener,
+        Err(err) => {
+            routes::cleanup_runtime(&state).await;
+            return Err(DaemonError::from(err));
         }
     };
-
-    let serve_result = axum::serve(
+    let app = router::build_router(Arc::clone(&state));
+    let shutdown_tx = state.shutdown_tx.clone();
+    let watch_rx = state.subscribe_shutdown();
+    let combined = routes::await_shutdown(shutdown, shutdown_tx, watch_rx);
+    let serve_future = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
     )
-    .with_graceful_shutdown(combined)
-    .await;
-
-    state.channels.shutdown().await;
-    state.supervisor.shutdown_all().await;
-    state.shutdown();
-    let _ = std::fs::remove_file(&sock_path);
-    coffer_infra::launch_agent::release_job_if_uninstalled(
-        &state.paths,
-        &coffer_infra::reconciler::user_home_dir(),
-    );
-    serve_result.map_err(DaemonError::from)
-}
-
-#[cfg(any(debug_assertions, feature = "e2e"))]
-async fn tcp_loopback_guard(
-    req: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    use axum::http::StatusCode;
-    use axum::response::IntoResponse;
-    if req.headers().contains_key("origin") {
-        return (
-            StatusCode::FORBIDDEN,
-            axum::Json(serde_json::json!({"error_code": "origin_rejected", "message": "Origin header rejected"})),
-        )
-            .into_response();
-    }
-    if let Some(host) = req.headers().get("host").and_then(|v| v.to_str().ok()) {
-        let host_only = host.split(':').next().unwrap_or(host);
-        if !matches!(host_only, "127.0.0.1" | "localhost" | "[::1]" | "::1") {
-            return (
-                StatusCode::FORBIDDEN,
-                axum::Json(serde_json::json!({"error_code": "non_loopback_host", "message": "non-loopback Host rejected"})),
-            )
-                .into_response();
-        }
-    }
-    next.run(req).await
-}
-
-#[cfg(any(debug_assertions, feature = "e2e"))]
-async fn serve_tcp_inner<F>(
-    paths: CofferPaths,
-    master_ikm: &[u8],
-    listener: tokio::net::TcpListener,
-    shutdown: F,
-) -> Result<(), DaemonError>
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
-    let _daemon_lock = startup_guard::acquire(&paths)?;
-    let state = Arc::new(DaemonState::open(paths, master_ikm)?);
-    if let Err(err) = state.channels.reload().await {
-        eprintln!("channel reload failed: {err}");
-    }
-    proxy_runtime::spawn_background_tasks(&state);
-    knowledge_watch::spawn(&state);
-    sync_scheduler::spawn(&state);
-    let listener_addr = listener.local_addr()?;
-    if !listener_addr.ip().is_loopback() {
-        return Err(DaemonError::Io(std::io::Error::other(
-            "TCP control plane must bind loopback only",
-        )));
-    }
-    let app = router::build_router(Arc::clone(&state))
-        .layer(axum::middleware::from_fn(tcp_loopback_guard));
-    let notify = Arc::clone(&state.shutdown_notify);
-    let combined = async move {
-        tokio::select! {
-            () = shutdown => {}
-            () = notify.notified() => {}
-        }
+    .with_graceful_shutdown(combined);
+    let serve_result = match tokio::time::timeout(Duration::from_secs(5), serve_future).await {
+        Ok(result) => result.map_err(DaemonError::from),
+        Err(_) => Ok(()),
     };
-    let serve_result = axum::serve(listener, app)
-        .with_graceful_shutdown(combined)
-        .await;
-    state.channels.shutdown().await;
-    state.supervisor.shutdown_all().await;
-    state.shutdown();
+    routes::cleanup_runtime(&state).await;
+    routes::remove_socket_file(&sock_path);
     coffer_infra::launch_agent::release_job_if_uninstalled(
         &state.paths,
         &coffer_infra::reconciler::user_home_dir(),
     );
-    serve_result.map_err(DaemonError::from)
+    serve_result
 }
 
 /// Dev-only loopback TCP bridge alongside UDS for the Vite dev server.
@@ -378,7 +313,7 @@ where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    serve_tcp_inner(paths, master_ikm, listener, shutdown).await
+    routes::serve_tcp_inner(paths, master_ikm, listener, shutdown).await
 }
 
 /// E2E-only loopback TCP control plane (compiled only with feature `e2e`).
@@ -393,7 +328,7 @@ where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    serve_tcp_inner(paths, master_ikm, listener, shutdown).await
+    routes::serve_tcp_inner(paths, master_ikm, listener, shutdown).await
 }
 
 pub(crate) use core_handlers::*;

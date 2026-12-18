@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::bindings_store::BindingsStore;
 use crate::channel_store;
 use crate::secret_store::SecretStore;
 use crate::sqlite::RunsDb;
@@ -35,6 +36,7 @@ impl EngineRuntime {
         adapter: Arc<dyn ChannelAdapter>,
         db: RunsDb,
         secrets: Arc<SecretStore>,
+        bindings: Arc<BindingsStore>,
         paths: crate::CofferPaths,
         local_dir: PathBuf,
         health: HealthCell,
@@ -42,11 +44,17 @@ impl EngineRuntime {
         turn_registry: TurnRegistry,
         pairing: PairingHub,
     ) -> Self {
+        let http_client = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
             config,
             adapter,
             db,
             secrets,
+            bindings,
+            http_client,
             paths,
             local_dir,
             health,
@@ -76,13 +84,17 @@ impl EngineRuntime {
             tokio::select! {
                 event = adapter_rx.recv() => {
                     match event {
-                        Some(event) => self.handle_adapter_event(event).await,
+                        Some(event) => {
+                            self.handle_adapter_event(event).await;
+                            self.state.evict_sessions(now_unix());
+                        }
                         None => break,
                     }
                 }
                 event = internal_rx.recv() => {
                     if let Some(event) = event {
                         self.handle_internal_event(event).await;
+                        self.state.evict_sessions(now_unix());
                     }
                 }
             }

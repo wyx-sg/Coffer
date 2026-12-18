@@ -90,3 +90,51 @@ fn indexes_searches_filters_and_rebuilds_after_delete() {
     );
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn sync_skips_link_rebuild_when_nothing_changed() {
+    let base = std::env::temp_dir().join(format!(
+        "coffer-kbidx-sync-test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = fs::remove_dir_all(&base);
+    let paths = CofferPaths::new(base.clone());
+    let col = paths.knowledge_dir().join("acct");
+    fs::create_dir_all(&col).unwrap();
+    fs::write(col.join("a.md"), "# A\nSee [[b]].\n").unwrap();
+    fs::write(col.join("b.md"), "# B\nTarget page.\n").unwrap();
+    let index = KbIndex::open(&paths.local_dir()).unwrap();
+    let knowledge = paths.knowledge_dir();
+    assert_eq!(index.sync(&knowledge).unwrap(), 2);
+    {
+        let conn = index.lock_conn().unwrap();
+        let links: i64 = conn
+            .query_row("SELECT COUNT(*) FROM kb_links", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(links, 1);
+        conn.execute("DELETE FROM kb_links", []).unwrap();
+    }
+    assert_eq!(index.sync(&knowledge).unwrap(), 0);
+    {
+        let conn = index.lock_conn().unwrap();
+        let links: i64 = conn
+            .query_row("SELECT COUNT(*) FROM kb_links", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(links, 0, "unchanged sync must skip rebuild_links");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    fs::write(col.join("b.md"), "# B\nTarget page updated.\n").unwrap();
+    assert!(index.sync(&knowledge).unwrap() > 0);
+    {
+        let conn = index.lock_conn().unwrap();
+        let links: i64 = conn
+            .query_row("SELECT COUNT(*) FROM kb_links", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(links, 1, "changed sync rebuilds links");
+    }
+    let _ = fs::remove_dir_all(&base);
+}

@@ -1,10 +1,10 @@
 //! Supervisor for the thin Python `coffer-seatalk-bridge` WebSocket subprocess.
 
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coffer_app::channel::ports::AdapterEvent;
-use coffer_domain::channel::ChannelHealthState;
+use coffer_domain::channel::{ChannelHealthState, stable_resets_backoff};
 use coffer_ipc::channel::ChannelConfig;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -30,10 +30,18 @@ enum FrameFlow {
     Break,
 }
 
+struct RunOutcome {
+    connected: bool,
+    alive_seconds: u64,
+}
+
 pub(crate) async fn run(adapter: &SeaTalkAdapter, events: mpsc::UnboundedSender<AdapterEvent>) {
     let mut attempt = 0u32;
     loop {
-        let connected = run_once(adapter, &events, &mut attempt).await;
+        let outcome = run_once(adapter, &events).await;
+        if outcome.connected && stable_resets_backoff(outcome.alive_seconds) {
+            attempt = 0;
+        }
         let current = adapter.health.get().0;
         if !matches!(
             current,
@@ -41,7 +49,7 @@ pub(crate) async fn run(adapter: &SeaTalkAdapter, events: mpsc::UnboundedSender<
                 | ChannelHealthState::Rejected
                 | ChannelHealthState::SdkMissing
         ) {
-            let detail = if connected {
+            let detail = if outcome.connected {
                 "SeaTalk bridge disconnected; reconnecting"
             } else {
                 "SeaTalk bridge exited before connecting"
@@ -68,18 +76,20 @@ pub(crate) async fn run(adapter: &SeaTalkAdapter, events: mpsc::UnboundedSender<
 async fn run_once(
     adapter: &SeaTalkAdapter,
     events: &mpsc::UnboundedSender<AdapterEvent>,
-    attempt: &mut u32,
-) -> bool {
+) -> RunOutcome {
     let (program, args) = bridge_command(&adapter.config);
     let mut command = Command::new(&program);
     command
         .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .env_clear()
-        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+        .env(
+            "PATH",
+            "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        )
         .env("LANG", "en_US.UTF-8")
         .env("PYTHONUNBUFFERED", "1");
     let mut child = match command.spawn() {
@@ -89,12 +99,38 @@ async fn run_once(
                 ChannelHealthState::NetworkError,
                 format!("failed to start SeaTalk bridge: {err}"),
             );
-            return false;
+            return RunOutcome {
+                connected: false,
+                alive_seconds: 0,
+            };
         }
     };
+    if let Some(stderr) = child.stderr.take() {
+        let health = adapter.health.clone();
+        let secret = adapter.app_secret.clone();
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let sanitized = if secret.is_empty() {
+                    trimmed.to_owned()
+                } else {
+                    trimmed.replace(&secret, "***")
+                };
+                eprintln!("seatalk-bridge: {sanitized}");
+                health.push_diagnostic(format!("bridge stderr: {sanitized}"));
+            }
+        });
+    }
     let Some(mut stdin) = child.stdin.take() else {
         let _ = child.kill().await;
-        return false;
+        return RunOutcome {
+            connected: false,
+            alive_seconds: 0,
+        };
     };
     let credentials = json!({
         "app_id": adapter.app_id,
@@ -107,15 +143,22 @@ async fn run_once(
         .is_err()
     {
         let _ = child.kill().await;
-        return false;
+        return RunOutcome {
+            connected: false,
+            alive_seconds: 0,
+        };
     }
     let _ = stdin.flush().await;
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill().await;
-        return false;
+        return RunOutcome {
+            connected: false,
+            alive_seconds: 0,
+        };
     };
     let mut lines = BufReader::new(stdout).lines();
     let mut connected = false;
+    let mut connected_at: Option<Instant> = None;
     while let Ok(Some(line)) = lines.next_line().await {
         let Ok(frame) = serde_json::from_str::<Value>(line.trim()) else {
             continue;
@@ -124,7 +167,7 @@ async fn run_once(
             FrameFlow::Continue => {
                 if frame.get("type").and_then(Value::as_str) == Some("connected") {
                     connected = true;
-                    *attempt = 0;
+                    connected_at = Some(Instant::now());
                 }
             }
             FrameFlow::Break => break,
@@ -133,7 +176,12 @@ async fn run_once(
     drop(stdin);
     let _ = child.kill().await;
     let _ = child.wait().await;
-    connected
+    RunOutcome {
+        connected,
+        alive_seconds: connected_at
+            .map(|started| started.elapsed().as_secs())
+            .unwrap_or(0),
+    }
 }
 
 async fn handle_frame(

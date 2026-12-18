@@ -248,6 +248,7 @@ pub(crate) fn list_thread_history(
 }
 
 pub(crate) fn delete_channel_data(conn: &Connection, channel_uid: &str) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
     for table in [
         "channel_conversations",
         "channel_thread_conversations",
@@ -256,11 +257,12 @@ pub(crate) fn delete_channel_data(conn: &Connection, channel_uid: &str) -> Resul
         "channel_replies",
         "channel_poll_offsets",
     ] {
-        conn.execute(
+        tx.execute(
             &format!("DELETE FROM {table} WHERE channel_uid = ?1"),
             params![channel_uid],
         )?;
     }
+    tx.commit()?;
     Ok(())
 }
 

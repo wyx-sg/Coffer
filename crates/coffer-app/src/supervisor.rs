@@ -50,6 +50,7 @@ impl TaskSupervisor {
             }
         };
         if let Ok(mut set) = self.tasks.lock() {
+            while set.try_join_next().is_some() {}
             set.spawn(wrapped);
         }
     }

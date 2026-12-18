@@ -125,7 +125,6 @@ impl NotificationHub {
     }
 
     pub fn notify_system(&self, req: &SystemNotificationRequest) -> SystemNotificationResponse {
-        let delivered_to_gui = self.has_subscribers();
         let title = clean_text(&req.title, 160, "Coffer");
         let text = clean_text(&req.text, 1000, "");
         let key = req
@@ -139,7 +138,7 @@ impl NotificationHub {
                 if let Ok(mut active) = self.active.lock() {
                     active.remove(key_value);
                 }
-                let _ = self.publish(SystemNotificationEvent {
+                let published = self.publish(SystemNotificationEvent {
                     event: "system_notification".to_owned(),
                     title: title.clone(),
                     text: text.clone(),
@@ -149,7 +148,7 @@ impl NotificationHub {
                 return SystemNotificationResponse {
                     accepted: true,
                     deduped: false,
-                    delivered_to_gui,
+                    delivered_to_gui: published && self.has_subscribers(),
                 };
             }
             let mut active = match self.active.lock() {
@@ -158,7 +157,7 @@ impl NotificationHub {
                     return SystemNotificationResponse {
                         accepted: false,
                         deduped: false,
-                        delivered_to_gui,
+                        delivered_to_gui: false,
                     };
                 }
             };
@@ -168,7 +167,7 @@ impl NotificationHub {
                 return SystemNotificationResponse {
                     accepted: true,
                     deduped: true,
-                    delivered_to_gui,
+                    delivered_to_gui: false,
                 };
             }
             if active.len() >= MAX_ACTIVE_DEDUP
@@ -181,7 +180,7 @@ impl NotificationHub {
             }
             active.insert(key_value.clone(), Instant::now());
         }
-        let _ = self.publish(SystemNotificationEvent {
+        let published = self.publish(SystemNotificationEvent {
             event: "system_notification".to_owned(),
             title: title.clone(),
             text: text.clone(),
@@ -191,7 +190,7 @@ impl NotificationHub {
         SystemNotificationResponse {
             accepted: true,
             deduped: false,
-            delivered_to_gui,
+            delivered_to_gui: published && self.has_subscribers(),
         }
     }
 }
@@ -219,6 +218,33 @@ pub fn now_epoch() -> i64 {
         .unwrap_or(0)
 }
 
+/// Wait for SIGINT or SIGTERM (Unix) so every entrypoint shares one signal policy.
+pub async fn wait_for_shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+pub(crate) async fn wait_for_shutdown(rx: &mut tokio::sync::watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow() {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 pub async fn handle_system_notification(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SystemNotificationRequest>,
@@ -241,6 +267,7 @@ pub async fn handle_events(State(state): State<Arc<DaemonState>>) -> Response {
         map.insert(id, Instant::now());
     }
     let rx = hub.tx.subscribe();
+    let shutdown_rx = state.subscribe_shutdown();
     let guard = SubscriptionGuard {
         hub: Arc::clone(&hub),
         id,
@@ -248,26 +275,31 @@ pub async fn handle_events(State(state): State<Arc<DaemonState>>) -> Response {
     let stream = futures_util::stream::unfold(
         (
             rx,
+            shutdown_rx,
             guard,
             tokio::time::interval(Duration::from_secs(SSE_KEEPALIVE_SECS)),
         ),
-        |(mut rx, guard, mut ticker)| async move {
+        |(mut rx, mut shutdown_rx, guard, mut ticker)| async move {
             loop {
+                if *shutdown_rx.borrow() {
+                    return None;
+                }
                 tokio::select! {
                     result = rx.recv() => match result {
                         Ok(event) => {
                             guard.hub.touch_subscriber(guard.id);
                             if let Some(frame) = event.frame() {
-                                return Some((Ok::<Bytes, Infallible>(Bytes::from(frame)), (rx, guard, ticker)));
+                                return Some((Ok::<Bytes, Infallible>(Bytes::from(frame)), (rx, shutdown_rx, guard, ticker)));
                             }
                             continue;
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(broadcast::error::RecvError::Closed) => return None,
                     },
+                    _ = wait_for_shutdown(&mut shutdown_rx) => return None,
                     _ = ticker.tick() => {
                         guard.hub.touch_subscriber(guard.id);
-                        return Some((Ok::<Bytes, Infallible>(Bytes::from_static(b": keepalive\n\n")), (rx, guard, ticker)));
+                        return Some((Ok::<Bytes, Infallible>(Bytes::from_static(b": keepalive\n\n")), (rx, shutdown_rx, guard, ticker)));
                     }
                 }
             }

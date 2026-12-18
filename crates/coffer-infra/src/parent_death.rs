@@ -105,7 +105,7 @@ pub fn unix_stream_from_raw_fd(fd: i32) -> std::io::Result<std::os::unix::net::U
 }
 
 /// Create an anonymous full-duplex `socketpair(AF_UNIX, SOCK_STREAM, 0)` returning
-/// `(parent_fd, child_fd)` with `FD_CLOEXEC` set on `parent_fd`.
+/// `(parent_fd, child_fd)` with `FD_CLOEXEC` set on both ends.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 pub fn create_socketpair() -> std::io::Result<(i32, i32)> {
@@ -115,11 +115,22 @@ pub fn create_socketpair() -> std::io::Result<(i32, i32)> {
         return Err(std::io::Error::last_os_error());
     }
     let [parent, child] = fds;
-    unsafe {
-        let flags = libc::fcntl(parent, libc::F_GETFD);
-        if flags >= 0 {
-            let _ = libc::fcntl(parent, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+    let apply_cloexec = |fd: i32| -> std::io::Result<()> {
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+        if flags < 0 {
+            return Err(std::io::Error::last_os_error());
         }
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    };
+    if let Err(err) = apply_cloexec(parent).and_then(|()| apply_cloexec(child)) {
+        unsafe {
+            libc::close(parent);
+            libc::close(child);
+        }
+        return Err(err);
     }
     Ok((parent, child))
 }

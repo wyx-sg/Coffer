@@ -124,19 +124,29 @@ pub(crate) async fn fetch_quoted_text(
     None
 }
 
+const MAX_FORWARD_DEPTH: usize = 8;
+
 pub(crate) fn flatten_forwarded_texts(message: &Value) -> Vec<String> {
     let mut out = Vec::new();
+    flatten_forwarded_texts_limited(message, 0, &mut out);
+    out
+}
+
+fn flatten_forwarded_texts_limited(message: &Value, depth: usize, out: &mut Vec<String>) {
+    if depth >= MAX_FORWARD_DEPTH {
+        return;
+    }
     let Some(content) = message
         .get("combined_forwarded_chat_history")
         .and_then(|v| v.get("content"))
         .and_then(Value::as_array)
     else {
-        return out;
+        return;
     };
     for entry in content {
         let tag = entry.get("tag").and_then(Value::as_str).unwrap_or("");
         if tag == "combined_forwarded_chat_history" {
-            out.extend(flatten_forwarded_texts(entry));
+            flatten_forwarded_texts_limited(entry, depth + 1, out);
         } else if tag == "text" {
             let body = entry.get("text").cloned().unwrap_or(Value::Null);
             let content = json_str(&body, &["content"]);
@@ -150,5 +160,32 @@ pub(crate) fn flatten_forwarded_texts(message: &Value) -> Vec<String> {
             }
         }
     }
-    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forwarded_text_recursion_is_depth_limited() {
+        let mut node = serde_json::json!({
+            "tag": "text",
+            "text": {"content": "deep"}
+        });
+        for level in 0..12 {
+            node = serde_json::json!({
+                "tag": "combined_forwarded_chat_history",
+                "combined_forwarded_chat_history": {
+                    "content": [
+                        node,
+                        {"tag": "text", "text": {"content": format!("level-{level}")}}
+                    ]
+                }
+            });
+        }
+        let texts = flatten_forwarded_texts(&node);
+        assert!(!texts.iter().any(|text| text == "deep"));
+        assert!(texts.iter().any(|text| text == "level-11"));
+        assert!(texts.len() <= MAX_FORWARD_DEPTH);
+    }
 }

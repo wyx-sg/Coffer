@@ -59,13 +59,21 @@ pub async fn handle_search(
         .filter(|t| !t.is_empty())
         .and_then(|token| state.turn_registry.is_group_turn(token))
         .unwrap_or(false);
-    match state.kb_index.search(&state.paths, &request, group_turn) {
-        Ok(response) => Json::<KbSearchResponse>(response).into_response(),
-        Err(err) => api_error(
+    let index = Arc::clone(&state.kb_index);
+    let paths = state.paths.clone();
+    match tokio::task::spawn_blocking(move || index.search(&paths, &request, group_turn)).await {
+        Ok(Ok(response)) => Json::<KbSearchResponse>(response).into_response(),
+        Ok(Err(err)) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "kb_search_failed",
             err,
             "Check ~/.coffer/vault/knowledge and local/kb-index.db permissions",
+        ),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "kb_search_failed",
+            err.to_string(),
+            "Retry the knowledge search",
         ),
     }
 }

@@ -188,6 +188,28 @@ async fn poll_loop(adapter: &TelegramAdapter, events: mpsc::UnboundedSender<Adap
             tokio::time::sleep(Duration::from_secs(30)).await;
             continue;
         }
+        if status == 409 {
+            adapter.health.set(
+                ChannelHealthState::Kicked,
+                "Telegram returned HTTP 409 Conflict: another poller is using this bot token",
+            );
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            continue;
+        }
+        if status == 429 {
+            let retry_after = payload
+                .get("parameters")
+                .and_then(|params| params.get("retry_after"))
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .clamp(1, 3600);
+            adapter.health.set(
+                ChannelHealthState::NetworkError,
+                format!("telegram rate limited (HTTP 429); retrying in {retry_after}s"),
+            );
+            tokio::time::sleep(Duration::from_secs(retry_after)).await;
+            continue;
+        }
         if status != 200 || payload.get("ok").and_then(Value::as_bool) != Some(true) {
             let detail = format!(
                 "telegram getUpdates failed (HTTP {status}): {}",
@@ -243,7 +265,7 @@ pub(super) async fn download_file(
         "{}/file/bot{}/{}",
         adapter.base_url, adapter.token, file_path
     );
-    let response = adapter
+    let mut response = adapter
         .client
         .get(&url)
         .timeout(Duration::from_secs(30))
@@ -253,7 +275,23 @@ pub(super) async fn download_file(
     if !response.status().is_success() {
         return None;
     }
-    let bytes = response.bytes().await.ok()?;
+    let max_bytes = coffer_domain::channel::reply_rewrite::MAX_MEDIA_FILE_BYTES;
+    if response.content_length().is_some_and(|len| len > max_bytes) {
+        return None;
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                if (bytes.len() as u64).saturating_add(chunk.len() as u64) > max_bytes {
+                    return None;
+                }
+                bytes.extend_from_slice(chunk.as_ref());
+            }
+            Ok(None) => break,
+            Err(_) => return None,
+        }
+    }
     if std::fs::create_dir_all(&adapter.media_dir).is_err() {
         return None;
     }
@@ -266,7 +304,7 @@ pub(super) async fn download_file(
     let filename = sanitize_filename(&descriptor.filename);
     let stored_name = format!("{}-{}-{}", sanitize_filename(message_id), idx, filename);
     let target = adapter.media_dir.join(&stored_name);
-    std::fs::write(&target, &bytes).ok()?;
+    tokio::fs::write(&target, &bytes).await.ok()?;
     Some(MediaAttachment {
         path: target.display().to_string(),
         filename,

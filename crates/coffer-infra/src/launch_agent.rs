@@ -87,24 +87,42 @@ pub fn capture_login_path() -> String {
     let Ok(mut child) = cmd.spawn() else {
         return FALLBACK_PATH.to_owned();
     };
+    let stdout = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut stdout) = stdout {
+            use std::io::Read;
+            let _ = stdout.read_to_end(&mut buf);
+        }
+        buf
+    });
     let started = Instant::now();
+    let mut timed_out = false;
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) => {
                 if started.elapsed() > Duration::from_secs(3) {
                     let _ = child.kill();
-                    return FALLBACK_PATH.to_owned();
+                    let _ = child.wait();
+                    timed_out = true;
+                    break;
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
-            Err(_) => return FALLBACK_PATH.to_owned(),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                timed_out = true;
+                break;
+            }
         }
     }
-    let Ok(output) = child.wait_with_output() else {
+    let bytes = reader.join().ok().unwrap_or_default();
+    if timed_out {
         return FALLBACK_PATH.to_owned();
-    };
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    }
+    let text = String::from_utf8_lossy(&bytes).trim().to_owned();
     if text.is_empty() {
         FALLBACK_PATH.to_owned()
     } else {

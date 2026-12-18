@@ -4,11 +4,13 @@
 mod callbacks;
 mod commands;
 mod commands_more;
+mod cwd;
 pub mod engine;
 mod operations;
 mod reply;
 mod session_state;
 mod state;
+mod transcribe;
 mod turn;
 mod turn_task;
 
@@ -30,6 +32,7 @@ use tokio::task::JoinHandle;
 
 use self::operations::summary_of;
 use crate::CofferPaths;
+use crate::bindings_store::BindingsStore;
 use crate::channel_engine::engine::EngineRuntime;
 use crate::channel_store;
 use crate::channel_telegram::TelegramAdapter;
@@ -45,9 +48,11 @@ pub struct ChannelControl {
 pub struct ChannelManager {
     paths: CofferPaths,
     secrets: Arc<SecretStore>,
+    bindings: Arc<BindingsStore>,
     db: RunsDb,
     turn_registry: TurnRegistry,
     pairing: PairingHub,
+    reload_lock: Mutex<()>,
     controls: RwLock<Vec<Arc<ChannelControl>>>,
     tasks: Mutex<HashMap<String, Vec<JoinHandle<()>>>>,
 }
@@ -59,15 +64,18 @@ impl ChannelManager {
     pub fn new(
         paths: CofferPaths,
         secrets: Arc<SecretStore>,
+        bindings: Arc<BindingsStore>,
         db: RunsDb,
         turn_registry: TurnRegistry,
     ) -> Self {
         Self {
             paths,
             secrets,
+            bindings,
             db,
             turn_registry,
             pairing: PairingHub::new(),
+            reload_lock: Mutex::new(()),
             controls: RwLock::new(Vec::new()),
             tasks: Mutex::new(HashMap::new()),
         }
@@ -165,6 +173,7 @@ impl ChannelManager {
 
     /// Reload `local/channels.toml`, restarting every channel engine task.
     pub async fn reload(&self) -> Result<(), String> {
+        let _reload_guard = self.reload_lock.lock().await;
         {
             let mut tasks = self.tasks.lock().await;
             for (_, handles) in tasks.drain() {
@@ -211,6 +220,7 @@ impl ChannelManager {
                     Arc::clone(&adapter),
                     self.db.clone(),
                     Arc::clone(&self.secrets),
+                    Arc::clone(&self.bindings),
                     self.paths.clone(),
                     self.paths.local_dir(),
                     health,
@@ -235,6 +245,7 @@ impl ChannelManager {
     }
 
     pub async fn shutdown(&self) {
+        let _reload_guard = self.reload_lock.lock().await;
         let mut tasks = self.tasks.lock().await;
         for (_, handles) in tasks.drain() {
             for handle in handles {

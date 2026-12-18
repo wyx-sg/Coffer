@@ -58,17 +58,9 @@ impl EngineRuntime {
             }
         });
         let model = pref_model.unwrap_or_else(|| conv.model.clone());
-        let cwd = pref_cwd.unwrap_or_else(|| {
-            if conv.cwd.trim().is_empty() {
-                self.config
-                    .directories
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| self.paths.home().display().to_string())
-            } else {
-                conv.cwd.clone()
-            }
-        });
+        let preferred_cwd =
+            pref_cwd.or_else(|| (!conv.cwd.trim().is_empty()).then(|| conv.cwd.clone()));
+        let cwd = super::cwd::pick_cwd(&self.paths, preferred_cwd, &self.config.directories);
         let mut updated_conv = conv.clone();
         let mut changed = false;
         if updated_conv.agent != agent {
@@ -97,8 +89,12 @@ impl EngineRuntime {
             persist_binding(&db, &uid, &key.0, &key.1, session);
         }
         let peers = channel_store::peers_for(&self.local_dir, &uid);
-        let read_only = chat_kind == ChatKind::Group
-            && !channel_store::is_paired_sender(&peers, &last.sender_id);
+        let read_only = coffer_app::channel::engine_policy::batch_is_read_only(
+            batch
+                .iter()
+                .map(|message| (message.chat_kind, message.sender_id.as_str())),
+            |sender_id| channel_store::is_paired_sender(&peers, sender_id),
+        );
         let origin_thread = if last.thread_id.is_empty() {
             thread_key.to_owned()
         } else {
@@ -129,6 +125,7 @@ impl EngineRuntime {
                 chat_kind: chat_kind.as_str().to_owned(),
                 thread_id: thread_key.to_owned(),
                 conversation_id: updated_conv.conversation_id.clone(),
+                read_only,
             },
         );
         let context = TurnContextData {
@@ -152,6 +149,7 @@ impl EngineRuntime {
             model: model.clone(),
             cwd: cwd.clone(),
             turn_token: token.clone(),
+            read_only,
         };
         let (cancel_tx, cancel_rx) = oneshot::channel();
         let run_id = self.next_seq();
@@ -345,6 +343,7 @@ impl EngineRuntime {
                 chat_kind: context.chat_kind.as_str().to_owned(),
                 thread_id: context.thread_key.clone(),
                 conversation_id: context.conversation_id.clone(),
+                read_only: context.read_only,
             },
         );
         context.turn_token = token.clone();

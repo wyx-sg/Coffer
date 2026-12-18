@@ -17,6 +17,47 @@ import threading
 from typing import Any
 
 PACKAGE = "seatalk_oapi_sdk"
+AUTH_ERROR_HINTS = (
+    "auth",
+    "token",
+    "credential",
+    "unauthorized",
+    "forbidden",
+    "rejected",
+    "invalid app",
+    "invalid_app",
+    "app_secret",
+    "401",
+    "403",
+)
+NETWORK_ERROR_HINTS = (
+    "dns",
+    "resolve",
+    "gaierror",
+    "timeout",
+    "timed out",
+    "connection",
+    "network",
+    "socket",
+    "ssl",
+    "tls",
+    "refused",
+    "unreachable",
+    "temporary failure",
+    "websocketclosed",
+)
+
+
+def classify_connect_error(err: Exception) -> str:
+    """Return 'rejected' for credential failures or 'network' for transient errors."""
+    text = f"{type(err).__name__} {err}".lower()
+    if any(hint in text for hint in AUTH_ERROR_HINTS):
+        return "rejected"
+    if isinstance(err, (OSError, TimeoutError)) or any(
+        hint in text for hint in NETWORK_ERROR_HINTS
+    ):
+        return "network"
+    return "network"
 
 
 def main() -> int:
@@ -24,6 +65,7 @@ def main() -> int:
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)
     protocol = os.fdopen(raw_stdout, "w", encoding="utf-8", buffering=1)
+    emit_lock = threading.Lock()
 
     secrets: list[str] = []
 
@@ -35,8 +77,10 @@ def main() -> int:
         return text
 
     def emit(frame: dict[str, Any]) -> None:
-        protocol.write(sanitize(frame) + "\n")
-        protocol.flush()
+        line = sanitize(frame) + "\n"
+        with emit_lock:
+            protocol.write(line)
+            protocol.flush()
 
     first = sys.stdin.buffer.readline()
     try:
@@ -123,7 +167,12 @@ def main() -> int:
     try:
         client.connect()
     except Exception as err:  # noqa: BLE001
-        emit({"type": "rejected", "message": f"{type(err).__name__}: {err}"})
+        kind = classify_connect_error(err)
+        detail = f"{type(err).__name__}: {err}"
+        if kind == "rejected":
+            emit({"type": "rejected", "message": detail})
+        else:
+            emit({"type": "ended", "reason": "network", "detail": detail})
         return 0
 
     emit({"type": "loaded"})

@@ -52,6 +52,7 @@ impl ChannelAdapter for ExternalBridgeAdapter {
 
     fn run(&self, events: mpsc::UnboundedSender<AdapterEvent>) -> BoxFuture<'_, ()> {
         Box::pin(async move {
+            let mut attempt = 0u32;
             loop {
                 let Some(program) = self.config.bridge_command.clone() else {
                     self.health.set(
@@ -79,7 +80,12 @@ impl ChannelAdapter for ExternalBridgeAdapter {
                             ChannelHealthState::NetworkError,
                             format!("failed to start external bridge: {err}"),
                         );
-                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        let wait = coffer_domain::channel::backoff_seconds(
+                            ChannelHealthState::NetworkError,
+                            attempt,
+                        );
+                        attempt = attempt.saturating_add(1);
+                        tokio::time::sleep(Duration::from_secs(wait)).await;
                         continue;
                     }
                 };
@@ -88,6 +94,7 @@ impl ChannelAdapter for ExternalBridgeAdapter {
                     let _ = child.kill().await;
                     return;
                 };
+                let connected_at = std::time::Instant::now();
                 self.health
                     .set(ChannelHealthState::Connected, "external bridge connected");
                 let mut lines = BufReader::new(stdout).lines();
@@ -102,11 +109,19 @@ impl ChannelAdapter for ExternalBridgeAdapter {
                 *self.stdin.lock().await = None;
                 let _ = child.kill().await;
                 let _ = child.wait().await;
+                if coffer_domain::channel::stable_resets_backoff(connected_at.elapsed().as_secs()) {
+                    attempt = 0;
+                }
                 self.health.set(
                     ChannelHealthState::NetworkError,
                     "external bridge exited; restarting",
                 );
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                let wait = coffer_domain::channel::backoff_seconds(
+                    ChannelHealthState::NetworkError,
+                    attempt,
+                );
+                attempt = attempt.saturating_add(1);
+                tokio::time::sleep(Duration::from_secs(wait)).await;
             }
         })
     }

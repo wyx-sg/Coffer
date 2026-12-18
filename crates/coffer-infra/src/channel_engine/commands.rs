@@ -32,10 +32,7 @@ impl EngineRuntime {
     }
 
     fn default_cwd(&self, preferred: &Option<String>) -> String {
-        preferred
-            .clone()
-            .or_else(|| self.config.directories.first().cloned())
-            .unwrap_or_else(|| self.paths.home().display().to_string())
+        super::cwd::pick_cwd(&self.paths, preferred.clone(), &self.config.directories)
     }
 
     async fn cmd_new(&mut self, inbound: &InboundMessage, agent_arg: Option<String>) {
@@ -52,12 +49,7 @@ impl EngineRuntime {
         });
         let uid = self.config.uid.clone();
         let default_agent = self.config.default_agent.clone();
-        let default_cwd = self
-            .config
-            .directories
-            .first()
-            .cloned()
-            .unwrap_or_else(|| self.paths.home().display().to_string());
+        let default_cwd = super::cwd::pick_cwd(&self.paths, None, &self.config.directories);
         let row = {
             let Some(session) = self.state.sessions.get_mut(&key) else {
                 return;
@@ -106,6 +98,7 @@ impl EngineRuntime {
     fn stop_one(&mut self, key: &(String, String)) -> Option<(String, usize)> {
         let session = self.state.sessions.get_mut(key)?;
         let running = session.running.take()?;
+        self.turn_registry.remove(&running.context.turn_token);
         if let Some(cancel) = running.cancel {
             let _ = cancel.send(());
         }
@@ -145,12 +138,17 @@ impl EngineRuntime {
                 stopped.push(result);
             }
         }
-        let Some((conv_id, _)) = stopped.first().cloned() else {
+        let total_moved: usize = stopped.iter().map(|(_, moved)| *moved).sum();
+        let conv_id = stopped
+            .iter()
+            .find(|(_, moved)| *moved > 0)
+            .or_else(|| stopped.first())
+            .map(|(conv_id, _)| conv_id.clone());
+        let Some(conv_id) = conv_id else {
             self.send_command_reply(inbound, "Nothing is running.", None)
                 .await;
             return;
         };
-        let total_moved: usize = stopped.iter().map(|(_, moved)| *moved).sum();
         if total_moved > 0 && !conv_id.is_empty() {
             let buttons = vec![
                 ChoiceButton::new("▶ Continue", format!("held:go:{conv_id}")),

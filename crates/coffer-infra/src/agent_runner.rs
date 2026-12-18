@@ -4,9 +4,15 @@
 
 use std::path::Path;
 use std::process::Stdio;
+use std::time::Duration;
 
 use thiserror::Error;
+use tokio::io::AsyncReadExt;
 use tokio::process::Command;
+
+const MAX_STDOUT_BYTES: usize = 4 * 1024 * 1024;
+const MAX_STDERR_BYTES: usize = 1024 * 1024;
+const DEFAULT_AGENT_TIMEOUT_SECONDS: u64 = 600;
 
 #[derive(Debug, Error)]
 pub enum AgentRunnerError {
@@ -14,8 +20,70 @@ pub enum AgentRunnerError {
     UnsupportedAgent(String),
     #[error("failed to execute agent subprocess: {0}")]
     Io(#[from] std::io::Error),
+    #[error("agent subprocess timed out after {0}s")]
+    Timeout(u64),
     #[error("agent exited with status {0}")]
     NonZeroExit(i32),
+}
+
+fn agent_timeout_seconds() -> u64 {
+    std::env::var("COFFER_AGENT_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .map(|secs| secs.max(1))
+        .unwrap_or(DEFAULT_AGENT_TIMEOUT_SECONDS)
+}
+
+async fn read_capped<R: AsyncReadExt + Unpin>(
+    mut reader: R,
+    cap: usize,
+) -> std::io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let read = reader.read(&mut buf).await?;
+        if read == 0 {
+            break;
+        }
+        let chunk = buf.get(..read).unwrap_or_default();
+        let remaining = cap.saturating_sub(out.len());
+        if remaining > 0 {
+            let take = chunk.len().min(remaining);
+            out.extend(chunk.iter().take(take).copied());
+        }
+    }
+    Ok(out)
+}
+
+async fn run_command_bounded(
+    mut command: Command,
+    timeout_seconds: u64,
+) -> Result<(Vec<u8>, Vec<u8>, i32), AgentRunnerError> {
+    let mut child = command.spawn()?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let run = async move {
+        let stdout_fut = async move {
+            match stdout {
+                Some(reader) => read_capped(reader, MAX_STDOUT_BYTES).await,
+                None => Ok(Vec::new()),
+            }
+        };
+        let stderr_fut = async move {
+            match stderr {
+                Some(reader) => read_capped(reader, MAX_STDERR_BYTES).await,
+                None => Ok(Vec::new()),
+            }
+        };
+        let (stdout_bytes, stderr_bytes) = tokio::join!(stdout_fut, stderr_fut);
+        let status = child.wait().await?;
+        Ok::<_, std::io::Error>((stdout_bytes?, stderr_bytes?, status.code().unwrap_or(-1)))
+    };
+    match tokio::time::timeout(Duration::from_secs(timeout_seconds), run).await {
+        Ok(Ok((stdout, stderr, code))) => Ok((stdout, stderr, code)),
+        Ok(Err(err)) => Err(AgentRunnerError::Io(err)),
+        Err(_) => Err(AgentRunnerError::Timeout(timeout_seconds)),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -90,10 +158,10 @@ pub async fn run_channel_agent(
         if !req.turn_token.is_empty() {
             command.env("COFFER_CHANNEL_TURN_TOKEN", &req.turn_token);
         }
-        let output = command.output().await?;
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        let exit_code = output.status.code().unwrap_or(-1);
+        let (stdout_bytes, stderr_bytes, exit_code) =
+            run_command_bounded(command, agent_timeout_seconds()).await?;
+        let stdout = String::from_utf8_lossy(&stdout_bytes).trim().to_owned();
+        let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_owned();
         if exit_code != 0
             && attempt == 0
             && !resume.is_empty()
@@ -299,5 +367,12 @@ mod tests {
         assert_eq!(reply, "Hello");
         assert!(session_missing_in_stderr("Error: session abc not found"));
         assert!(!session_missing_in_stderr("simulated agent crash"));
+    }
+
+    #[tokio::test]
+    async fn read_capped_truncates_while_draining() {
+        let data = vec![b'x'; 64];
+        let captured = read_capped(std::io::Cursor::new(data), 10).await.unwrap();
+        assert_eq!(captured.len(), 10);
     }
 }

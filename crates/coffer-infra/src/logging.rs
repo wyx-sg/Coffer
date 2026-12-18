@@ -4,6 +4,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use coffer_domain::{StreamMasker, trace::sanitize_trace_id};
@@ -17,6 +18,7 @@ use crate::sqlite_backup::format_rfc3339;
 pub const MAX_DAEMON_LOG_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_UPSTREAM_LOG_BYTES: u64 = 5 * 1024 * 1024;
 const MAX_ROTATIONS: usize = 3;
+static LOG_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 fn now_secs() -> i64 {
     SystemTime::now()
@@ -58,6 +60,13 @@ pub fn upstream_log_path(paths: &CofferPaths, server: &str) -> PathBuf {
 }
 
 fn rotate_if_needed(base: &Path, max_bytes: u64, rotations: usize) {
+    let _guard = LOG_WRITE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    rotate_unlocked(base, max_bytes, rotations);
+}
+
+fn rotate_unlocked(base: &Path, max_bytes: u64, rotations: usize) {
     let Ok(meta) = fs::metadata(base) else {
         return;
     };
@@ -102,7 +111,10 @@ pub fn append_daemon_log(
     if let Some(parent) = log_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    rotate_if_needed(&log_path, MAX_DAEMON_LOG_BYTES, MAX_ROTATIONS);
+    let _guard = LOG_WRITE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    rotate_unlocked(&log_path, MAX_DAEMON_LOG_BYTES, MAX_ROTATIONS);
     let now = now_secs();
     let line = json!({
         "ts": format_rfc3339(now),
@@ -250,38 +262,6 @@ pub fn read_daemon_log(
     DaemonLogResponse { lines }
 }
 
-fn mask_complete_line(patterns: &[Vec<u8>], line: &[u8]) -> Vec<u8> {
-    let mut masker = StreamMasker::new(patterns);
-    let mut out = masker.feed(line);
-    out.extend(masker.flush());
-    out
-}
-
-fn drain_complete_lines(
-    pending: &mut Vec<u8>,
-    patterns: &[Vec<u8>],
-    log_path: &Path,
-    force: bool,
-) -> bool {
-    loop {
-        let newline = pending.iter().position(|b| *b == b'\n');
-        let take = match newline {
-            Some(idx) => idx + 1,
-            None if force && !pending.is_empty() => pending.len(),
-            None if pending.len() >= 64 * 1024 => pending.len(),
-            None => return true,
-        };
-        let line: Vec<u8> = pending.drain(..take).collect();
-        let masked = mask_complete_line(patterns, &line);
-        if !masked.is_empty() && write_append_checked(log_path, &masked).is_err() {
-            return false;
-        }
-        if newline.is_none() {
-            return true;
-        }
-    }
-}
-
 /// Pump upstream MCP stderr into an isolated, secret-masked, size-rotated log file.
 pub async fn pump_upstream_stderr<R: AsyncReadExt + Unpin>(
     mut reader: R,
@@ -292,22 +272,24 @@ pub async fn pump_upstream_stderr<R: AsyncReadExt + Unpin>(
         let _ = fs::create_dir_all(parent);
     }
     rotate_if_needed(&log_path, MAX_UPSTREAM_LOG_BYTES, 1);
-    let mut pending: Vec<u8> = Vec::new();
+    let mut masker = StreamMasker::new(&patterns);
     let mut buf = [0u8; 4096];
     loop {
         match reader.read(&mut buf).await {
             Ok(0) | Err(_) => break,
             Ok(n) => {
-                if let Some(chunk) = buf.get(..n) {
-                    pending.extend_from_slice(chunk);
-                }
-                if !drain_complete_lines(&mut pending, &patterns, &log_path, false) {
+                let chunk = buf.get(..n).unwrap_or_default();
+                let masked = masker.feed(chunk);
+                if !masked.is_empty() && write_append_checked(&log_path, &masked).is_err() {
                     return;
                 }
             }
         }
     }
-    let _ = drain_complete_lines(&mut pending, &patterns, &log_path, true);
+    let tail = masker.flush();
+    if !tail.is_empty() {
+        let _ = write_append_checked(&log_path, &tail);
+    }
 }
 
 fn write_append(path: &Path, data: &[u8]) -> std::io::Result<()> {
@@ -332,22 +314,24 @@ pub fn pump_upstream_stderr_blocking<R: Read>(
         let _ = fs::create_dir_all(parent);
     }
     rotate_if_needed(log_path, MAX_UPSTREAM_LOG_BYTES, 1);
-    let mut pending: Vec<u8> = Vec::new();
+    let mut masker = StreamMasker::new(&patterns);
     let mut buf = [0u8; 4096];
     loop {
         match reader.read(&mut buf) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
-                if let Some(chunk) = buf.get(..n) {
-                    pending.extend_from_slice(chunk);
-                }
-                if !drain_complete_lines(&mut pending, &patterns, log_path, false) {
+                let chunk = buf.get(..n).unwrap_or_default();
+                let masked = masker.feed(chunk);
+                if !masked.is_empty() && write_append_checked(log_path, &masked).is_err() {
                     return;
                 }
             }
         }
     }
-    let _ = drain_complete_lines(&mut pending, &patterns, log_path, true);
+    let tail = masker.flush();
+    if !tail.is_empty() {
+        let _ = write_append_checked(log_path, &tail);
+    }
 }
 
 #[cfg(test)]

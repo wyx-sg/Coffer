@@ -99,3 +99,58 @@ async fn single_writer_records_audit_usage_and_sessions() {
     drop(conn);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn shutdown_drains_queued_writes_and_closes_connection() {
+    let dir = std::env::temp_dir().join(format!(
+        "coffer-db-shutdown-test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("runs.db");
+    let db = RunsDb::open(&path).unwrap();
+    for index in 0..100 {
+        db.record_audit(AuditRecord {
+            actor: "test".to_owned(),
+            action: "queued".to_owned(),
+            target: format!("t-{index}"),
+            outcome: "ok".to_owned(),
+            detail: String::new(),
+        })
+        .unwrap();
+    }
+    db.save_thread_binding(ThreadBindingRow {
+        channel_uid: "ch-1".to_owned(),
+        chat_id: "chat-1".to_owned(),
+        thread_id: "thread-1".to_owned(),
+        preferred_agent: Some("claude".to_owned()),
+        chat_kind: Some("direct".to_owned()),
+        ..Default::default()
+    })
+    .unwrap();
+    db.shutdown().await;
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let audits: i64 = conn
+        .query_row("SELECT COUNT(*) FROM audit_log", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(audits, 100);
+    let binding: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM channel_thread_conversations WHERE channel_uid='ch-1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(binding, 1);
+    let integrity: String = conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(integrity, "ok");
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+}

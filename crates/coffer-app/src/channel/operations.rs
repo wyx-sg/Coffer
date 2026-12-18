@@ -103,29 +103,26 @@ pub fn resolve_thread_target(
             "channel {requested:?} does not match the current turn"
         ));
     }
-    let chat_id = request
-        .chat_id
-        .clone()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| context.chat_id.clone());
-    let chat_kind = request
+    // The turn token is the only authority for which conversation may be read:
+    // callers cannot widen or redirect the query to another chat, kind or thread.
+    if let Some(requested_kind) = request
         .chat_kind
-        .clone()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| context.chat_kind.clone());
-    if chat_kind != "direct" && chat_kind != "group" {
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        && requested_kind != "direct"
+        && requested_kind != "group"
+    {
         return Err("`chat_kind` must be `direct` or `group`.".to_owned());
     }
-    let thread_id = request
-        .thread_id
-        .clone()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| context.thread_id.clone());
+    if context.chat_kind != "direct" && context.chat_kind != "group" {
+        return Err("turn chat_kind must be `direct` or `group`.".to_owned());
+    }
     let limit = request.limit.unwrap_or(20).clamp(1, 100);
     Ok(ThreadTarget {
-        chat_id,
-        chat_kind,
-        thread_id,
+        chat_id: context.chat_id.clone(),
+        chat_kind: context.chat_kind.clone(),
+        thread_id: context.thread_id.clone(),
         limit,
     })
 }
@@ -233,6 +230,33 @@ mod tests {
     }
 
     #[test]
+    fn thread_target_is_locked_to_turn_context() {
+        let context = TurnContext {
+            channel_uid: "u1".to_owned(),
+            channel_name: "team".to_owned(),
+            chat_id: "chat-turn".to_owned(),
+            chat_kind: "direct".to_owned(),
+            thread_id: "thread-turn".to_owned(),
+            conversation_id: "conv".to_owned(),
+            read_only: false,
+        };
+        let tampered = ChannelReadThreadRequest {
+            channel: Some("team".to_owned()),
+            chat_id: Some("other-chat".to_owned()),
+            chat_kind: Some("group".to_owned()),
+            thread_id: Some("other-thread".to_owned()),
+            token: Some("turn-token".to_owned()),
+            before: None,
+            limit: Some(10),
+        };
+        let target = resolve_thread_target(&tampered, None, &context).unwrap();
+        assert_eq!(target.chat_id, "chat-turn");
+        assert_eq!(target.chat_kind, "direct");
+        assert_eq!(target.thread_id, "thread-turn");
+        assert_eq!(target.limit, 10);
+    }
+
+    #[test]
     fn validates_notify_and_selects_single_channel() {
         assert_eq!(validate_notify_body("  hello ", 0).unwrap(), "hello");
         assert!(validate_notify_body("   ", 0).is_err());
@@ -273,6 +297,7 @@ mod tests {
             chat_kind: "direct".to_owned(),
             thread_id: "root".to_owned(),
             conversation_id: "conv".to_owned(),
+            read_only: false,
         };
         let target = resolve_thread_target(
             &request(Some("team"), Some("group"), Some(500)),
@@ -281,7 +306,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(target.limit, 100);
-        assert_eq!(target.chat_kind, "group");
+        assert_eq!(target.chat_kind, "direct");
+        assert_eq!(target.chat_id, "chat");
         assert!(
             resolve_thread_target(&request(Some("other"), None, None), None, &context).is_err()
         );

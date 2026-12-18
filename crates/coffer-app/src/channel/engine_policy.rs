@@ -83,6 +83,17 @@ pub fn decide_retained(
     }
 }
 
+/// True when any message in a batch came from a non-owner in a group chat.
+#[must_use]
+pub fn batch_is_read_only<'a>(
+    messages: impl IntoIterator<Item = (ChatKind, &'a str)>,
+    is_paired_sender: impl Fn(&str) -> bool,
+) -> bool {
+    messages
+        .into_iter()
+        .any(|(kind, sender_id)| kind == ChatKind::Group && !is_paired_sender(sender_id))
+}
+
 /// Burst window for a message: forwards/media-only wait longer than text.
 #[must_use]
 pub fn burst_wait_seconds(
@@ -163,5 +174,17 @@ mod tests {
         assert_eq!(burst_wait_seconds(false, "hi", false, 1.5, 5.0), 1.5);
         assert_eq!(burst_wait_seconds(false, "  ", true, 1.5, 5.0), 5.0);
         assert_eq!(burst_wait_seconds(true, "hi", false, 1.5, 5.0), 5.0);
+    }
+
+    #[test]
+    fn batch_read_only_flags_any_non_owner_not_just_last() {
+        let messages = [(ChatKind::Group, "guest"), (ChatKind::Group, "owner")];
+        assert!(batch_is_read_only(messages, |id| id == "owner"));
+        assert!(!batch_is_read_only([(ChatKind::Group, "owner")], |id| {
+            id == "owner"
+        }));
+        assert!(!batch_is_read_only([(ChatKind::Direct, "guest")], |_| {
+            false
+        }));
     }
 }

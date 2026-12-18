@@ -30,10 +30,13 @@ fn atomic_write(path: &Path, content: &[u8]) -> Result<(), ChannelStoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension(format!(
-        "{}.tmp",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("tmp")
-    ));
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let sequence = TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("channel-store");
+    let tmp = path.with_file_name(format!(".{name}.tmp.{}.{sequence}", std::process::id()));
     fs::write(&tmp, content)?;
     #[cfg(unix)]
     {

@@ -7,8 +7,8 @@ use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use coffer_ipc::channel::{
-    ChannelActionResponse, ChannelConfig, ChannelListResponse, ChannelNotifyRequest,
-    ChannelReadThreadRequest, ChannelSummary, ChannelUnpairRequest, PairingIssueResponse,
+    ChannelConfig, ChannelListResponse, ChannelNotifyRequest, ChannelReadThreadRequest,
+    ChannelUnpairRequest,
 };
 
 use crate::{DaemonState, api_error};
@@ -167,8 +167,19 @@ pub async fn handle_restart_channel(
 
 pub async fn handle_channel_notify(
     State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
     Json(request): Json<ChannelNotifyRequest>,
 ) -> Response {
+    if let Some(token) = turn_token_header(&headers)
+        && state.turn_registry.is_read_only(token) == Some(true)
+    {
+        return channel_error(
+            StatusCode::FORBIDDEN,
+            "channel_notify_read_only",
+            "Read-only turns cannot send channel notifications.".to_owned(),
+            "Ask the bot's owner to send the notification",
+        );
+    }
     match state.channels.notify(request).await {
         Ok(response) => Json(response).into_response(),
         Err(message) => channel_error(
@@ -196,6 +207,3 @@ pub async fn handle_channel_read_thread(
         ),
     }
 }
-
-#[allow(dead_code)]
-fn _keep_types(_: &ChannelSummary, _: &ChannelActionResponse, _: &PairingIssueResponse) {}

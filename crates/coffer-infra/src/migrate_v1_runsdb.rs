@@ -212,7 +212,7 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, crate::sqlite_migrate::CURRENT_SCHEMA_VERSION);
         let remote: i64 = conn
             .query_row("SELECT COUNT(*) FROM remote_sessions", [], |r| r.get(0))
             .unwrap();

@@ -104,6 +104,15 @@ pub(super) async fn handle_builtin_call(
     let args = &req.args;
     match req.name.as_str() {
         "coffer__channel_notify" => {
+            if token.is_some_and(|value| state.turn_registry.is_read_only(value) == Some(true)) {
+                return tool_error(
+                    StatusCode::FORBIDDEN,
+                    "channel_notify_read_only",
+                    "Read-only turns cannot send channel notifications.".to_owned(),
+                    RequestState::NotSent,
+                    "Ask the bot's owner to send the notification",
+                );
+            }
             let files = args
                 .get("files")
                 .and_then(serde_json::Value::as_array)
@@ -242,17 +251,29 @@ pub(super) async fn handle_builtin_call(
                 include_sources,
                 simulate_group_turn: false,
             };
-            match state.kb_index.search(&state.paths, &request, group_turn) {
-                Ok(response) => builtin_ok(
+            let index = Arc::clone(&state.kb_index);
+            let paths = state.paths.clone();
+            let searched =
+                tokio::task::spawn_blocking(move || index.search(&paths, &request, group_turn))
+                    .await;
+            match searched {
+                Ok(Ok(response)) => builtin_ok(
                     &req.name,
                     serde_json::to_value(response).unwrap_or(serde_json::Value::Null),
                 ),
-                Err(message) => tool_error(
+                Ok(Err(message)) => tool_error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "kb_search_failed",
                     message,
                     RequestState::NotSent,
                     "Check knowledge files and local/kb-index.db permissions",
+                ),
+                Err(err) => tool_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "kb_search_failed",
+                    err.to_string(),
+                    RequestState::NotSent,
+                    "Retry the knowledge search",
                 ),
             }
         }

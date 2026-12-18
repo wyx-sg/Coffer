@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::SeaTalkAdapter;
 use crate::history::{fetch_quoted_text, flatten_forwarded_texts};
 use crate::json_str;
-use crate::transport::download_file_bytes;
+use crate::transport::download_file_to;
 
 pub(crate) async fn parse_envelope(
     adapter: &SeaTalkAdapter,
@@ -187,30 +187,23 @@ async fn extract_attachments(
         _ => return (Vec::new(), false),
     };
     let url = json_str(message, &[tag, "content"]);
-    if !url.starts_with("http") {
+    if !url.starts_with("https://") {
         return (Vec::new(), is_voice);
     }
-    let Some(bytes) = download_file_bytes(adapter, &url).await else {
-        return (Vec::new(), is_voice);
-    };
     if std::fs::create_dir_all(&adapter.media_dir).is_err() {
         return (Vec::new(), is_voice);
     }
-    let safe_name: String = filename
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let target: PathBuf =
-        adapter
-            .media_dir
-            .join(format!("{}-{}", sanitize_id(message_id), safe_name));
-    if std::fs::write(&target, &bytes).is_err() {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ =
+            std::fs::set_permissions(&adapter.media_dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let safe_name = sanitize_filename(&filename);
+    let target: PathBuf = adapter
+        .media_dir
+        .join(format!("{}-{}", safe_id(message_id), safe_name));
+    if download_file_to(adapter, &url, &target).await.is_none() {
         return (Vec::new(), is_voice);
     }
     let mime = match kind {
@@ -293,8 +286,27 @@ fn strip_mention_tags(text: &str) -> String {
     out.trim().to_owned()
 }
 
-fn sanitize_id(value: &str) -> String {
-    value
+fn sanitize_filename(filename: &str) -> String {
+    let base = filename.rsplit('/').next().unwrap_or("file.bin");
+    let cleaned: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        "file.bin".to_owned()
+    } else {
+        cleaned.chars().take(80).collect()
+    }
+}
+
+fn safe_id(value: &str) -> String {
+    let cleaned: String = value
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
@@ -303,5 +315,10 @@ fn sanitize_id(value: &str) -> String {
                 '_'
             }
         })
-        .collect()
+        .collect();
+    if cleaned.is_empty() {
+        "msg".to_owned()
+    } else {
+        cleaned.chars().take(80).collect()
+    }
 }

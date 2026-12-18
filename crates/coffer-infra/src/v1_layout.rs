@@ -32,16 +32,51 @@ pub fn detect_v1_layout(paths: &CofferPaths) -> Option<String> {
     let db_path = paths.runs_db();
     if db_path.is_file() {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        if let Ok(conn) = Connection::open_with_flags(&db_path, flags)
-            && let Ok(mut stmt) = conn.prepare(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alembic_version' LIMIT 1",
-            )
-            && stmt.exists([]).unwrap_or(false)
-        {
-            return Some(format!(
-                "runs.db {} contains a v1 alembic_version table",
-                db_path.display()
-            ));
+        let conn = match Connection::open_with_flags(&db_path, flags) {
+            Ok(conn) => conn,
+            Err(err) => {
+                eprintln!(
+                    "v1_layout: could not inspect existing runs.db {}: {err}",
+                    db_path.display()
+                );
+                return Some(format!(
+                    "runs.db {} exists but could not be inspected for a v1 alembic_version table: {err}",
+                    db_path.display()
+                ));
+            }
+        };
+        match conn.prepare(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alembic_version' LIMIT 1",
+        ) {
+            Ok(mut stmt) => match stmt.exists([]) {
+                Ok(true) => {
+                    return Some(format!(
+                        "runs.db {} contains a v1 alembic_version table",
+                        db_path.display()
+                    ));
+                }
+                Ok(false) => {}
+                Err(err) => {
+                    eprintln!(
+                        "v1_layout: could not query sqlite_master in {}: {err}",
+                        db_path.display()
+                    );
+                    return Some(format!(
+                        "runs.db {} could not be inspected for a v1 alembic_version table: {err}",
+                        db_path.display()
+                    ));
+                }
+            },
+            Err(err) => {
+                eprintln!(
+                    "v1_layout: could not prepare sqlite_master query on {}: {err}",
+                    db_path.display()
+                );
+                return Some(format!(
+                    "runs.db {} could not be inspected for a v1 alembic_version table: {err}",
+                    db_path.display()
+                ));
+            }
         }
     }
     None

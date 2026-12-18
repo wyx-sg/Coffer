@@ -12,6 +12,7 @@ pub struct TurnContext {
     pub chat_kind: String,
     pub thread_id: String,
     pub conversation_id: String,
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -50,5 +51,10 @@ impl TurnRegistry {
     #[must_use]
     pub fn is_group_turn(&self, token: &str) -> Option<bool> {
         self.lookup(token).map(|ctx| ctx.chat_kind == "group")
+    }
+
+    #[must_use]
+    pub fn is_read_only(&self, token: &str) -> Option<bool> {
+        self.lookup(token).map(|ctx| ctx.read_only)
     }
 }

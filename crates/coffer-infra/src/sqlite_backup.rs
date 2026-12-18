@@ -155,7 +155,13 @@ pub fn backup_runs_db(db_path: &Path, backup_dir: &Path) -> Result<PathBuf, Stri
         }
         target = backup_dir.join(format!("runs-{stamp}-{seq}.db"));
     }
-    let tmp = backup_dir.join(format!(".runs-{stamp}-{}.tmp", std::process::id()));
+    static BACKUP_TEMP_SEQUENCE: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(1);
+    let sequence = BACKUP_TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = backup_dir.join(format!(
+        ".runs-{stamp}-{}-{sequence}.tmp",
+        std::process::id()
+    ));
     let _ = fs::remove_file(&tmp);
     let tmp_str = tmp.to_string_lossy().into_owned();
     let conn = Connection::open_with_flags(
@@ -262,7 +268,10 @@ mod tests {
         assert!(backups.len() <= KEEP_BACKUPS);
         assert_eq!(backups.len(), KEEP_BACKUPS);
         let status = db_status(&db_path, &backup_dir);
-        assert_eq!(status.schema_version, 5);
+        assert_eq!(
+            status.schema_version,
+            crate::sqlite_migrate::CURRENT_SCHEMA_VERSION
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }
