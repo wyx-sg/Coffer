@@ -31,7 +31,11 @@ pub(crate) async fn status(paths: &CofferPaths, json: bool) -> Result<i32, Agent
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0),
         );
-        if let Some(remote) = value.get("remote").and_then(|v| v.as_str()) {
+        if let Some(remote) = value
+            .get("remote")
+            .and_then(|r| r.get("display_url"))
+            .and_then(|v| v.as_str())
+        {
             println!("remote={remote}");
         }
         for item in value
@@ -175,7 +179,13 @@ pub(crate) async fn show(
     json: bool,
     sha: String,
 ) -> Result<i32, AgentErrorEnvelope> {
-    let body = call(paths, "GET", &format!("/v1/sync/history/{sha}"), None).await?;
+    let body = call(
+        paths,
+        "GET",
+        &format!("/v1/sync/history/{}", url_escape(&sha)),
+        None,
+    )
+    .await?;
     print_result(json, &body, |value| {
         if let Some(entry) = value.get("entry") {
             println!(
@@ -258,7 +268,7 @@ pub(crate) async fn resolve(
         call(
             paths,
             "POST",
-            &format!("/v1/sync/conflicts/{id}/undo"),
+            &format!("/v1/sync/conflicts/{}/undo", url_escape(&id)),
             Some(json!({})),
         )
         .await?
@@ -270,7 +280,7 @@ pub(crate) async fn resolve(
         call(
             paths,
             "POST",
-            &format!("/v1/sync/conflicts/{id}/resolve"),
+            &format!("/v1/sync/conflicts/{}/resolve", url_escape(&id)),
             Some(body),
         )
         .await?
@@ -332,7 +342,7 @@ pub(crate) async fn hold(
     let body = call(
         paths,
         "POST",
-        &format!("/v1/sync/holds/{id}/{action}"),
+        &format!("/v1/sync/holds/{}/{action}", url_escape(&id)),
         Some(json!({})),
     )
     .await?;

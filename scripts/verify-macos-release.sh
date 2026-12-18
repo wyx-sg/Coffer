@@ -74,8 +74,10 @@ trap 'hdiutil detach "$MOUNT_DIR" -quiet >/dev/null 2>&1 || true; rmdir "$MOUNT_
 run hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT_DIR" "$DMG"
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -d "$MOUNT_DIR/Coffer.app"
+  test -x "$MOUNT_DIR/Coffer.app/Contents/MacOS/Coffer"
   test -x "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer"
   test -x "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer-proxy"
+  cmp -s "$APP/Contents/MacOS/Coffer" "$MOUNT_DIR/Coffer.app/Contents/MacOS/Coffer"
   cmp -s "$APP/Contents/MacOS/coffer" "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer"
   cmp -s "$APP/Contents/MacOS/coffer-proxy" "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer-proxy"
 fi

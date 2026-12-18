@@ -44,6 +44,29 @@ if grep -q "x86_64" "$PKG_OUT"; then
   exit 1
 fi
 grep -qF "dry-run complete" "$PKG_OUT"
+if grep -qF "dry-run-password" "$PKG_OUT" || grep -qF "APPLE_APP_PASSWORD" "$PKG_OUT"; then
+  echo "package dry-run leaked the Apple app password" >&2
+  exit 1
+fi
+grep -qF "cd crates/coffer-desktop" "$PKG_OUT"
+grep -qF "COPYFILE_DISABLE=1" "$PKG_OUT"
+python3 - "$PKG_OUT" <<'PYPKG'
+import pathlib, sys
+lines = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+staple = next(
+    (i for i, line in enumerate(lines) if "xcrun stapler staple" in line and "Coffer.app" in line),
+    None,
+)
+if staple is None:
+    raise SystemExit("package dry-run did not staple Coffer.app")
+zip_lines = [
+    i
+    for i, line in enumerate(lines)
+    if "ditto -c -k --keepParent" in line and line.rstrip().endswith(".zip")
+]
+if not any(i > staple for i in zip_lines):
+    raise SystemExit("package dry-run did not recreate the ZIP after stapling Coffer.app")
+PYPKG
 
 VERIFY_OUT="$TMP_DIR/verify-dry.txt"
 scripts/verify-macos-release.sh \
@@ -104,6 +127,43 @@ for expected in \
 done
 grep -qF "Cask publish dry-run complete" "$CASK_OUT"
 
+echo "publish-homebrew-cask local bare-repo publish (new + update)"
+printf 'arm64-dmg-v2' >"$TMP_DIR/Coffer_1.0.1_aarch64-apple-darwin.dmg"
+scripts/render-homebrew-cask.sh \
+  --version 1.0.1 \
+  --dmg "$TMP_DIR/Coffer_1.0.1_aarch64-apple-darwin.dmg" \
+  --output "$TMP_DIR/coffer-1.0.1.rb"
+LOCAL_TAP="$TMP_DIR/homebrew-tap.git"
+git init --bare --initial-branch=main "$LOCAL_TAP" >/dev/null
+FAKE_BIN="$TMP_DIR/fake-bin"
+mkdir -p "$FAKE_BIN"
+cat >"$FAKE_BIN/gh" <<'FAKEGH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "auth" && "${2:-}" == "setup-git" ]]; then
+  exit 0
+fi
+if [[ "${1:-}" == "repo" && "${2:-}" == "clone" ]]; then
+  dest="${4:?}"
+  exec git clone "${COFFER_TEST_TAP_BARE:?}" "$dest"
+fi
+echo "unexpected gh invocation: $*" >&2
+exit 1
+FAKEGH
+chmod +x "$FAKE_BIN/gh"
+PATH="$FAKE_BIN:$PATH" GH_TOKEN=test COFFER_TEST_TAP_BARE="$LOCAL_TAP" \
+  scripts/publish-homebrew-cask.sh --version 1.0.0 --cask "$RENDERED" --tap-repo wyx-sg/homebrew-tap \
+  >"$TMP_DIR/tap-publish-first.txt"
+git --git-dir="$LOCAL_TAP" show refs/heads/main:Casks/coffer.rb | grep -qF 'version "1.0.0"'
+PATH="$FAKE_BIN:$PATH" GH_TOKEN=test COFFER_TEST_TAP_BARE="$LOCAL_TAP" \
+  scripts/publish-homebrew-cask.sh --version 1.0.1 --cask "$TMP_DIR/coffer-1.0.1.rb" --tap-repo wyx-sg/homebrew-tap \
+  >"$TMP_DIR/tap-publish-update.txt"
+git --git-dir="$LOCAL_TAP" show refs/heads/main:Casks/coffer.rb | grep -qF 'version "1.0.1"'
+PATH="$FAKE_BIN:$PATH" GH_TOKEN=test COFFER_TEST_TAP_BARE="$LOCAL_TAP" \
+  scripts/publish-homebrew-cask.sh --version 1.0.1 --cask "$TMP_DIR/coffer-1.0.1.rb" --tap-repo wyx-sg/homebrew-tap \
+  >"$TMP_DIR/tap-publish-noop.txt"
+grep -qF "nothing to publish" "$TMP_DIR/tap-publish-noop.txt"
+
 CLI_OUT="$TMP_DIR/cli-dry.txt"
 scripts/build-cli-artifacts.sh --dry-run >"$CLI_OUT"
 grep -qF -- "aarch64-apple-darwin" "$CLI_OUT"
@@ -116,13 +176,23 @@ if grep -qE "x86_64|linux|Linux|intel|Intel" "$CLI_OUT"; then
 fi
 
 RELEASE_DIR="$TMP_DIR/release"
-mkdir -p "$RELEASE_DIR" "$TMP_DIR/update-tree/Coffer.app/Contents/MacOS"
+mkdir -p "$RELEASE_DIR"
 cp "$TMP_DIR/Coffer_1.0.0_aarch64-apple-darwin.dmg" "$RELEASE_DIR/"
 printf 'zip' >"$RELEASE_DIR/Coffer_1.0.0_aarch64-apple-darwin.zip"
-printf 'plist' >"$TMP_DIR/update-tree/Coffer.app/Contents/Info.plist"
-printf 'main' >"$TMP_DIR/update-tree/Coffer.app/Contents/MacOS/Coffer"
-printf 'proxy' >"$TMP_DIR/update-tree/Coffer.app/Contents/MacOS/coffer-proxy"
-tar -czf "$RELEASE_DIR/Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" -C "$TMP_DIR/update-tree" Coffer.app
+python3 - "$RELEASE_DIR/Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" <<'PYAPP'
+import io, sys, tarfile
+with tarfile.open(sys.argv[1], "w:gz") as archive:
+    for name, payload, mode in (
+        ("Coffer.app/Contents/Info.plist", b"plist", 0o644),
+        ("Coffer.app/Contents/MacOS/Coffer", b"main", 0o755),
+        ("Coffer.app/Contents/MacOS/coffer", b"cli", 0o755),
+        ("Coffer.app/Contents/MacOS/coffer-proxy", b"proxy", 0o755),
+    ):
+        info = tarfile.TarInfo(name)
+        info.size = len(payload)
+        info.mode = mode
+        archive.addfile(info, io.BytesIO(payload))
+PYAPP
 python3 - "$RELEASE_DIR/coffer_1.0.0_aarch64-apple-darwin.tar.gz" <<'PYTAR'
 import io, sys, tarfile
 with tarfile.open(sys.argv[1], "w:gz") as archive:
@@ -134,8 +204,23 @@ with tarfile.open(sys.argv[1], "w:gz") as archive:
         archive.addfile(info, io.BytesIO(payload))
 PYTAR
 UDATE="2026-12-18T00:00:00Z"
-SIG_B64="$(python3 -c 'import base64; print(base64.b64encode(b"untrusted comment: x\ntrusted comment: timestamp:1\tfile:x\tversion:1.0.0\n").decode())')"
-printf '%s' "$SIG_B64" >"$TMP_DIR/updater.sig"
+python3 - "$TMP_DIR/updater.sig" "$TMP_DIR/updater-prefix.sig" <<'PYSIG'
+import base64, pathlib, sys
+
+def write_signature(path: str, trusted_version: str, untrusted: str = "x") -> None:
+    lines = [
+        f"untrusted comment: {untrusted}",
+        base64.b64encode(b"Ed" + b"\x01" * 8 + b"\x02" * 64).decode(),
+        f"trusted comment: timestamp:1\tfile:x\tversion:{trusted_version}",
+        base64.b64encode(b"\x03" * 64).decode(),
+    ]
+    pathlib.Path(path).write_text(
+        base64.b64encode("\n".join(lines).encode()).decode(), encoding="utf-8"
+    )
+
+write_signature(sys.argv[1], "1.0.0")
+write_signature(sys.argv[2], "9.9.9", untrusted="version:1.0.0")
+PYSIG
 python3 scripts/generate_latest_json.py \
   --version 1.0.0 \
   --signature-file "$TMP_DIR/updater.sig" \
@@ -144,6 +229,15 @@ python3 scripts/generate_latest_json.py \
   --notes "Release" \
   --pub-date "$UDATE" \
   --output "$RELEASE_DIR/latest.json" >/dev/null
+if python3 scripts/generate_latest_json.py \
+  --version 1.0.0 \
+  --signature-file "$TMP_DIR/updater-prefix.sig" \
+  --archive "Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" \
+  --url "https://github.com/wyx-sg/Coffer/releases/download/v1.0.0/Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" \
+  --output "$TMP_DIR/should-not-exist.json" >/dev/null 2>&1; then
+  echo "generate_latest_json accepted an untrusted-comment version spoof" >&2
+  exit 1
+fi
 python3 - "$RELEASE_DIR" <<'PYMANIFEST'
 import hashlib, json, pathlib, sys
 release = pathlib.Path(sys.argv[1])
@@ -162,12 +256,12 @@ manifest = {
 (release / "cli-artifacts.json").write_text(json.dumps(manifest, indent=2) + "\n")
 PYMANIFEST
 cp "$RENDERED" "$RELEASE_DIR/coffer.rb"
-python3 scripts/verify_published_release.py \
+COFFER_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   --version 1.0.0 \
   --tag v1.0.0 \
   --release-dir "$RELEASE_DIR" \
   --skip-macos-verify >/dev/null
-if python3 scripts/verify_published_release.py \
+if COFFER_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   --version 9.9.9 \
   --tag v9.9.9 \
   --release-dir "$RELEASE_DIR" \

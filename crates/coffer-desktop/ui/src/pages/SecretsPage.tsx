@@ -239,7 +239,7 @@ function SecretDetailPage({ name }: { name: string }) {
 
   async function revoke() {
     if (!revokeTarget) return;
-    const res = await api(`/v1/secrets/${encodeURIComponent(name)}/bindings/${revokeTarget.id}`, { method: "DELETE" });
+    const res = await api(`/v1/secrets/${encodeURIComponent(name)}/bindings/${encodeURIComponent(revokeTarget.id)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success(tr("Binding revoked"));
       setRevokeTarget(null);

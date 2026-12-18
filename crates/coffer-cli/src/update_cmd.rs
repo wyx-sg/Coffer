@@ -3,10 +3,12 @@
 use std::time::Duration;
 
 use clap::Subcommand;
+use coffer_domain::RequestState;
 use coffer_ipc::AgentErrorEnvelope;
 use semver::Version;
 
 use crate::ops_view_cmd::json_string;
+use crate::update_minisign::verify_manifest_signature;
 
 const UPDATE_ENDPOINT: &str =
     "https://github.com/wyx-sg/Coffer/releases/latest/download/latest.json";
@@ -17,10 +19,10 @@ pub enum UpdateCommand {
     Check,
 }
 
-fn updater_configured() -> bool {
+fn configured_pubkey() -> Option<&'static str> {
     option_env!("COFFER_UPDATER_PUBKEY")
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 fn update_payload(
@@ -37,12 +39,16 @@ fn update_payload(
         "available": available,
         "update_available": available,
         "status": status,
-        "verification": if configured { "ed25519" } else { "unconfigured" },
+        "verification": if configured { "ed25519_trusted_comment" } else { "unconfigured" },
         "notes_url": serde_json::Value::Null,
     })
 }
 
-fn evaluate_manifest(body: &str, current_version: &str) -> Result<(String, bool), String> {
+fn evaluate_manifest(
+    body: &str,
+    current_version: &str,
+    pubkey_b64: &str,
+) -> Result<(String, bool), String> {
     let manifest: serde_json::Value =
         serde_json::from_str(body).map_err(|err| format!("invalid latest.json: {err}"))?;
     let version = manifest
@@ -61,7 +67,6 @@ fn evaluate_manifest(body: &str, current_version: &str) -> Result<(String, bool)
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "latest.json signature is empty".to_owned())?;
-    let _ = signature;
     let url = platform
         .get("url")
         .and_then(serde_json::Value::as_str)
@@ -69,6 +74,7 @@ fn evaluate_manifest(body: &str, current_version: &str) -> Result<(String, bool)
         .filter(|value| value.starts_with("https://"))
         .ok_or_else(|| "latest.json url must be https".to_owned())?;
     let _ = url;
+    verify_manifest_signature(version, signature, pubkey_b64)?;
     let current = Version::parse(current_version)
         .map_err(|err| format!("invalid current version {current_version}: {err}"))?;
     let latest = Version::parse(version.trim_start_matches('v'))
@@ -76,7 +82,7 @@ fn evaluate_manifest(body: &str, current_version: &str) -> Result<(String, bool)
     Ok((version.to_owned(), latest > current))
 }
 
-async fn fetch_latest(current_version: &str) -> Result<(String, bool), String> {
+async fn fetch_latest(current_version: &str, pubkey_b64: &str) -> Result<(String, bool), String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()
@@ -95,15 +101,54 @@ async fn fetch_latest(current_version: &str) -> Result<(String, bool), String> {
         return Err(format!("HTTP {}", response.status()));
     }
     let body = response.text().await.map_err(|err| err.to_string())?;
-    evaluate_manifest(&body, current_version)
+    evaluate_manifest(&body, current_version, pubkey_b64)
+}
+
+fn update_check_error(message: String) -> AgentErrorEnvelope {
+    AgentErrorEnvelope {
+        error_code: "update_check_failed".to_owned(),
+        message,
+        request_state: RequestState::NotSent,
+        next_action: "Check network connectivity and retry `coffer update check`".to_owned(),
+    }
+}
+
+fn emit_check_result(
+    configured: bool,
+    current_version: &str,
+    result: Result<(String, bool), String>,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let (latest, available) = match result {
+        Ok(value) => value,
+        Err(err) => return Err(update_check_error(err)),
+    };
+    let status = if available { "available" } else { "no_update" };
+    let payload = update_payload(
+        configured,
+        current_version,
+        Some(latest.as_str()),
+        available,
+        status,
+    );
+    let message = if available {
+        format!("update available: {latest} (current {current_version})")
+    } else {
+        format!("current {current_version} is up to date")
+    };
+    if json {
+        println!("{}", json_string(&payload));
+    } else {
+        println!("{message}");
+    }
+    Ok(())
 }
 
 pub async fn run_update_cmd(action: UpdateCommand, json: bool) -> Result<(), AgentErrorEnvelope> {
     match action {
         UpdateCommand::Check => {
             let current_version = env!("CARGO_PKG_VERSION");
-            let configured = updater_configured();
-            if !configured {
+            let Some(pubkey) = configured_pubkey() else {
                 let payload = update_payload(false, current_version, None, false, "not_configured");
                 if json {
                     println!("{}", json_string(&payload));
@@ -111,36 +156,9 @@ pub async fn run_update_cmd(action: UpdateCommand, json: bool) -> Result<(), Age
                     println!("updater is not configured in this build (current {current_version})");
                 }
                 return Ok(());
-            }
-            let (payload, message) = match fetch_latest(current_version).await {
-                Ok((latest, available)) => {
-                    let status = if available { "available" } else { "no_update" };
-                    let payload = update_payload(
-                        true,
-                        current_version,
-                        Some(latest.as_str()),
-                        available,
-                        status,
-                    );
-                    let message = if available {
-                        format!("update available: {latest} (current {current_version})")
-                    } else {
-                        format!("current {current_version} is up to date")
-                    };
-                    (payload, message)
-                }
-                Err(err) => {
-                    let status = format!("error: {err}");
-                    let payload = update_payload(true, current_version, None, false, &status);
-                    (payload, format!("update check failed: {err}"))
-                }
             };
-            if json {
-                println!("{}", json_string(&payload));
-            } else {
-                println!("{message}");
-            }
-            Ok(())
+            let result = fetch_latest(current_version, pubkey).await;
+            emit_check_result(true, current_version, result, json)
         }
     }
 }
@@ -148,42 +166,93 @@ pub async fn run_update_cmd(action: UpdateCommand, json: bool) -> Result<(), Age
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::update_minisign::{test_material, test_material_with_untrusted};
 
-    const MANIFEST: &str = r#"{
-        "version": "1.0.0-alpha.2",
-        "notes": "test",
-        "pub_date": "2026-12-18T00:00:00Z",
-        "platforms": {
-            "darwin-aarch64": {
-                "signature": "c2lnbmF0dXJl",
-                "url": "https://example.invalid/Coffer.app.tar.gz"
+    fn manifest_for(version: &str, signature: &str) -> String {
+        serde_json::json!({
+            "version": version,
+            "notes": "test",
+            "pub_date": "2026-12-18T00:00:00Z",
+            "platforms": {
+                "darwin-aarch64": {
+                    "signature": signature,
+                    "url": "https://example.invalid/Coffer.app.tar.gz"
+                }
             }
-        }
-    }"#;
+        })
+        .to_string()
+    }
 
     #[test]
     fn evaluates_update_availability() {
+        let (pubkey, sig) = test_material("1.0.0-alpha.2");
+        let manifest = manifest_for("1.0.0-alpha.2", &sig);
         assert_eq!(
-            evaluate_manifest(MANIFEST, "1.0.0-alpha.1").unwrap(),
+            evaluate_manifest(&manifest, "1.0.0-alpha.1", &pubkey).unwrap(),
             ("1.0.0-alpha.2".to_owned(), true)
         );
         assert_eq!(
-            evaluate_manifest(MANIFEST, "1.0.0-alpha.2").unwrap(),
+            evaluate_manifest(&manifest, "1.0.0-alpha.2", &pubkey).unwrap(),
             ("1.0.0-alpha.2".to_owned(), false)
         );
     }
 
     #[test]
     fn rejects_manifest_without_apple_silicon_platform() {
-        let manifest = MANIFEST.replace("darwin-aarch64", "linux-x86_64");
-        assert!(evaluate_manifest(&manifest, "1.0.0").is_err());
+        let (pubkey, sig) = test_material("1.0.0-alpha.2");
+        let manifest =
+            manifest_for("1.0.0-alpha.2", &sig).replace("darwin-aarch64", "linux-x86_64");
+        assert!(evaluate_manifest(&manifest, "1.0.0", &pubkey).is_err());
     }
 
     #[test]
     fn rejects_empty_signature_or_non_https_url() {
-        let no_sig = MANIFEST.replace("c2lnbmF0dXJl", "");
-        assert!(evaluate_manifest(&no_sig, "1.0.0").is_err());
-        let no_https = MANIFEST.replace("https://example.invalid", "http://example.invalid");
-        assert!(evaluate_manifest(&no_https, "1.0.0").is_err());
+        let (pubkey, sig) = test_material("1.0.0-alpha.2");
+        let manifest = manifest_for("1.0.0-alpha.2", &sig);
+        assert!(evaluate_manifest(&manifest.replace(&sig, ""), "1.0.0", &pubkey).is_err());
+        assert!(
+            evaluate_manifest(
+                &manifest.replace("https://example.invalid", "http://example.invalid"),
+                "1.0.0",
+                &pubkey
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_prefix_version_and_untrusted_comment() {
+        let (pubkey, sig) = test_material("1.0.0");
+        let manifest = manifest_for("1.0.0-alpha.1", &sig);
+        assert!(evaluate_manifest(&manifest, "0.9.0", &pubkey).is_err());
+        let (pubkey, spoofed) = test_material_with_untrusted("1.0.0", "version:1.0.0-alpha.1");
+        let manifest = manifest_for("1.0.0-alpha.1", &spoofed);
+        assert!(evaluate_manifest(&manifest, "0.9.0", &pubkey).is_err());
+    }
+
+    #[test]
+    fn rejects_bad_signature() {
+        let (pubkey, sig) = test_material("1.0.0-alpha.2");
+        let malformed = manifest_for("1.0.0-alpha.2", "Y2lnbmF0dXJl");
+        assert!(evaluate_manifest(&malformed, "0.9.0", &pubkey).is_err());
+        let tampered = manifest_for("1.0.0-alpha.2", &format!("{sig}AAAA"));
+        assert!(evaluate_manifest(&tampered, "0.9.0", &pubkey).is_err());
+    }
+
+    #[test]
+    fn failure_returns_error_envelope_and_honest_verification_label() {
+        let failed = emit_check_result(true, "1.0.0", Err("offline".to_owned()), true);
+        let err = failed.expect_err("fetch failure must return an error");
+        assert_eq!(err.error_code, "update_check_failed");
+        assert_eq!(err.request_state, RequestState::NotSent);
+        assert!(emit_check_result(true, "1.0.0", Ok(("1.0.1".to_owned(), true)), true).is_ok());
+        assert_eq!(
+            update_payload(true, "1.0.0", None, false, "no_update")["verification"],
+            "ed25519_trusted_comment"
+        );
+        assert_eq!(
+            update_payload(false, "1.0.0", None, false, "not_configured")["verification"],
+            "unconfigured"
+        );
     }
 }

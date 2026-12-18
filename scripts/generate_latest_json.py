@@ -25,6 +25,49 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def parse_minisign_signature(signature: str) -> dict[str, object]:
+    try:
+        decoded = base64.b64decode(signature, validate=True).decode("utf-8")
+    except Exception as exc:  # noqa: BLE001 - report malformed signature clearly
+        raise ValueError(f"updater signature is not valid base64 UTF-8: {exc}") from exc
+    lines = decoded.splitlines()
+    if len(lines) != 4:
+        raise ValueError("updater signature must contain 4 minisign lines")
+    if not lines[0].startswith("untrusted comment: "):
+        raise ValueError("updater signature untrusted comment is malformed")
+    if not lines[2].startswith("trusted comment: "):
+        raise ValueError("updater signature trusted comment is missing")
+    try:
+        payload = base64.b64decode(lines[1].strip(), validate=True)
+        global_signature = base64.b64decode(lines[3].strip(), validate=True)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError(f"updater signature payload is not valid base64: {exc}") from exc
+    if len(payload) != 74:
+        raise ValueError("updater signature payload must be 74 bytes")
+    if payload[:2] not in (b"Ed", b"ED"):
+        raise ValueError("updater signature algorithm is unsupported")
+    if len(global_signature) != 64:
+        raise ValueError("updater signature global signature must be 64 bytes")
+    return {
+        "key_id": payload[2:10],
+        "algorithm": payload[:2],
+        "signature": payload[10:74],
+        "trusted_comment": lines[2][len("trusted comment: ") :],
+        "global_signature": global_signature,
+    }
+
+
+def trusted_comment_version(trusted_comment: str) -> str | None:
+    versions = [
+        field[len("version:") :]
+        for field in trusted_comment.split("\t")
+        if field.startswith("version:")
+    ]
+    if len(versions) != 1:
+        return None
+    return versions[0]
+
+
 def main() -> int:
     args = parse_args()
     version = args.version.strip()
@@ -43,14 +86,15 @@ def main() -> int:
         print("error: updater signature is empty", file=sys.stderr)
         return 2
     try:
-        decoded = base64.b64decode(signature, validate=True).decode("utf-8", errors="replace")
-    except Exception as exc:  # noqa: BLE001 - report malformed signature clearly
-        print(f"error: updater signature is not valid base64: {exc}", file=sys.stderr)
+        parsed = parse_minisign_signature(signature)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
-    if f"version:{version}" not in decoded:
+    signed_version = trusted_comment_version(str(parsed["trusted_comment"]))
+    if signed_version != version:
         print(
-            "error: signature trusted comment does not record the release version; "
-            "sign with `cargo tauri signer sign --app-version <version>`",
+            "error: signature trusted comment does not record the exact release version "
+            f"version:{version}; sign with `cargo tauri signer sign --app-version <version>`",
             file=sys.stderr,
         )
         return 2

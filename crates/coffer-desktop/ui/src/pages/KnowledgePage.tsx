@@ -180,7 +180,7 @@ function KnowledgeHome() {
 
   const reloadAll = useCallback(async () => {
     await Promise.all([collections.reload(), docs.reload(), global.reload()]);
-  }, [collections, docs, global]);
+  }, [collections.reload, docs.reload, global.reload]);
 
   useEffect(() => {
     const onFocus = () => void reloadAll();
@@ -1138,7 +1138,7 @@ function CollectionPage({ collection }: { collection: string }) {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [docsApi, collections, runLint]);
+  }, [docsApi.reload, collections.reload, runLint]);
   useKnowledgeChanged(() => {
     void docsApi.reload();
     void collections.reload();

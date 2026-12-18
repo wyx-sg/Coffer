@@ -32,6 +32,7 @@ import {
   toneForStatus,
 } from "@/components/AppUi";
 import { copyText, formatRelative, navigate, useApi, useFilter, useQueryState } from "@/lib/hooks";
+import { errorMessage } from "@/lib/api/errors";
 import type {
   ChannelConfig,
   ChannelStatus,
@@ -118,7 +119,7 @@ function ChannelsListPage() {
         toast.error(res.error?.message ?? tr("Create failed"), { description: res.error?.next_action });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : tr("Create failed"));
+      toast.error(errorMessage(err, tr("Create failed")));
     } finally {
       setBusy(false);
     }

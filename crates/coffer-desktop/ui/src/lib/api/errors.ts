@@ -150,10 +150,27 @@ export function localizeDaemonText(text: string | undefined | null): string {
   for (const [pattern, replacement] of ZH_PATTERNS) {
     const match = pattern.exec(trimmed);
     if (match) {
-      return replacement.replace(/\{(\d+)\}/g, (_, idx: string) => match[Number(idx)] ?? "");
+      return replacement.replace(/\{(\d+)\}/g, (_, idx: string) => match[Number(idx) + 1] ?? "");
     }
   }
   return text;
+}
+
+/** Normalize unknown thrown values, including Tauri v2's `Err(String)` rejects. */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (typeof err === "string") {
+    const trimmed = err.trim();
+    return trimmed || fallback;
+  }
+  if (err instanceof Error) {
+    const trimmed = err.message.trim();
+    return trimmed || fallback;
+  }
+  if (err && typeof err === "object" && "message" in err) {
+    const message = (err as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) return message.trim();
+  }
+  return fallback;
 }
 
 export function localizeApiError<T extends { message: string; next_action?: string; error_code?: string }>(

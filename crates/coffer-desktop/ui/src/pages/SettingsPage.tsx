@@ -37,6 +37,7 @@ import {
   StatusPill,
 } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useHashLocation } from "@/lib/hooks";
+import { errorMessage } from "@/lib/api/errors";
 import { syncStateLabel, syncStateTone } from "@/lib/sync";
 import { setLanguage, tr, useTranslation, type Language } from "@/i18n";
 import { useSetThemePreference, useThemePreference, type ThemePreference } from "@/theme";
@@ -101,18 +102,12 @@ function GeneralSettings() {
   const prefsApi = useApi<{ editor: string; terminal: string }>("/v1/preferences");
   const [editor, setEditor] = useState("system");
   const [terminal, setTerminal] = useState("Terminal");
-  const [notifyChannels, setNotifyChannels] = useState(() => localStorage.getItem("coffer.notify.channels") !== "0");
-  const [notifyDaemon, setNotifyDaemon] = useState(() => localStorage.getItem("coffer.notify.daemon") !== "0");
-  const [notifyExternal, setNotifyExternal] = useState(() => localStorage.getItem("coffer.notify.external") !== "0");
   useEffect(() => {
     if (prefsApi.data) {
       setEditor(prefsApi.data.editor);
       setTerminal(prefsApi.data.terminal);
     }
   }, [prefsApi.data]);
-  const persist = (key: string, value: string) => {
-    try { localStorage.setItem(key, value); } catch { /* ignore */ }
-  };
   async function savePreferences(next: { editor?: string; terminal?: string }) {
     const payload = { editor: next.editor ?? editor, terminal: next.terminal ?? terminal };
     if (next.editor !== undefined) setEditor(payload.editor);
@@ -178,13 +173,14 @@ function GeneralSettings() {
           <SettingRow title={tr("Approvals")} hint={tr("Always on — required for Touch ID approval prompts.")} className="pb-3">
             <StatusPill tone="pending" label={tr("Always on")} />
           </SettingRow>
-          {[
-            { label: tr("Channel disconnects"), value: notifyChannels, set: setNotifyChannels, key: "coffer.notify.channels" },
-            { label: tr("Daemon stopped"), value: notifyDaemon, set: setNotifyDaemon, key: "coffer.notify.daemon" },
-            { label: tr("External alerts"), value: notifyExternal, set: setNotifyExternal, key: "coffer.notify.external" },
-          ].map((item) => (
-            <SettingRow key={item.key} title={item.label} className="py-3">
-              <Switch checked={item.value} onCheckedChange={(checked) => { item.set(checked); persist(item.key, checked ? "1" : "0"); }} />
+          {[tr("Channel disconnects"), tr("Daemon stopped"), tr("External alerts")].map((label) => (
+            <SettingRow
+              key={label}
+              title={label}
+              hint={tr("Native notifications follow macOS System Settings.")}
+              className="py-3"
+            >
+              <StatusPill tone="off" label={tr("Managed by macOS")} />
             </SettingRow>
           ))}
         </div>
@@ -210,10 +206,10 @@ function SecuritySettings() {
   const [busy, setBusy] = useState(false);
   const localProcess = (details.data?.items ?? []).filter((item) => item.bound_targets.includes("local_process"));
 
-  async function exportBackup() {
+  async function exportBackup(): Promise<boolean> {
     if (passphrase.length < 8 || passphrase !== passphrase2) {
       toast.error(tr("Passphrase must be at least 8 characters and match"));
-      return;
+      return false;
     }
     setBusy(true);
     try {
@@ -227,20 +223,21 @@ function SecuritySettings() {
         await copyText(res.backup);
         toast.success(tr("Encrypted backup copied to clipboard — store it safely"));
       } else toast.success(tr("Backup exported"));
-      setExportOpen(false);
       setPassphrase("");
       setPassphrase2("");
+      return true;
     } catch (err) {
-      toast.error(tr("Export failed"), { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Export failed"), { description: errorMessage(err, tr("Export failed")) });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function importBackup() {
+  async function importBackup(): Promise<boolean> {
     if (!backupText.trim() || !importPass) {
       toast.error(tr("Paste the .cfk backup JSON and enter the passphrase"));
-      return;
+      return false;
     }
     setBusy(true);
     try {
@@ -256,11 +253,12 @@ function SecuritySettings() {
           ? tr(" · {count} locked", { count: res.locked_refs.length })
           : ""),
       });
-      setImportOpen(false);
       setBackupText("");
       setImportPass("");
+      return true;
     } catch (err) {
-      toast.error(tr("Import failed"), { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Import failed"), { description: errorMessage(err, tr("Import failed")) });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -311,7 +309,8 @@ function SecuritySettings() {
         description={tr("Creates a .cfk backup. The daemon asks for Touch ID before exporting.")}
         confirmLabel={tr("Export backup")}
         destructive={false}
-        onConfirm={() => void exportBackup()}
+        confirmDisabled={busy}
+        onConfirm={exportBackup}
       >
         <div className="grid gap-3">
           <FormRow label={tr("Passphrase (≥ 8 chars)")}><PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} /></FormRow>
@@ -325,7 +324,8 @@ function SecuritySettings() {
         title={tr("Import encrypted master key backup")}
         description={tr("Imports a .cfk backup after Touch ID confirmation. Previous keys are preserved for recovery.")}
         confirmLabel={tr("Import backup")}
-        onConfirm={() => void importBackup()}
+        confirmDisabled={busy}
+        onConfirm={importBackup}
       >
         <div className="grid gap-3">
           <FormRow label={tr("Choose a .cfk file (optional)")} hint={tr("The file is read into the form below; nothing is uploaded.")}>
@@ -477,6 +477,8 @@ function ServiceSettings() {
   );
 }
 
+const PURGE_CONFIRM_PHRASE = "DELETE VAULT";
+
 function AboutSettings() {
   const { toast } = useToast();
   const status = useApi<StatusSnapshot>("/v1/status");
@@ -486,6 +488,7 @@ function AboutSettings() {
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
   const [purgeVault, setPurgeVault] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
   const [uninstallReport, setUninstallReport] = useState<unknown>(null);
 
   async function checkUpdates() {
@@ -493,34 +496,57 @@ function AboutSettings() {
     try {
       const res = await invokeTauri<typeof update>("update_check", {});
       setUpdate(res);
-      toast.success(res?.available ? tr("Update available: {version}", { version: res.latest_version ?? "" }) : tr("Up to date"));
+      if (res?.available) toast.success(tr("Update available: {version}", { version: res.latest_version ?? "" }));
+      else if (res?.status === "no_update") toast.success(tr("Up to date"));
+      else if (res?.status === "not_configured") toast.info(tr("Updater not configured"));
+      else toast.error(tr("Update check failed"), { description: res?.status });
     } catch (err) {
-      toast.info(tr("Updater unavailable in browser mode"), { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Update check failed"), {
+        description: errorMessage(err, tr("Updater unavailable in browser mode")),
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  async function installUpdate() {
+  async function installUpdate(): Promise<boolean> {
     setBusy(true);
     try {
-      await invokeTauri<string>("update_install", { yes: true });
+      await invokeTauri<string>("update_install", {
+        yes: true,
+        targetVersion: update?.latest_version ?? null,
+      });
+      return true;
     } catch (err) {
-      toast.error(tr("Update install failed"), { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Update install failed"), {
+        description: errorMessage(err, tr("Update install failed")),
+      });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function runUninstall(dryRun: boolean) {
+  async function runUninstall(dryRun: boolean): Promise<boolean> {
+    if (purgeVault && !dryRun && confirmText.trim() !== PURGE_CONFIRM_PHRASE) {
+      toast.error(tr("Type {phrase} to confirm deleting the vault", { phrase: PURGE_CONFIRM_PHRASE }));
+      return false;
+    }
     setBusy(true);
     try {
       const report = await invokeTauri("uninstall_coffer", { purgeVault, dryRun });
       setUninstallReport(report);
-      if (dryRun) toast.success(tr("Dry-run report ready"));
-      else toast.success(tr("Uninstall completed"));
+      if (dryRun) {
+        toast.success(tr("Dry-run report ready"));
+        return false;
+      }
+      toast.success(tr("Uninstall completed"));
+      return true;
     } catch (err) {
-      toast.error(tr("Uninstall failed"), { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Uninstall failed"), {
+        description: errorMessage(err, tr("Uninstall failed")),
+      });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -584,7 +610,7 @@ function AboutSettings() {
       <DangerZone
         title={tr("Danger zone")}
         description={tr("Remove LaunchAgent, host links/entries and machine residue; vault is preserved unless explicitly purged.")}
-        action={<Button size="sm" variant="danger" onClick={() => { setUninstallReport(null); setUninstallOpen(true); }}><Trash2 /> {tr("Uninstall Coffer…")}</Button>}
+        action={<Button size="sm" variant="danger" onClick={() => { setUninstallReport(null); setPurgeVault(false); setConfirmText(""); setUninstallOpen(true); }}><Trash2 /> {tr("Uninstall Coffer…")}</Button>}
       />
 
       <ConfirmDialog
@@ -594,22 +620,53 @@ function AboutSettings() {
         description={tr("Download {version}, verify its signature, replace Coffer.app and restart. Vault and secrets stay on this Mac.", { version: update?.latest_version ?? "" })}
         confirmLabel={tr("Download & restart")}
         destructive={false}
+        confirmDisabled={busy}
         onConfirm={installUpdate}
       />
       <ConfirmDialog
         open={uninstallOpen}
-        onOpenChange={setUninstallOpen}
+        onOpenChange={(open) => {
+          setUninstallOpen(open);
+          if (!open) {
+            setUninstallReport(null);
+            setConfirmText("");
+          }
+        }}
         title={tr("Uninstall Coffer")}
         description={tr("Dry-run first lists everything that will be removed and preserved, including unsyncing all agent hosts.")}
         confirmLabel={uninstallReport ? tr("Run uninstall") : tr("Dry-run preview")}
         destructive={!!uninstallReport}
-        onConfirm={() => (uninstallReport ? runUninstall(false) : runUninstall(true))}
+        confirmDisabled={
+          busy || (!!uninstallReport && purgeVault && confirmText.trim() !== PURGE_CONFIRM_PHRASE)
+        }
+        onConfirm={async () => {
+          if (uninstallReport) return runUninstall(false);
+          return runUninstall(true);
+        }}
       >
         <div className="grid gap-3">
           <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={purgeVault} onChange={(e) => setPurgeVault(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={purgeVault}
+              onChange={(e) => {
+                setPurgeVault(e.target.checked);
+                setUninstallReport(null);
+                setConfirmText("");
+              }}
+            />
             {tr("Also delete my vault (secrets, skills, knowledge) — requires type-to-confirm + Touch ID")}
           </label>
+          {purgeVault ? (
+            <FormRow label={tr("Type {phrase} to confirm", { phrase: PURGE_CONFIRM_PHRASE })}>
+              <Input
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder={PURGE_CONFIRM_PHRASE}
+                className="font-mono text-xs"
+              />
+            </FormRow>
+          ) : null}
           {uninstallReport ? (
             <pre className="mono-wrap max-h-[220px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 text-2xs">{JSON.stringify(uninstallReport, null, 2)}</pre>
           ) : null}

@@ -28,7 +28,13 @@ pub async fn resolve_approval_with_presence(
     id: String,
     approved: bool,
 ) -> Result<DaemonProxyResponse, String> {
-    if id.is_empty() || id.contains('/') || id.contains("..") {
+    if id.is_empty()
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains("..")
+        || id.contains('?')
+        || id.contains('#')
+    {
         return Err("invalid approval id".to_owned());
     }
     let body = serde_json::json!({

@@ -41,12 +41,15 @@ jobs:
           match = re.search(r'^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"', cargo, re.M | re.S)
           cargo_version = match.group(1) if match else ""
           tauri_version = json.loads(pathlib.Path("crates/coffer-desktop/src-tauri/tauri.conf.json").read_text())["version"]
-          if not version or version != cargo_version or version != tauri_version:
-              raise SystemExit(f"version mismatch: input={version} Cargo.toml={cargo_version} tauri.conf.json={tauri_version}")
+          ui_version = json.loads(pathlib.Path("crates/coffer-desktop/ui/package.json").read_text())["version"]
+          if not version or version != cargo_version or version != tauri_version or version != ui_version:
+              raise SystemExit(f"version mismatch: input={version} Cargo.toml={cargo_version} tauri.conf.json={tauri_version} ui/package.json={ui_version}")
           print(f"release version: {version}")
           PY
       - name: Install cargo-tauri
         run: cargo install tauri-cli --version '^2' --locked
+      - name: Install desktop UI dependencies
+        run: npm --prefix crates/coffer-desktop/ui ci --prefer-offline --no-audit --no-fund
       - name: Import Apple signing certificate (when configured)
         env:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
@@ -103,20 +106,31 @@ jobs:
       - name: Publish GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          scripts/publish-github-release.sh \
-            --version "${{ inputs.version }}" \
-            --tag "v${{ inputs.version }}" \
-            --dist dist
+          args=(--version "$RELEASE_VERSION" --tag "v$RELEASE_VERSION" --dist dist)
+          if [[ "$RELEASE_VERSION" == *-* ]]; then
+            args+=(--prerelease)
+          fi
+          scripts/publish-github-release.sh "${args[@]}"
       - name: Publish Homebrew Cask to tap
         if: ${{ inputs.publish_tap }}
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           scripts/publish-homebrew-cask.sh \
-            --version "${{ inputs.version }}" \
+            --version "$RELEASE_VERSION" \
             --cask dist/Casks/coffer.rb \
             --tap-repo wyx-sg/homebrew-tap
+      - name: Clean up temporary signing keychain
+        if: always()
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/coffer-signing.keychain-db"
+          if [[ -f "$KEYCHAIN_PATH" ]]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          rm -f "$RUNNER_TEMP/coffer-signing.p12" "$RUNNER_TEMP/coffer.provisionprofile"
 
   post-release-verify:
     name: Post-release acceptance
@@ -131,8 +145,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          COFFER_UPDATER_PUBKEY: ${{ secrets.COFFER_UPDATER_PUBKEY }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           python3 scripts/verify_published_release.py \
-            --version "${{ inputs.version }}" \
-            --tag "v${{ inputs.version }}" \
+            --version "$RELEASE_VERSION" \
+            --tag "v$RELEASE_VERSION" \
             --team-id "$APPLE_TEAM_ID"

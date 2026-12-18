@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { tr } from "@/i18n";
-import { localizeApiError } from "@/lib/api/errors";
+import { errorMessage, localizeApiError } from "@/lib/api/errors";
 
 export interface ApiResult<T> {
   ok: boolean;
@@ -98,7 +98,7 @@ export async function resolveApprovalWithPresence<T = { id: string; approved: bo
         status: 0,
         error: {
           error_code: "approval_resolve_failed",
-          message: err instanceof Error ? err.message : tr("Failed to resolve approval"),
+          message: errorMessage(err, tr("Failed to resolve approval")),
           next_action: tr("Retry from the Coffer menu bar"),
         },
       };
@@ -146,7 +146,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
         status: 0,
         error: {
           error_code: "daemon_unreachable",
-          message: err instanceof Error ? err.message : tr("Failed to reach Coffer daemon"),
+          message: errorMessage(err, tr("Failed to reach Coffer daemon")),
           next_action: tr("Start Coffer.app or run `coffer daemon` first"),
         },
       };
@@ -194,7 +194,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
       status: 0,
       error: {
         error_code: "daemon_unreachable",
-        message: err instanceof Error ? err.message : tr("Failed to reach Coffer daemon"),
+        message: errorMessage(err, tr("Failed to reach Coffer daemon")),
         next_action: tr("Start Coffer.app or run `coffer daemon` first"),
       },
     };
@@ -244,7 +244,7 @@ export async function revealSecretWithPresence<T = { name: string; value: string
       status: 0,
       error: {
         error_code: "reveal_failed",
-        message: err instanceof Error ? err.message : tr("Failed to reveal secret"),
+        message: errorMessage(err, tr("Failed to reveal secret")),
         next_action: tr("Retry from Coffer.app"),
       },
     };

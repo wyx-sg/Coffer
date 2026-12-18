@@ -10,6 +10,7 @@ use coffer_ipc::{
     ToolListResponse, ToolSearchRequest, ToolSearchResponse,
 };
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 #[derive(Subcommand)]
@@ -210,7 +211,7 @@ pub async fn run_tools_admin_cmd(
             let (code, body) = uds_client::send_json(
                 &sock,
                 "POST",
-                &format!("/v1/tools/{group}/env"),
+                &format!("/v1/tools/{}/env", url_escape(&group)),
                 Some(payload),
             )
             .await
@@ -235,7 +236,7 @@ async fn post_tool_policy(
     let (code, text) = uds_client::send_json(
         sock,
         "POST",
-        &format!("/v1/tools/{name}/policy"),
+        &format!("/v1/tools/{}/policy", url_escape(name)),
         Some(body.to_string()),
     )
     .await
@@ -284,11 +285,7 @@ fn read_tool_args(
 }
 
 fn offline(e: uds_client::UdsClientError) -> AgentErrorEnvelope {
-    err(
-        "daemon_unreachable",
-        e.to_string(),
-        "Start Coffer.app or run `coffer daemon` first",
-    )
+    crate::uds_error_envelope(e)
 }
 
 fn ensure_ok(status: u16, body: &str) -> Result<(), AgentErrorEnvelope> {
@@ -327,4 +324,22 @@ fn turn_headers() -> Vec<(&'static str, String)> {
         }
     }
     headers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coffer_domain::RequestState;
+
+    #[test]
+    fn maps_transport_errors_to_honest_request_state() {
+        let http = offline(uds_client::UdsClientError::Http(
+            "connection reset".to_owned(),
+        ));
+        assert_eq!(http.request_state, RequestState::SentUnknown);
+        let connect = offline(uds_client::UdsClientError::Connect(
+            "/tmp/missing.sock".to_owned(),
+        ));
+        assert_eq!(connect.request_state, RequestState::NotSent);
+    }
 }

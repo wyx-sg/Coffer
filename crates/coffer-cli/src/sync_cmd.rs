@@ -156,11 +156,7 @@ pub(crate) async fn call(
     match uds_client::send_json(&paths.daemon_sock(), method, uri, payload).await {
         Ok((code, text)) if (200..300).contains(&code) => Ok(text),
         Ok((code, text)) => Err(from_body(code, &text)),
-        Err(err) => Err(envelope(
-            "daemon_unreachable",
-            err.to_string(),
-            "Start Coffer.app or run `coffer daemon` first",
-        )),
+        Err(err) => Err(crate::uds_error_envelope(err)),
     }
 }
 

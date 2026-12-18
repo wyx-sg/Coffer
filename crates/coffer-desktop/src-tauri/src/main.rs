@@ -77,6 +77,21 @@ fn run_migrate_mode(args: &[String]) -> ExitCode {
     }
 }
 
+async fn wait_for_shutdown() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
 fn run_daemon_mode() -> ExitCode {
     coffer_infra::env_hardening::strip_untrusted_proxy_env();
     let paths = CofferPaths::default_for_build();
@@ -95,10 +110,7 @@ fn run_daemon_mode() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let result = rt.block_on(async move {
-        coffer_daemon::serve_uds(paths, master_ikm.as_slice(), async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await
+        coffer_daemon::serve_uds(paths, master_ikm.as_slice(), wait_for_shutdown()).await
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

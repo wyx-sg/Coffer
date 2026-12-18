@@ -17,11 +17,20 @@ pub struct DaemonProxyResponse {
     pub body: String,
 }
 
+fn path_component(path: &str) -> &str {
+    path.split(['?', '#']).next().unwrap_or(path)
+}
+
 #[must_use]
 pub fn valid_daemon_path(path: &str) -> bool {
-    path.starts_with("/v1/")
-        && !path.contains("..")
-        && !path.contains("://")
+    let component = path_component(path);
+    let lower = component.to_ascii_lowercase();
+    component.starts_with("/v1/")
+        && !component.contains("..")
+        && !component.contains("//")
+        && !component.contains("://")
+        && !lower.contains("%2f")
+        && !lower.contains("%5c")
         && !path.contains('\n')
         && !path.contains('\r')
         && !path.chars().any(char::is_control)
@@ -30,11 +39,28 @@ pub fn valid_daemon_path(path: &str) -> bool {
 /// Sensitive routes the generic webview bridge must never proxy directly.
 #[must_use]
 pub fn sensitive_ui_path(path: &str) -> bool {
+    let path = path_component(path);
     (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
         || (path.starts_with("/v1/secrets/") && path.ends_with("/reveal"))
         || path == "/v1/secrets/key/export"
         || path == "/v1/secrets/key/import"
         || path == "/v1/secrets/resolve"
+        || path == "/v1/sync/rotate-key"
+        || (path.starts_with("/v1/sync/pair/") && path.ends_with("/approve"))
+}
+
+fn validate_request(method: &str, path: &str) -> Result<(), String> {
+    let allowed = matches!(
+        method.to_ascii_uppercase().as_str(),
+        "GET" | "POST" | "DELETE" | "PUT" | "PATCH"
+    );
+    if !allowed {
+        return Err("unsupported method".to_owned());
+    }
+    if sensitive_ui_path(path) {
+        return Err("sensitive endpoint requires a dedicated Tauri command".to_owned());
+    }
+    Ok(())
 }
 
 pub fn process_trace_id(fallback: u64) -> String {
@@ -112,16 +138,7 @@ pub async fn daemon_request(
     body: Option<String>,
     trace_id: Option<String>,
 ) -> Result<DaemonProxyResponse, String> {
-    let allowed = matches!(
-        method.to_ascii_uppercase().as_str(),
-        "GET" | "POST" | "DELETE" | "PUT"
-    );
-    if !allowed {
-        return Err("unsupported method".to_owned());
-    }
-    if sensitive_ui_path(&path) {
-        return Err("sensitive endpoint requires a dedicated Tauri command".to_owned());
-    }
+    validate_request(&method, &path)?;
     request(&method.to_ascii_uppercase(), &path, body, trace_id).await
 }
 
@@ -135,16 +152,31 @@ mod tests {
         assert!(!valid_daemon_path("https://evil.example/v1/status"));
         assert!(!valid_daemon_path("/v1/../secrets"));
         assert!(!valid_daemon_path("/v2/status"));
+        assert!(!valid_daemon_path("/v1/secrets/%2Fkey"));
+        assert!(!valid_daemon_path("/v1/secrets/%2fkey"));
+        assert!(!valid_daemon_path("/v1//status"));
     }
 
     #[test]
-    fn blocks_sensitive_paths_from_generic_bridge() {
+    fn allows_patch_and_blocks_sensitive_paths() {
+        assert!(validate_request("PATCH", "/v1/sync/machines/self").is_ok());
+        assert!(validate_request("patch", "/v1/sync/machines/self").is_ok());
+        assert!(validate_request("OPTIONS", "/v1/sync/machines/self").is_err());
         assert!(sensitive_ui_path("/v1/approvals/apr-1/resolve"));
+        assert!(sensitive_ui_path("/v1/approvals/apr-1/resolve?force=1"));
+        assert!(sensitive_ui_path("/v1/approvals/apr-1/resolve#frag"));
         assert!(sensitive_ui_path("/v1/secrets/key/export"));
+        assert!(sensitive_ui_path("/v1/secrets/key/export?x=1"));
         assert!(sensitive_ui_path("/v1/secrets/key/import"));
         assert!(sensitive_ui_path("/v1/secrets/resolve"));
         assert!(sensitive_ui_path("/v1/secrets/JIRA_TOKEN/reveal"));
+        assert!(sensitive_ui_path("/v1/sync/pair/req-1/approve"));
+        assert!(sensitive_ui_path("/v1/sync/rotate-key"));
+        assert!(sensitive_ui_path("/v1/sync/rotate-key?x=1"));
+        assert!(validate_request("POST", "/v1/approvals/apr-1/resolve?x=1").is_err());
+        assert!(validate_request("POST", "/v1/sync/pair/req-1/approve").is_err());
         assert!(!sensitive_ui_path("/v1/approvals"));
         assert!(!sensitive_ui_path("/v1/status"));
+        assert!(!sensitive_ui_path("/v1/sync/pair/request"));
     }
 }

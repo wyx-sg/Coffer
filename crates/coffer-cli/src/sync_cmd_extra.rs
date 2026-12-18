@@ -4,7 +4,9 @@ use coffer_infra::CofferPaths;
 use coffer_ipc::AgentErrorEnvelope;
 use serde_json::{Value, json};
 
-use crate::sync_cmd::{SyncMachineCommand, SyncRemoteCommand, call, envelope, print_result};
+use crate::sync_cmd::{
+    SyncMachineCommand, SyncRemoteCommand, call, envelope, print_result, url_escape,
+};
 
 #[allow(clippy::cognitive_complexity)]
 pub(crate) async fn restore(
@@ -99,7 +101,7 @@ pub(crate) async fn machine(
             call(
                 paths,
                 "POST",
-                &format!("/v1/sync/machines/{id}/forget"),
+                &format!("/v1/sync/machines/{}/forget", url_escape(&id)),
                 Some(json!({})),
             )
             .await?

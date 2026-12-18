@@ -17,7 +17,7 @@ cask "coffer" do
     "~/.coffer",
     "~/Library/Application Support/dev.coffer.desktop",
     "~/Library/Caches/dev.coffer.desktop",
-    "~/Library/LaunchAgents/dev.coffer.daemon.plist",
+    "~/Library/LaunchAgents/dev.coffer.desktop.daemon.plist",
     "~/Library/LaunchAgents/dev.coffer.v2.daemon.plist",
   ]
 end

@@ -648,6 +648,8 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   destructive = true,
+  confirmDisabled = false,
+  keepOpen = false,
   onConfirm,
   children,
 }: {
@@ -657,7 +659,9 @@ export function ConfirmDialog({
   description?: string;
   confirmLabel: string;
   destructive?: boolean;
-  onConfirm: () => Promise<void> | void;
+  confirmDisabled?: boolean;
+  keepOpen?: boolean;
+  onConfirm: () => Promise<boolean | void> | boolean | void;
   children?: ReactNode;
 }) {
   return (
@@ -674,8 +678,14 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={destructive ? "danger-solid" : "default"}
+            disabled={confirmDisabled}
             onClick={() => {
-              void Promise.resolve(onConfirm()).then(() => onOpenChange(false));
+              void Promise.resolve(onConfirm())
+                .then((result) => {
+                  if (result === false || keepOpen) return;
+                  onOpenChange(false);
+                })
+                .catch(() => {});
             }}
           >
             {confirmLabel}

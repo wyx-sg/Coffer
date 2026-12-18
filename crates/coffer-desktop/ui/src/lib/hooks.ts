@@ -44,7 +44,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): ApiState<T
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, tick, ...deps]);
-  return { data, error, loading, reload };
+  return useMemo(() => ({ data, error, loading, reload }), [data, error, loading, reload]);
 }
 
 export function useHashLocation(): { pathname: string; search: URLSearchParams; hash: string } {

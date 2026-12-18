@@ -76,8 +76,39 @@ fn emit_transition(app: &tauri::AppHandle, transition: Transition) {
 
 #[derive(Debug, Default)]
 struct SseParser {
-    pending: String,
+    pending: Vec<u8>,
     event: String,
+}
+
+impl SseParser {
+    fn feed(&mut self, chunk: &[u8]) -> Vec<(String, String)> {
+        self.pending.extend_from_slice(chunk);
+        let mut events = Vec::new();
+        while let Some(idx) = self.pending.iter().position(|byte| *byte == b'\n') {
+            let line_bytes: Vec<u8> = self.pending.drain(..=idx).collect();
+            let line = String::from_utf8_lossy(&line_bytes);
+            let line = line.trim_end_matches(['\n', '\r']);
+            if line.is_empty() {
+                self.event.clear();
+                continue;
+            }
+            if line.starts_with(':') {
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix("event:") {
+                self.event = rest.trim().to_owned();
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix("data:") {
+                events.push((self.event.clone(), rest.trim_start().to_owned()));
+            }
+        }
+        if self.pending.len() > 64 * 1024 {
+            self.pending.clear();
+            self.event.clear();
+        }
+        events
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -144,28 +175,8 @@ fn handle_sse_event(app: &tauri::AppHandle, event: &str, data: &str) {
 }
 
 fn feed_event_chunk(app: &tauri::AppHandle, parser: &mut SseParser, chunk: &[u8]) {
-    parser.pending.push_str(&String::from_utf8_lossy(chunk));
-    while let Some(idx) = parser.pending.find('\n') {
-        let line: String = parser.pending.drain(..=idx).collect();
-        let line = line.trim_end_matches(['\n', '\r']);
-        if line.is_empty() {
-            parser.event.clear();
-            continue;
-        }
-        if line.starts_with(':') {
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("event:") {
-            parser.event = rest.trim().to_owned();
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("data:") {
-            handle_sse_event(app, &parser.event, rest.trim_start());
-        }
-    }
-    if parser.pending.len() > 64 * 1024 {
-        parser.pending.clear();
-        parser.event.clear();
+    for (event, data) in parser.feed(chunk) {
+        handle_sse_event(app, &event, &data);
     }
 }
 
@@ -255,13 +266,18 @@ pub fn spawn(app: tauri::AppHandle) {
                     && let Ok(value) = serde_json::from_str::<Value>(&resp.body)
                     && let Some(pending) = value.get("pending").and_then(Value::as_array)
                 {
+                    let mut pending_ids: HashSet<String> = HashSet::new();
                     for item in pending {
                         let id = item
                             .get("id")
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_owned();
-                        if id.is_empty() || !seen_approvals.insert(id.clone()) {
+                        if id.is_empty() {
+                            continue;
+                        }
+                        pending_ids.insert(id.clone());
+                        if !seen_approvals.insert(id) {
                             continue;
                         }
                         let tool = item.get("tool").and_then(Value::as_str).unwrap_or("tool");
@@ -273,6 +289,10 @@ pub fn spawn(app: tauri::AppHandle) {
                             .title("Coffer approval requested")
                             .body(body)
                             .show();
+                    }
+                    seen_approvals.retain(|id| pending_ids.contains(id));
+                    if seen_approvals.len() > 1024 {
+                        seen_approvals.clear();
                     }
                 }
             }
@@ -314,6 +334,29 @@ mod tests {
         assert_eq!(
             parse_sse_payload("other.event", r#"{"title":"Ignored"}"#),
             SsePayload::Ignore
+        );
+    }
+
+    #[test]
+    fn preserves_split_multibyte_utf8_across_chunks() {
+        let payload = r#"{"title":"警报","text":"中文消息","resolved":false}"#;
+        let wire = format!("event: system_notification\ndata: {payload}\n\n");
+        let cutoff = wire.find('警').unwrap() + 1;
+        let (first, second) = wire.as_bytes().split_at(cutoff);
+        let mut parser = SseParser::default();
+        assert!(parser.feed(first).is_empty());
+        let events = parser.feed(second);
+        assert_eq!(events.len(), 1);
+        let (event, data) = events.first().cloned().unwrap();
+        assert_eq!(event, "system_notification");
+        assert_eq!(data, payload);
+        assert_eq!(
+            parse_sse_payload(&event, &data),
+            SsePayload::Notification {
+                title: "警报".to_owned(),
+                text: "中文消息".to_owned(),
+                resolved: false,
+            }
         );
     }
 

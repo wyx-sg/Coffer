@@ -29,6 +29,7 @@ mod sync_pair_cmd;
 mod tool_cmd;
 mod uds_client;
 mod update_cmd;
+mod update_minisign;
 
 use std::process::ExitCode;
 
@@ -204,12 +205,34 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
     }
 }
 
+pub(crate) fn uds_request_state(err: &uds_client::UdsClientError) -> RequestState {
+    match err {
+        uds_client::UdsClientError::Connect(_) => RequestState::NotSent,
+        uds_client::UdsClientError::Http(_) => RequestState::SentUnknown,
+    }
+}
+
+pub(crate) fn uds_error_envelope(err: uds_client::UdsClientError) -> AgentErrorEnvelope {
+    let state = uds_request_state(&err);
+    match state {
+        RequestState::NotSent => AgentErrorEnvelope {
+            error_code: "daemon_unreachable".to_owned(),
+            message: err.to_string(),
+            request_state: state,
+            next_action: "Start Coffer.app or run `coffer daemon` first".to_owned(),
+        },
+        _ => AgentErrorEnvelope {
+            error_code: "daemon_transport_error".to_owned(),
+            message: err.to_string(),
+            request_state: state,
+            next_action: "Check `coffer status`; do not retry mutating calls automatically"
+                .to_owned(),
+        },
+    }
+}
+
 pub(crate) fn daemon_offline_err(err: uds_client::UdsClientError) -> AgentErrorEnvelope {
-    make_err(
-        "daemon_unreachable",
-        err.to_string(),
-        "Start Coffer.app or run `coffer daemon` first",
-    )
+    uds_error_envelope(err)
 }
 
 pub(crate) fn ensure_ok(status: u16, body: &str) -> Result<(), AgentErrorEnvelope> {

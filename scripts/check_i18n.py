@@ -68,14 +68,14 @@ def main() -> int:
         if "/locales/" in rel or rel.endswith("i18n.tsx"):
             continue
         text = path.read_text(encoding="utf-8")
-        for lineno, line in enumerate(text.splitlines(), 1):
-            for match in CALL_RE.finditer(line):
-                key = decode_quoted(match.group(1))
-                if DOT_KEY_RE.match(key) and key in en_keys and key not in zh_keys:
-                    missing.append((rel, lineno, key))
-                elif key not in zh_keys and key not in en_keys:
-                    missing.append((rel, lineno, key))
-                used += 1
+        for match in CALL_RE.finditer(text):
+            key = decode_quoted(match.group(1))
+            lineno = text.count("\n", 0, match.start()) + 1
+            if DOT_KEY_RE.match(key) and key in en_keys and key not in zh_keys:
+                missing.append((rel, lineno, key))
+            elif key not in zh_keys and key not in en_keys:
+                missing.append((rel, lineno, key))
+            used += 1
 
     print(f"i18n check: {used} literal translation calls, {len(zh_keys)} zh entries")
     if missing:

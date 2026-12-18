@@ -65,7 +65,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "+ cp ${CASK} <temp-tap-dir>/${TAP_PATH}"
   echo "+ git -C <temp-tap-dir> add ${TAP_PATH}"
   echo "+ git -C <temp-tap-dir> commit -m \"coffer ${VERSION}\""
-  echo "+ git -C <temp-tap-dir> push origin HEAD${BRANCH:+:${BRANCH}}"
+  echo "+ git -C <temp-tap-dir> push -u origin HEAD:${BRANCH:-main}"
   echo "Cask publish dry-run complete: no network or tap changes were made"
   exit 0
 fi
@@ -90,7 +90,7 @@ fi
 TARGET_FILE="$TAP_DIR/$TAP_PATH"
 mkdir -p "$(dirname "$TARGET_FILE")"
 cp "$CASK" "$TARGET_FILE"
-if git -C "$TAP_DIR" diff --quiet -- "$TAP_PATH"; then
+if [[ -z "$(git -C "$TAP_DIR" status --porcelain -- "$TAP_PATH")" ]]; then
   echo "Homebrew tap already has coffer ${VERSION}; nothing to publish"
   exit 0
 fi
@@ -98,9 +98,9 @@ git -C "$TAP_DIR" config user.name "github-actions[bot]"
 git -C "$TAP_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git -C "$TAP_DIR" add "$TAP_PATH"
 git -C "$TAP_DIR" commit -m "coffer ${VERSION}"
-if [[ -n "$BRANCH" ]]; then
-  git -C "$TAP_DIR" push origin "HEAD:${BRANCH}"
-else
-  git -C "$TAP_DIR" push
+PUSH_BRANCH="$BRANCH"
+if [[ -z "$PUSH_BRANCH" ]]; then
+  PUSH_BRANCH="$(git -C "$TAP_DIR" symbolic-ref --short HEAD 2>/dev/null || echo main)"
 fi
+git -C "$TAP_DIR" push -u origin "HEAD:${PUSH_BRANCH}"
 echo "published Homebrew Cask to ${TAP_REPO} (${TAP_PATH})"

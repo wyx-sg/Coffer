@@ -1,10 +1,8 @@
 //! Basic CLI handlers: status, doctor, daemon, and secret CRUD.
 
 use std::io::Read;
-use std::process::ExitCode;
 
 use coffer_app::collect_status;
-use coffer_domain::RequestState;
 use coffer_infra::master_key;
 use coffer_infra::{CofferPaths, HostEnvironment};
 use coffer_ipc::{
@@ -324,6 +322,3 @@ pub async fn cmd_secret(
         }
     }
 }
-
-#[allow(dead_code)]
-fn _keep_state(_: RequestState, _: ExitCode) {}

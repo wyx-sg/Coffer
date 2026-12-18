@@ -768,12 +768,14 @@ dependencies = [
 name = "coffer-cli"
 version = "1.0.0-alpha.1"
 dependencies = [
+ "base64 0.22.1",
  "clap",
  "coffer-app",
  "coffer-daemon",
  "coffer-domain",
  "coffer-infra",
  "coffer-ipc",
+ "ed25519-dalek",
  "http-body-util",
  "hyper",
  "hyper-util",

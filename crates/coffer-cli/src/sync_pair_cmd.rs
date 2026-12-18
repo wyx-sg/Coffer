@@ -4,7 +4,7 @@ use coffer_infra::CofferPaths;
 use coffer_ipc::AgentErrorEnvelope;
 use serde_json::json;
 
-use crate::sync_cmd::{call, print_result};
+use crate::sync_cmd::{call, print_result, url_escape};
 
 pub(crate) async fn pair(
     paths: &CofferPaths,
@@ -91,7 +91,7 @@ pub(crate) async fn approve(
     let body = call(
         paths,
         "POST",
-        &format!("/v1/sync/pair/{id}/approve"),
+        &format!("/v1/sync/pair/{}/approve", url_escape(&id)),
         Some(json!({})),
     )
     .await?;

@@ -10,12 +10,14 @@ name = "coffer"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 coffer-app = { path = "../coffer-app" }
 coffer-daemon = { path = "../coffer-daemon" }
 coffer-domain = { path = "../coffer-domain" }
 coffer-infra = { path = "../coffer-infra" }
 coffer-ipc = { path = "../coffer-ipc" }
+ed25519-dalek.workspace = true
 http-body-util.workspace = true
 libc.workspace = true
 hyper.workspace = true

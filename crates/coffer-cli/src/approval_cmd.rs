@@ -8,6 +8,7 @@ use coffer_infra::CofferPaths;
 use coffer_ipc::AgentErrorEnvelope;
 use serde_json::{Value, json};
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 #[derive(Subcommand)]
@@ -66,13 +67,12 @@ async fn call(
 ) -> Result<(u16, String), AgentErrorEnvelope> {
     uds_client::send_json(&paths.daemon_sock(), method, uri, body)
         .await
-        .map_err(|err| {
-            envelope(
-                "daemon_unreachable",
-                err.to_string(),
-                "Start Coffer.app or run `coffer daemon` first",
-            )
-        })
+        .map_err(crate::uds_error_envelope)
+}
+
+fn error_from_response(default_code: &str, body: &str, next: &str) -> AgentErrorEnvelope {
+    serde_json::from_str::<AgentErrorEnvelope>(body)
+        .unwrap_or_else(|_| envelope(default_code, body.to_owned(), next))
 }
 
 fn emit(body: &str, json_output: bool) -> Result<(), AgentErrorEnvelope> {
@@ -125,12 +125,11 @@ pub async fn run_approval_cmd(
             .to_string();
             let (status, body) = call(paths, "POST", "/v1/approvals", Some(payload)).await?;
             if !(200..300).contains(&status) {
-                return Err(AgentErrorEnvelope {
-                    error_code: "approval_request_failed".to_owned(),
-                    message: body,
-                    request_state: RequestState::NotSent,
-                    next_action: "Check the approval request fields".to_owned(),
-                });
+                return Err(error_from_response(
+                    "approval_request_failed",
+                    &body,
+                    "Check the approval request fields",
+                ));
             }
             if !wait {
                 return emit(&body, json_output);
@@ -148,25 +147,31 @@ pub async fn run_approval_cmd(
             let (wait_status, waited) = call(
                 paths,
                 "GET",
-                &format!("/v1/approvals/{id}/wait?timeout_secs=1800"),
+                &format!("/v1/approvals/{}/wait?timeout_secs=1800", url_escape(&id)),
                 None,
             )
             .await?;
             if !(200..300).contains(&wait_status) {
-                return Err(envelope(
+                return Err(error_from_response(
                     "approval_wait_failed",
-                    waited,
+                    &waited,
                     "Check approval status",
                 ));
             }
             emit(&waited, json_output)
         }
         ApprovalCommand::Status { id } => {
-            let (status, body) = call(paths, "GET", &format!("/v1/approvals/{id}"), None).await?;
+            let (status, body) = call(
+                paths,
+                "GET",
+                &format!("/v1/approvals/{}", url_escape(&id)),
+                None,
+            )
+            .await?;
             if !(200..300).contains(&status) {
-                return Err(envelope(
+                return Err(error_from_response(
                     "approval_not_found",
-                    body,
+                    &body,
                     "Check the approval id",
                 ));
             }
@@ -175,7 +180,7 @@ pub async fn run_approval_cmd(
         ApprovalCommand::List => {
             let (status, body) = call(paths, "GET", "/v1/approvals", None).await?;
             if !(200..300).contains(&status) {
-                return Err(envelope("approval_list_failed", body, "Retry"));
+                return Err(error_from_response("approval_list_failed", &body, "Retry"));
             }
             emit(&body, json_output)
         }
@@ -214,12 +219,16 @@ pub async fn run_approval_cmd(
             let (status, body) = call(
                 paths,
                 "POST",
-                &format!("/v1/approvals/{id}/verify"),
+                &format!("/v1/approvals/{}/verify", url_escape(&id)),
                 Some(payload),
             )
             .await?;
             if !(200..300).contains(&status) {
-                return Err(envelope("approval_verify_failed", body, "Retry"));
+                return Err(error_from_response(
+                    "approval_verify_failed",
+                    &body,
+                    "Retry",
+                ));
             }
             emit(&body, json_output)
         }

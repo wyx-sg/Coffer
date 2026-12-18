@@ -2,9 +2,9 @@ name: CI (v2)
 
 on:
   push:
-    branches: [v2]
+    branches: [main, v2]
   pull_request:
-    branches: [v2]
+    branches: [main, v2]
 
 env:
   CARGO_TERM_COLOR: always
@@ -50,6 +50,15 @@ jobs:
         run: uv python install 3.12
       - name: Build binaries for conformance
         run: cargo build --bin coffer --bin coffer-proxy
+      - name: Verify CLI binaries do not link Security.framework
+        run: |
+          for binary in target/debug/coffer target/debug/coffer-proxy; do
+            test -x "$binary"
+            if otool -L "$binary" | grep -q Security.framework; then
+              echo "$binary must not link Security.framework" >&2
+              exit 1
+            fi
+          done
       - name: Run full conformance suite
         run: uv run --project conformance pytest conformance -q --impl v2
 

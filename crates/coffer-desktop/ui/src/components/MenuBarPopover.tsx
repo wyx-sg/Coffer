@@ -19,6 +19,10 @@ import { tr, useTranslation } from "@/i18n";
 import type { PendingApproval, RemoteSessionItem, StatusSnapshot, SyncStatusResponse, UsageSummary } from "@/types";
 import { useResolvedTheme } from "@/theme";
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 export function ApprovalInbox({
   approvals,
   onResolved,
@@ -54,9 +58,12 @@ export function ApprovalInbox({
       </div>
     );
   }
+  const limit = compact ? 3 : 6;
+  const shown = approvals.slice(0, limit);
+  const remaining = approvals.length - shown.length;
   return (
     <div className="flex flex-col gap-2">
-      {approvals.slice(0, compact ? 3 : 6).map((item) => (
+      {shown.map((item) => (
         <div
           key={item.id}
           className="panel p-3"
@@ -70,11 +77,36 @@ export function ApprovalInbox({
                 <span className="mono-wrap text-[12px] font-label text-text">{item.tool}</span>
                 {item.env ? <StatusPill tone="pending" label={item.env.toUpperCase()} /> : null}
               </div>
-              <div className="mono-wrap mt-1 text-[11.5px] leading-[1.45] text-text-muted">
+              <div className="mt-1 text-[10px] uppercase tracking-wide text-text-subtle">
+                {item.kind} · {item.kind === "external_r3" ? tr("Caller-supplied summary") : tr("Summary")}
+              </div>
+              <div className="mono-wrap mt-0.5 break-words text-[11.5px] leading-[1.45] text-text-muted">
                 {item.summary}
               </div>
-              <div className="mono-wrap mt-1 text-[10.5px] text-text-subtle">
-                {item.kind} · {item.target_digest.slice(0, 16)}…
+              {item.business_key ? (
+                <div className="mono-wrap mt-1 break-all text-[10.5px] text-text-subtle">
+                  <span className="font-label text-text-muted">{tr("Business key")}: </span>
+                  {item.business_key}
+                </div>
+              ) : null}
+              <div className="mt-1 flex items-start gap-1.5">
+                <div className="mono-wrap min-w-0 flex-1 break-all text-[10.5px] text-text-subtle">
+                  <span className="text-text-muted">{tr("Digest")}: </span>
+                  {item.target_digest}
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 rounded p-0.5 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text"
+                  title={tr("Copy full digest")}
+                  aria-label={tr("Copy full digest")}
+                  onClick={() =>
+                    void copyText(item.target_digest).then((ok) =>
+                      toast.success(ok ? tr("Digest copied") : tr("Copy failed")),
+                    )
+                  }
+                >
+                  <Copy className="size-3" />
+                </button>
               </div>
             </div>
           </div>
@@ -97,6 +129,11 @@ export function ApprovalInbox({
           </div>
         </div>
       ))}
+      {remaining > 0 ? (
+        <div className="rounded-lg border border-dashed border-border-subtle px-3 py-1.5 text-center text-[11px] text-text-muted">
+          {tr("+{count} more", { count: remaining })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -113,18 +150,23 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [s, u, a, sess, sync] = await Promise.all([
-      api<StatusSnapshot>("/v1/status"),
-      api<UsageSummary>("/v1/usage?window=today"),
-      api<{ pending: PendingApproval[] }>("/v1/approvals"),
-      api<{ sessions: RemoteSessionItem[] }>("/v1/sessions?limit=3"),
-      api<SyncStatusResponse>("/v1/sync/status"),
-    ]);
-    if (s.ok && s.data) setStatus(s.data);
-    if (u.ok && u.data) setUsage(u.data);
-    if (a.ok && a.data) setApprovals(a.data.pending ?? []);
-    if (sess.ok && sess.data) setSessions((sess.data.sessions ?? []).slice(0, 3));
-    if (sync.ok && sync.data) setSyncStatus(sync.data);
+    setBusy(true);
+    try {
+      const [s, u, a, sess, sync] = await Promise.all([
+        api<StatusSnapshot>("/v1/status"),
+        api<UsageSummary>("/v1/usage?window=today"),
+        api<{ pending: PendingApproval[] }>("/v1/approvals"),
+        api<{ sessions: RemoteSessionItem[] }>("/v1/sessions?limit=3"),
+        api<SyncStatusResponse>("/v1/sync/status"),
+      ]);
+      if (s.ok && s.data) setStatus(s.data);
+      if (u.ok && u.data) setUsage(u.data);
+      if (a.ok && a.data) setApprovals(a.data.pending ?? []);
+      if (sess.ok && sess.data) setSessions((sess.data.sessions ?? []).slice(0, 3));
+      if (sync.ok && sync.data) setSyncStatus(sync.data);
+    } finally {
+      setBusy(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -137,13 +179,14 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
   const cachePct = Math.min(100, Math.max(0, usage?.cache_hit_ratio_pct ?? 0));
 
   async function resume(session: RemoteSessionItem) {
+    const nativeId = shellQuote(session.native_session_id);
     const cmd =
       session.agent === "claude"
-        ? `claude --resume ${session.native_session_id}`
+        ? `claude --resume ${nativeId}`
         : session.agent === "codex"
-          ? `codex resume ${session.native_session_id}`
-          : `gemini --resume ${session.native_session_id}`;
-    const ok = await copyText(`cd ${session.cwd} && ${cmd}`);
+          ? `codex resume ${nativeId}`
+          : `gemini --resume ${nativeId}`;
+    const ok = await copyText(`cd ${shellQuote(session.cwd)} && ${cmd}`);
     toast.success(ok ? tr("Resume command copied") : tr("Copy failed"));
   }
 
@@ -172,7 +215,14 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <Button size="icon-sm" variant="ghost" aria-label={tr("Refresh")} onClick={() => void refresh()}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={tr("Refresh")}
+            aria-busy={busy}
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
             <RefreshCw className={busy ? "animate-spin" : ""} />
           </Button>
           {onClose ? (

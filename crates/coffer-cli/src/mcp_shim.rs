@@ -17,7 +17,7 @@ fn resolve_agent(agent: Option<String>) -> Option<String> {
 }
 
 pub async fn run_mcp_shim(sock_path: &Path, agent: Option<String>) -> Result<(), std::io::Error> {
-    let session_token = resolve_tool_session(sock_path).await;
+    let mut session_token = resolve_tool_session(sock_path).await;
     let agent = resolve_agent(agent);
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
@@ -28,8 +28,17 @@ pub async fn run_mcp_shim(sock_path: &Path, agent: Option<String>) -> Result<(),
         if trimmed.is_empty() {
             continue;
         }
-        let Ok(msg) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
+        let msg = match serde_json::from_str::<Value>(trimmed) {
+            Ok(msg) => msg,
+            Err(err) => {
+                let response = json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32700, "message": format!("parse error: {err}") }
+                });
+                write_rpc_response(&mut stdout, &response).await?;
+                continue;
+            }
         };
         let Some(id) = msg.get("id").cloned() else {
             // Notification (no id) -> no response.
@@ -37,6 +46,9 @@ pub async fn run_mcp_shim(sock_path: &Path, agent: Option<String>) -> Result<(),
         };
         let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
         let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
+        if session_token.is_none() {
+            session_token = resolve_tool_session(sock_path).await;
+        }
         let response = handle_rpc(
             sock_path,
             session_token.as_deref(),
@@ -46,14 +58,21 @@ pub async fn run_mcp_shim(sock_path: &Path, agent: Option<String>) -> Result<(),
             params,
         )
         .await;
-        let out = format!(
-            "{}\n",
-            serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_owned())
-        );
-        stdout.write_all(out.as_bytes()).await?;
-        stdout.flush().await?;
+        write_rpc_response(&mut stdout, &response).await?;
     }
     Ok(())
+}
+
+async fn write_rpc_response(
+    stdout: &mut tokio::io::Stdout,
+    response: &Value,
+) -> Result<(), std::io::Error> {
+    let out = format!(
+        "{}\n",
+        serde_json::to_string(response).unwrap_or_else(|_| "{}".to_owned())
+    );
+    stdout.write_all(out.as_bytes()).await?;
+    stdout.flush().await
 }
 
 async fn resolve_tool_session(sock_path: &Path) -> Option<String> {

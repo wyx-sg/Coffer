@@ -78,13 +78,13 @@ export function SyncPage() {
 
   const reloadAll = useCallback(async () => {
     await Promise.all([status.reload(), machines.reload(), historyApi.reload()]);
-  }, [status, machines, historyApi]);
+  }, [status.reload, machines.reload, historyApi.reload]);
 
   useEffect(() => {
     if (!configured) return;
     const timer = setInterval(() => void status.reload(), 6000);
     return () => clearInterval(timer);
-  }, [configured, status]);
+  }, [configured, status.reload]);
 
   async function syncNow() {
     setBusy("run");

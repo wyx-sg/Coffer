@@ -87,22 +87,30 @@ done
 mkdir -p "$DIST"
 entries_file="$(mktemp "${TMPDIR:-/tmp}/coffer-cli-manifest.XXXXXX")"
 trap 'rm -f "$entries_file"' EXIT
-first=1
 for target in "${TARGETS[@]}"; do
   run cargo build --release --locked --target "$target" -p coffer-cli -p coffer-proxy
+  bin_dir="target/${target}/release"
+  for binary in coffer coffer-proxy; do
+    test -x "$bin_dir/$binary"
+    archs="$(lipo -archs "$bin_dir/$binary")"
+    case "$archs" in
+      *arm64*) ;;
+      *)
+        echo "$binary is missing arm64 architecture: $archs" >&2
+        exit 1
+        ;;
+    esac
+    if otool -L "$bin_dir/$binary" | grep -q "Security.framework"; then
+      echo "$binary must not link Security.framework" >&2
+      exit 1
+    fi
+  done
   archive="$DIST/coffer_${VERSION}_${target}.tar.gz"
-  run tar -czf "$archive" -C "target/${target}/release" coffer coffer-proxy
+  run tar -czf "$archive" -C "$bin_dir" coffer coffer-proxy
   hash="$(sha256_file "$archive")"
-  if [[ "$first" -eq 0 ]]; then
-    echo "," >>"$entries_file"
-  fi
-  first=0
-  printf '  {"target": "%s", "asset": "%s", "sha256": "%s", "version": "%s", "binaries": ["coffer", "coffer-proxy"]}' \
+  python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["coffer", "coffer-proxy"]}))' \
     "$target" "coffer_${VERSION}_${target}.tar.gz" "$hash" "$VERSION" >>"$entries_file"
 done
-{
-  printf '{\n  "version": "%s",\n  "artifacts": [\n' "$VERSION"
-  cat "$entries_file"
-  printf '\n  ]\n}\n'
-} >"$DIST/cli-artifacts.json"
+python3 -c 'import json, pathlib, sys; entries = [json.loads(line) for line in pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").splitlines() if line.strip()]; pathlib.Path(sys.argv[3]).write_text(json.dumps({"version": sys.argv[1], "artifacts": entries}, indent=2) + "\n", encoding="utf-8")' \
+  "$VERSION" "$entries_file" "$DIST/cli-artifacts.json"
 echo "CLI artifacts written to $DIST"

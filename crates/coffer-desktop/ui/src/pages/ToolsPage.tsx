@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { tr } from "@/i18n";
 import { api } from "@/api";
+import { errorMessage } from "@/lib/api/errors";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -972,7 +973,7 @@ function McpServerDialog({
       }
       toast.success(tr("Parsed MCP config"));
     } catch (err) {
-      toast.error(tr("Could not parse JSON"), { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Could not parse JSON"), { description: errorMessage(err, tr("Could not parse JSON")) });
     }
   }
 
