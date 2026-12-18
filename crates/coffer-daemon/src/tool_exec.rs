@@ -48,7 +48,9 @@ pub async fn handle_call_tool(
             "Run `coffer tool search <query>` to find available tools",
         );
     };
-    if let Err(message) = validate_required_args(&tool, &req.args) {
+    if !matches!(tool.source, ToolSource::Http)
+        && let Err(message) = validate_required_args(&tool, &req.args)
+    {
         return tool_error(
             StatusCode::BAD_REQUEST,
             "invalid_tool_args",
@@ -232,6 +234,13 @@ pub async fn handle_call_tool(
                 format!("secret://{secret} is not bound to {target}"),
                 RequestState::NotSent,
                 "Approve the SecretDestinationBinding request in Coffer, then retry",
+            ),
+            Err(HttpExecError::Tool(err)) => tool_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_tool_args",
+                err.to_string(),
+                RequestState::NotSent,
+                "Check `coffer tool search` schema and the group TOML template",
             ),
             Err(err) => tool_error(
                 StatusCode::BAD_REQUEST,

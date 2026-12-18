@@ -16,8 +16,16 @@ pub enum HttpToolError {
     InvalidSecretRef(#[from] SecretRefError),
     #[error("environment '{0}' not found in group '{1}'")]
     UnknownEnv(String, String),
-    #[error("missing required path parameter '{0}'")]
+    #[error("missing required path parameter(s): {0}")]
     MissingPathParam(String),
+    #[error("environment defines no variable '{0}'")]
+    MissingEnvVariable(String),
+    #[error("the body template did not produce valid JSON: {0}")]
+    InvalidBodyTemplate(String),
+    #[error("the arguments do not match the tool's schema: {0}")]
+    InvalidArguments(String),
+    #[error("invalid HTTP header: {0}")]
+    InvalidHeader(String),
     #[error("tool group '{0}' has no base_url and no environments configured")]
     MissingBaseUrl(String),
 }
@@ -84,6 +92,8 @@ pub struct HttpEnvConfig {
     pub secret_headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub auth_prefixes: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variables: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +104,8 @@ pub struct HttpGroupMeta {
     pub default_env: Option<String>,
     pub base_url: Option<String>,
     pub auth: Option<HttpAuthConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -132,6 +144,24 @@ impl HttpToolGroup {
             if let Some(auth) = &env_cfg.auth {
                 let _ = auth.secret_ref()?;
             }
+            for (name, value) in &env_cfg.variables {
+                let mut chars = name.chars();
+                let valid_name = chars
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && name.len() <= 64;
+                if !valid_name {
+                    return Err(HttpToolError::ParseToml(format!(
+                        "variable name '{name}' must be letters, digits and '_'"
+                    )));
+                }
+                if value.contains(['{', '}', '\r', '\n']) || value.len() > 2000 {
+                    return Err(HttpToolError::ParseToml(format!(
+                        "variable '{name}' may not hold braces, line breaks or exceed 2000 chars"
+                    )));
+                }
+            }
         }
         Ok(parsed)
     }
@@ -139,6 +169,11 @@ impl HttpToolGroup {
     #[must_use]
     pub fn is_enabled(&self) -> bool {
         self.group.enabled.unwrap_or(true)
+    }
+
+    #[must_use]
+    pub fn timeout_seconds(&self) -> u64 {
+        self.group.timeout_seconds.unwrap_or(30).clamp(1, 300)
     }
 
     pub fn resolve_env(
@@ -173,6 +208,7 @@ impl HttpToolGroup {
                 headers: BTreeMap::new(),
                 secret_headers: BTreeMap::new(),
                 auth_prefixes: BTreeMap::new(),
+                variables: BTreeMap::new(),
             },
         ))
     }
@@ -189,91 +225,10 @@ pub fn effective_tool_risk(tool: &HttpToolDef, env: &HttpEnvConfig) -> RiskLevel
     }
 }
 
-/// Expand `{param}` placeholders in `path` using string/number fields from `args`.
-pub fn render_path_template(path: &str, args: &Value) -> Result<String, HttpToolError> {
-    let mut out = String::with_capacity(path.len());
-    let mut chars = path.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '{' {
-            let mut key = String::new();
-            for next in chars.by_ref() {
-                if next == '}' {
-                    break;
-                }
-                key.push(next);
-            }
-            let val = args
-                .get(&key)
-                .ok_or_else(|| HttpToolError::MissingPathParam(key.clone()))?;
-            match val {
-                Value::String(s) => out.push_str(s),
-                Value::Number(n) => out.push_str(&n.to_string()),
-                Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-                _ => return Err(HttpToolError::MissingPathParam(key)),
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    Ok(out)
-}
-
-/// Render `{key}` placeholders in a free-text template (e.g. headers) using string forms.
-#[must_use]
-pub fn render_plain_template(template: &str, args: &Value) -> String {
-    let mut out = String::with_capacity(template.len());
-    let mut chars = template.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '{' {
-            let mut key = String::new();
-            for next in chars.by_ref() {
-                if next == '}' {
-                    break;
-                }
-                key.push(next);
-            }
-            match args.get(&key) {
-                Some(Value::String(s)) => out.push_str(s),
-                Some(Value::Number(n)) => out.push_str(&n.to_string()),
-                Some(Value::Bool(b)) => out.push_str(if *b { "true" } else { "false" }),
-                Some(other) => out.push_str(&other.to_string()),
-                None => {}
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-/// Render a JSON body template whose `{key}` placeholders are unquoted argument values.
-#[must_use]
-pub fn render_json_template(template: &str, args: &Value) -> String {
-    let mut out = String::with_capacity(template.len());
-    let mut chars = template.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '{' {
-            let mut key = String::new();
-            for next in chars.by_ref() {
-                if next == '}' {
-                    break;
-                }
-                key.push(next);
-            }
-            match args.get(&key) {
-                Some(value) => out.push_str(&value.to_string()),
-                None => out.push_str("null"),
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render_path_template;
 
     #[test]
     fn parses_multi_env_toml_and_renders_path() {

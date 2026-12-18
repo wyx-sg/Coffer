@@ -6,8 +6,9 @@ use std::path::Path;
 
 use coffer_domain::http_tool::effective_tool_risk;
 use coffer_domain::{
-    HttpAuthConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup, RequestState, RiskLevel,
-    render_json_template, render_path_template, render_plain_template,
+    HttpAuthConfig, HttpEnvConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup,
+    RequestState, RiskLevel, render_body_template, render_header_template,
+    render_http_request_target, template_holes, validate_tool_arguments,
 };
 use coffer_ipc::{DryRunPreview, ToolSummary};
 use serde_json::Value;
@@ -156,6 +157,82 @@ pub fn search_catalog(
     crate::tool_catalog::search_unified(&unified, query, limit, brief)
 }
 
+fn join_url(base_url: &str, target: &str) -> String {
+    let base = base_url.trim_end_matches('/');
+    if target.starts_with('/') {
+        format!("{base}{target}")
+    } else {
+        format!("{base}/{target}")
+    }
+}
+
+fn upsert_header(headers: &mut Vec<(String, String)>, name: &str, value: String) {
+    if let Some(existing) = headers
+        .iter_mut()
+        .find(|(existing, _)| existing.eq_ignore_ascii_case(name))
+    {
+        existing.1 = value;
+    } else {
+        headers.push((name.to_owned(), value));
+    }
+}
+
+struct PreparedHttp {
+    url: String,
+    headers: Vec<(String, String)>,
+    body: Option<String>,
+}
+
+fn prepare_http(
+    tool: &LoadedHttpTool,
+    env_cfg: &HttpEnvConfig,
+    args: &Value,
+) -> Result<PreparedHttp, HttpToolError> {
+    validate_tool_arguments(tool.def.input_schema.as_ref(), args)
+        .map_err(HttpToolError::InvalidArguments)?;
+    let target = render_http_request_target(&tool.def.path, args, &env_cfg.variables)?;
+    let url = join_url(&env_cfg.base_url, &target);
+    let mut headers = Vec::new();
+    for (name, value) in &env_cfg.headers {
+        if let Some(rendered) = render_header_template(value, args, &env_cfg.variables)? {
+            upsert_header(&mut headers, name, rendered);
+        }
+    }
+    for (name, value) in &tool.def.headers {
+        if let Some(rendered) = render_header_template(value, args, &env_cfg.variables)? {
+            upsert_header(&mut headers, name, rendered);
+        }
+    }
+    let body = if let Some(template) = &tool.def.body_template {
+        Some(render_body_template(template, args, &env_cfg.variables)?)
+    } else if matches!(
+        tool.def.method,
+        HttpMethod::Post | HttpMethod::Put | HttpMethod::Patch
+    ) {
+        let used = template_holes(&tool.def.path, &tool.def.headers, None);
+        let rest: serde_json::Map<String, Value> = args
+            .as_object()
+            .map(|map| {
+                map.iter()
+                    .filter(|(key, _)| !used.contains(*key))
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if rest.is_empty() {
+            None
+        } else {
+            Some(
+                serde_json::to_string(&Value::Object(rest))
+                    .map_err(|e| HttpToolError::InvalidBodyTemplate(e.to_string()))?,
+            )
+        }
+    } else {
+        None
+    };
+    Ok(PreparedHttp { url, headers, body })
+}
+
 /// Build a redacted dry-run preview without touching network or exposing secret plaintext.
 pub fn build_dry_run_preview(
     tool: &LoadedHttpTool,
@@ -165,52 +242,31 @@ pub fn build_dry_run_preview(
     let (env_name, env_cfg) = tool
         .group
         .resolve_env(override_env.or(Some(tool.active_env.as_str())))?;
-    let rendered_path = render_path_template(&tool.def.path, args)?;
-    let url = format!(
-        "{}/{}",
-        env_cfg.base_url.trim_end_matches('/'),
-        rendered_path.trim_start_matches('/')
-    );
-    let mut headers = Vec::new();
-    for (name, value) in &env_cfg.headers {
-        headers.push((name.clone(), render_plain_template(value, args)));
-    }
-    for (name, value) in &tool.def.headers {
-        headers.push((name.clone(), render_plain_template(value, args)));
-    }
+    let prepared = prepare_http(tool, &env_cfg, args)?;
+    let mut headers = prepared.headers;
     if let Some(auth) = &env_cfg.auth {
         match auth {
-            HttpAuthConfig::Bearer { secret } => {
-                headers.push((
-                    "Authorization".to_owned(),
-                    format!("Bearer [REDACTED {secret}]"),
-                ));
-            }
+            HttpAuthConfig::Bearer { secret } => upsert_header(
+                &mut headers,
+                "Authorization",
+                format!("Bearer [REDACTED {secret}]"),
+            ),
             HttpAuthConfig::Header { header, secret } => {
-                headers.push((header.clone(), format!("[REDACTED {secret}]")));
+                upsert_header(&mut headers, header, format!("[REDACTED {secret}]"));
             }
         }
     }
     for (name, secret) in &env_cfg.secret_headers {
-        headers.push((name.clone(), format!("[REDACTED {secret}]")));
+        upsert_header(&mut headers, name, format!("[REDACTED {secret}]"));
     }
-    let body = match tool.def.method {
-        HttpMethod::Get | HttpMethod::Head => None,
-        _ => {
-            if let Some(template) = &tool.def.body_template {
-                serde_json::from_str(&render_json_template(template, args))
-                    .ok()
-                    .or_else(|| Some(Value::String(render_json_template(template, args))))
-            } else {
-                Some(args.clone())
-            }
-        }
-    };
+    let body = prepared
+        .body
+        .map(|raw| serde_json::from_str(&raw).unwrap_or(Value::String(raw)));
     Ok((
         env_name,
         DryRunPreview {
             method: tool.def.method.as_str().to_owned(),
-            url,
+            url: prepared.url,
             headers,
             body,
         },
@@ -250,46 +306,22 @@ pub async fn execute_http_tool(
             });
         }
     }
-    let rendered_path = render_path_template(&tool.def.path, args)?;
-    let url = format!(
-        "{}/{}",
-        env_cfg.base_url.trim_end_matches('/'),
-        rendered_path.trim_start_matches('/')
-    );
-
-    let client =
-        reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .map_err(|e| HttpExecError::Transport {
-                state: RequestState::NotSent,
-                message: e.to_string(),
-            })?;
-
-    let method = match tool.def.method {
-        HttpMethod::Get => reqwest::Method::GET,
-        HttpMethod::Head => reqwest::Method::HEAD,
-        HttpMethod::Post => reqwest::Method::POST,
-        HttpMethod::Put => reqwest::Method::PUT,
-        HttpMethod::Patch => reqwest::Method::PATCH,
-        HttpMethod::Delete => reqwest::Method::DELETE,
-    };
-
-    let mut req = client.request(method, &url);
+    let prepared = prepare_http(tool, &env_cfg, args)?;
+    let mut headers = prepared.headers;
     if let Some(auth) = &env_cfg.auth {
         let secret_ref = auth.secret_ref().map_err(HttpToolError::from)?;
         let secret_bytes = secrets.get(secret_ref.name())?;
         let secret_str = String::from_utf8_lossy(&secret_bytes);
-        req = match auth {
-            HttpAuthConfig::Bearer { .. } => req.bearer_auth(secret_str.as_ref()),
-            HttpAuthConfig::Header { header, .. } => req.header(header, secret_str.as_ref()),
-        };
-    }
-    for (header, value) in &env_cfg.headers {
-        req = req.header(header, render_plain_template(value, args));
-    }
-    for (header, value) in &tool.def.headers {
-        req = req.header(header, render_plain_template(value, args));
+        match auth {
+            HttpAuthConfig::Bearer { .. } => upsert_header(
+                &mut headers,
+                "Authorization",
+                format!("Bearer {secret_str}"),
+            ),
+            HttpAuthConfig::Header { header, .. } => {
+                upsert_header(&mut headers, header, secret_str.into_owned());
+            }
+        }
     }
     for (header, secret) in &env_cfg.secret_headers {
         let secret_ref = coffer_domain::SecretRef::parse(secret).map_err(HttpToolError::from)?;
@@ -300,18 +332,45 @@ pub async fn execute_http_tool(
             .get(header)
             .map(|p| format!("{p} "))
             .unwrap_or_default();
-        req = req.header(header, format!("{prefix}{secret_str}"));
+        upsert_header(&mut headers, header, format!("{prefix}{secret_str}"));
     }
-    if !matches!(tool.def.method, HttpMethod::Get | HttpMethod::Head) {
-        if let Some(template) = &tool.def.body_template {
-            req = req
-                .header("content-type", "application/json")
-                .body(render_json_template(template, args));
-        } else {
-            req = req.json(args);
-        }
+    if prepared.body.is_some()
+        && !headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+    {
+        headers.push(("Content-Type".to_owned(), "application/json".to_owned()));
     }
 
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(tool.group.timeout_seconds()))
+        .build()
+        .map_err(|e| HttpExecError::Transport {
+            state: RequestState::NotSent,
+            message: e.to_string(),
+        })?;
+    let method = match tool.def.method {
+        HttpMethod::Get => reqwest::Method::GET,
+        HttpMethod::Head => reqwest::Method::HEAD,
+        HttpMethod::Post => reqwest::Method::POST,
+        HttpMethod::Put => reqwest::Method::PUT,
+        HttpMethod::Patch => reqwest::Method::PATCH,
+        HttpMethod::Delete => reqwest::Method::DELETE,
+    };
+    let mut header_map = reqwest::header::HeaderMap::new();
+    for (name, value) in headers {
+        let header_name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+            .map_err(|e| HttpToolError::InvalidHeader(format!("{name}: {e}")))?;
+        let header_value = reqwest::header::HeaderValue::from_str(&value)
+            .map_err(|e| HttpToolError::InvalidHeader(format!("{name}: {e}")))?;
+        header_map.insert(header_name, header_value);
+    }
+    let mut req = client.request(method, &prepared.url).headers(header_map);
+    if let Some(body) = prepared.body {
+        req = req.body(body);
+    }
     let resp = req.send().await.map_err(|e| {
         let state = if e.is_connect() || e.is_builder() {
             RequestState::NotSent
@@ -323,7 +382,6 @@ pub async fn execute_http_tool(
             message: e.to_string(),
         }
     })?;
-
     let status = resp.status().as_u16();
     let text = resp.text().await.map_err(|e| HttpExecError::Transport {
         state: RequestState::SentUnknown,

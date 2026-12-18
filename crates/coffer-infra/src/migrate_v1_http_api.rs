@@ -189,6 +189,10 @@ pub fn convert_http_api(
             if !headers.is_empty() {
                 table.insert("headers".to_owned(), toml::Value::Table(headers));
             }
+            let variables = string_map(env.get("variables"), false);
+            if !variables.is_empty() {
+                table.insert("variables".to_owned(), toml::Value::Table(variables));
+            }
             let secret_headers =
                 rewrite_secret_headers(&env_key, env, root_refs, map, &format!("http_api {name}"))?;
             if !secret_headers.is_empty() {
@@ -238,6 +242,12 @@ pub fn convert_http_api(
     group_table.insert("name".to_owned(), toml::Value::String(name.to_owned()));
     group_table.insert("enabled".to_owned(), toml::Value::Boolean(enabled));
     group_table.insert("default_env".to_owned(), toml::Value::String(default_env));
+    if let Some(timeout) = transport.get("timeout_seconds").and_then(Value::as_u64) {
+        group_table.insert(
+            "timeout_seconds".to_owned(),
+            toml::Value::Integer(timeout.clamp(1, 300) as i64),
+        );
+    }
     let mut root = toml::map::Map::new();
     root.insert("group".to_owned(), toml::Value::Table(group_table));
     root.insert("env".to_owned(), toml::Value::Table(env_table));
@@ -250,4 +260,62 @@ pub fn convert_http_api(
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::write(dir.join(format!("{name}.toml")), rendered).map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn convert_http_api_carries_variables_and_timeout() {
+        let dir = std::env::temp_dir().join(format!(
+            "coffer-mig-http-api-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let value = json!({
+            "transport": {
+                "type": "http_api",
+                "timeout_seconds": 12,
+                "environments": [{
+                    "name": "test",
+                    "key": "test",
+                    "base_url": "https://api.example/",
+                    "variables": {"region": "sg", "prefix": "api"},
+                    "headers": {},
+                    "secret_refs": {}
+                }],
+                "tools": [{
+                    "name": "get",
+                    "method": "GET",
+                    "path": "/items/{region}",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"region": {"type": "string"}},
+                        "required": ["region"]
+                    }
+                }]
+            }
+        });
+        let map = RefMap::new();
+        assert!(convert_http_api("demo", &value, &map, &dir, true).unwrap());
+        let raw = fs::read_to_string(dir.join("http-tools").join("demo.toml")).unwrap();
+        assert!(raw.contains("timeout_seconds = 12"), "{raw}");
+        assert!(raw.contains("region = \"sg\""), "{raw}");
+        let group = coffer_domain::HttpToolGroup::parse_toml(&raw).unwrap();
+        assert_eq!(group.group.timeout_seconds, Some(12));
+        assert_eq!(
+            group
+                .env
+                .get("test")
+                .and_then(|env| env.variables.get("region"))
+                .map(String::as_str),
+            Some("sg")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

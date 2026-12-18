@@ -11,6 +11,8 @@ pub mod channel;
 pub mod crypto;
 pub mod experiments;
 pub mod global_block;
+pub mod http_render;
+mod http_render_json;
 pub mod http_tool;
 pub mod kb_frontmatter;
 pub mod kb_links;
@@ -24,6 +26,10 @@ pub mod mini_yaml_value;
 pub mod policy;
 pub mod provider_health;
 pub mod provider_projection;
+mod schema_util;
+pub mod schema_validate;
+mod schema_validate_kinds;
+mod schema_validate_logic;
 pub mod secret_masking;
 pub mod skill_frontmatter;
 pub mod skill_git_url;
@@ -44,9 +50,13 @@ pub use crypto::{
     CF2_MAGIC, CryptoError, KeySet, NONCE_LEN, decrypt_secret_v2, encrypt_secret_v2, seal_bytes,
     verify_seal,
 };
+pub use http_render::{
+    render_body_template, render_header_template, render_http_request_target, render_path_template,
+    template_holes,
+};
 pub use http_tool::{
-    HttpAuthConfig, HttpEnvConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup,
-    render_json_template, render_path_template, render_plain_template,
+    HttpAuthConfig, HttpEnvConfig, HttpGroupMeta, HttpMethod, HttpToolDef, HttpToolError,
+    HttpToolGroup,
 };
 pub use key_backup::{
     Argon2Params, BackupEnvelope, BackupError, BackupPreview, create_backup, decrypt_backup,
@@ -60,6 +70,7 @@ pub use provider_health::{
     HealthSource, ProviderHealthRecord, ProviderHealthStatus, classify_probe_http,
     classify_request_observation, merge_health, sanitize_message,
 };
+pub use schema_validate::validate_tool_arguments;
 pub use secret_masking::{MIN_MASKED_LENGTH, StreamMasker};
 pub use sse_usage::{ParsedUsage, SseUsageAccumulator};
 pub use types::{RequestState, RiskLevel, SecretRef, SecretRefError, SecurityTier};
