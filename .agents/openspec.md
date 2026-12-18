@@ -294,7 +294,7 @@ A capability is "shipped" only when the end-to-end deliverable works AND every r
 web UI page or in the desktop app, an agent can do with a `coffer` command:
 creating, reading, changing and deleting resources, switching them on and off,
 reach, connecting agents, providers, MCP servers, custom tools, channels,
-managed CLIs, skills, knowledge management, secrets and approvals,
+skills, knowledge management, secrets and approvals,
 activity, sync and settings. A spec that adds a UI operation ships its command
 in the same change. The command calls the same REST route the page calls, so
 validation, audit and lifecycle are the daemon's whoever acts; it never

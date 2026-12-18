@@ -84,7 +84,6 @@ const HOME: Array<
   ["mcp-servers", "/mcp-servers/github", serverTested],
   ["custom-tools", "/custom-tools/orders-api", heading(/orders-api/)],
   ["skills", "/skills/gh-triage", skillOpen],
-  ["clis", "/clis", heading(/./)],
   [
     "knowledge",
     "/knowledge",

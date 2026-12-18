@@ -1,6 +1,6 @@
 # A Scheduled Task's Prompt Is a File in the Task's Own Folder
 
-**Status**: Accepted
+**Status**: Superseded by [Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md)
 **Date**: 2026-11-11
 **Deciders**: Yuxing (owner)
 **Related**: [A Scheduled Task Is a Prompt on a Schedule](automation-is-a-scheduled-prompt.md), [A Channel Reply Names Its Files, and the Files Follow It](a-reply-names-its-files-and-they-follow-it.md), [An Agent Notifies the Owner Through a Built-in Tool](an-agent-notifies-the-owner-through-a-built-in-tool.md), spec channels, research note [Scheduled agent tasks](../research/scheduled-agent-tasks.md)

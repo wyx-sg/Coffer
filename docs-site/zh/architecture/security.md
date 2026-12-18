@@ -346,10 +346,6 @@ SSRF 防护会解析 URL 的主机，只要解析出的任一地址是回环、�
 
 防护在校验时解析 DNS，HTTP 客户端在连接时会再解析一次，所以在两次之间重新指向的主机可能溜过去。把解析出的地址一路钉到客户端会破坏 TLS 证书校验；对于一个 URL 由你自己输入的单用户守护进程，这个残余风险是可以接受的。
 
-## Coffer 为技能依赖运行的命令 {#commands-coffer-runs-for-skill-requirements}
-
-技能可以声明它需要的命令行工具（见[技能依赖](/zh/architecture/skill-requirements)），而检查这些依赖不会在你的机器上运行任何东西：Coffer 只在你的 `PATH` 上查找这个裸名字（或确认你手动添加的路径是一个可执行文件）。它不检查版本也不检查登录，所以从不运行可能打印账号名或令牌的命令。它也不运行任何安装程序或登录命令：安装以提示词的形式交给你的智能体（[智能体交接](/zh/architecture/skill-requirements#the-agent-hand-off)），提示词会要求它在做任何需要 `sudo` 的事之前先问你，并把登录留给你。
-
 ## 智能体身份 {#agent-identity}
 
 Coffer 把它的 MCP 条目装进某个智能体时，写入的是 `coffer-mcp-shim --agent-uid <uid>`。shim 把这个 uid 标记在 MCP 握手上，放在 `_meta` 字段的 `coffer/agent-uid` 键下，网关用它做两件事：
@@ -391,7 +387,7 @@ Coffer 把它的 MCP 条目装进某个智能体时，写入的是 `coffer-mcp-s
 - **关键词窗口限定开销。** 一条规则只在它点名的关键词周围运行，所以很长的一行（压缩过的代码、粘贴进来的大段内容）不会让扫描变得昂贵。
 - **不扫描解码后的内容。** base64 或十六进制的值按写下的样子读取，不先解码；这个取舍让扫描可预期。
 - **可以把一个值标记为“不是密钥”。** 它只以 HMAC 指纹的形式记住，密钥由主密钥派生，存在这台机器的 `local/secret/plaintext-ignored.json` 里（从不同步），所以这份列表里既没有值，也没有可以拿来验证猜测的普通哈希。之后查找明文密钥和同步的推送检查都会跳过这个值，不管它在哪里（`POST /api/v1/secrets/scan/ignore` 和 `/scan/unignore`，审计为 `secret_plaintext_ignored` 和 `secret_plaintext_unignored`）。
-- **发版时人工刷新。** `make refresh-secret-rules` 拉取下一个 gitleaks 发布版；没有定时任务，守护进程运行时也从不下载规则，所以一个构建的规则是固定的、可审查的。
+- **发版时人工刷新。** `make refresh-secret-rules` 拉取下一个 gitleaks 发布版；没有定时运行的作业，守护进程运行时也从不下载规则，所以一个构建的规则是固定的、可审查的。
 
 ## 同步只携带密文 {#sync-carries-ciphertext-only}
 

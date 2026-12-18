@@ -99,17 +99,15 @@ def test_a_git_stage_names_the_commit_and_confirm_records_the_source(
     assert stage_dirs(get_skill_source_service()) == []
 
 
-@pytest.mark.acceptance(spec="skill-manager", scenario="a skill's requires tab links each command")
-def test_requires_reaches_the_skill_read_model(c: TestClient, up: Upstream) -> None:
+def test_a_legacy_commands_declaration_stays_declared_without_commands(
+    c: TestClient, up: Upstream
+) -> None:
     item = _add(c, up, path="skills/review")
-    expected = [
-        {"command": "jq"},
-        {"command": "gh"},
-    ]
-    assert item["requires"] == expected
-    assert c.get(f"/api/v1/skills/{item['uid']}").json()["requires"] == expected
+    assert item["requires_declared"] is True
+    assert "requires" not in item
+    assert item["requires_secrets"] == []
     listed = {i["name"]: i for i in c.get("/api/v1/skills").json()["items"]}
-    assert listed["review"]["requires"] == expected
+    assert listed["review"]["requires_declared"] is True
     assert listed["coffer-guide"]["source_status"] is None
 
 
@@ -123,7 +121,7 @@ def test_requires_secrets_reach_the_read_model_with_their_state(
         tmp_path / "upstream-secrets",
         {
             "skills/review/SKILL.md": skill_md(
-                "review", "v1", requires="{commands: [jq], secrets: [GH_TOKEN, NPM_TOKEN]}"
+                "review", "v1", requires="{secrets: [GH_TOKEN, NPM_TOKEN]}"
             )
         },
     )
@@ -133,7 +131,6 @@ def test_requires_secrets_reach_the_read_model_with_their_state(
         {"name": "GH_TOKEN", "is_set": False},
         {"name": "NPM_TOKEN", "is_set": True},
     ]
-    assert item["requires"] == [{"command": "jq"}]
     assert item["requires_secrets"] == expected
     r = c.get(f"/api/v1/skills/{item['uid']}")
     assert r.json()["requires_secrets"] == expected

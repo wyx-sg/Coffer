@@ -33,7 +33,7 @@ const status = vi.hoisted(() => {
     refetch: () => Promise.resolve(),
     data: {
       status: value,
-      features: { knowledge: false, scheduled_tasks: false },
+      features: { knowledge: false },
       setup:
         value === "setup"
           ? {

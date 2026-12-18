@@ -26,7 +26,7 @@ import {
 import { joinNames, reconnectingText } from "@/lib/overview/tileText";
 import { KnowledgeTile, SyncTile } from "./contextTiles";
 import { QueryTile } from "./QueryTile";
-import { ClisTile, CustomToolsTile, SecretsTile, UsageTile } from "./systemTiles";
+import { CustomToolsTile, SecretsTile, UsageTile } from "./systemTiles";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -184,7 +184,6 @@ const TILES: Record<Area["id"], (props: AreaProps) => JSX.Element> = {
   knowledge: KnowledgeTile,
   sync: SyncTile,
   customTools: CustomToolsTile,
-  clis: ClisTile,
   secrets: SecretsTile,
   usage: UsageTile,
 };

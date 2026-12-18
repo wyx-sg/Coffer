@@ -12,7 +12,6 @@ import { MemoryRouter, useLocation, useRoutes } from "react-router-dom";
 
 import { acceptance } from "@/test/acceptance";
 import { routes } from "@/router";
-import { cli } from "@/test/cliFixtures";
 
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/client")>()),
@@ -138,7 +137,7 @@ test("the Settings addresses land on a live tab", async () => {
 
 test("every page the shell adds resolves to a page of its own", async () => {
   mockApi();
-  for (const path of ["/secrets", "/custom-tools", "/clis"]) {
+  for (const path of ["/secrets", "/custom-tools"]) {
     const location = renderAt(path);
     // Each page is code-split; wait until it has replaced the fallback.
     await waitFor(() => expect(location.pathname).toBe(path));
@@ -150,22 +149,14 @@ test("every page the shell adds resolves to a page of its own", async () => {
   }
 });
 
-test("the CLIs page and a command's address both resolve to the CLIs page", async () => {
-  const get = mockApi();
-  const empty = get.getMockImplementation()!;
-  get.mockImplementation((path: string) =>
-    path === "/clis/{command}"
-      ? Promise.resolve({ data: cli({ command: "gh" }), error: undefined })
-      : empty(path),
-  );
-  renderAt("/clis");
-  renderAt("/clis/gh");
-  await waitFor(() => expect(screen.getByRole("heading", { name: "CLIs" })).toBeInTheDocument(), {
-    timeout: 5_000,
-  });
-  // The detail pane, titled by the command it is addressed by.
-  await waitFor(() => expect(screen.getByRole("heading", { name: "gh" })).toBeInTheDocument());
-  expect(screen.queryByText(/page not found/i)).not.toBeInTheDocument();
+test("the removed Scheduled tasks and CLIs addresses are page not found", async () => {
+  mockApi();
+  for (const path of ["/scheduled-tasks", "/clis", "/clis/gh"]) {
+    const location = renderAt(path);
+    expect(await screen.findByText("Nothing lives at this address")).toBeInTheDocument();
+    expect(location.pathname).toBe(path);
+    cleanup();
+  }
 });
 
 test("the Custom tools page and a group's address both resolve to the Custom tools page", async () => {

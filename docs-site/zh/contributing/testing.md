@@ -171,7 +171,7 @@ pytest 标记在 `backend/pyproject.toml` 中注册，并在 `--strict-markers` 
 
 | 项目 | 测试文件 | 驱动什么 |
 | --- | --- | --- |
-| `web` | `e2e/web/specs/*.spec.ts`：`agent_workspace`、`clis`、`custom-tools`，以及覆盖其他页面、冷启动、命令面板和 MCP 流程的各个 `shell_*` spec | Chromium 访问 Web 界面 |
+| `web` | `e2e/web/specs/*.spec.ts`：`agent_workspace`、`custom-tools`，以及覆盖其他页面、冷启动、命令面板和 MCP 流程的各个 `shell_*` spec | Chromium 访问 Web 界面 |
 | `mcp` | `e2e/mcp/specs/*.spec.ts`：stdio 和 HTTP 上的往返、并发客户端、能力停用、会变化的上游、上游崩溃恢复 | 真实 MCP 客户端 → `coffer-mcp-shim`（stdio）→ 守护进程（`/mcp`）→ 上游 MCP 服务器。没有浏览器 |
 
 第一次运行之前：

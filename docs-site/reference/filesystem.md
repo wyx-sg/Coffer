@@ -48,7 +48,6 @@ State is kept in five [storage classes](/architecture/persistence), one director
 ├── state/mcp-preferences/<server>.json
 ├── state/settings/internal-engine.json
 ├── state/secret-notes/notes.json
-├── state/cli-tools/tools.json
 ├── knowledge/<collection>/             # README.md, its rules file, sources/
 ├── skills/<name>/                      # skill master folders
 ├── secret/<ref>.enc
@@ -64,7 +63,6 @@ State is kept in five [storage classes](/architecture/persistence), one director
 | `state/mcp-preferences/<server>.json` | The tools, prompts and resources you switched off on one MCP server, with that server's uid. | you, daemon | Yes | Yes: everything on that server is switched back on. |
 | `state/settings/internal-engine.json` | The speech-to-text model. Absent means defaults. | you, daemon | Yes | Yes: the settings return to their defaults. |
 | `state/secret-notes/notes.json` | Each secret's label and description (never its value). | you, daemon | Yes | The labels and descriptions are lost; the values stay. |
-| `state/cli-tools/tools.json` | The command-line tools you added by hand, and your edits to ones a skill requires. | you, daemon | Yes | Yes: hand-added tools and your edits are gone. |
 | `knowledge/<collection>/` | A collection: a `README.md` describing it, its rules file (an `AGENTS.md`, say) and whatever files and folders its rules give it. Coffer moves no file. A Tidy hands keeping it to an agent, by those rules. | you, your agents, daemon | Yes | **No.** This is written knowledge. |
 | `knowledge/<collection>/sources/` | The uploads folder (`sources/` unless the README's `uploads` names another): each upload, converted to Markdown; an upload with pictures or attachments is a folder holding the file and its pictures. | daemon | Yes | **No.** Its files may be cited by others, and show these pictures. |
 
@@ -82,7 +80,6 @@ State is kept in five [storage classes](/architecture/persistence), one director
 | `local/channel-peers.json` | The identities paired with each channel, including the owner, keyed by channel uid. | daemon | Never | The pairings are lost; pair again. |
 | `local/reach.json` | Every resource's reach on this machine: enabled, and for which agents. | daemon | Never | Every resource returns to its kind's default reach. |
 | `local/engine.json` | When this machine last changed Coffer's settings document (speech-to-text). | daemon | Never | Yes. |
-| `local/cli-paths.json` | Where each command-line tool you added by an absolute path is found on this machine. | daemon | Never | Those tools are looked up on `PATH` again. |
 | `local/retention.json` | Each prunable table's retention and when it was last pruned. | daemon | Never | Yes: the defaults apply. |
 | `local/skill-source-status.json` | What this machine last found at each Git-imported skill's source. | daemon | Never | Yes: the next check fills it in. |
 | `local/secret/` | Machine-local ciphertext, such as the model proxy's tokens. | daemon | Never | The proxy tokens are minted again; agents on a provider re-read theirs. |

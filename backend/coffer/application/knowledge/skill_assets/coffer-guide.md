@@ -201,16 +201,6 @@ prints `waiting for approval in the Coffer app` and exits `9`). That is not an
 error to retry or to route around: tell the developer what is waiting, and
 leave the request for them to answer. Refusing it is theirs, in the app.
 
-## Command-line tools the developer uses
-
-`coffer cli list` lists the command-line tools this developer added to Coffer
-and the ones skills and MCP servers require, each with what it is for. When
-choosing a tool for a job, prefer the one listed for it. Whether a tool is
-installed, new enough or logged in, check yourself (`command -v`, its
-`--version`, its own status command);
-if one a skill needs is missing, `coffer cli list --json` carries Coffer's
-install prompt for it.
-
 ## Adding MCP servers and HTTP APIs
 
 When you add an MCP server that starts with `npx` or `uvx`, write the

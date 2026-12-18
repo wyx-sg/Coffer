@@ -111,15 +111,6 @@ give the status each code is actually sent with.
 | `CUSTOM_TOOL_ENVIRONMENT_EXISTS` | 409 | The group already has an environment of that name. | Pick another name, or change the existing environment. |
 | `CUSTOM_TOOL_LAST_ENVIRONMENT` | 409 | Deleting the environment would leave the group with none. | Add another environment first, or delete the group. |
 
-## Required CLIs
-
-| Code | HTTP | Meaning | Typical fix |
-| --- | --- | --- | --- |
-| `CLI_NOT_KNOWN` | 404 | No managed skill requires that command and no command-line tool was added under that name. | List the known commands on the **CLIs** page. |
-| `CLI_TOOL_EXISTS` | 409 | A command-line tool with that name was already added. | Edit it on the **CLIs** page, or remove it first. |
-| `CLI_TOOL_INVALID` | 400 | The command name, path, display name or description is not valid. | Use a plain command name or an absolute path, a one-line display name and a description within the limit; read `message` for the field. |
-| `CLI_TOOL_NOT_DECLARED` | 404 | That command-line tool was not added by hand, so it cannot be edited or removed. | A command a skill requires is changed in the skill, not here. |
-
 ## Agents and agent workspaces
 
 | Code | HTTP | Meaning | Typical fix |
@@ -262,7 +253,7 @@ give the status each code is actually sent with.
 | Code | HTTP | Meaning | Typical fix |
 | --- | --- | --- | --- |
 | `FEATURE_DISABLED` | 404 | The route or resource belongs to an experimental feature that is switched off on this machine. `details.feature` names it. | Switch it on in **Settings → Features**. See [Experimental features](/guides/experimental-features). |
-| `FEATURE_UNKNOWN` | 404 | The key is not an experimental feature. The keys are `knowledge` and `scheduled_tasks`; `sync` and `models` graduated and are no longer features. | Use one of those two keys. |
+| `FEATURE_UNKNOWN` | 404 | The key is not an experimental feature. The key is `knowledge`; `sync` and `models` graduated and are no longer features. | Use `knowledge`. |
 | `FEATURE_PINNED` | 409 | `COFFER_FEATURES` pins this feature for the daemon's lifetime. | Change `COFFER_FEATURES` and restart the daemon. |
 
 ## Startup errors

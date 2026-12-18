@@ -2,7 +2,7 @@
 //
 // Visual baseline: each sidebar route, the Settings modal and its tabs, every agent detail tab, one MCP server open and the Knowledge page with a collection, in light and dark, on a fresh
 // daemon, compared against the committed screenshot for this platform.
-// The visual daemon pins every experimental feature on (`COFFER_FEATURES`), so the pages of both are the baselines.
+// The visual daemon pins the experimental feature on (`COFFER_FEATURES`), so its page is a baseline.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -34,7 +34,6 @@ const ROUTES: RouteCase[] = [
   { name: "mcp-servers", path: "/mcp-servers" },
   { name: "custom-tools", path: "/custom-tools" },
   { name: "skills", path: "/skills" },
-  { name: "clis", path: "/clis" },
   { name: "knowledge", path: "/knowledge" },
   { name: "secrets", path: "/secrets" },
   { name: "activity", path: "/activity" },

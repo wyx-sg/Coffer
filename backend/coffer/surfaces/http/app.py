@@ -36,7 +36,6 @@ from coffer.application.audit_service import AuditService
 from coffer.application.binary_deploy import deploy_frozen_sidecars
 from coffer.application.builtin_tools import BuiltinToolRegistry
 from coffer.application.channel.kind import make_channel_kind
-from coffer.application.channel.schedule.kind import make_scheduled_task_kind
 from coffer.application.provider.reach_retirement import migrate_saved_connections
 from coffer.application.reconcile.hints import HintingResourceRepo
 from coffer.application.resource_service import ResourceService
@@ -93,7 +92,6 @@ from coffer.surfaces.http.reconcile_wiring import (
 from coffer.surfaces.http.release_check_wiring import wire_release_check
 from coffer.surfaces.http.retired_layer_wiring import retire_memory_layer
 from coffer.surfaces.http.routing import include_all_routers
-from coffer.surfaces.http.schedule_wiring import wire_scheduled_tasks
 from coffer.surfaces.http.secret_boundary_wiring import remember_destination_sources
 from coffer.surfaces.http.secret_composition import init_secret_store
 from coffer.surfaces.http.secret_index_wiring import wire_secret_index
@@ -241,8 +239,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     channel_runtime = wire_channel_kind(
         app, resource_svc, audit, sm, vault, secret_store, chat, builtin_tools, events
     )
-    # Scheduled tasks start turns on the chat platform too.
-    task_attention = await wire_scheduled_tasks(app, resource_svc, sm, chat, events)
 
     # Every kind has registered its secret destinations; the approval refresh reads them.
     remember_destination_sources(resource_svc, audit)
@@ -319,7 +315,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 sync_service=workers.sync.service,
             ),
             vault_scanning.attention,
-            task_attention,
         ],
         ignores=SqlAlchemyAttentionIgnoreRepo(sm),
         audit=audit,
@@ -381,7 +376,6 @@ def create_app(kinds: dict[str, Kind] | None = None) -> FastAPI:
     # Same eager registration for the channel kind (the lifespan's
     # wire_channel_kind overwrites it with the runtime-evicting on_delete).
     app.state.kinds.setdefault("channel", make_channel_kind())
-    app.state.kinds.setdefault("scheduled_task", make_scheduled_task_kind())
     # Built here, not in the lifespan: /daemon/status reports the features and
     # must answer before the lifespan has run (spec experimental-features).
     # The lifespan hands ``app.state.feature_service`` to what gates on it.

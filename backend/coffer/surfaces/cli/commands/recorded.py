@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from coffer.surfaces.cli.registry import record
 
-record("cli list", "GET", "/clis", "CLIs · list")
 record("daemon status", "GET", "/daemon/status", "Settings · Daemon · status")
 record("log audit", "GET", "/audit", "Activity · Audit")
 record("log mcp", "GET", "/mcp/invocations", "Activity · MCP calls")

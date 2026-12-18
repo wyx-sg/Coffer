@@ -58,8 +58,9 @@ from coffer.infrastructure.mcp.persistence import (
     MCPInvocationRepo,
     MCPServerHealthRepo,
 )
+from coffer.infrastructure.platform.user_path import UserPath
 from coffer.infrastructure.secret.encrypted_store import EncryptedSecretStore
-from coffer.surfaces.http.cli_wiring import build_command_probe
+from coffer.infrastructure.skill.command_probe import CommandProbe
 from coffer.surfaces.http.mcp.custom_tool_dependencies import set_custom_tool_services
 from coffer.surfaces.http.mcp.dependencies import (
     set_capability_discovery,
@@ -218,7 +219,9 @@ def wire_mcp_kind(
     set_mcp_session_factory(mcp_session_factory)
     set_server_requirements(
         ServerRequirements(
-            probe=build_command_probe(), secrets=secret_store, boundary=optional_secret_boundary
+            probe=CommandProbe(user_path=UserPath()),
+            secrets=secret_store,
+            boundary=optional_secret_boundary,
         )
     )
     wire_custom_tools(resource_svc, audit, secret_store, inv_repo)
@@ -282,15 +285,6 @@ def build_prunable_registry() -> PrunableRegistry:
             default_retention_days=90,
             display_name="Sync Rounds",
             description="History of converge rounds against the sync remote.",
-        )
-    )
-    registry.register(
-        PrunableTable(
-            name="scheduled_task_runs",
-            timestamp_column="started_at",
-            default_retention_days=90,
-            display_name="Scheduled Task Runs",
-            description="Every run of every scheduled task: when, and how it ended.",
         )
     )
     register_usage_retention(registry)

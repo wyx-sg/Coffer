@@ -27,7 +27,6 @@ One page per task. Each guide shows the place in the app, and a command where an
 <LinkList>
 
 - [Skills](/guides/skills) Import a skill library and deliver it.
-- [CLIs](/guides/clis) Find missing command-line tools and hand the fix to your agent.
 - [Writing skill libraries](/guides/writing-skill-libraries) Structure skills that travel between agents.
 - [Knowledge](/guides/knowledge) Markdown every agent reads and adds to.
 
@@ -41,7 +40,6 @@ One page per task. Each guide shows the place in the app, and a command where an
 - [Channels](/guides/channels) Chat with your agents from Telegram or SeaTalk.
 - [Telegram](/guides/channels-telegram) Pair a Telegram bot.
 - [SeaTalk](/guides/channels-seatalk) Pair a SeaTalk bot.
-- [Scheduled tasks](/guides/scheduled-tasks) Have an agent run a prompt at a time, each run in a conversation of its own.
 
 </LinkList>
 

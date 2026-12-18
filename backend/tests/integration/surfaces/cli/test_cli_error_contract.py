@@ -181,7 +181,6 @@ def test_a_name_that_resolves_to_nothing_reads_as_text_without_json(
         ["log", "mcp", "--cursor", "qa-cli-invalid-cursor"],
         ["log", "daemon"],
         ["secret", "list"],
-        ["cli", "list"],
         ["vault", "problems"],
     ],
     ids=lambda a: " ".join(a[:2]),

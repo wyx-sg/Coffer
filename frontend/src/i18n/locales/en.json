@@ -233,7 +233,6 @@
     "forward": "Forward",
     "agents": "Agents",
     "channels": "Channels",
-    "scheduledTasks": "Scheduled tasks",
     "activity": "Activity",
     "modelProviders": "Model providers",
     "sync": "Sync",
@@ -241,7 +240,6 @@
     "overview": "Overview",
     "conversations": "Conversations",
     "customTools": "Custom tools",
-    "clis": "CLIs",
     "secrets": "Secrets",
     "search": "Search or jump to…",
     "resizeSidebar": "Resize the sidebar",
@@ -695,7 +693,6 @@
         "sub": "Worked out from the server’s command and settings.",
         "cli": "CLI",
         "secret": "Secret",
-        "viewClis": "View in CLIs",
         "openApprovals": "Open approvals",
         "askAgain": "Ask again",
         "status": {
@@ -1366,12 +1363,10 @@
       "reset": "Reset to default",
       "saveFailed": "Couldn’t save the change: {{reason}}",
       "names": {
-        "knowledge": "Knowledge",
-        "scheduled_tasks": "Scheduled tasks"
+        "knowledge": "Knowledge"
       },
       "descriptions": {
-        "knowledge": "Notes and documents that agents can look up, kept as plain files you can edit.",
-        "scheduled_tasks": "Prompts Coffer sends an agent on a schedule, each run in a new conversation of its own."
+        "knowledge": "Notes and documents that agents can look up, kept as plain files you can edit."
       },
       "source": {
         "pin": "Pinned by COFFER_FEATURES — change it where the daemon is started",
@@ -1857,14 +1852,6 @@
         "notFoundBody": "No skill is named <mono>{{id}}</mono>. It was removed or renamed.",
         "back": "Back to Skills"
       },
-      "clis": {
-        "plural": "CLIs",
-        "singular": "command",
-        "filterHelp": "Filters command names and titles.",
-        "notFoundTitle": "This command no longer exists",
-        "notFoundBody": "No command is listed as <mono>{{id}}</mono>. It was removed or renamed.",
-        "back": "Back to CLIs"
-      },
       "channels": {
         "plural": "channels",
         "singular": "channel",
@@ -1902,14 +1889,6 @@
         "notFoundTitle": "This secret no longer exists",
         "notFoundBody": "No secret is stored as <mono>{{id}}</mono>. It was deleted.",
         "back": "Back to secrets"
-      },
-      "scheduledTasks": {
-        "plural": "scheduled tasks",
-        "singular": "task",
-        "filterHelp": "Filters names, prompts and channels.",
-        "notFoundTitle": "This task no longer exists",
-        "notFoundBody": "No scheduled task has the id <mono>{{id}}</mono>. It was deleted or ran its last time.",
-        "back": "Back to Scheduled tasks"
       }
     }
   },
@@ -1935,10 +1914,6 @@
     "CHANNEL_NOT_RUNNING": "The channel adapter is not running — turn the channel on to start it",
     "CHANNEL_PERSON_NOT_FOUND": "That person is not paired to this channel",
     "CHANNEL_SEND_FAILED": "Delivery to the IM platform failed",
-    "CLI_NOT_KNOWN": "No skill, MCP server or added tool is called that",
-    "CLI_TOOL_EXISTS": "That command-line tool is already added",
-    "CLI_TOOL_INVALID": "That command-line tool can't be added as given",
-    "CLI_TOOL_NOT_DECLARED": "Only a tool you added by hand can be edited or removed",
     "CONFIG_FILE_FORMAT_INVALID": "The content isn't valid for this file's format. The file was left unchanged.",
     "CONFIG_FILE_NOT_ALLOWED": "That config file isn't allowed for this agent",
     "CONFIG_FILE_STALE": "The config file changed on disk since you loaded it. Reload and retry.",
@@ -2835,8 +2810,6 @@
         "off": "Off",
         "masterMissing": "Master missing",
         "folderInWay": "Folder in the way",
-        "commandMissing": "Command missing",
-        "commandNotReady": "Command not ready",
         "toolOff": "Tool off",
         "secretMissing": "Secret missing",
         "sourceUnreachable": "Source unreachable",
@@ -2929,24 +2902,13 @@
       "reviewNoteCopy": "Copy a prompt that asks an agent to review this skill and suggest what to declare.",
       "emptyTitle": "Nothing required",
       "emptyBody": "This skill says it needs no commands, secrets, tools or skills.",
-      "commandsTitle": "Commands",
       "secretsTitle": "Secrets",
       "secretSet": "Set",
       "secretMissing": "secret {{name}} is not set",
       "openSecrets": "Open Secrets",
-      "loadFailed": "Couldn't check the commands this skill requires",
-      "found": "Found",
-      "unknown": "Not checked yet",
-      "state": {
-        "missing": "Not installed",
-        "ready": "Found"
-      },
-      "commandsIntro": "Command-line tools the skill runs, declared in SKILL.md under <code>requires: commands</code>.",
       "secretsIntro": "Coffer secrets the skill reads, declared in SKILL.md under <code>requires: secrets</code>. Only names are shown.",
       "toolsIntro": "MCP servers and custom tools the skill calls, declared in SKILL.md under <code>tools:</code>.",
       "skillsIntro": "Other skills this one loads, declared in SKILL.md under <code>metadata.requires</code>.",
-      "checkedAgo": "Checked on this Mac {{when}}.",
-      "viewInClis": "View in CLIs",
       "viewInSecrets": "View in Secrets",
       "viewInSkills": "View in Skills",
       "viewInTools": {
@@ -3000,7 +2962,6 @@
     "row": {
       "masterMissing": "Master missing",
       "folderInWay": "Folder in the way in {{agent}}",
-      "needsMissing": "Needs {{command}} · not installed",
       "needsSecret": "Needs secret {{name}} · not set",
       "needsTool": "Needs {{name}} · {{state}}",
       "sourceUnreachable": "Git source unreachable",
@@ -3039,8 +3000,6 @@
       "masterTitle": "The master folder is gone",
       "folderTitle": "Coffer left {{agent}}'s folder alone — it needs you",
       "folderBody": "Coffer found a folder at {{path}} where {{name}}'s link should be. Compare the two and choose which one to keep.",
-      "requiresMissingPart_one": "{{commands}} isn’t installed",
-      "requiresMissingPart_other": "{{commands}} aren’t installed",
       "secretsTitle_one": "{{count}} secret this skill needs is not set",
       "secretsTitle_other": "{{count}} secrets this skill needs are not set",
       "unreachableTitle": "Can’t reach {{repo}}",
@@ -3051,7 +3010,6 @@
       "defaultBranch": "The default branch",
       "repoTop": "the repository",
       "masterBody": "{{path}} was removed outside Coffer. Its reach is still here; an agent can look for a copy to put back.",
-      "requiresBody": "{{name}} is still delivered, but its steps stop at the first call to a command that isn’t ready. Hand the install to an agent, then check again.",
       "tool": {
         "off": "{{tool}} is off, so {{name}} can’t call it",
         "failing": "{{tool}} is failing, so {{name}} can’t rely on it"
@@ -4621,7 +4579,6 @@
       "memory": "Memory",
       "sync": "Sync",
       "reconcile": "Agent config",
-      "cli": "CLI",
       "custom_tool": "Custom tool",
       "other": "Other",
       "scheduled_task": "Scheduled task"
@@ -4634,7 +4591,6 @@
       "reconcile": "The agent-config check",
       "secret": "Secret approval",
       "vault": "The vault check",
-      "cli": "Command-line tools",
       "skill": "Skills",
       "knowledge": "Knowledge",
       "provider": "Model providers",
@@ -4728,17 +4684,6 @@
         "unit_other": "groups",
         "calls": "{{calls}} requests · {{errors}} errors in the last 24 h",
         "none": "No tool groups yet"
-      },
-      "clis": {
-        "ok": "All ready",
-        "missing_one": "{{count}} missing",
-        "missing_other": "{{count}} missing",
-        "unit_one": "CLI",
-        "unit_other": "CLIs",
-        "neededBy_one": "Needed by {{count}} skill · {{names}}",
-        "neededBy_other": "Needed by {{count}} skills · {{names}}",
-        "listed": "{{names}}",
-        "none": "No command-line tools yet"
       },
       "secrets": {
         "ok": "All in use",
@@ -5220,128 +5165,6 @@
       "source": "From"
     }
   },
-  "clis": {
-    "subtitle": "Command-line tools your skills and MCP servers need. Coffer checks them; an agent installs them.",
-    "title": "CLIs",
-    "addTool": "Add CLI",
-    "check": "Check",
-    "checkHint": "Look every tool up on PATH again",
-    "checking": "Checking…",
-    "status": {
-      "missing": "Not found",
-      "ready": "Ready"
-    },
-    "search": "Filter CLIs",
-    "notOnPath": "Not on PATH",
-    "skillCount_one": "{{count}} skill",
-    "skillCount_other": "{{count}} skills",
-    "warnings": {
-      "line_one": "{{count}} <code>requires:</code> entry in a skill couldn’t be read",
-      "line_other": "{{count}} <code>requires:</code> entries in skills couldn’t be read",
-      "view": "View"
-    },
-    "empty": {
-      "title": "No command-line tools yet",
-      "description": "They show up here when a skill lists them under <code>requires:</code> in its SKILL.md, or when an MCP server starts with one. You can also add one by hand.",
-      "docs": "How requires: works",
-      "docsUrl": "https://wyx-sg.github.io/Coffer/guides/clis#declare-what-a-skill-needs"
-    },
-    "detail": {
-      "notFound": "Couldn't open this command",
-      "sections": {
-        "machine": "On this machine",
-        "neededBy": "Needed by"
-      },
-      "machineNote": "What Coffer found when it last checked, {{when}}.",
-      "today": "today at {{time}}",
-      "onDate": "{{date}} at {{time}}",
-      "foundAt": "Found at",
-      "neededByNote": "What calls it: Coffer itself, skills and MCP servers. Open a skill or server to see why.",
-      "neededByNothing": "No skill or MCP server requires it — you added it by hand, so it stays listed until you remove it.",
-      "cols": {
-        "name": "Name",
-        "kind": "Kind",
-        "needs": "For"
-      },
-      "kind": {
-        "server": "MCP server",
-        "skill": "Skill",
-        "coffer": "Coffer"
-      },
-      "startsWith": "starts with {{launcher}}",
-      "neededBy": "needed by {{needed}}",
-      "addedByYou": "added by you"
-    },
-    "add": {
-      "title": "Add CLI",
-      "body": "Name a command, or the path to an executable.",
-      "editTitle": "Edit {{command}}",
-      "editBody": "Change what Coffer checks for this tool.",
-      "requiredBody": "A skill or MCP server needs this tool. What you change here replaces what they say; clear a field to go back to theirs.",
-      "command": "Command",
-      "commandPlaceholder": "jq, or /opt/tools/bin/jq",
-      "fixed": "Fixed — Coffer finds the tool by it.",
-      "looking": "Looking…",
-      "foundAt": "Found at",
-      "notFound": "{{command}} isn’t on this machine yet. You can still add it — it shows as Not found until an agent installs it.",
-      "alreadyAdded": "{{command}} is already added.",
-      "alsoRequired": "Already listed — a skill or MCP server needs it. Adding it keeps it listed even if they stop.",
-      "titleField": "Display name",
-      "titlePlaceholder": "e.g. GitHub CLI",
-      "description": "Description",
-      "descriptionPlaceholder": "What it’s for, in a sentence",
-      "submit": "Add",
-      "addFailed": "Couldn’t add {{command}}",
-      "editFailed": "Couldn’t save {{command}}"
-    },
-    "menu": {
-      "label": "More actions for {{command}}"
-    },
-    "remove": {
-      "action": "Remove",
-      "title": "Remove {{command}}?",
-      "body": "Coffer stops checking {{command}} and drops it from this list. The tool stays installed on this machine.",
-      "bodyStays": "A skill or MCP server still needs it, so it stays listed; only the entry you added goes.",
-      "pending": "Removing…",
-      "failed": "Couldn’t remove {{command}}"
-    },
-    "banner": {
-      "body": "{{skills}} will fail at the step that calls {{command}}.",
-      "missing": "{{command}} isn’t found on this machine",
-      "skillsBody_one": "{{skills}} fails at the step that calls {{command}}.",
-      "skillsBody_other": "{{skills}} fail at the step that calls {{command}}.",
-      "serversBody": "{{servers}} can’t start.",
-      "bothBody_one": "{{servers}} can’t start, and {{skills}} fails at the step that calls {{command}}.",
-      "bothBody_other": "{{servers}} can’t start, and {{skills}} fail at the step that calls {{command}}.",
-      "hand": {
-        "missing": "Hand the install to an agent, then press Check."
-      },
-      "cofferBody": "Coffer can’t {{uses}}."
-    },
-    "list": {
-      "needsYou": "Needs you",
-      "needsAttention": "Needs attention",
-      "ready": "Ready",
-      "addedByYou": "added by you",
-      "needLine_one": "{{lead}} · {{who}} needs it",
-      "needLine_other": "{{lead}} · {{who}} need it",
-      "missingServersLine": "Not found · {{servers}} can’t start"
-    },
-    "mcpServerCount_one": "{{count}} MCP server",
-    "mcpServerCount_other": "{{count}} MCP servers",
-    "listPair": "{{servers}}, {{skills}}",
-    "neededPair": "{{servers}} and {{skills}}",
-    "withCofferList": "Coffer, {{rest}}",
-    "withCofferSentence": "Coffer and {{rest}}",
-    "cofferUse": {
-      "vault_history": "keep the vault’s history",
-      "sync": "sync the vault"
-    },
-    "cofferUseShort": {
-      "vault_history": "Vault history",
-      "sync": "Sync"
-    }
-  },
   "secretField": {
     "placeholder": "Choose a secret, or paste a new value",
     "hint": "Kept in Coffer’s Secrets; the agent’s config gets a reference, never the value.",
@@ -5809,7 +5632,6 @@
       "channel": "Channel",
       "knowledge": "Knowledge",
       "customTool": "Custom tool",
-      "cli": "CLI",
       "page": "Page",
       "secret": "Secret"
     },
@@ -6309,137 +6131,5 @@
     "added": "Added a value for {{name}}",
     "replace": "Replace",
     "keep": "Keep current key"
-  },
-  "scheduledTasks": {
-    "title": "Scheduled tasks",
-    "subtitle": "Prompts Coffer sends an agent on a schedule, each run in a new conversation of its own.",
-    "newTask": "New task",
-    "search": "Filter tasks",
-    "on": "On",
-    "off": "Off",
-    "pause": "Pause",
-    "resume": "Resume",
-    "menu": "More for {{name}}",
-    "empty": {
-      "title": "No scheduled tasks yet",
-      "body": "A task sends an agent a prompt at the time you choose, in a new conversation each time: a morning summary, a nightly check. What it does with the answer is up to the prompt."
-    },
-    "list": {
-      "none": "None yet.",
-      "noMatch": "No task matches.",
-      "pausedLine": "Paused",
-      "failedLine": "Last run failed · {{reason}}",
-      "nextLine": "{{when}} · next {{next}}"
-    },
-    "state": {
-      "running": "Running now",
-      "ready": "Scheduled",
-      "paused": "Paused",
-      "failed": "Failing",
-      "done": "Done"
-    },
-    "schedule": {
-      "onceAt": "Once, {{when}}",
-      "hourlyAt": "Every hour at :{{minute}}",
-      "dailyAt": "Every day at {{time}}",
-      "weeklyAt": "Every {{day}} at {{time}}",
-      "cron": "Cron {{expr}}",
-      "manual": "Only when run by hand"
-    },
-    "outcome": {
-      "running": "Running",
-      "skipped": "Skipped",
-      "failed": "Failed",
-      "stopped": "Stopped",
-      "done": "Done"
-    },
-    "runNow": {
-      "action": "Run now",
-      "started": "Started in a new conversation."
-    },
-    "delete": {
-      "action": "Delete",
-      "title": "Delete {{name}}?",
-      "body": "It will not run again. Its run history stays until the retention period ends.",
-      "pending": "Deleting…",
-      "failed": "Couldn’t delete {{name}}"
-    },
-    "detail": {
-      "next": "next {{next}}",
-      "what": "What it does",
-      "nextRun": "Next run",
-      "folder": "Folder",
-      "prompt": "Prompt",
-      "ownFolder": "the task’s own folder"
-    },
-    "runs": {
-      "none": "It hasn't run yet.",
-      "conversation": "Conversation:",
-      "conversationGone": "Its conversation has been removed.",
-      "started": "Started",
-      "outcome": "Outcome",
-      "trigger": "Started by",
-      "duration": "Took",
-      "conversationColumn": "Conversation",
-      "search": "Search reasons and conversations",
-      "by": {
-        "schedule": "On schedule",
-        "late": "Late (catch up)",
-        "manual": "By hand"
-      },
-      "latestOnly": "Showing the latest {{count}} runs."
-    },
-    "dialog": {
-      "title": "New scheduled task",
-      "editTitle": "Edit {{name}}",
-      "body": "At the time you pick, Coffer opens a new conversation with the agent below in the task's own folder and sends it the prompt.",
-      "name": "Name",
-      "when": "When",
-      "weekday": "Day",
-      "time": "Time",
-      "minute": "Minute",
-      "at": "Date and time",
-      "cron": "Cron expression",
-      "kind": {
-        "daily": "Every day",
-        "weekly": "Every week",
-        "hourly": "Every hour",
-        "once": "Once",
-        "cron": "Cron",
-        "manual": "Only by hand"
-      },
-      "localTime": "In this Mac's local time.",
-      "cronHint": "Five fields: minute hour day month weekday, in the timezone you name or this Mac's local time.",
-      "manualHint": "Runs only when you press Run now.",
-      "agent": "Agent",
-      "model": "Model",
-      "catchUp": "Catch up",
-      "catchUpHint": "A run missed while this Mac slept or Coffer was not running runs once, late, if it was due within the last seven days.",
-      "submit": "Create task",
-      "addFailed": "Couldn’t create the task",
-      "editFailed": "Couldn’t save the task",
-      "agentDefault": "Agent default",
-      "timezone": "Timezone",
-      "timezonePlaceholder": "This Mac's time",
-      "timezoneHint": "In the timezone you name (an IANA name such as Asia/Singapore), or this Mac's local time.",
-      "noAgent": "No agent on this Mac can run a task. The agents guide lists which ones Coffer can run.",
-      "agentDefaultNamed": "Agent default ({{model}})",
-      "editBody": "The prompt is the task's PROMPT.md: edit it on the Overview tab.",
-      "prompt": "Prompt",
-      "promptPlaceholder": "What the agent should do on every run",
-      "promptHint": "Saved as the task's PROMPT.md; edit it later on the task's Overview tab. Notifying you, writing a report, using a skill or working in another directory all go here.",
-      "folder": "Folder",
-      "folderPlaceholder": "The task's own folder",
-      "folderHint": "Where every run works. Leave empty to use the task's own folder; the prompt file stays there either way."
-    },
-    "tabs": {
-      "overview": "Overview",
-      "runs": "History"
-    },
-    "prompt": {
-      "unsaved": "Unsaved changes",
-      "revert": "Revert",
-      "edit": "Edit prompt"
-    }
   }
 }

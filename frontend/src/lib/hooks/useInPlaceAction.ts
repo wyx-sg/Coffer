@@ -13,7 +13,6 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useToast } from "@/components/ui/toast";
-import { clisApi } from "@/lib/api/clis";
 import { translateApiError } from "@/lib/api/errors";
 import { mcpServersApi } from "@/lib/api/mcpServers";
 import { providersApi } from "@/lib/api/providers";
@@ -24,7 +23,6 @@ import { inPlaceVerb } from "@/lib/overview/attention";
 async function call(item: AttentionItem): Promise<void> {
   if (item.kind === "mcp_server" && item.uid) await mcpServersApi.test(item.uid);
   else if (item.kind === "provider" && item.uid) await providersApi.check(item.uid);
-  else if (item.kind === "cli" && item.uid) await clisApi.check(item.uid);
 }
 
 /** The keys of the items whose action is running, and the function that runs one. */

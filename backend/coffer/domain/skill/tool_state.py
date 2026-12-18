@@ -54,20 +54,14 @@ class ResolvedTool:
 
 def resolve_tools(
     requirements: Sequence[ToolRequirement], states: Mapping[str, ToolState]
-) -> tuple[list[ResolvedTool], list[str]]:
-    """The declared tools Coffer knows, and a warning for each it does not."""
+) -> list[ResolvedTool]:
+    """The declared tools Coffer knows; a name no server or group has is skipped."""
     found: list[ResolvedTool] = []
-    warnings: list[str] = []
     for req in requirements:
         state = states.get(req.name)
-        if state is None:
-            warnings.append(
-                f"requires tool {req.name}: no MCP server or custom-tool group has that name; "
-                "skipped"
-            )
-        else:
+        if state is not None:
             found.append(ResolvedTool(req, state))
-    return found, warnings
+    return found
 
 
 __all__ = ["ResolvedTool", "ToolKind", "ToolState", "ToolStatus", "resolve_tools"]

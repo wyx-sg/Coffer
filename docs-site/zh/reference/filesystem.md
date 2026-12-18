@@ -48,7 +48,6 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 ├── state/mcp-preferences/<server>.json
 ├── state/settings/internal-engine.json
 ├── state/secret-notes/notes.json
-├── state/cli-tools/tools.json
 ├── knowledge/<collection>/             # README.md, its rules file, sources/
 ├── skills/<name>/                      # skill master folders
 ├── secret/<ref>.enc
@@ -64,7 +63,6 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 | `state/mcp-preferences/<server>.json` | 你在某个 MCP 服务器上关掉的工具、提示词和资源，附带该服务器的 uid。 | 你、守护进程 | 是 | 可以：该服务器上的一切都会重新打开。 |
 | `state/settings/internal-engine.json` | 语音转文字模型。不存在时用默认值。 | 你、守护进程 | 是 | 可以：设置恢复默认。 |
 | `state/secret-notes/notes.json` | 每个密钥的标签和描述（从不含值）。 | 你、守护进程 | 是 | 标签和描述会丢失，值还在。 |
-| `state/cli-tools/tools.json` | 你手动添加的命令行工具，以及你对技能所需工具的修改。 | 你、守护进程 | 是 | 可以：手动添加的工具和你的修改会丢失。 |
 | `knowledge/<collection>/` | 一个知识集：一个描述它的 `README.md`、它的规则文件（比如一个 `AGENTS.md`），以及它的规则给它的任何文件和文件夹。Coffer 不移动任何文件。整理则交给智能体按这些规则来维护。 | 你、你的智能体、守护进程 | 是 | **不能。** 这是写下来的知识。 |
 | `knowledge/<collection>/sources/` | 上传文件夹（默认 `sources/`，README 的 `uploads` 可以另指）：每次上传，转换成 Markdown；带图片或附件的上传是一个放着文件和图片的文件夹。 | 守护进程 | 是 | **不能。** 其他文件可能引用它们，它们也要显示这些图片。 |
 
@@ -82,7 +80,6 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 | `local/channel-peers.json` | 与每个消息渠道配对的身份（包括所有者），以消息渠道 uid 为键。 | 守护进程 | 从不 | 配对关系会丢失；重新配对。 |
 | `local/reach.json` | 每个资源在本机的生效范围：是否启用，对哪些智能体生效。 | 守护进程 | 从不 | 每个资源恢复为所属类型的默认生效范围。 |
 | `local/engine.json` | 本机上次修改 Coffer 设置文档（语音转文字）的时间。 | 守护进程 | 从不 | 可以。 |
-| `local/cli-paths.json` | 你用绝对路径添加的每个命令行工具在本机的位置。 | 守护进程 | 从不 | 这些工具会重新在 `PATH` 上查找。 |
 | `local/retention.json` | 每张可清理表的保留期限，以及上次清理的时间。 | 守护进程 | 从不 | 可以：使用默认值。 |
 | `local/skill-source-status.json` | 本机上次在每个从 Git 导入的技能来源处看到的情况。 | 守护进程 | 从不 | 可以：下次检查会补上。 |
 | `local/secret/` | 仅限本机的密文，比如模型代理的令牌。 | 守护进程 | 从不 | 代理令牌会重新生成；使用提供商的智能体会重新读取自己的令牌。 |

@@ -122,7 +122,8 @@ Grouped by area. Every ADR here is `Accepted` and states the live design, except
 | [`resource-framework-upfront`](resource-framework-upfront.md) | The Resource Framework Is Core Domain, Designed Before the Second Kind |
 | [`command-line-parity-with-the-web-ui`](command-line-parity-with-the-web-ui.md) | Every Web UI and Desktop Operation Has a `coffer` Command Over the Same Route |
 | [`cli-request-wait-budgets`](cli-request-wait-budgets.md) | Each CLI Command Waits as Long as Its Route Needs, and Says Why an Answer Did Not Come |
-| [`agents-check-cli-logins-themselves`](agents-check-cli-logins-themselves.md) | Agents Check CLI Versions and Logins Themselves; Coffer Only Looks Commands Up |
+| [`coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list`](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md) | Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List |
+| [`agents-check-cli-logins-themselves`](agents-check-cli-logins-themselves.md) | Superseded: Agents Check CLI Versions and Logins Themselves; Coffer Only Looks Commands Up |
 | [`kind-plugin-contract`](kind-plugin-contract.md) | A Kind Plugs In as One Frozen Record of Optional Hooks: Validators Before the Write, Reactions After |
 | [`identity-is-the-uid-inside-the-file`](identity-is-the-uid-inside-the-file.md) | A Resource's Identity Is the `uid` Inside Its File; Path and Name Are Location and Label |
 | [`names-visible-to-agents-are-fixed`](names-visible-to-agents-are-fixed.md) | Names Visible to Agents Are Fixed |
@@ -241,9 +242,9 @@ Grouped by area. Every ADR here is `Accepted` and states the live design, except
 | [`a-reply-names-its-files-and-they-follow-it`](a-reply-names-its-files-and-they-follow-it.md) | A Channel Reply Names Its Files, and the Files Follow It |
 | [`chat-attachment-uploads`](chat-attachment-uploads.md) | The Chat Page Uploads a File First and Sends Its Id, Into a Sibling Media Directory |
 | [`seatalk-websocket-inbound`](seatalk-websocket-inbound.md) | SeaTalk Inbound Is One Outbound WebSocket, Through an Operator-Supplied SDK |
-| [`automation-is-a-scheduled-prompt`](automation-is-a-scheduled-prompt.md) | A Scheduled Task Is a Prompt on a Schedule, Each Run a Conversation of Its Own |
-| [`a-scheduled-task-s-prompt-is-a-file-in-its-own-folder`](a-scheduled-task-s-prompt-is-a-file-in-its-own-folder.md) | A Scheduled Task's Prompt Is a File in the Task's Own Folder |
-| [`a-missed-run-is-caught-up-within-seven-days`](a-missed-run-is-caught-up-within-seven-days.md) | A Scheduled Task's Slots Are Counted From an Anchor, and a Missed Run Is Caught Up Within Seven Days |
+| [`automation-is-a-scheduled-prompt`](automation-is-a-scheduled-prompt.md) | Superseded: A Scheduled Task Is a Prompt on a Schedule, Each Run a Conversation of Its Own |
+| [`a-scheduled-task-s-prompt-is-a-file-in-its-own-folder`](a-scheduled-task-s-prompt-is-a-file-in-its-own-folder.md) | Superseded: A Scheduled Task's Prompt Is a File in the Task's Own Folder |
+| [`a-missed-run-is-caught-up-within-seven-days`](a-missed-run-is-caught-up-within-seven-days.md) | Superseded: A Scheduled Task's Slots Are Counted From an Anchor, and a Missed Run Is Caught Up Within Seven Days |
 | [`telegram-long-polling`](telegram-long-polling.md) | Telegram Inbound Is a Long Poll That Commits the Offset After Dispatch |
 
 ### Skills, knowledge & memory

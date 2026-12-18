@@ -11,7 +11,6 @@ export function gitSkill(status: Partial<SkillSourceStatus> | null = {}): SkillO
     enabled: true,
     scope: null,
     bindings: [],
-    requires: [],
     requires_declared: true,
     requires_secrets: [],
     requires_tools: [],

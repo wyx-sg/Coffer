@@ -528,10 +528,9 @@ One name per surface everywhere (spec web-ui "Call a surface by one name everywh
 | --- | --- | --- | --- |
 | Overview | 总览 | Custom tools | 自定义工具 |
 | Agents (group, entry) | 智能体 | Skills | 技能 |
-| Model providers | 模型提供商 | CLIs | 命令行工具 |
-| Run (group) | 运行 | Context (group) | 上下文 |
-| Conversations | 对话 | Knowledge | 知识 |
-| Channels | 消息渠道 | | |
+| Model providers | 模型提供商 | Run (group) | 运行 |
+| Conversations | 对话 | Context (group) | 上下文 |
+| Knowledge | 知识 | Channels | 消息渠道 |
 | Capabilities (group) | 能力 | System (group) | 系统 |
 | MCP servers | MCP 服务器 | Secrets | 密钥 |
 | Activity | 活动 | Usage (a tab of Model providers, not an entry) | 用量 |

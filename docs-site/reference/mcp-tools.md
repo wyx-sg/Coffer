@@ -166,8 +166,8 @@ with `isError: true` and a message saying which.
 
 Sends the owner a message on their phone, in their direct chat with a
 [channel](/guides/channels#notifications), then any files after it. It is for an agent that is
-**not** answering a chat message: one working in a terminal, or in the agent's own scheduled
-task, that wants to say it is done. A turn that came from a chat replies on its own. It never
+**not** answering a chat message: one working in a terminal, or in the agent's own
+automation, that wants to say it is done. A turn that came from a chat replies on its own. It never
 posts to a group. It is offered in every session, not only inside a turn Coffer runs.
 
 ### Input {#input-3}

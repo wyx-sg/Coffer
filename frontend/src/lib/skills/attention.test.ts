@@ -5,7 +5,6 @@
 import { describe, expect, test } from "vitest";
 
 import { acceptance } from "@/test/acceptance";
-import { cli, JQ_MISSING, UV_READY } from "@/test/cliFixtures";
 import { BUILTIN_SKILL, makeSkill } from "@/test/skillsPageKit";
 import {
   skillAttention,
@@ -32,7 +31,7 @@ describe("skillAttention", () => {
         { ...GITHUB_OFF, uid: "t-2", name: "linear", status: "healthy" },
       ],
     });
-    const items = skillAttention(skill, [], undefined);
+    const items = skillAttention(skill, undefined);
     expect(items).toEqual([{ kind: "toolOff", tools: [GITHUB_OFF] }]);
   });
 
@@ -47,20 +46,19 @@ describe("skillAttention", () => {
     const skill = makeSkill({
       requires_tools: [grafana, { ...grafana, uid: "t-4", name: "jira", missing_agent_names: [] }],
     });
-    const items = skillAttention(skill, [], undefined);
+    const items = skillAttention(skill, undefined);
     expect(items).toEqual([{ kind: "toolNotShared", tools: [grafana] }]);
     expect(skillStatus(skill, items)).toBe("toolNotShared");
   });
 
-  test("most urgent first: master gone, then commands, then tools, then secrets", () => {
+  test("most urgent first: master gone, then tools, then secrets", () => {
     const skill = makeSkill({
       master_missing: true,
-      requires: [{ command: "jq" }],
       requires_tools: [GITHUB_OFF],
       requires_secrets: [{ name: "TOKEN", is_set: false }],
     });
-    const kinds = skillAttention(skill, [JQ_MISSING], undefined).map((i) => i.kind);
-    expect(kinds).toEqual(["masterMissing", "requires", "toolOff", "secrets"]);
+    const kinds = skillAttention(skill, undefined).map((i) => i.kind);
+    expect(kinds).toEqual(["masterMissing", "toolOff", "secrets"]);
   });
 });
 
@@ -83,20 +81,16 @@ acceptance(
         dep({ name: "agents-own", uid: null, found: false, delivered_to_same_agents: false }),
       ],
     });
-    const items = skillAttention(skill, [], undefined);
+    const items = skillAttention(skill, undefined);
     expect(items.map((i) => i.kind)).toEqual(["skillNotShared"]);
     expect(items[0]).toMatchObject({ skills: [{ name: "pdf", missing_agent_names: ["codex"] }] });
     expect(skillStatus(skill, items)).toBe("skillNotShared");
-    expect(skillProblems(skill, [], undefined)).toHaveLength(1);
+    expect(skillProblems(skill, undefined)).toHaveLength(1);
   },
 );
 
 describe("problems and the count", () => {
-  const clean = makeSkill({
-    uid: "a",
-    name: "clean",
-    requires: [{ command: "uv" }],
-  });
+  const clean = makeSkill({ uid: "a", name: "clean" });
   const toolOff = makeSkill({ uid: "b", name: "tool-off", requires_tools: [GITHUB_OFF] });
   const updating = makeSkill({
     uid: "c",
@@ -114,27 +108,18 @@ describe("problems and the count", () => {
   });
 
   test("a waiting update is not a problem", () => {
-    expect(skillAttention(updating, [], undefined)).toHaveLength(1);
-    expect(skillProblems(updating, [], undefined)).toEqual([]);
+    expect(skillAttention(updating, undefined)).toHaveLength(1);
+    expect(skillProblems(updating, undefined)).toEqual([]);
   });
 
   test("the built-in skill never needs attention", () => {
     const builtin = { ...BUILTIN_SKILL, master_missing: true };
-    expect(skillProblems(builtin, [], undefined)).toEqual([]);
+    expect(skillProblems(builtin, undefined)).toEqual([]);
   });
 
   test("skillsNeedingAttention lists the skills with a problem — the library group", () => {
-    const missing = makeSkill({
-      uid: "d",
-      name: "needs-jq",
-      requires: [{ command: "jq" }],
-    });
-    const found = skillsNeedingAttention(
-      [clean, toolOff, updating, missing, BUILTIN_SKILL],
-      [UV_READY, JQ_MISSING, cli({ command: "gh" })],
-      undefined,
-    );
-    expect(found.map((s) => s.name)).toEqual(["tool-off", "needs-jq"]);
+    const found = skillsNeedingAttention([clean, toolOff, updating, BUILTIN_SKILL], undefined);
+    expect(found.map((s) => s.name)).toEqual(["tool-off"]);
   });
 });
 
@@ -143,11 +128,9 @@ describe("skillStatus", () => {
     expect(skillStatus(makeSkill(), [])).toBe("inUse");
     expect(skillStatus(makeSkill({ enabled: false }), [])).toBe("off");
     const tool = makeSkill({ requires_tools: [GITHUB_OFF] });
-    expect(skillStatus(tool, skillAttention(tool, [], undefined))).toBe("toolOff");
+    expect(skillStatus(tool, skillAttention(tool, undefined))).toBe("toolOff");
     const gone = makeSkill({ master_missing: true });
-    expect(skillStatus(gone, skillAttention(gone, [], undefined))).toBe("masterMissing");
-    const jq = makeSkill({ requires: [{ command: "jq" }] });
-    expect(skillStatus(jq, skillAttention(jq, [JQ_MISSING], undefined))).toBe("commandMissing");
+    expect(skillStatus(gone, skillAttention(gone, undefined))).toBe("masterMissing");
   });
 });
 

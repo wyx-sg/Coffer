@@ -1,7 +1,7 @@
 // src/components/ListPaneStates.tsx — the states a split-view list pane and its right pane show instead of rows.
 //
 // Boards 1.1.13 (loading), 1.1.14 (load failed) and 1.1.15 (filter matched
-// nothing), one pattern for every list page — MCP servers, Skills, CLIs,
+// nothing), one pattern for every list page — MCP servers, Skills,
 // Channels, Custom tools, Model providers, Knowledge:
 //   - ListLoadingRows: seven two-line, 52px skeleton rows (title bar, subtitle
 //     bar, a pill) so the list keeps the shape of the rows it is about to show.
@@ -30,9 +30,7 @@ const DAEMON_LOG_PATH = "/activity?tab=daemon";
 export type ListKind =
   | "mcp"
   | "skills"
-  | "clis"
   | "channels"
-  | "scheduledTasks"
   | "customTools"
   | "providers"
   | "knowledge"

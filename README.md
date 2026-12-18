@@ -29,7 +29,7 @@ flowchart TB
     API["Loopback HTTP API (Host + Origin + Token Guard)"]
     REC["Level-Triggered Reconciler"]
     GW["Tiered MCP Gateway + BM25 Search (/mcp)"]
-    TURN["Turn Orchestrator + Scheduled Tasks"]
+    TURN["Turn Orchestrator"]
     SEC["Secret Boundary (Fernet + Keychain)"]
     STORE[("Git Vault + SQLite runs.db")]
   end
@@ -63,7 +63,7 @@ flowchart TB
 
 Coffer registers six coding agent types. Each product's CLI and IDE/desktop forms share one configuration directory, so one registered agent covers both. Every capability follows from per-agent descriptor facets — surfaces omit features an agent lacks rather than showing disabled controls:
 
-| Agent | Default config dir | MCP gateway & skills | Model provider proxy | Chat, channels & scheduled turns | Session listing |
+| Agent | Default config dir | MCP gateway & skills | Model provider proxy | Chat and channels | Session listing |
 | --- | --- | --- | --- | --- | --- |
 | **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓ (Anthropic wire + tier pins) | ✓ (Claude Agent SDK) | ✓ (list, resume, rename, delete) |
 | **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓ (Responses wire + model catalog) | ✓ (`codex app-server` JSON-RPC) | ✓ (list, resume, rename, delete) |
@@ -83,7 +83,7 @@ Coffer registers six coding agent types. Each product's CLI and IDE/desktop form
 - **Zero-Translation Local Model Proxy**: Runs as an attested sibling process on `127.0.0.1:38471` that survives `coffer-daemon` restarts and upgrades without dropping live SSE model streams. Relays Anthropic Messages and OpenAI Responses traffic byte for byte without protocol translation — keeping `anthropic-beta` headers, prompt caching, and thinking signatures intact — while isolating upstream API keys in proxy memory (agents hold per-agent local proxy tokens only) and metering streaming TTFT, disjoint 5m/1h prompt-cache writes & cache reads, reasoning tokens, and cost on a side-copy spooled into `runs.db`.
 - **Prompt-Injection Secret Boundary**: Treats a prompt-injected same-user coding agent with shell access as the primary adversary. Secrets live at rest solely as Fernet ciphertext (`~/.coffer/vault/secret/<ref>.enc`) under a master key kept in a Team-ID-scoped macOS Keychain access group; configs, logs, audit rows, and sync commits hold opaque refs only. No REST route, CLI command, or MCP tool ever returns secret plaintext or the master key, and binding an existing secret to any new command, URL, header slot, or `coffer run` local-process grant requires human presence in the desktop app (`LocalAuthentication` / Touch ID with zero reuse window, mutual HMAC attestation, HMAC-sealed boundary state, and zero cross-origin redirect following).
 - **Plain-File Knowledge & Git Vault Sync**: Zero vector databases, chunking pipelines, or opaque indexes (an `import-linter` contract bans embedding libraries from the codebase). Knowledge collections are plain Markdown folders catalogued via progressive disclosure in the auto-rendered `coffer-guide` skill so agents pull files on demand with native `Read` and `Grep`. `~/.coffer/vault` is a Git repository where every write is a validated commit naming its writer, with optional pre-snapshotted three-way Git merge sync across machines you own.
-- **Multi-Channel Turn Runtime & Scheduled Tasks**: Drive local coding agents from Telegram (outbound long-polling) or SeaTalk (isolated `coffer-seatalk-bridge` outbound WebSocket process carrying no Keychain entitlement) with zero inbound ports. Enforces single-use 8-character owner pairing, per-conversation FIFO turn queuing, burst coalescing, a `300 s` idle watchdog with sub-agent progress keepalives, and one-click session resume in your preferred terminal. Scheduled tasks (`PROMPT.md` on cron, interval, or one-off schedules with 7-day missed-slot catch-up) execute through the same turn orchestrator.
+- **Multi-Channel Turn Runtime**: Drive local coding agents from Telegram (outbound long-polling) or SeaTalk (isolated `coffer-seatalk-bridge` outbound WebSocket process carrying no Keychain entitlement) with zero inbound ports. Enforces single-use 8-character owner pairing, per-conversation FIFO turn queuing, burst coalescing, a `300 s` idle watchdog with sub-agent progress keepalives, and one-click session resume in your preferred terminal.
 - **Spec-Driven Quality Gates & Safe Reconciliation**: Built under [OpenSpec](https://github.com/Fission-AI/OpenSpec) (`26` capability specs, `2,069+` acceptance-tested scenarios audited 1:1 against test markers), `140+` Architecture Decision Records (`docs/decisions/`), generated `Pydantic → OpenAPI → TypeScript` wire contracts (zero hand-written wire types), and `20` enforced `import-linter` architectural contracts across `surfaces → application → domain`. A level-triggered reconciler converges every external agent config file Coffer writes using compare-and-swap fingerprints (`CONFIG_FILE_STALE`), comment-preserving `tomlkit` edits, and timestamped backups under `~/.coffer/config-backups/`.
 
 ## Architecture & documentation

@@ -64,10 +64,6 @@ const PAGES: Record<string, { list: string; detail?: (a: Address) => string | nu
   mcp_server: { list: "/mcp-servers", detail: (a) => `/mcp-servers/${encode(a.title)}` },
   skill: { list: "/skills", detail: (a) => `/skills/${encode(a.title)}` },
   channel: { list: "/channels", detail: (a) => `/channels/${encode(a.uid)}` },
-  scheduled_task: {
-    list: "/scheduled-tasks",
-    detail: (a) => `/scheduled-tasks/${encode(a.uid)}`,
-  },
   provider: { list: "/model-providers", detail: (a) => `/model-providers/${encode(a.uid)}` },
   knowledge: { list: "/knowledge", detail: (a) => `/knowledge/${encode(a.uid)}` },
   sync: { list: "/sync" },
@@ -75,8 +71,6 @@ const PAGES: Record<string, { list: string; detail?: (a: Address) => string | nu
   secret: { list: "/settings/security" },
   // A target the reconciler could not check is written up in the daemon log.
   reconcile: { list: "/activity?tab=daemon" },
-  // A command a skill requires is addressed by the command itself.
-  cli: { list: "/clis", detail: (a) => `/clis/${encode(a.uid)}` },
 };
 
 /** The secret signals about the Secrets page's own banners (not the approval switch, which lives
@@ -186,13 +180,13 @@ export function actionIcon(verb: string): LucideIcon | undefined {
 
 /** The actions that run where the row is. An action runs in place only when
  *  it is a non-GET call into Coffer's own state that needs no preview: testing
- *  an MCP server again (`test`, POST), probing a command again (`check`, POST
- *  on a CLI) and checking a model provider's endpoint again (`check`, POST). Every other verb opens its page — `connect` and `repair`
+ *  an MCP server again (`test`, POST) and checking a model provider's endpoint
+ *  again (`check`, POST). Every other verb opens its page — `connect` and `repair`
  *  write into an agent's own files, whose preview lives there; `set_secret`
  *  and `replace_key` need the value typed; `turn_on` changes a security setting the person
  *  should see; `review`, `run` and a GET `check` only read. Keyed by kind and
  *  verb, so the call itself goes through the typed client (useInPlaceAction). */
-const IN_PLACE = new Set(["mcp_server:test", "cli:check", "provider:check"]);
+const IN_PLACE = new Set(["mcp_server:test", "provider:check"]);
 
 /** The item's in-place verb (`test` or `check`), or null when its action opens a page. */
 export function inPlaceVerb(item: AttentionItem): "test" | "check" | null {

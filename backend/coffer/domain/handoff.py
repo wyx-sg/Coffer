@@ -2,8 +2,8 @@
 
 Coffer is AI-native: a chore that depends on the machine — installing a tool,
 setting something up, troubleshooting — is not run by the daemon but written
-up as a prompt the person gives to their agent (spec skill-manager "Hand a
-required command to an agent with a prompt"). Each feature supplies only its
+up as a prompt the person gives to their agent (spec web-ui "Hand a
+machine-dependent problem to an agent with one split button"). Each feature supplies only its
 facts; this module owns the shape and the rules every hand-off carries, so the
 prompts read alike wherever they come from.
 

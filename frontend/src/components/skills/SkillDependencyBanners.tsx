@@ -9,14 +9,11 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
-import { AgentHandoff } from "@/components/handoff/AgentHandoff";
 import { SkillBannerFrame } from "@/components/skills/SkillBannerFrame";
 import { Button } from "@/components/ui/button";
 import { agentTypeLabel } from "@/lib/agents/display";
 import type { SkillOut } from "@/lib/api/skills";
-import { useClis } from "@/lib/hooks/useClis";
 import type { SkillAttention } from "@/lib/skills/attention";
-import { joinNames } from "@/lib/skills/names";
 import { toolHref } from "@/lib/skills/toolLinks";
 
 interface Props {
@@ -24,45 +21,11 @@ interface Props {
   items: SkillAttention[];
 }
 
-function CommandsBanner({
-  skill,
-  item,
-}: {
-  skill: SkillOut;
-  item: Extract<SkillAttention, { kind: "requires" }>;
-}) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language;
-  const clis = useClis().data?.items ?? [];
-  const title = t("skills.banner.requiresMissingPart", {
-    count: item.missing.length,
-    commands: joinNames(item.missing, lang),
-  });
-  // One hand-off for every command that needs the person, as the daemon wrote them.
-  const wanted = new Set(item.missing);
-  const prompt = clis
-    .filter((c) => wanted.has(c.command) && c.handoff)
-    .map((c) => c.handoff?.prompt)
-    .join("\n\n");
-  return (
-    <SkillBannerFrame
-      tone="warning"
-      testId="skill-banner-requires"
-      title={title}
-      actions={prompt ? <AgentHandoff prompt={prompt} size="sm" /> : null}
-    >
-      {t("skills.banner.requiresBody", { name: skill.name })}
-    </SkillBannerFrame>
-  );
-}
-
 export function SkillDependencyBanners({ skill, items }: Props) {
   const { t } = useTranslation();
   return (
     <>
       {items.map((item) => {
-        if (item.kind === "requires")
-          return <CommandsBanner key="requires" skill={skill} item={item} />;
         if (item.kind === "toolOff") {
           return item.tools.map((tool) => (
             <SkillBannerFrame

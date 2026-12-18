@@ -67,7 +67,6 @@ Which class a resource belongs to is declared by its kind, with a per-row refine
 ├── state/mcp-preferences/<server>.json the capabilities you switched off
 ├── state/settings/internal-engine.json speech-to-text model setting (absent = defaults)
 ├── state/secret-notes/notes.json       each secret's label and description
-├── state/cli-tools/tools.json          the command-line tools you added by hand, and your edits to required ones
 ├── knowledge/<collection>/…            Markdown documents and the pictures kept with uploads
 ├── skills/<name>/…                     skill master folders
 ├── secret/<ref>.enc                    Fernet ciphertext, one file per secret

@@ -19,7 +19,6 @@ type AreaId =
   | "knowledge"
   | "sync"
   | "customTools"
-  | "clis"
   | "secrets"
   | "usage";
 
@@ -47,7 +46,6 @@ export const AREAS: readonly Area[] = [
   { id: "channels", to: "/channels", kinds: ["channel"] },
   { id: "sync", to: "/sync", kinds: ["sync"] },
   { id: "customTools", to: "/custom-tools", kinds: ["custom_tool"] },
-  { id: "clis", to: "/clis", kinds: ["cli"] },
   { id: "secrets", to: "/secrets", kinds: [] },
   {
     id: "usage",
@@ -65,12 +63,6 @@ export const CONNECT_REASONS: ReadonlySet<string> = new Set([
   "agent_not_connected",
   "agent_partial",
 ]);
-
-/** The warning word a CLI tile uses when every item has the same reason; mixed
- *  reasons read the generic "need attention". */
-const CLI_REASON_WORDS: Record<string, string> = {
-  cli_missing: "missing",
-};
 
 /** @ui-only An area's problems as the attention list reports them. */
 export interface AreaProblems {
@@ -130,13 +122,9 @@ export function deliveredAgentCount(
   return new Set(skills.flatMap((s) => s.bindings.map((b) => b.agent_uid))).size;
 }
 
-/** The i18n key of an area's warning word: its own, a reason-specific one for CLIs, or the generic. */
-function warnKey(area: Area, items: readonly AttentionItem[]): string {
-  if (area.id !== "clis") return `overview.health.${area.id}.warn`;
-  const codes = new Set(items.filter((i) => area.kinds.includes(i.kind)).map((i) => i.reason_code));
-  const [only] = codes;
-  const word = codes.size === 1 && only ? CLI_REASON_WORDS[only] : undefined;
-  return word ? `overview.health.clis.${word}` : "overview.health.attention";
+/** The i18n key of an area's warning word. */
+function warnKey(area: Area): string {
+  return `overview.health.${area.id}.warn`;
 }
 
 /** The tile's status word from the attention items of its kinds; none while unknown or empty. */
@@ -156,7 +144,7 @@ export function tileStatus(
     return { tone: "err", text: t("overview.health.failing", { count: status.count }) };
   }
   if (status.tone === "warn") {
-    return { tone: "warn", text: t(warnKey(area, scoped), { count: status.count }) };
+    return { tone: "warn", text: t(warnKey(area), { count: status.count }) };
   }
   return { tone: "ok", text: t(`overview.health.${area.id}.ok`) };
 }

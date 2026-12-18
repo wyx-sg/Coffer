@@ -46,7 +46,7 @@ threads appending at once rarely conflict:
 
 - **Added:** 2026-11-19, from the thread "调研 Coffer 支持 Antigravity 的可行性"
 - **What:** a driver over Google's `google-antigravity` Python SDK, so
-  Antigravity can answer in Coffer chat, channels and scheduled tasks.
+  Antigravity can answer in Coffer chat and channels.
 - **Why later:** Google does not support wrapping `agy` in third-party tools on
   a personal plan; the SDK is the route it names, but it needs a Gemini API key
   or Vertex (billed separately) and reads no `~/.gemini/config`. Nobody needs

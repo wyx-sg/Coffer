@@ -11,12 +11,7 @@ from __future__ import annotations
 
 from coffer.application.channel.attention import ChannelAttentionSource
 from coffer.application.sync.attention import SyncAttentionSource
-from coffer.domain.features import (
-    EXPERIMENTAL_FEATURES,
-    KNOWLEDGE,
-    SCHEDULED_TASKS,
-    feature_keys,
-)
+from coffer.domain.features import EXPERIMENTAL_FEATURES, KNOWLEDGE, feature_keys
 
 # --- channels --------------------------------------------------------------
 
@@ -41,4 +36,4 @@ def test_every_registered_feature_owns_a_surface() -> None:
     """A feature with neither a route prefix nor a kind would close nothing."""
     for feature in EXPERIMENTAL_FEATURES:
         assert feature.route_prefixes, feature.key
-    assert feature_keys() == (KNOWLEDGE, SCHEDULED_TASKS)
+    assert feature_keys() == (KNOWLEDGE,)

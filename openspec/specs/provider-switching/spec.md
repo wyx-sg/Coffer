@@ -991,8 +991,8 @@ call tools, where the runtime says. Detection MUST be read-only — nothing is p
 downloaded — and MUST refuse a non-loopback URL as 422. A runtime below the minimum version for a
 wire (Ollama 0.14.0 for Messages and 0.13.4 for Responses, LM Studio 0.4.1 and 0.3.29, vLLM 0.11.1
 and 0.10.0) is not reported as serving it. When nothing answers, the response MUST carry
-`handoff`, a prompt the daemon writes (see [skill-manager](../skill-manager/spec.md) "Hand a
-required command to an agent with a prompt" for the shape every hand-off takes) asking the
+`handoff`, a prompt the daemon writes (see [web-ui](../web-ui/spec.md) "Hand a
+machine-dependent problem to an agent with one split button" for the shape every hand-off takes) asking the
 person's agent to set a runtime up on this machine — naming the machine's OS, architecture and,
 where it is known, its memory; the runtimes detection probes with their default ports; the
 versions from which Ollama and LM Studio serve both wires; that an agent needs a tool-calling

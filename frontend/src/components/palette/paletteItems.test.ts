@@ -75,12 +75,6 @@ describe("objectItem", () => {
     expect(objectPath("agent", o("a"))).toBe("/agents/a");
     expect(objectPath("agent", { ...o("a"), type: "claude_code" })).toBe("/agents/claude_code");
   });
-
-  test("a CLI opens its page by its command, ", () => {
-    const item = objectItem("cli", { uid: "gh", name: "gh" });
-    expect(item.target).toEqual({ type: "route", to: "/clis/gh" });
-    expect(item.haystack).toEqual(["gh"]);
-  });
 });
 
 describe("searchGroups", () => {

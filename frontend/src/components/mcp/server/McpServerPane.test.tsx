@@ -432,7 +432,7 @@ describe("McpServerPane", () => {
       expect(screen.queryByText("Reach is set on this Mac only")).toBeNull();
       expect(screen.queryByTestId("mcp-callout-tiering")).toBeNull();
       expect(await screen.findByText("Found")).toBeInTheDocument();
-      expect(screen.getByText("View in CLIs")).toHaveAttribute("href", "/clis/npx");
+      expect(screen.queryByRole("link", { name: /CLI/ })).toBeNull();
       expect(screen.getByText("Missing")).toBeInTheDocument();
       // A secret row names the secret, not the header that carries it.
       expect(screen.getByText("Authorization")).toBeInTheDocument();

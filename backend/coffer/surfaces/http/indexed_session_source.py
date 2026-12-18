@@ -3,7 +3,7 @@ sessions tab shows for OpenCode, DeepSeek Harness or Cursor when the agent's own
 store cannot be read (spec agent-registry "List the sessions an agent keeps in
 its own store"; ``FallbackSessionSource``).
 
-Every conversation a channel or scheduled task ran on the agent is listed with
+Every conversation a channel ran on the agent is listed with
 the session id the agent named. Renaming and deleting here change nothing of
 the agent's; the service retitles or forgets Coffer's row.
 

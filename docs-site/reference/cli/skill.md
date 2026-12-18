@@ -18,7 +18,6 @@ This page matches what `coffer skill --help` prints. Add `--help` to any command
 
 | Command | What it does |
 | --- | --- |
-| [`skill update`](#skill-update) | Change a skill. |
 | [`skill enable`](#skill-enable) | Switch a skill on. |
 | [`skill disable`](#skill-disable) | Switch a skill off. |
 | [`skill reach`](#skill-reach) | Set the agents a skill reaches: --agent for each one (the whole list), or --all. |
@@ -48,25 +47,6 @@ This page matches what `coffer skill --help` prints. Add `--help` to any command
 | [`skill update-check`](#skill-update-check) | How often skills' sources are checked for updates. |
 | [`skill update-check show`](#skill-update-check-show) | How often skills' sources are checked. |
 | [`skill update-check set`](#skill-update-check-set) | Set how often skills' sources are checked. |
-
-## skill update
-
-Change a skill. Body: name, description, config.
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer skill update [OPTIONS] UID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The skill's name or uid |
-| `--data, -d` <span class="cli-chip">option</span> | text |  | Request body: JSON text, @path to read a file, or - to read stdin. |
-| `--set` <span class="cli-chip">option</span> | text (repeatable) |  | Set one body field: key=value (dotted keys nest; the value is JSON when it parses). |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
 
 ## skill enable
 

@@ -83,7 +83,11 @@ _SKIP_FILES = {"package-lock.json"}
 _MEMORY = "nothing: each agent keeps its own memory; notes to share go in a knowledge collection"
 REMOVED: tuple[tuple[str, str], ...] = (
     ("coffer tool", "coffer custom-tool"),
-    ("coffer cli install", "the hand-off prompt on the CLIs page (coffer cli add registers one)"),
+    (
+        "coffer cli",
+        "nothing: Coffer keeps no command-line tool list; agents check commands themselves",
+    ),
+    ("coffer task", "nothing: Coffer runs no prompts on a schedule"),
     (
         "coffer drift",
         "nothing: the reconciler repairs drift; what needs a person is coffer attention list",

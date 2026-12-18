@@ -27,7 +27,6 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 <LinkList>
 
 - [技能](/zh/guides/skills) 导入技能库并投递出去。
-- [命令行工具](/zh/guides/clis) 找出缺失的命令行工具，把修复交给你的智能体。
 - [编写技能库](/zh/guides/writing-skill-libraries) 组织能在智能体之间通用的技能。
 - [知识](/zh/guides/knowledge) 每个智能体都能读写的 Markdown。
 
@@ -41,7 +40,6 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 - [消息渠道](/zh/guides/channels) 在 Telegram 或 SeaTalk 里和智能体对话。
 - [Telegram](/zh/guides/channels-telegram) 配对一个 Telegram 机器人。
 - [SeaTalk](/zh/guides/channels-seatalk) 配对一个 SeaTalk 机器人。
-- [定时任务](/zh/guides/scheduled-tasks) 让智能体到点运行一段提示词，每次都是一个新会话。
 
 </LinkList>
 

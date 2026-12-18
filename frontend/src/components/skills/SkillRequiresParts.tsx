@@ -1,20 +1,7 @@
-// src/components/skills/SkillRequiresParts.tsx — the pieces of a skill's Requires tab: a command's state word, a group.
-import { useTranslation } from "react-i18next";
-
+// src/components/skills/SkillRequiresParts.tsx — the pieces of a skill's Requires tab: a group.
 import { Section } from "@/components/Section";
-import { StatusWord } from "@/components/status/StatusWord";
-import type { Cli } from "@/lib/api/clis";
-import { cliTone } from "@/lib/clis/format";
 import { requireColumns } from "@/lib/skills/requireColumns";
 import { cn } from "@/lib/utils";
-
-export function StateWord({ cli }: { cli: Cli | undefined }) {
-  const { t } = useTranslation();
-  if (!cli) return <StatusWord tone="off">{t("skills.requires.unknown")}</StatusWord>;
-  const word =
-    cli.status === "ready" ? t("skills.requires.found") : t(`skills.requires.state.${cli.status}`);
-  return <StatusWord tone={cliTone(cli.status)}>{word}</StatusWord>;
-}
 
 /** A group: its title, the one sentence saying where it is declared, the rows. */
 export function Group({

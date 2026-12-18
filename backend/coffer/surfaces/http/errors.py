@@ -129,12 +129,6 @@ _STATUS: dict[str, int] = {
     "PLUGIN_NOT_FOUND": 404,
     "UNMANAGED_SKILL_NOT_FOUND": 404,
     "CONFIG_FILE_STALE": 409,
-    # The commands skills require (spec skill-manager "Serve required commands on REST
-    # and the web").
-    "CLI_NOT_KNOWN": 404,
-    "CLI_TOOL_NOT_DECLARED": 404,
-    "CLI_TOOL_EXISTS": 409,
-    "CLI_TOOL_INVALID": 400,
     # skill sources (spec skill-manager "Add skills from an archive", "Add
     # skills from a Git repository", "Hand a Git-imported skill's update to an
     # agent"): an expired stage is a missing thing; git failing to fetch is

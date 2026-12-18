@@ -2,6 +2,8 @@
 
 > **Superseded in part (2026-10-04).** The change `move-agent-sessions-to-terminal` removed the web chat and Coffer's copy of conversation text. The Conversations page is now a list of every agent's sessions, wherever they were started (change `list-every-agent-session-as-conversations`), that opens a row in the person's terminal; it has no reply box, no "Coffer" source and no web-reply mirroring. The grouping of the sidebar this ADR decides is unchanged.
 
+> **Superseded in part (2026-12-18).** The change `remove-scheduled-tasks-and-clis` removed the Scheduled tasks entry from Run and the CLIs entry from Capabilities, and retired the `scheduled_tasks` feature. The sidebar now has twelve entries — Overview; Agents (Agents, Model providers); Run (Conversations, Channels); Capabilities (MCP servers, Custom tools, Skills); Context (Knowledge); System (Secrets, Activity, Sync) — and one experimental feature, `knowledge`. The grouping of the sidebar this ADR decides is unchanged.
+
 **Status**: Accepted
 **Date**: 2026-09-29
 **Deciders**: Yuxing Wu
@@ -14,10 +16,8 @@
 [Resources Cite Secrets by Opaque Reference, Resolved Only at the Moment of Use](credential-references.md),
 [Standalone Secrets Are Named `coffer://secret/` References, Injected Only Into One Child Process](standalone-secrets-are-named-references-injected-into-one-child.md),
 spec web-ui "Group the sidebar by what the user comes to do",
-spec web-ui "Keep the sidebar to its fourteen entries",
-[A Scheduled Task Is a Prompt on a Schedule](automation-is-a-scheduled-prompt.md),
+spec web-ui "Keep the sidebar to its twelve entries",
 spec web-ui "Manage custom tool groups on their own page",
-spec web-ui "Show every CLI a skill requires on the CLIs page",
 spec web-ui "Give each listed resource kind one sidebar entry",
 spec web-ui "List only shipped surfaces in the sidebar",
 spec web-ui "Call a surface by one name everywhere",
@@ -301,7 +301,7 @@ Usage is not an entry: what requests through Coffer cost is the **Usage** tab of
 - A labelled Settings row in the sidebar footer, above the daemon status, opens Settings as a
   modal (also on ⌘,); it is in no group.
 
-Fourteen entries with every experimental feature on; spec web-ui "Keep the sidebar to its fourteen
+Twelve entries with every experimental feature on; spec web-ui "Keep the sidebar to its twelve
 entries" owns the list and the routes, and `NAV_GROUPS` in `frontend/src/lib/navigation.ts` is the
 one list the sidebar, the command palette and the Settings modal read. An entry whose experimental
 feature is switched off is left out; the four experimental features own Model providers (with its Usage tab),
@@ -328,7 +328,7 @@ Rules a future change must respect:
 
 ## Consequences
 
-- The entry set and groups are pinned by spec web-ui "Keep the sidebar to its fourteen entries"
+- The entry set and groups are pinned by spec web-ui "Keep the sidebar to its twelve entries"
   and "Group the sidebar by what the user comes to do"; changing either is a spec change. The
   groups and entries are implemented in `frontend/src/lib/navigation.ts` (`NAV_GROUPS`) and
   rendered by `frontend/src/components/SidebarNav.tsx`; the Settings modal is
@@ -348,8 +348,7 @@ Rules a future change must respect:
   that adds the second of them has to revisit Capabilities rather than append to it.
 - Not built yet: the Workflows, Rules and Sources entries. Each is placed (Run, Capabilities,
   Capabilities) but ships with its feature.
-- Custom tools and CLIs each have a page of their own (spec web-ui "Manage custom tool groups on their
-  own page", "Show every CLI a skill requires on the CLIs page"); the MCP servers Add dialog adds
-  servers only.
+- Custom tools has a page of its own (spec web-ui "Manage custom tool groups on their own page");
+  the MCP servers Add dialog adds servers only.
 - In Chinese, "agent" is 智能体 everywhere in the UI, and the en/zh glossary in the frontend
   conventions records every group and entry label.

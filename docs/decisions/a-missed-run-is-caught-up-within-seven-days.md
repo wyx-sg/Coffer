@@ -1,6 +1,6 @@
 # A Scheduled Task's Slots Are Counted From an Anchor, and a Missed Run Is Caught Up Within Seven Days
 
-**Status**: Accepted
+**Status**: Superseded by [Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md)
 **Date**: 2026-11-13
 **Deciders**: Yuxing (owner)
 **Related**: [A Scheduled Task Is a Prompt on a Schedule](automation-is-a-scheduled-prompt.md), [A Scheduled Task's Prompt Is a File in Its Own Folder](a-scheduled-task-s-prompt-is-a-file-in-its-own-folder.md), [Storage Is Five Classes by Nature](storage-is-five-classes-by-nature.md), spec scheduled-tasks, research note [Scheduled agent tasks](../research/scheduled-agent-tasks.md)

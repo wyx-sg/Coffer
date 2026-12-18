@@ -13,7 +13,6 @@ import { BUILTIN_SKILL, makeSkill } from "@/test/skillsPageKit";
 import { SkillLibrary } from "./SkillLibrary";
 
 vi.mock("@/lib/hooks/useAgents", () => ({ useAgents: () => ({ data: [] }) }));
-vi.mock("@/lib/hooks/useClis", () => ({ useClis: () => ({ data: { items: [] } }) }));
 vi.mock("./SkillOrphanList", () => ({ SkillOrphanList: () => null }));
 
 const SKILLS: SkillOut[] = [

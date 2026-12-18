@@ -233,7 +233,6 @@
     "forward": "前进",
     "agents": "智能体",
     "channels": "消息渠道",
-    "scheduledTasks": "定时任务",
     "activity": "活动",
     "modelProviders": "模型提供商",
     "sync": "同步",
@@ -241,7 +240,6 @@
     "overview": "总览",
     "conversations": "对话",
     "customTools": "自定义工具",
-    "clis": "命令行工具",
     "secrets": "密钥",
     "search": "搜索或跳转…",
     "resizeSidebar": "调整侧边栏宽度",
@@ -695,7 +693,6 @@
         "sub": "根据服务器的命令和设置推出。",
         "cli": "CLI",
         "secret": "密钥",
-        "viewClis": "在 CLI 中查看",
         "openApprovals": "打开批准列表",
         "askAgain": "重新申请",
         "status": {
@@ -1366,12 +1363,10 @@
       "reset": "恢复默认",
       "saveFailed": "无法保存这次更改：{{reason}}",
       "names": {
-        "knowledge": "知识",
-        "scheduled_tasks": "定时任务"
+        "knowledge": "知识"
       },
       "descriptions": {
-        "knowledge": "智能体可以查阅的笔记和文档，以可直接编辑的普通文件保存。",
-        "scheduled_tasks": "Coffer 按时间把提示词发给智能体，每次运行都是一个新会话。"
+        "knowledge": "智能体可以查阅的笔记和文档，以可直接编辑的普通文件保存。"
       },
       "source": {
         "pin": "由 COFFER_FEATURES 固定——请在启动守护进程的地方修改",
@@ -1857,14 +1852,6 @@
         "notFoundBody": "没有名为 <mono>{{id}}</mono> 的技能。它已被删除或改名。",
         "back": "返回技能"
       },
-      "clis": {
-        "plural": "命令行工具",
-        "singular": "命令",
-        "filterHelp": "按命令名和标题筛选。",
-        "notFoundTitle": "这个命令已不存在",
-        "notFoundBody": "列表中没有 <mono>{{id}}</mono> 这个命令。它已被删除或改名。",
-        "back": "返回命令行工具"
-      },
       "channels": {
         "plural": "渠道",
         "singular": "渠道",
@@ -1902,14 +1889,6 @@
         "notFoundTitle": "这个密钥已不存在",
         "notFoundBody": "没有以 <mono>{{id}}</mono> 保存的密钥，它已被删除。",
         "back": "返回密钥列表"
-      },
-      "scheduledTasks": {
-        "plural": "定时任务",
-        "singular": "任务",
-        "filterHelp": "按名称、提示词和渠道筛选。",
-        "notFoundTitle": "这个任务已不存在",
-        "notFoundBody": "没有 id 为 <mono>{{id}}</mono> 的定时任务。它已被删除或已完成最后一次运行。",
-        "back": "返回定时任务"
       }
     }
   },
@@ -1935,10 +1914,6 @@
     "CHANNEL_NOT_RUNNING": "消息渠道适配器未在运行——请开启该消息渠道以启动它",
     "CHANNEL_PERSON_NOT_FOUND": "该账号没有与此消息渠道配对",
     "CHANNEL_SEND_FAILED": "向 IM 平台发送失败",
-    "CLI_NOT_KNOWN": "没有叫这个名字的技能、MCP 服务器或已添加的工具",
-    "CLI_TOOL_EXISTS": "这个命令行工具已添加",
-    "CLI_TOOL_INVALID": "无法按所填内容添加这个命令行工具",
-    "CLI_TOOL_NOT_DECLARED": "只有手动添加的工具才能编辑或移除",
     "CONFIG_FILE_FORMAT_INVALID": "内容不符合该文件的格式，文件未做改动。",
     "CONFIG_FILE_NOT_ALLOWED": "该配置文件不适用于此智能体",
     "CONFIG_FILE_STALE": "配置文件在你加载后已被磁盘上的改动覆盖，请重新加载后重试。",
@@ -2835,8 +2810,6 @@
         "off": "已关闭",
         "masterMissing": "主文件夹缺失",
         "folderInWay": "文件夹挡住了",
-        "commandMissing": "命令缺失",
-        "commandNotReady": "命令未就绪",
         "toolOff": "工具已关闭",
         "secretMissing": "密钥缺失",
         "sourceUnreachable": "来源无法访问",
@@ -2929,24 +2902,13 @@
       "reviewNoteCopy": "复制提示词，让智能体检查这个技能并建议该声明哪些依赖。",
       "emptyTitle": "没有依赖",
       "emptyBody": "这个技能声明了它不需要命令、密钥、工具或技能。",
-      "commandsTitle": "命令",
       "secretsTitle": "密钥",
       "secretSet": "已设置",
       "secretMissing": "密钥 {{name}} 未设置",
       "openSecrets": "打开密钥",
-      "loadFailed": "无法检查这个技能需要的命令",
-      "found": "已找到",
-      "unknown": "尚未检查",
-      "state": {
-        "missing": "未安装",
-        "ready": "已找到"
-      },
-      "commandsIntro": "技能会运行的命令行工具，在 SKILL.md 的 <code>requires: commands</code> 下声明。",
       "secretsIntro": "技能会读取的 Coffer 密钥，在 SKILL.md 的 <code>requires: secrets</code> 下声明。这里只显示名字。",
       "toolsIntro": "技能会调用的 MCP 服务器和自定义工具，在 SKILL.md 的 <code>tools:</code> 下声明。",
       "skillsIntro": "这个技能会加载的其他技能，在 SKILL.md 的 <code>metadata.requires</code> 下声明。",
-      "checkedAgo": "在这台 Mac 上{{when}}检查过。",
-      "viewInClis": "在命令行工具中查看",
       "viewInSecrets": "在密钥中查看",
       "viewInSkills": "在技能中查看",
       "viewInTools": {
@@ -3000,7 +2962,6 @@
     "row": {
       "masterMissing": "主文件夹不见了",
       "folderInWay": "{{agent}} 中有文件夹挡住",
-      "needsMissing": "需要 {{command}} · 未安装",
       "needsSecret": "需要密钥 {{name}} · 未设置",
       "needsTool": "需要 {{name}} · {{state}}",
       "sourceUnreachable": "Git 来源无法访问",
@@ -3039,8 +3000,6 @@
       "masterTitle": "主文件夹不见了",
       "folderTitle": "Coffer 没有动 {{agent}} 的文件夹，需要你来处理",
       "folderBody": "Coffer 在 {{path}} 发现了一个文件夹，那里本应是 {{name}} 的链接。比较两边，选择保留哪一个。",
-      "requiresMissingPart_one": "{{commands}} 未安装",
-      "requiresMissingPart_other": "{{commands}} 未安装",
       "secretsTitle_one": "这个技能需要的 {{count}} 个密钥未设置",
       "secretsTitle_other": "这个技能需要的 {{count}} 个密钥未设置",
       "unreachableTitle": "无法访问 {{repo}}",
@@ -3051,7 +3010,6 @@
       "defaultBranch": "默认分支",
       "repoTop": "仓库",
       "masterBody": "{{path}} 在 Coffer 之外被删除了。它的范围还在，可以让智能体找一份副本放回去。",
-      "requiresBody": "{{name}} 仍会投递，但它的步骤会在第一个未就绪的命令处停下。把安装交给智能体，然后再检查。",
       "tool": {
         "off": "{{tool}} 已关闭，所以 {{name}} 无法调用它",
         "failing": "{{tool}} 出错，所以 {{name}} 无法依赖它"
@@ -4621,7 +4579,6 @@
       "memory": "记忆",
       "sync": "同步",
       "reconcile": "智能体配置",
-      "cli": "命令行工具",
       "custom_tool": "自定义工具",
       "other": "其他",
       "scheduled_task": "定时任务"
@@ -4634,7 +4591,6 @@
       "reconcile": "智能体配置检查",
       "secret": "密钥审批",
       "vault": "vault 检查",
-      "cli": "命令行工具",
       "skill": "技能",
       "knowledge": "知识库",
       "provider": "模型提供商",
@@ -4728,17 +4684,6 @@
         "unit_other": "个分组",
         "calls": "过去 24 小时 {{calls}} 次请求 · {{errors}} 次出错",
         "none": "还没有工具分组"
-      },
-      "clis": {
-        "ok": "全部就绪",
-        "missing_one": "{{count}} 个缺失",
-        "missing_other": "{{count}} 个缺失",
-        "unit_one": "个命令行工具",
-        "unit_other": "个命令行工具",
-        "neededBy_one": "{{count}} 个技能需要 · {{names}}",
-        "neededBy_other": "{{count}} 个技能需要 · {{names}}",
-        "listed": "{{names}}",
-        "none": "还没有命令行工具"
       },
       "secrets": {
         "ok": "全部在用",
@@ -5220,128 +5165,6 @@
       "source": "来源"
     }
   },
-  "clis": {
-    "subtitle": "技能和 MCP 服务器需要的命令行工具。Coffer 负责检查，安装交给智能体。",
-    "title": "命令行工具",
-    "addTool": "添加命令行工具",
-    "check": "检查",
-    "checkHint": "重新在 PATH 上查找每个工具",
-    "checking": "正在检查…",
-    "status": {
-      "missing": "未找到",
-      "ready": "就绪"
-    },
-    "search": "筛选命令行工具",
-    "notOnPath": "不在 PATH 上",
-    "skillCount_one": "{{count}} 个技能",
-    "skillCount_other": "{{count}} 个技能",
-    "warnings": {
-      "line_one": "技能中有 {{count}} 条 <code>requires:</code> 无法读取",
-      "line_other": "技能中有 {{count}} 条 <code>requires:</code> 无法读取",
-      "view": "查看"
-    },
-    "empty": {
-      "title": "还没有命令行工具",
-      "description": "当技能在 SKILL.md 的 <code>requires:</code> 里列出它们，或 MCP 服务器用它们启动时，会出现在这里。你也可以手动添加。",
-      "docs": "requires: 的用法",
-      "docsUrl": "https://wyx-sg.github.io/Coffer/zh/guides/clis#declare-what-a-skill-needs"
-    },
-    "detail": {
-      "notFound": "无法打开此命令",
-      "sections": {
-        "machine": "本机情况",
-        "neededBy": "依赖方"
-      },
-      "machineNote": "Coffer 上次检查时发现的情况，{{when}}。",
-      "today": "今天 {{time}}",
-      "onDate": "{{date}} {{time}}",
-      "foundAt": "位置",
-      "neededByNote": "调用它的 Coffer 自身、技能和 MCP 服务器。打开技能或服务器可以看原因。",
-      "neededByNothing": "没有技能或 MCP 服务器要求它——它是你手动添加的，会一直留在列表里，直到你移除。",
-      "cols": {
-        "name": "名称",
-        "kind": "类型",
-        "needs": "用途"
-      },
-      "kind": {
-        "server": "MCP 服务器",
-        "skill": "技能",
-        "coffer": "Coffer 自身"
-      },
-      "startsWith": "用 {{launcher}} 启动",
-      "neededBy": "{{needed}}需要",
-      "addedByYou": "你添加的"
-    },
-    "add": {
-      "title": "添加命令行工具",
-      "body": "填写命令名，或可执行文件的路径。",
-      "editTitle": "编辑 {{command}}",
-      "editBody": "更改 Coffer 对这个工具的检查内容。",
-      "requiredBody": "有技能或 MCP 服务器需要这个工具。你在这里改的值会代替它们写的；清空某一项就恢复成它们的。",
-      "command": "命令",
-      "commandPlaceholder": "jq，或 /opt/tools/bin/jq",
-      "fixed": "不可更改——Coffer 靠它找到这个工具。",
-      "looking": "正在查找…",
-      "foundAt": "位置",
-      "notFound": "这台机器上还没有 {{command}}。仍可添加——在 智能体装好之前会显示为未找到。",
-      "alreadyAdded": "{{command}} 已添加。",
-      "alsoRequired": "已在列表中——有技能或 MCP 服务器需要它。添加后，即使它们不再需要，也会保留在列表里。",
-      "titleField": "显示名称",
-      "titlePlaceholder": "例如 GitHub CLI",
-      "description": "描述",
-      "descriptionPlaceholder": "用一句话说明用途",
-      "submit": "添加",
-      "addFailed": "无法添加 {{command}}",
-      "editFailed": "无法保存 {{command}}"
-    },
-    "menu": {
-      "label": "{{command}} 的更多操作"
-    },
-    "remove": {
-      "action": "移除",
-      "title": "移除 {{command}}？",
-      "body": "Coffer 不再检查 {{command}}，并把它从列表中去掉。工具仍装在这台机器上。",
-      "bodyStays": "仍有技能或 MCP 服务器需要它，所以它还会留在列表里；只去掉你添加的这一条。",
-      "pending": "正在移除…",
-      "failed": "无法移除 {{command}}"
-    },
-    "banner": {
-      "body": "{{skills}} 会在调用 {{command}} 的那一步失败。",
-      "missing": "这台机器上找不到 {{command}}",
-      "skillsBody_one": "{{skills}} 会在调用 {{command}} 的那一步失败。",
-      "skillsBody_other": "{{skills}} 会在调用 {{command}} 的那一步失败。",
-      "serversBody": "{{servers}} 无法启动。",
-      "bothBody_one": "{{servers}} 无法启动，{{skills}} 会在调用 {{command}} 的那一步失败。",
-      "bothBody_other": "{{servers}} 无法启动，{{skills}} 会在调用 {{command}} 的那一步失败。",
-      "hand": {
-        "missing": "把安装交给智能体，然后点「检查」。"
-      },
-      "cofferBody": "Coffer 无法{{uses}}。"
-    },
-    "list": {
-      "needsYou": "需要你处理",
-      "needsAttention": "需要处理",
-      "ready": "就绪",
-      "addedByYou": "你添加的",
-      "needLine_one": "{{lead}} · {{who}}需要它",
-      "needLine_other": "{{lead}} · {{who}}需要它",
-      "missingServersLine": "未找到 · {{servers}} 无法启动"
-    },
-    "mcpServerCount_one": "{{count}} 个 MCP 服务器",
-    "mcpServerCount_other": "{{count}} 个 MCP 服务器",
-    "listPair": "{{servers}}、{{skills}}",
-    "neededPair": "{{servers}}和{{skills}}",
-    "withCofferList": "Coffer、{{rest}}",
-    "withCofferSentence": "Coffer 和{{rest}}",
-    "cofferUse": {
-      "vault_history": "保存保险库的历史",
-      "sync": "同步保险库"
-    },
-    "cofferUseShort": {
-      "vault_history": "保险库历史",
-      "sync": "同步"
-    }
-  },
   "secretField": {
     "placeholder": "选择一个密钥，或粘贴新的值",
     "hint": "保存在 Coffer 的密钥库里；智能体的配置里只有引用，没有值。",
@@ -5809,7 +5632,6 @@
       "channel": "消息渠道",
       "knowledge": "知识",
       "customTool": "自定义工具",
-      "cli": "命令行工具",
       "page": "页面",
       "secret": "密钥"
     },
@@ -6309,137 +6131,5 @@
     "added": "已为 {{name}} 添加值",
     "replace": "更换",
     "keep": "不更换"
-  },
-  "scheduledTasks": {
-    "title": "定时任务",
-    "subtitle": "Coffer 按时间把提示词发给智能体，每次运行都是一个新会话。",
-    "newTask": "新建任务",
-    "search": "筛选任务",
-    "on": "开",
-    "off": "关",
-    "pause": "暂停",
-    "resume": "恢复",
-    "menu": "{{name}} 的更多操作",
-    "empty": {
-      "title": "还没有定时任务",
-      "body": "任务会在你选的时间把提示词发给智能体，每次新开一个会话：早间汇总、夜间检查。结果怎么处理，写在提示词里。"
-    },
-    "list": {
-      "none": "暂无。",
-      "noMatch": "没有匹配的任务。",
-      "pausedLine": "已暂停",
-      "failedLine": "上次运行失败 · {{reason}}",
-      "nextLine": "{{when}} · 下次 {{next}}"
-    },
-    "state": {
-      "running": "正在运行",
-      "ready": "已排期",
-      "paused": "已暂停",
-      "failed": "连续失败",
-      "done": "已完成"
-    },
-    "schedule": {
-      "onceAt": "一次，{{when}}",
-      "hourlyAt": "每小时第 {{minute}} 分",
-      "dailyAt": "每天 {{time}}",
-      "weeklyAt": "每{{day}} {{time}}",
-      "cron": "Cron {{expr}}",
-      "manual": "仅手动运行"
-    },
-    "outcome": {
-      "running": "运行中",
-      "skipped": "已跳过",
-      "failed": "失败",
-      "stopped": "已停止",
-      "done": "完成"
-    },
-    "runNow": {
-      "action": "立即运行",
-      "started": "已开始，在一个新会话里运行。"
-    },
-    "delete": {
-      "action": "删除",
-      "title": "删除 {{name}}？",
-      "body": "它不会再运行。运行记录保留到保留期结束。",
-      "pending": "正在删除…",
-      "failed": "无法删除 {{name}}"
-    },
-    "detail": {
-      "next": "下次 {{next}}",
-      "what": "任务内容",
-      "nextRun": "下次运行",
-      "folder": "文件夹",
-      "prompt": "提示词",
-      "ownFolder": "任务自己的文件夹"
-    },
-    "runs": {
-      "none": "还没有运行过。",
-      "conversation": "对话：",
-      "conversationGone": "这次运行的对话已被删除。",
-      "started": "开始时间",
-      "outcome": "结果",
-      "trigger": "触发方式",
-      "duration": "用时",
-      "conversationColumn": "对话",
-      "search": "搜索原因和对话",
-      "by": {
-        "schedule": "按时",
-        "late": "补跑",
-        "manual": "手动"
-      },
-      "latestOnly": "只显示最近 {{count}} 次运行。"
-    },
-    "dialog": {
-      "title": "新建定时任务",
-      "editTitle": "编辑 {{name}}",
-      "body": "到了你选的时间，Coffer 用下面的智能体在任务自己的文件夹里开一个新会话，把提示词发过去。",
-      "name": "名称",
-      "when": "时间",
-      "weekday": "星期",
-      "time": "时刻",
-      "minute": "分钟",
-      "at": "日期和时间",
-      "cron": "Cron 表达式",
-      "kind": {
-        "daily": "每天",
-        "weekly": "每周",
-        "hourly": "每小时",
-        "once": "一次",
-        "cron": "Cron",
-        "manual": "仅手动"
-      },
-      "localTime": "按这台 Mac 的本地时间。",
-      "cronHint": "五个字段：分 时 日 月 星期，按你填的时区，或这台 Mac 的本地时间。",
-      "manualHint": "只在你点击立即运行时运行。",
-      "agent": "智能体",
-      "model": "模型",
-      "catchUp": "补跑",
-      "catchUpHint": "Mac 休眠或 Coffer 未运行时错过的运行，只要应运行时间在 7 天内，会补跑一次。",
-      "submit": "创建任务",
-      "addFailed": "无法创建任务",
-      "editFailed": "无法保存任务",
-      "agentDefault": "智能体默认",
-      "timezone": "时区",
-      "timezonePlaceholder": "这台 Mac 的时间",
-      "timezoneHint": "按你填的时区（IANA 名称，例如 Asia/Singapore），不填就按这台 Mac 的本地时间。",
-      "noAgent": "这台 Mac 上没有能运行任务的智能体。智能体指南里列出了 Coffer 能运行哪些。",
-      "agentDefaultNamed": "智能体默认（{{model}}）",
-      "editBody": "提示词是任务的 PROMPT.md，在「概览」里修改。",
-      "prompt": "提示词",
-      "promptPlaceholder": "每次运行要智能体做什么",
-      "promptHint": "保存为任务的 PROMPT.md，之后在任务的「概览」里修改。要通知你、写报告、用某个 skill、去别的目录干活，都写在这里。",
-      "folder": "文件夹",
-      "folderPlaceholder": "任务自己的文件夹",
-      "folderHint": "每次运行的工作目录。不选就用任务自己的文件夹；提示词文件始终放在任务自己的文件夹里。"
-    },
-    "tabs": {
-      "overview": "概览",
-      "runs": "运行记录"
-    },
-    "prompt": {
-      "unsaved": "有未保存的修改",
-      "revert": "撤销修改",
-      "edit": "编辑提示词"
-    }
   }
 }

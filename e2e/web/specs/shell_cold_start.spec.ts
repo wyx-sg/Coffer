@@ -48,20 +48,17 @@ acceptance(
     // This list is the whole inventory, and the count assertion below is what
     // makes "and only those" true: a fence with no upper bound is not a fence.
     // Adding a sidebar entry means adding it here. See
-    // `frontend/src/lib/navigation.ts`. The e2e daemon pins both
-    // experimental features on (`scripts/start_daemon.sh`), so the two
-    // entries they own are listed; Sync and Model providers are always
-    // there. The expanded row carries no Experimental
+    // `frontend/src/lib/navigation.ts`. The e2e daemon pins the
+    // experimental feature on (`scripts/start_daemon.sh`), so the entry it
+    // owns is listed; Sync and Model providers are always there. The expanded
+    // row carries no Experimental
     // tag (spec experimental-features "Mark an experimental feature's
     // sidebar entry"): the tag is on the page title and in the rail tooltip.
     const SIDEBAR_GROUPS: [string | null, RegExp[]][] = [
       [null, [/^Overview$/i]],
       ["Agents", [/^Agents$/i, /^Model providers$/i]],
-      ["Run", [/^Conversations$/i, /^Channels$/i, /^Scheduled tasks$/i]],
-      [
-        "Capabilities",
-        [/^MCP servers$/i, /^Custom tools$/i, /^Skills$/i, /^CLIs$/i],
-      ],
+      ["Run", [/^Conversations$/i, /^Channels$/i]],
+      ["Capabilities", [/^MCP servers$/i, /^Custom tools$/i, /^Skills$/i]],
       ["Context", [/^Knowledge$/i]],
       [
         "System",

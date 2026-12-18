@@ -10,7 +10,8 @@ import { useIgnoreAttention } from "@/lib/hooks/useAttentionIgnore";
 import type { SyncProblem } from "@/lib/api/sync";
 
 /** The attention reason each kind of sync problem is reported under. A missing
- * Git is the CLIs page's item (`cli_missing`), so it has no Ignore here. */
+ * Coffer's own missing git is reported by the daemon's setup state and the
+ * Sync page's git-missing card, so no attention item carries Ignore here. */
 export const PROBLEM_REASON: Partial<Record<SyncProblem["kind"], string>> = {
   push_failed: "sync_push_failed",
   plaintext_found: "sync_plaintext_found",

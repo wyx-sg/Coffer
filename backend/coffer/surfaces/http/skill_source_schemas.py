@@ -1,7 +1,6 @@
 """Wire models for skill sources and upstream updates (spec skill-manager "Add
-skills from an archive", "Add skills from a Git repository", "Update a
-Git-imported skill from its source", "Show the commands a skill declares it
-needs").
+skills from an archive", "Add skills from a Git repository" and "Update a
+Git-imported skill from its source").
 
 Split from ``skill_routes`` for the file-size cap. ``SkillOut`` itself stays
 there; the source variants, the requirement and the update status it carries
@@ -17,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from coffer.application.skill.staging import ImportStage, StagedSkill
 from coffer.domain.skill.folder_diff import FileChange
-from coffer.domain.skill.requirements import CommandRequirement
 from coffer.domain.skill.source import ArchiveImportSource, GitImportSource
 from coffer.domain.skill.source_status import SourceStatus
 from coffer.domain.skill.update_check import UpdateCheckChoice
@@ -65,16 +63,6 @@ def git_source_out(s: GitImportSource) -> GitImportSourceOut:
     )
 
 
-class SkillRequirementOut(BaseModel):
-    """One command the skill's SKILL.md says it needs."""
-
-    command: str
-
-
-def requirement_out(r: CommandRequirement) -> SkillRequirementOut:
-    return SkillRequirementOut(command=r.command)
-
-
 class SkillSecretRequirementOut(BaseModel):
     """One Coffer secret the skill's SKILL.md says it needs, and whether it is
     set in the secret store on this machine. Never a value."""
@@ -86,7 +74,7 @@ class SkillSecretRequirementOut(BaseModel):
 class SkillToolRequirementOut(BaseModel):
     """One MCP server or custom-tool group the skill's SKILL.md says it calls
     (``requires: {tools: [...]}``), with its state now. Only names Coffer has
-    are listed; an unknown one is skipped with a warning on the CLIs list."""
+    are listed; an unknown one is skipped."""
 
     name: str
     #: The server's or group's uid, for the link to its page.

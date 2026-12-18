@@ -1,9 +1,9 @@
 # Agents Check CLI Versions and Logins Themselves; Coffer Only Looks Commands Up
 
-**Status**: Accepted
+**Status**: Superseded by [Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md)
 **Date**: 2026-11-06
 **Deciders**: Yuxing Wu
-**Related**: spec skill-manager "Check every required command where the agent runs", "Declare the commands a skill requires", "Hand a required command to an agent with a prompt"; spec mcp-gateway (a server's launcher); [Principles](../../docs-site/architecture/principles.md)
+**Related**: [Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md) (supersedes this decision); spec mcp-gateway (a server's launcher); [Principles](../../docs-site/architecture/principles.md)
 
 ## Context
 

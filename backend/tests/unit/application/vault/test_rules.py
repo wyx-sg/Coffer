@@ -174,20 +174,13 @@ def test_state_documents_are_checked_for_their_shape_and_their_owner() -> None:
     assert rule([unknown_area], _Tree()).findings == []
 
 
-def test_the_cli_tools_document_is_checked_for_its_shape() -> None:
+def test_the_retired_cli_tools_state_is_accepted_as_unknown_area() -> None:
     rule = state_rule()
     path = "state/cli-tools/tools.json"
-
-    def codes(doc: bytes) -> list[FindingCode]:
-        return [f.code for f in rule([Change(path, doc, None)], _Tree()).findings]
-
-    assert codes(b'{"format_version": 1, "tools": [{"command": "jq", "title": null}]}') == []
-    assert codes(b'{"tools": {"jq": 1}}') == [FindingCode.INVALID_DOCUMENT]
-    assert codes(b'{"tools": [{"title": "no command"}]}') == [FindingCode.INVALID_DOCUMENT]
-    assert codes(b'{"tools": [{"command": "jq"}, {"command": "jq"}]}') == [
-        FindingCode.INVALID_DOCUMENT
-    ]
-    assert codes(b'{"tools": [], "extra": 1}') == [FindingCode.UNKNOWN_FIELD]
+    findings = rule(
+        [Change(path, b'{"format_version": 1, "tools": [{"command": "jq"}]}', None)], _Tree()
+    ).findings
+    assert findings == []
 
 
 class _Flagged(BaseModel):

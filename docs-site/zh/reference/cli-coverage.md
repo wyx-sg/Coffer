@@ -79,19 +79,6 @@ description: 每一个网页界面和桌面应用操作、它调用的接口、�
 | Channels · a channel's state | `GET /channels/{uid}/status` | `coffer channel status` | `test_cli_parity.py` |
 | Channels · edit a channel | `PATCH /resources/{uid}` | `coffer channel update` | `test_cli_parity.py` |
 
-## `coffer cli` {#cli}
-
-| 界面操作 | 接口 | 命令 | 验收 |
-| --- | --- | --- | --- |
-| CLIs · Add CLI | `POST /clis` | `coffer cli add` | `test_cli_parity.py` |
-| CLIs · Check again | `POST /clis/{command}/check` | `coffer cli check` | `test_cli_parity.py` |
-| CLIs · Check all | `POST /clis/check` | `coffer cli check-all` | `test_cli_parity.py` |
-| CLIs · list | `GET /clis` | `coffer cli list` | `test_cli_list_cmd.py` |
-| CLIs · Add CLI · preview | `POST /clis/preview` | `coffer cli preview` | `test_cli_parity.py` |
-| CLIs · Remove | `DELETE /clis/{command}` | `coffer cli remove` | `test_cli_parity.py` |
-| CLIs · open a tool | `GET /clis/{command}` | `coffer cli show` | `test_cli_parity.py` |
-| CLIs · edit a tool | `PATCH /clis/{command}` | `coffer cli update` | `test_cli_parity.py` |
-
 ## `coffer conversation` {#conversation}
 
 | 界面操作 | 接口 | 命令 | 验收 |
@@ -329,7 +316,6 @@ description: 每一个网页界面和桌面应用操作、它调用的接口、�
 | Skills · Import · Import | `POST /skills/stage/{staging_id}/confirm` | `coffer skill stage-confirm` | `test_cli_parity.py` |
 | Skills · Import · a folder | `POST /skills/stage/folder` | `coffer skill stage-folder` | `test_cli_parity.py` |
 | Skills · Import · a git repository | `POST /skills/stage/git` | `coffer skill stage-git` | `test_cli_parity.py` |
-| Skills · edit a skill | `PATCH /resources/{uid}` | `coffer skill update` | `test_cli_parity.py` |
 | Settings · Skills · update check | `PUT /skills/update-check` | `coffer skill update-check set` | `test_cli_parity.py` |
 | Settings · Skills · update check | `GET /skills/update-check` | `coffer skill update-check show` | `test_cli_parity.py` |
 | Skills · Verify | `POST /skills/verify` | `coffer skill verify` | `test_cli_parity.py` |
@@ -369,21 +355,6 @@ description: 每一个网页界面和桌面应用操作、它调用的接口、�
 | Sync · Ask an agent to resolve | `POST /sync/stop/handoff` | `coffer sync stop-handoff` | `test_cli_parity.py` |
 | Sync · Move the vault | `POST /sync/vault/move` | `coffer sync vault-move` | `test_cli_parity.py` |
 | Sync · a round in progress | `GET /sync/status` | `coffer sync wait` | `test_cli_parity.py` |
-
-## `coffer task` {#task}
-
-| 界面操作 | 接口 | 命令 | 验收 |
-| --- | --- | --- | --- |
-| Scheduled tasks · New task | `POST /scheduled-tasks` | `coffer task add` | `test_cli_parity.py` |
-| Scheduled tasks · Delete | `DELETE /resources/{uid}` | `coffer task delete` | `test_cli_parity.py` |
-| Scheduled tasks · switch off | `POST /resources/{uid}/disable` | `coffer task disable` | `test_cli_parity.py` |
-| Scheduled tasks · switch on | `POST /resources/{uid}/enable` | `coffer task enable` | `test_cli_parity.py` |
-| Scheduled tasks · list | `GET /scheduled-tasks` | `coffer task list` | `test_cli_parity.py` |
-| Scheduled tasks · Prompt · Edit | `PUT /scheduled-tasks/{uid}/prompt` | `coffer task prompt` | `test_cli_parity.py` |
-| Scheduled tasks · Run now | `POST /scheduled-tasks/{uid}/run` | `coffer task run` | `test_cli_parity.py` |
-| Scheduled tasks · a task's run history | `GET /scheduled-tasks/{uid}/runs` | `coffer task runs` | `test_cli_parity.py` |
-| Scheduled tasks · open a task | `GET /scheduled-tasks/{uid}` | `coffer task show` | `test_cli_parity.py` |
-| Scheduled tasks · edit a task | `PATCH /resources/{uid}` | `coffer task update` | `test_cli_parity.py` |
 
 ## `coffer uninstall` {#uninstall}
 

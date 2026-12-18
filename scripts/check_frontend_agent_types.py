@@ -6,7 +6,7 @@ what Coffer can do with each agent type as its ``features`` (and its other
 per-type values, such as the skills folders it reads), and the web UI renders
 from those, never from an agent's name. A picker or tab that lists agents by
 name goes stale the day a type gains or loses a facet, which is how the
-scheduled-task picker kept offering Codex on a Mac without it.
+channel picker kept offering Codex on a Mac without it.
 
 The backend half is ``check_agent_type_branches.py``. This script scans every
 ``.ts`` and ``.tsx`` file under ``frontend/src/`` (tests, fakes and the

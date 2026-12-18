@@ -1,15 +1,14 @@
-// src/components/overview/systemTiles.tsx — the Health tiles of Custom tools, CLIs, Secrets and Usage.
+// src/components/overview/systemTiles.tsx — the Health tiles of Custom tools, Secrets and Usage.
 //
 // The same shape as areaTiles.tsx: each reads its own list hook, so it loads
-// and fails on its own. Custom tools and CLIs take their word from the
-// attention items of their kinds, like every other area; Secrets and Usage
-// have no attention source, so Secrets words what its own list says (a
-// secret missing on this Mac; one nothing uses is plain subtle text, not a
-// status) and Usage shows only its period, never a health it does not have.
+// and fails on its own. Custom tools take their word from the attention items
+// of their kind, like every other area; Secrets and Usage have no attention
+// source, so Secrets words what its own list says (a secret missing on this
+// Mac; one nothing uses is plain subtle text, not a status) and Usage shows
+// only its period, never a health it does not have.
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
-import { useClis } from "@/lib/hooks/useClis";
 import { useCustomToolGroups } from "@/lib/hooks/useCustomTools";
 import { useSecrets } from "@/lib/hooks/useSecrets";
 import { useUsageSummary } from "@/lib/hooks/useUsage";
@@ -41,40 +40,6 @@ export function CustomToolsTile({ area, items }: AreaProps) {
                   errors: errors.toLocaleString(i18n.language),
                 })
               : t("overview.health.customTools.none"),
-        };
-      }}
-    />
-  );
-}
-
-/** Up to three names, then "…". */
-function firstNames(names: readonly string[]): string {
-  return names.length > 3 ? `${names.slice(0, 3).join(", ")}…` : names.join(", ");
-}
-
-export function ClisTile({ area, items }: AreaProps) {
-  const { t } = useTranslation();
-  return (
-    <QueryTile
-      area={area}
-      query={useClis()}
-      content={(list) => {
-        const clis = list.items;
-        const skills = new Set(clis.flatMap((c) => c.needed_by.map((n) => n.skill_uid)));
-        return {
-          status: tileStatus(t, area, items, clis.length > 0),
-          value: clis.length,
-          unit: t("overview.health.clis.unit", { count: clis.length }),
-          summary:
-            clis.length === 0
-              ? t("overview.health.clis.none")
-              : t(
-                  skills.size > 0 ? "overview.health.clis.neededBy" : "overview.health.clis.listed",
-                  {
-                    count: skills.size,
-                    names: firstNames(clis.map((c) => c.command)),
-                  },
-                ),
         };
       }}
     />

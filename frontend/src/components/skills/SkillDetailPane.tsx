@@ -28,7 +28,6 @@ import { SkillMissingMaster } from "@/components/skills/SkillMissingMaster";
 import { SkillRequiresTab } from "@/components/skills/SkillRequiresTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SkillDriftEntry, SkillOut } from "@/lib/api/skills";
-import { useClis } from "@/lib/hooks/useClis";
 import { useSkillCopies } from "@/lib/hooks/useSkills";
 import { skillAttention, skillStatus } from "@/lib/skills/attention";
 import type { SkillTab } from "@/lib/skills/tabs";
@@ -43,7 +42,6 @@ interface Props {
 /** The attention kinds this pane draws itself; SkillBanners draws the rest. */
 const OWN_KINDS = new Set([
   "masterMissing",
-  "requires",
   "toolOff",
   "toolNotShared",
   "skillNotShared",
@@ -53,10 +51,9 @@ const OWN_KINDS = new Set([
 export function SkillDetailPane({ skill, tab, onTabChange, onDeleted }: Props) {
   const { t } = useTranslation();
   const copies = useSkillCopies();
-  const clis = useClis().data?.items ?? [];
   const [reviewing, setReviewing] = useState<SkillDriftEntry | null>(null);
 
-  const attention = skillAttention(skill, clis, copies.data?.entries);
+  const attention = skillAttention(skill, copies.data?.entries);
   const masterMissing = attention.some((a) => a.kind === "masterMissing");
   const rest = attention.filter((a) => !OWN_KINDS.has(a.kind));
 

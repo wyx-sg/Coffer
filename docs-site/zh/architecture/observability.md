@@ -179,7 +179,6 @@ sequenceDiagram
 | 密钥 | `secret_set`、`secret_revealed`、`secret_deleted`、`secret_notes_updated`、`secret_resolved`、`secret_imported`、`secret_plaintext_ignored`、`secret_plaintext_unignored`、`secret_local_access_revoked`、`secret_approval_requested`、`secret_approval_approved`、`secret_approval_rejected`、`secret_protection_enabled`、`master_key_relocated` |
 | 智能体 | `agent_mcp_installed`、`agent_mcp_uninstalled`、`agent_mcp_entry_removed`、`agent_mcp_entry_adopted`、`agent_plugin_toggled`、`agent_plugin_uninstalled` |
 | 技能 | `skill_imported`、`skill_updated`、`skill_update_merged`、`skill_bound`、`skill_unbound`、`skill_relinked`、`skill_drift_remediated`、`skill_adopted`、`skill_unmanaged_deleted` |
-| 命令行工具 | `cli_tool_added`、`cli_tool_edited`、`cli_tool_removed` |
 | 知识 | `knowledge_written`、`knowledge_edited`、`knowledge_deleted` |
 | 消息渠道 | `channel_pairing_issued`、`channel_paired`、`channel_person_removed`、`channel_reply_withdrawn` |
 | 保险库文件 | `vault_file_edited`（人手动编辑、以 `disk` 提交）、`vault_file_restored` |
@@ -188,7 +187,7 @@ sequenceDiagram
 
 没有任何密钥事件携带密钥值；每条只记录 ref、独立密钥的名字或目的地。点名某个密钥的记录还带有 `ref_label`，即写下该记录时密钥的名称，由审计服务从密钥的备注里补上（删除密钥和新建密钥的路由自己传入，因为那时备注已经没了或还没写）。活动页按密钥当前的名称显示它，没有则用 `ref_label`，再没有就显示为未命名的密钥；从不显示生成的 id。
 
-有些事件不再被记录：`agent_config_file_written` 和 `agent_config_file_deleted`，因为 Web 界面不再编辑智能体的配置文件；`knowledge_curated` 和 `provider_internal_default_set`；以及早先记忆层的 `memory_hook_installed`、`memory_hook_removed`、`memory_synced`、`memory_sync_undone`、`memory_curation_requested`、`memory_curation_enabled`、`memory_sort_requested`、`memory_sorted`、`memory_aggregated`、`memory_distilled`、`memory_delivery_installed`、`memory_delivery_removed`、`memory_delivery_fired`、`memory_note_edited` 和 `memory_note_deleted`。日志里已有的行在活动页面里仍保留它们的标签，所以依然能用平实的话读出来。`vault_file_restored` 会被记录：从历史标签或抽屉恢复一个版本是 Coffer 自己的写入。在磁盘上做的编辑，或智能体自己提交的恢复，是写明 `Coffer-Writer: disk` 或 `agent` 的保险库提交；保险库的 git 历史能回答是谁改了这个文件。
+有些事件不再被记录：`agent_config_file_written` 和 `agent_config_file_deleted`，因为 Web 界面不再编辑智能体的配置文件；`knowledge_curated` 和 `provider_internal_default_set`；已退役的命令行工具功能的 `cli_tool_added`、`cli_tool_edited` 和 `cli_tool_removed`；以及早先记忆层的 `memory_hook_installed`、`memory_hook_removed`、`memory_synced`、`memory_sync_undone`、`memory_curation_requested`、`memory_curation_enabled`、`memory_sort_requested`、`memory_sorted`、`memory_aggregated`、`memory_distilled`、`memory_delivery_installed`、`memory_delivery_removed`、`memory_delivery_fired`、`memory_note_edited` 和 `memory_note_deleted`。日志里已有的行在活动页面里仍保留它们的标签，所以依然能用平实的话读出来。`vault_file_restored` 会被记录：从历史标签或抽屉恢复一个版本是 Coffer 自己的写入。在磁盘上做的编辑，或智能体自己提交的恢复，是写明 `Coffer-Writer: disk` 或 `agent` 的保险库提交；保险库的 git 历史能回答是谁改了这个文件。
 
 - `secret_revealed`——有人在桌面应用里经过在场验证后显示或复制了一个值。这是值被展示的唯一途径，因为没有任何路由、命令或工具会返回它。
 - `secret_resolved`——密钥的值被交给了使用它的地方。Coffer 在为它启动的服务器、工具或提供商解密密钥时写下它（执行者 `coffer`），写明 ref、去处的种类、uid 和名字，以及槽位（变量或请求头），同一个密钥、去处和槽位每分钟最多一条。`coffer run` 把一个独立密钥解析进一个子进程时也写下它，写明密钥、程序和工作目录，从不记录值或命令行的其余部分。

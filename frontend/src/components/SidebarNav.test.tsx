@@ -15,13 +15,10 @@ import { SidebarNav } from "./SidebarNav";
 import { forgetKnowledgeLocation, rememberKnowledgeLocation } from "@/lib/knowledge/lastLocation";
 import { appRoutes } from "@/router";
 
-// The two experimental features (knowledge, scheduled tasks) own two of the
-// fourteen entries. Both are on unless a test says otherwise, so every other
-// assertion here is about the full fourteen.
-const ALL_ON: Record<string, boolean> = {
-  knowledge: true,
-  scheduled_tasks: true,
-};
+// The one experimental feature (knowledge) owns one of the twelve entries. It
+// is on unless a test says otherwise, so every other assertion here is about
+// the full twelve.
+const ALL_ON: Record<string, boolean> = { knowledge: true };
 const features = vi.fn((): Record<string, boolean> | null => ALL_ON);
 vi.mock("@/lib/hooks/useFeatures", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/useFeatures")>()),
@@ -141,13 +138,8 @@ describe("SidebarNav", () => {
       expect(groupLabels()).toEqual(["智能体", "运行", "能力", "上下文", "系统"]);
       expect(ungrouped()).toEqual(["总览"]);
       expect(group("智能体").map(([name]) => name)).toEqual(["智能体", "模型提供商"]);
-      expect(group("运行").map(([name]) => name)).toEqual(["对话", "消息渠道", "定时任务"]);
-      expect(group("能力").map(([name]) => name)).toEqual([
-        "MCP 服务器",
-        "自定义工具",
-        "技能",
-        "命令行工具",
-      ]);
+      expect(group("运行").map(([name]) => name)).toEqual(["对话", "消息渠道"]);
+      expect(group("能力").map(([name]) => name)).toEqual(["MCP 服务器", "自定义工具", "技能"]);
       expect(group("上下文").map(([name]) => name)).toEqual(["知识"]);
       expect(group("系统").map(([name]) => name)).toEqual(["密钥", "活动", "同步"]);
     } finally {
@@ -180,16 +172,11 @@ acceptance("web-ui", "the sidebar groups entries by what the user comes to do", 
   expect(ungrouped()).toEqual(["Overview"]);
   expect(groupLabels()).toEqual(["Agents", "Run", "Capabilities", "Context", "System"]);
   expect(group("Agents").map(([name]) => name)).toEqual(["Agents", "Model providers"]);
-  expect(group("Run").map(([name]) => name)).toEqual([
-    "Conversations",
-    "Channels",
-    "Scheduled tasks",
-  ]);
+  expect(group("Run").map(([name]) => name)).toEqual(["Conversations", "Channels"]);
   expect(group("Capabilities").map(([name]) => name)).toEqual([
     "MCP servers",
     "Custom tools",
     "Skills",
-    "CLIs",
   ]);
   expect(group("Context").map(([name]) => name)).toEqual(["Knowledge"]);
   expect(group("System").map(([name]) => name)).toEqual(["Secrets", "Activity", "Sync"]);
@@ -199,7 +186,7 @@ acceptance("web-ui", "every resource entry opens a list page of its own", () => 
   renderNav();
 
   const hrefs = Array.from(document.querySelectorAll("nav a")).map((a) => a.getAttribute("href")!);
-  expect(hrefs).toHaveLength(14);
+  expect(hrefs).toHaveLength(12);
   const resolved = hrefs.map((href) => leafRoute(href));
   // Each entry is its own route — the path itself, never the catch-all.
   resolved.forEach((route, i) => {
@@ -215,7 +202,7 @@ acceptance("web-ui", "the sidebar carries no placeholder entries", () => {
   renderNav();
 
   const links = Array.from(document.querySelectorAll("nav a"));
-  expect(links.length).toBe(14);
+  expect(links.length).toBe(12);
   for (const link of links) {
     const href = link.getAttribute("href");
     expect(href).toBeTruthy();
@@ -236,10 +223,7 @@ const hrefs = () =>
   Array.from(document.querySelectorAll("nav a")).map((a) => a.getAttribute("href"));
 
 /** Which addresses each feature owns. */
-const OWNED: Record<string, string[]> = {
-  knowledge: ["/knowledge"],
-  scheduled_tasks: ["/scheduled-tasks"],
-};
+const OWNED: Record<string, string[]> = { knowledge: ["/knowledge"] };
 
 describe("a switched-off experimental feature", () => {
   acceptance(
@@ -256,14 +240,14 @@ describe("a switched-off experimental feature", () => {
         for (const [other, entries] of Object.entries(OWNED)) {
           if (other !== feature) for (const to of entries) expect(shown).toContain(to);
         }
-        expect(shown).toHaveLength(14 - owned.length);
+        expect(shown).toHaveLength(12 - owned.length);
         view.unmount();
       }
     },
   );
 
   acceptance("web-ui", "a switched-off feature leaves the sidebar", () => {
-    features.mockReturnValue({ knowledge: false, scheduled_tasks: false });
+    features.mockReturnValue({ knowledge: false });
     renderNav();
 
     expect(hrefs()).toEqual([
@@ -275,7 +259,6 @@ describe("a switched-off experimental feature", () => {
       "/mcp-servers",
       "/custom-tools",
       "/skills",
-      "/clis",
       "/secrets",
       "/activity",
       "/sync",
@@ -294,7 +277,7 @@ describe("a switched-off experimental feature", () => {
     features.mockReturnValue(null);
     renderNav();
 
-    expect(hrefs()).toHaveLength(12);
+    expect(hrefs()).toHaveLength(11);
     expect(hrefs()).not.toContain("/knowledge");
   });
 });

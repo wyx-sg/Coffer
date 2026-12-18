@@ -19,9 +19,6 @@ import { makeSkill } from "@/test/skillsPageKit";
 import { SkillRequiresTab } from "./SkillRequiresTab";
 import { SkillsBulkBar } from "./SkillsBulkBar";
 
-vi.mock("@/lib/api/clis", () => ({
-  clisApi: { list: vi.fn().mockResolvedValue({ items: [], warnings: [] }), checkAll: vi.fn() },
-}));
 vi.mock("@/lib/api/skills", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/skills")>()),
   skillsApi: { reviewHandoff: vi.fn() },
@@ -59,7 +56,7 @@ function wrap(node: React.ReactNode) {
 const tab = (more: Partial<SkillOut>) =>
   wrap(
     <SkillRequiresTab
-      skill={makeSkill({ uid: "sk-a", name: "a", requires: [], requires_declared: false, ...more })}
+      skill={makeSkill({ uid: "sk-a", name: "a", requires_declared: false, ...more })}
     />,
   );
 
@@ -113,7 +110,7 @@ describe("reviewing skills with an agent", () => {
   it("names the agent the review goes to and says what it does beside a lone button", async () => {
     tab({
       requires_declared: true,
-      requires: [{ command: "jq" }],
+      requires_secrets: [{ name: "API_KEY", is_set: true }],
     });
     expect(await screen.findByRole("button", { name: "Check with Claude Code" })).toBeVisible();
     expect(

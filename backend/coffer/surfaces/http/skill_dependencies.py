@@ -6,11 +6,19 @@ typed concretely.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import Protocol
 
-from coffer.application.skill.cli_requirements import ToolStatesPort
 from coffer.application.skill.service import SkillService
 from coffer.application.skill.source_service import SkillSourceService
+from coffer.domain.skill.tool_state import ToolState
+
+
+class ToolStatesPort(Protocol):
+    """The MCP servers and custom-tool groups Coffer has, by name."""
+
+    async def tool_states(self) -> Mapping[str, ToolState]: ...
+
 
 _skill_service: SkillService | None = None
 
@@ -25,6 +33,10 @@ def get_skill_service() -> SkillService:
     """FastAPI Depends() target."""
     if _skill_service is None:
         raise RuntimeError("skill service not initialised")
+    return _skill_service
+
+
+def get_skill_service_optional() -> SkillService | None:
     return _skill_service
 
 

@@ -20,6 +20,7 @@ import typer
 from typer.testing import CliRunner
 
 from coffer.surfaces.cli import _client as _cli_client
+from coffer.surfaces.cli.commands.resources import KINDS
 from coffer.surfaces.cli.main import app
 
 _runner = CliRunner()
@@ -82,6 +83,25 @@ def test_path_logs_names_the_log_files_and_refuses_other_targets(
 _FILE_VERBS = {"read", "write", "edit", "cat", "save", "rm"}
 
 
+def test_skill_has_no_generic_update_while_other_kinds_do() -> None:
+    # A skill has no edit operation: its SKILL.md is edited in place, and the
+    # generic PATCH /resources/{uid} refuses a skill. The other kinds keep it.
+    leaves = _leaves()
+    assert "skill update" not in leaves
+    assert {"skill list", "skill show", "skill delete", "skill update-check show"} <= set(leaves)
+    assert "resource update" in leaves
+    for group, (kind, _, _) in KINDS.items():
+        command = f"{group} update"
+        if kind == "skill":
+            assert command not in leaves
+        else:
+            assert command in leaves, command
+    refused = _runner.invoke(
+        app, ["skill", "update", "communication", "--data", '{"description":"x"}', "--json"]
+    )
+    assert refused.exit_code == 2
+
+
 @pytest.mark.acceptance(
     spec="knowledge", scenario="knowledge is managed on the command line, its documents as files"
 )
@@ -104,6 +124,12 @@ def test_knowledge_is_managed_on_the_command_line_its_documents_as_files() -> No
 def test_the_memory_group_is_gone() -> None:
     assert not [p for p, _ in _tree() if p[0] == "memory"]
     assert _runner.invoke(app, ["memory", "session-start"]).exit_code == 2
+
+
+def test_the_cli_and_task_groups_are_gone() -> None:
+    assert not [p for p, _ in _tree() if p[0] in ("cli", "task")]
+    assert _runner.invoke(app, ["cli", "list"]).exit_code == 2
+    assert _runner.invoke(app, ["task", "list"]).exit_code == 2
 
 
 @pytest.mark.acceptance(

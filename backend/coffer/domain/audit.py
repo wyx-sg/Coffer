@@ -85,7 +85,8 @@ class AuditEventType(StrEnum):
     SKILL_DRIFT_REMEDIATED = "skill_drift_remediated"
     SKILL_ADOPTED = "skill_adopted"
     SKILL_UNMANAGED_DELETED = "skill_unmanaged_deleted"
-    # spec skill-manager "Declare the commands a skill requires"
+    # The retired CLIs feature's events: no longer emitted, kept so a row
+    # written by an earlier build keeps its name (Activity shows past rows).
     CLI_TOOL_ADDED = "cli_tool_added"
     CLI_TOOL_EDITED = "cli_tool_edited"
     CLI_TOOL_REMOVED = "cli_tool_removed"

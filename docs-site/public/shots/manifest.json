@@ -39,10 +39,6 @@
     2880,
     1800
   ],
-  "en/dark/home-clis": [
-    2880,
-    1800
-  ],
   "en/dark/home-conversations": [
     2880,
     1800
@@ -140,10 +136,6 @@
     1800
   ],
   "en/light/home-channels": [
-    2880,
-    1800
-  ],
-  "en/light/home-clis": [
     2880,
     1800
   ],
@@ -247,10 +239,6 @@
     2880,
     1800
   ],
-  "zh/dark/home-clis": [
-    2880,
-    1800
-  ],
   "zh/dark/home-conversations": [
     2880,
     1800
@@ -348,10 +336,6 @@
     1800
   ],
   "zh/light/home-channels": [
-    2880,
-    1800
-  ],
-  "zh/light/home-clis": [
     2880,
     1800
   ],

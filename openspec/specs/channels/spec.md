@@ -468,7 +468,7 @@ reuses.
 ### Requirement: Let an agent message the owner's direct chat
 Coffer MUST offer agents the built-in tool `coffer__channel_notify`, in every
 MCP session (not only inside a turn Coffer runs), so an agent in a terminal or
-in its own scheduled task can tell the owner on their phone that it is done.
+in its own automation can tell the owner on their phone that it is done.
 It takes the message text (up to 4,000 characters), optionally up to 10 files
 by absolute path, and optionally the channel's name or id. It sends to the
 owner's direct chat only, never a group: the same chat "Notify the paired owner

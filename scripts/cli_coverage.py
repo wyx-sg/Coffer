@@ -295,7 +295,6 @@ ACCEPTANCE = {
     "app update": "test_approval_cli.py",
     "log": "test_log_cmd.py",
     "mcp test": "test_mcp_cmd.py",
-    "cli list": "test_cli_list_cmd.py",
     "secret list": "test_secret_cmd.py",
     "secret set": "test_secret_cmd.py",
     "daemon status": "test_daemon_status_cmd.py",

@@ -24,15 +24,11 @@ import { SkillLibraryRow } from "@/components/skills/SkillLibraryRow";
 import { SkillOrphanList } from "@/components/skills/SkillOrphanList";
 import { SkillsBulkBar } from "@/components/skills/SkillsBulkBar";
 import { Button } from "@/components/ui/button";
-import type { Cli } from "@/lib/api/clis";
 import type { SkillDriftEntry, SkillOut } from "@/lib/api/skills";
 import { useAgentFilter } from "@/lib/agents/agentFilter";
 import { useAgents } from "@/lib/hooks/useAgents";
-import { useClis } from "@/lib/hooks/useClis";
 import { skillProblems } from "@/lib/skills/attention";
 import { GROUP_ORDER, skillGroup, type SkillGroup } from "@/lib/skills/groups";
-
-const NO_CLIS: readonly Cli[] = [];
 
 interface Props {
   skills: SkillOut[];
@@ -76,7 +72,6 @@ export function SkillLibrary({
 }: Props) {
   const { t } = useTranslation();
   const { data: agents = [] } = useAgents();
-  const clis = useClis().data?.items ?? NO_CLIS;
   const [query, setQuery] = useState("");
   const agentFilter = useAgentFilter();
 
@@ -86,10 +81,10 @@ export function SkillLibrary({
     for (const s of skills) {
       if (agentFilter && !agentFilter.matches(s)) continue;
       if (q && !s.name.toLowerCase().includes(q)) continue;
-      out[skillGroup(s, skillProblems(s, clis, drift).length > 0)].push(s);
+      out[skillGroup(s, skillProblems(s, drift).length > 0)].push(s);
     }
     return out;
-  }, [skills, query, clis, drift, agentFilter]);
+  }, [skills, query, drift, agentFilter]);
   const shown = GROUP_ORDER.reduce((n, g) => n + groups[g].length, 0);
 
   // The listed skills the filter shows, never a built-in one: the bar's "of M".
@@ -169,7 +164,6 @@ export function SkillLibrary({
                         key={s.uid}
                         skill={s}
                         agents={agents}
-                        clis={clis}
                         drift={drift}
                         selecting={selected.length > 0}
                         to={hrefFor(s.name)}

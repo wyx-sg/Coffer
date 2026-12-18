@@ -721,9 +721,7 @@ runs on whose endpoint does not answer (`provider_unreachable`, offering
 the key (`provider_key_rejected`, offering `replace_key`, which opens the
 connection's page) — read from the kept health verdict
 ([provider-switching](../provider-switching/spec.md) "Know each connection's
-health without opening it"), only while `models` is on — and commands a skill
-requires that are not on the agent's `PATH` (kind
-`cli`, the command as the uid). Each item MUST carry its kind, the resource's uid and title, a stable
+health without opening it"), only while `models` is on. Each item MUST carry its kind, the resource's uid and title, a stable
 reason code with one sentence, a severity (`error`, `warning`, `info`), when
 the condition was first seen where that is known, and exactly one action: a
 verb and the REST route and body the kind's own page uses — the list has no
@@ -760,12 +758,6 @@ items, and the answer MUST count the items per kind.
 - **GIVEN** an attention source tagged with a registered experimental feature that is switched off, holding an item it would report
 - **WHEN** the attention list is read
 - **THEN** that source's item is not listed and the source is not reported as failing
-
-#### Scenario: a required command that needs attention is listed
-- **GIVEN** a skill requiring `gh` and no `gh` on the agent's `PATH`
-- **WHEN** the attention list is read
-- **THEN** it carries one `cli` item for `gh` with reason `cli_missing` whose action is `check` through `POST /api/v1/clis/gh/check`
-- **AND** once `gh` is present, no `cli` item is listed
 
 #### Scenario: a connection an agent runs on that fails is listed
 - **GIVEN** Claude Code runs on connection A, whose verdict is `unreachable`, and connection B, which nothing runs on, whose verdict is `key_rejected`
@@ -981,7 +973,7 @@ Every management operation a person can do on a web UI page or in the desktop
 app MUST have a `coffer` command, so an agent can do it as well: creating,
 reading, changing and deleting resources, switching them on and off, their
 reach, connecting agents, model providers, MCP servers, custom tools, channels,
-managed CLIs, skills, knowledge management, secrets and approvals,
+skills, knowledge management, secrets and approvals,
 activity, sync and settings. A command MUST call the same REST route the page
 calls, so the daemon's validation, audit and lifecycle are the same whoever
 acts; it MUST NOT reimplement a route or reach the vault's files, `runs.db` or

@@ -9,8 +9,8 @@ log a failure and carry on. :class:`WakeableLoop` is that loop, written once
   settle are one run.
 * ``fallback`` seconds without a poke run it anyway, to catch an event that was
   lost; ``None`` means it waits for a poke only. It may be a function, asked
-  each time the loop goes to sleep: a worker whose next run is a moment it can
-  name (the scheduled tasks) sleeps exactly until then.
+  each time the loop goes to sleep, so a worker can decide its next fallback
+  each time.
 * :meth:`~WakeableLoop.set_demand` ``(False)`` parks it with no timer at all,
   until demand comes back.
 

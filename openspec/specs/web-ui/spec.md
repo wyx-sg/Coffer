@@ -14,7 +14,7 @@ pointing an MCP client at the shim is documented in the project README.
 The sidebar is grouped **by what the person comes to do**: Overview on top,
 then five groups — **Agents** (the agents and the model providers they run on),
 **Run** (conversations and channels), **Capabilities** (MCP servers, custom
-tools, skills, CLIs), **Context** (knowledge) and **System**
+tools, skills), **Context** (knowledge) and **System**
 (secrets, activity, sync) — with Settings a modal opened from the sidebar
 footer. See
 [The Sidebar Is Grouped by What the Person Comes to Do](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md)
@@ -84,20 +84,18 @@ participant in convergence rather than a surface of its own.
 - **THEN** each is a link to a route the app serves
 - **AND** none is marked as coming soon or not yet implemented
 
-### Requirement: Keep the sidebar to its fourteen entries
+### Requirement: Keep the sidebar to its twelve entries
 The sidebar's entries MUST be exactly these, at these routes: one ungrouped entry
-and five groups — fourteen today, and no fifteenth without a spec change.
+and five groups — twelve today, and no thirteenth without a spec change.
 Settings is not an entry: it is a modal opened from the sidebar footer (see
 "Open Settings as a modal from the sidebar footer"). Usage is not an entry:
 it is a tab of Model providers (see provider-switching "Show metered usage on a
 Usage tab of Model providers"). Custom
-tools and CLIs are specified by "Manage custom tool groups on their own page" and "Show
-every CLI a skill requires on the CLIs page". An
+tools is specified by "Manage custom tool groups on their own page". An
 entry whose experimental feature is switched off (spec
 [experimental-features](../experimental-features/spec.md) "Close every surface of a switched-off feature")
 MUST be left out, and MUST appear on the next render after the feature is
-switched on. Knowledge belongs to `knowledge` and
-Scheduled tasks to `scheduled_tasks`; every other entry, Model providers, Sync, Conversations and Channels included, is
+switched on. Knowledge belongs to `knowledge`; every other entry, Model providers, Sync, Conversations and Channels included, is
 owned by no feature and is always there:
 
 ```
@@ -108,12 +106,10 @@ owned by no feature and is always there:
  RUN
   Conversations    /conversations     — every agent's sessions, wherever they started, each opened in the agent's own terminal
   Channels         /channels          — the IM bots agents answer on
-  Scheduled tasks  /scheduled-tasks   — prompts Coffer sends an agent on a schedule, each run a conversation of its own
  CAPABILITIES
   MCP servers      /mcp-servers       — the aggregated upstream servers
   Custom tools     /custom-tools      — HTTP APIs Coffer serves to agents as tools, in groups
   Skills           /skills            — what Coffer delivers to agents
-  CLIs             /clis              — the command-line tools skills require
  CONTEXT
   Knowledge        /knowledge         — the collections under ~/.coffer/vault/knowledge/
  SYSTEM
@@ -129,15 +125,15 @@ owned by no feature and is always there:
 - **WHEN** they navigate to `http://localhost:5173/` in a real browser
 - **THEN** the index renders the Overview page at `/`, with the sidebar and main content area, within 2 seconds
 - **AND** the main content shows the Overview page (no generic error card)
-- **AND** the sidebar lists exactly Coffer's operational surfaces — Overview; Agents, Model providers; Conversations, Channels, Scheduled tasks; MCP servers, Custom tools, Skills, CLIs; Knowledge; Secrets, Activity, Sync — with Overview under no heading and the rest grouped under "Agents", "Run", "Capabilities", "Context" and "System" headings, with no other entry
+- **AND** the sidebar lists exactly Coffer's operational surfaces — Overview; Agents, Model providers; Conversations, Channels; MCP servers, Custom tools, Skills; Knowledge; Secrets, Activity, Sync — with Overview under no heading and the rest grouped under "Agents", "Run", "Capabilities", "Context" and "System" headings, with no other entry
 - **AND** no navigation entry is Settings; a labelled Settings row sits at the bottom of the sidebar
 
 #### Scenario: a switched-off feature leaves the sidebar
 - **GIVEN** a sidebar entry owned by a registered experimental feature that is switched off
 - **WHEN** the app shell is rendered
 - **THEN** the sidebar leaves that entry out and lists every other entry under its heading
-- **AND** with every feature switched on, the sidebar lists all fourteen entries
-- **AND** with every feature switched off, it lists only Overview, Agents, Model providers, Conversations, Channels, MCP servers, Custom tools, Skills, CLIs, Secrets, Activity and Sync
+- **AND** with every feature switched on, the sidebar lists all twelve entries
+- **AND** with every feature switched off, it lists only Overview, Agents, Model providers, Conversations, Channels, MCP servers, Custom tools, Skills, Secrets, Activity and Sync
 
 ### Requirement: Call a surface by one name everywhere
 A surface MUST carry one name in every place it is named — sidebar, page header,
@@ -157,7 +153,6 @@ nothing else:
 | MCP servers | MCP 服务器 |
 | Custom tools | 自定义工具 |
 | Skills | 技能 |
-| CLIs | 命令行工具 |
 | Context (group) | 上下文 |
 | Knowledge | 知识 |
 | System (group) | 系统 |
@@ -234,7 +229,7 @@ and paginated where its list needs that, and it behaves the same everywhere:
 The rules above have their exceptions: Sync's rounds table, whose quiet rounds
 fold into one row, has no search or filter. A row click MUST open that item's
 detail page, or for a sync round, its drawer. The Model providers, Channels, MCP
-servers, Custom tools, Skills and CLIs pages are lists beside a reading pane
+servers, Custom tools and Skills pages are lists beside a reading pane
 instead: a filterable list of rows, each a link that opens its item in the pane
 at the item's own address, so a row click opens the item there; the same holds
 for the rows of an agent's Skills, MCP servers and Plugins tabs, where the row
@@ -292,7 +287,7 @@ instead, as `?tab=`, with the default tab at the bare address. The `<id>` is
 the resource's name where the kind's name is fixed and unique within the kind —
 skills (`/skills/<name>`), MCP servers (`/mcp-servers/<name>`) and custom tool
 groups (`/custom-tools/<group>`), which are `mcp_server` resources — the agent's
-type for agents (`/agents/<type>`), and the command for CLIs (`/clis/<command>`).
+type for agents (`/agents/<type>`).
 A kind whose name can be renamed — model providers, channels, knowledge
 collections — MUST keep its immutable `uid` as the `<id>`
 (`/model-providers/<uid>`), because a renamed name would break every
@@ -427,7 +422,7 @@ Delete stays its own button beside it.
 No surface may render a blank page, or a generic error, where a next action
 exists. Empty, loading and error states MUST be first-class on every surface,
 not an afterthought on some of them. A split-view list page (MCP servers,
-Skills, CLIs, Channels, Custom tools, Model providers, Knowledge) keeps its
+Skills, Channels, Custom tools, Model providers, Knowledge) keeps its
 header and filter in every state and states each inside the pane it belongs to:
 while the list loads, seven two-line skeleton rows stand in the list pane and
 the right pane is empty; when the list read fails, a compact danger block in the
@@ -581,7 +576,7 @@ server that is off, only its last call and who made it; for a server that is on,
 a View in Activity link to Activity's Tool calls tab searching the server's name; the server's page has no calls tab, because calls are read on the Activity page), **Requires** — what the
 server's command and settings need from this machine (see mcp-gateway "Show what
 an MCP server requires"): the launcher as a row reading "Found · <version>" or
-"Not found" with a View in CLIs link to `/clis/<launcher>`, and each secret as
+"Not found", and each secret as
 named by the secret's own name (the setting that carries it is its tooltip) as
 Set, Missing, Refused or Waiting for approval with a View in Secrets link to
 `/secrets?q=<name>`, the Secrets list searched for it —
@@ -1498,7 +1493,7 @@ names no item in the list is refused with `ATTENTION_NOT_IGNORABLE`.
 ### Requirement: Hand installing an agent to the person when none is found
 While no supported agent is installed on this machine, `GET /api/v1/agents/types` MUST carry
 `install_handoff`, a prompt the daemon writes (see
-[skill-manager](../skill-manager/spec.md) "Hand a required command to an agent with a prompt"
+[web-ui](../web-ui/spec.md) "Hand a machine-dependent problem to an agent with one split button"
 for the shape every hand-off takes) asking the person's assistant to install one of the
 supported agents — naming each with its program and settings folder, this machine's OS and
 architecture and the `PATH` Coffer looks programs up on — choosing the install method that fits
@@ -1619,8 +1614,8 @@ groups, under headings in this order:
   provider is the endpoint and key each agent's model is served from.
 - **RUN** — see and start what agents are working on, and set up the IM bots that put them
   to work: Conversations, then Channels.
-- **CAPABILITIES** — give agents things they can do: MCP servers, Custom tools,
-  Skills, then CLIs.
+- **CAPABILITIES** — give agents things they can do: MCP servers, Custom tools
+  and Skills.
 - **CONTEXT** — give agents things they know: Knowledge.
 - **SYSTEM** — look after Coffer and what every other part shares: Secrets,
   Activity, then Sync.
@@ -1636,7 +1631,7 @@ A new entry MUST join the group that names what the user comes to it for, and no
 group may grow past five entries; growth that is more of an existing thing — one
 more agent, channel or custom tool — is a row inside that thing's page, not an
 entry. A group whose every entry is left out (see "Keep the sidebar to its
-fourteen entries") MUST leave its heading out too, so no heading stands over
+twelve entries") MUST leave its heading out too, so no heading stands over
 nothing. The decision and the options it was weighed against are in
 [The Sidebar Is Grouped by What the Person Comes to Do](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md).
 
@@ -1644,7 +1639,7 @@ nothing. The decision and the options it was weighed against are in
 - **GIVEN** the app shell is rendered with every experimental feature switched on
 - **WHEN** the sidebar lists its entries
 - **THEN** Overview comes first, under no heading, and the rest sit under five headings in the order Agents, Run, Capabilities, Context, System
-- **AND** Agents holds Agents then Model providers, Run holds Conversations, Channels then Scheduled tasks, Capabilities holds MCP servers, Custom tools, Skills and CLIs, Context holds Knowledge, and System holds Secrets, Activity and Sync
+- **AND** Agents holds Agents then Model providers, Run holds Conversations and Channels, Capabilities holds MCP servers, Custom tools and Skills, Context holds Knowledge, and System holds Secrets, Activity and Sync
 
 #### Scenario: a group with every entry switched off leaves the sidebar
 - **GIVEN** a group whose every entry is owned by a registered experimental feature that is switched off
@@ -1678,10 +1673,6 @@ word a user navigates by:
   "make my own tool" finds it; the MCP servers entry lists the other servers and
   the Custom tools entry these, so each resource still appears under exactly one
   entry.
-
-**CLIs** is not a resource kind: it lists the commands skills require, with their
-presence and version (see "Show every CLI a skill requires on the
-CLIs page"), and sits under Capabilities beside Skills.
 
 Agents are stored as resources of kind `agent` but are the consumers of the
 others, so the Agents entry heads the Agents group and no agent is listed on a
@@ -1869,7 +1860,7 @@ It lists two kinds of entry, filtered together by what the user types:
   sidebar and the tabs use (see "Call a surface by one name everywhere"). A
   Settings tab opens in the Settings modal over the current page.
 - **Objects** — the agents, the resources of every kind
-  with a list surface (custom tools included), the CLIs and the stored secrets
+  with a list surface (custom tools included) and the stored secrets
   (by ref, never a value), matched by name — each
   opening its detail page; a secret, which has none, opens the Secrets page.
 
@@ -2081,7 +2072,7 @@ secret capability's, specified with it.
 - **THEN** the first save stores only the notes and writes no value, the second replaces the value without showing the old one, and the reference stays the same
 
 ### Requirement: Open Settings as a modal from the sidebar footer
-Settings MUST NOT be a navigation entry: it is not one of the sidebar's fourteen
+Settings MUST NOT be a navigation entry: it is not one of the sidebar's twelve
 entries and belongs to no group. It MUST open as a large modal over the current
 page from three places: a labelled **Settings** row — a gear icon and the word
 Settings, not an icon-only button — at the bottom of the sidebar; the ⌘,
@@ -2112,7 +2103,7 @@ close it and return to the page underneath.
 - **GIVEN** the user on `/mcp-servers`
 - **WHEN** they click the labelled Settings row at the bottom of the sidebar
 - **THEN** the Settings modal opens on General, the URL reads `/settings/general`, and the MCP servers list stays rendered underneath
-- **AND** the Settings row shows as active while the modal is open and not after it closes, and the fourteen navigation entries do not include Settings
+- **AND** the Settings row shows as active while the modal is open and not after it closes, and the twelve navigation entries do not include Settings
 
 #### Scenario: the collapsed rail keeps Settings as a gear with a tooltip
 - **GIVEN** the sidebar collapsed to its icon rail
@@ -2209,103 +2200,6 @@ row's scheme MUST be stored without it. The form has no Secret | Plain toggle.
 - **WHEN** the user chooses Store it in Coffer?
 - **THEN** the row holds a new secret named from the key, saved with the form
 
-### Requirement: Show every CLI a skill requires on the CLIs page
-The CLIs page (`/clis`, under Capabilities) MUST list one row per command that
-any skill requires or any enabled stdio MCP server starts with (spec
-skill-manager "Check every required command where the agent runs"), with
-whether it was found and how many MCP servers and skills need it, problems
-first — missing, grouped under Needs attention above
-Ready — as a split view with the selected CLI's detail beside the list
-(`/clis/<command>`). The detail's Needed by MUST list the MCP servers started
-with the command, each opening that server's page and naming its launcher, and
-the skills that declare it, each opening that skill's Requires tab; each row
-carries its kind, and a skill's row its `why`. Coffer runs no command it checks,
-so the page shows no version and checks no login, and the app MUST NOT
-show an install, update or login command, a "run it in a terminal" instruction, or run any of them: a CLI
-that needs the user says what it costs in a plain sentence — which servers can't
-start and which skills fail — and its detail page and the skill's Requires tab
-MUST offer the daemon's hand-off prompt (spec skill-manager "Hand a required
-command to an agent with a prompt") through the hand-off split button of "Hand a machine-dependent problem to an agent with one split button"
-— **Hand off to <Agent>** starts the hand-off agent in the preferred terminal with the prompt sent, and **Copy prompt** copies it;
-with no managed agent available only Copy prompt is offered. **Check**, beside the list pane's filter, probes every command afresh (the header holds Add CLI), and the banner that
-states a problem re-checks that one tool. Under the header's meta line a CLI with
-a description shows it as plain text, and one without shows nothing there; the
-header holds no field to type into.
-Every CLI — added by hand or required — has **Edit** on the header's right,
-which opens the Add CLI form with the command locked and every field — display
-name and description — filled with what the CLI
-reads now. For a CLI only a skill or MCP server requires, the form says that
-its changes replace what those say and that a cleared field goes back to
-theirs, and it sends only the fields that changed (spec skill-manager "Declare
-a command-line tool without a skill"). Only a CLI a person added also
-has a **⋯** menu with **Remove** (a 420-wide confirmation saying the tool stays
-installed on this machine). **Add CLI** opens a 480-wide form for a command name
-or path, with an optional display name (the request's `title`, shown before the
-meta line's "needed by") and description, which says what Coffer found — where it is, and whether it is
-already added or required — before anything is saved, and keeps a refused save in
-the dialog with Retry (see skill-manager "Declare a command-line tool without a
-skill"). With nothing required and nothing added the page shows one
-empty state with Add CLI and a link to how `requires:` works; `requires:` entries
-Coffer skipped are one muted line under the subtitle with a link to Skills. Coffer
-reads no command's `--help` and shows no tree of subcommands. A skill's detail page MUST link each requirement it declares to
-that CLI's page, and Overview MUST show an attention item while any required CLI
-is missing. What a skill declares and how a command
-is probed are specified by skill-manager; this page shows what they report.
-
-#### Scenario: the CLIs page lists problems first
-- **GIVEN** skills requiring `jq` (not found), and `gh` and `uv` (found)
-- **WHEN** the user opens `/clis`
-- **THEN** `jq` is listed under Needs attention above `gh` and `uv` under Ready, each row counts the skills that need it, and no row shows a version
-
-#### Scenario: a CLI that needs the user offers a prompt for an agent
-- **GIVEN** a required CLI that is missing and a Coffer-managed agent
-- **WHEN** the user opens its detail page and presses Hand off to <Agent>
-- **THEN** the hand-off agent starts in the preferred terminal with the prompt sent
-- **AND** the page offers Copy prompt, shows no install command, and with no managed agent available offers only Copy prompt
-
-#### Scenario: check again after fixing a CLI
-- **GIVEN** a CLI's detail page showing it not found, with the hand-off to an agent
-- **WHEN** the agent installs it and the user chooses Check in the banner
-- **THEN** the page looks that one command up afresh, the banner is gone and the row reads ready
-
-#### Scenario: a CLI an MCP server starts with lists that server
-- **GIVEN** `uv` missing, needed by the MCP server `duckdb` (started with `uvx`) and the skill `data-profiling`
-- **WHEN** the user opens `/clis/uv`
-- **THEN** the list row reads "Not found · duckdb needs it" with "1 server · 1 skill", the header reads "needed by 1 MCP server and 1 skill", and the banner says duckdb can't start and data-profiling fails at the step that calls uv
-- **AND** Needed by lists `duckdb` (MCP server, "starts with uvx") opening `/mcp-servers/duckdb` and `data-profiling` (Skill) opening its Requires tab
-
-#### Scenario: every CLI has Edit, only one added by hand has Remove
-- **GIVEN** `demo` added by hand and `uv` required by a skill
-- **WHEN** the user opens each one's page
-- **THEN** `demo` shows Edit and a ⋯ menu whose Remove asks "Remove demo?" and says the tool stays installed, and `uv` shows Edit and no ⋯ menu
-
-#### Scenario: Add CLI shows what Coffer found before anything is saved
-- **GIVEN** the Add CLI dialog
-- **WHEN** the user types a command name
-- **THEN** it says where Coffer found the command, or that it is not on this machine and can still be added, and says when a skill or MCP server already requires it
-- **AND** a refused declaration stays in the dialog with its reason
-
-#### Scenario: the empty CLIs page offers Add CLI and the docs
-- **GIVEN** no required command and no tool added by hand
-- **WHEN** the user opens `/clis`
-- **THEN** the page shows "No command-line tools yet" with one Add CLI button, a link to how `requires:` works and no header buttons
-
-#### Scenario: a skill's requirement links to its CLI
-- **GIVEN** a skill that requires `gh`
-- **WHEN** the user opens the skill's detail page and chooses the `gh` requirement
-- **THEN** the app opens `/clis/gh`
-
-#### Scenario: overview flags a required CLI that needs attention
-- **GIVEN** a required CLI that is missing
-- **WHEN** the user opens Overview
-- **THEN** an attention item names the CLI and the problem, and its name and its Check action open the CLI's page
-- **AND** once the daemon's list no longer reports it — every required CLI present — the item is gone
-
-#### Scenario: a required CLI is edited in the same dialog
-- **GIVEN** `uv`, required by a skill and not added by hand
-- **WHEN** the user opens `/clis/uv`, chooses Edit, changes the display name and saves
-- **THEN** the dialog showed the display name and description, and the page saves only the display name for `uv`
-
 ### Requirement: Resize every split view by its divider
 Every split view — a list beside its detail, a file tree beside its file, and the sidebar beside the workspace — MUST
 be resizable by dragging the divider between its panes. Each pane MUST keep a
@@ -2388,8 +2282,7 @@ review **Review sync** — behind a
 small icon for its verb (a key for a secret, an eye for a review, a plug for connecting,
 a wrench for repairing, a refresh for checking or testing again), and the reason
 may wrap to two lines before it is cut, its whole text on hover. An action that is a non-GET call into Coffer's
-own state needing no preview — testing an MCP server again, probing a command
-again — MUST run in place instead: the button turns into a disabled
+own state needing no preview — testing an MCP server again — MUST run in place instead: the button turns into a disabled
 "Retrying…" or "Checking…", the reason gains an accent line ("Starting
 postgres… it leaves this list once it answers."), and that lasts until the
 attention list has been read again after the call; a row still listed then
@@ -2405,7 +2298,7 @@ above the rows in one muted status line, saying that what it would report is mis
 themselves as problems resolve: the page follows the daemon's event stream and
 rereads the list when an `attention` change arrives. **Health** follows: one
 tile per sidebar area whose feature is switched on — Agents, MCP servers,
-Skills, Knowledge, Model providers, Channels, Sync, Custom tools, CLIs,
+Skills, Knowledge, Model providers, Channels, Sync, Custom tools,
 Secrets and Usage, in that order (Conversations show in Recent activity) —
 each with a status word drawn from that area's attention items (Secrets, which
 has no attention source, words its own list: a secret missing on this machine is
@@ -2417,9 +2310,7 @@ items about connecting count — and Channels names the reconnecting one ("SeaTa
 reconnecting since 13:41"), otherwise the names joined with " · ". Knowledge's
 line reads "4 collections · edited today 13:30", Sync's number is when its last round ended ("4 min ago", "last round")
 over "1 behind · 0 ahead", and Usage counts the tokens of the last 24 hours in
-one decimal ("2.1M"). A CLI tile words its problem by reason when every item
-shares one ("1 missing") and generically
-("2 need attention") otherwise. Each tile loads and fails
+one decimal ("2.1M"). Each tile loads and fails
 on its own: a failed tile says what failed, shows the failed request in mono
 ("GET /api/v1/overview · knowledge · 503 · trace 01JA2M7X4Q"), and offers Retry
 and a link to its page while the rest of the page keeps working. **Recent activity** lists the last few changes
@@ -2447,9 +2338,9 @@ for what agents share follows.
 - **THEN** the folder opens selected under Not in your library, the secret opens on Secrets, and the conflicts open on their review page
 
 #### Scenario: health tiles carry the numbers and lines of Overview's board
-- **GIVEN** two agents where one is not connected, a reconnecting channel, a knowledge collection edited a minute ago, a sync round that ended 4 minutes ago with one commit behind, a command that is missing, and a secret nothing uses
+- **GIVEN** two agents where one is not connected, a reconnecting channel, a knowledge collection edited a minute ago, a sync round that ended 4 minutes ago with one commit behind, and a secret nothing uses
 - **WHEN** the user opens Overview
-- **THEN** Agents reads "1 of 2 connected" and "1 to connect", Channels "0 of 1" with "SeaTalk reconnecting since" a time, Knowledge "1 collection · edited" a time, Sync "4 min ago", "last round" and "1 behind · 0 ahead", CLIs "1 missing", Secrets "1 unused", and Usage "2.1M" with "Last 24 h"
+- **THEN** Agents reads "1 of 2 connected" and "1 to connect", Channels "0 of 1" with "SeaTalk reconnecting since" a time, Knowledge "1 collection · edited" a time, Sync "4 min ago", "last round" and "1 behind · 0 ahead", Secrets "1 unused", and Usage "2.1M" with "Last 24 h"
 
 #### Scenario: a row's action that runs in place shows it is in progress
 - **GIVEN** a failing MCP server in Needs you whose action is to test it again, and an agent row whose action is to connect it
@@ -2487,7 +2378,7 @@ for what agents share follows.
 #### Scenario: overview hides an area whose backend or feature is off
 - **GIVEN** an area owned by a registered experimental feature that is switched off
 - **WHEN** the user opens Overview
-- **THEN** there is no tile for that area, while Custom tools, CLIs, Secrets and Usage each have one
+- **THEN** there is no tile for that area, while Custom tools, Secrets and Usage each have one
 
 #### Scenario: a resolved problem leaves overview on its own
 - **GIVEN** Overview open with one item in Needs you
@@ -2603,20 +2494,6 @@ MCP servers and Skills lists.
 - **GIVEN** a group that reaches only Claude Code and another that reaches every agent
 - **WHEN** the user opens `/custom-tools?agent=<Codex uid>`
 - **THEN** only the group that reaches every agent is listed, with Codex chosen in the Reach filter
-
-### Requirement: Show the commands Coffer itself runs on the CLIs page
-The CLIs page MUST list the commands Coffer runs itself (spec skill-manager
-"List the commands Coffer itself runs") like any other CLI, counting Coffer
-among who needs one — "Coffer", or "Coffer and 1 skill" when a skill needs it
-too. The detail's Needed by MUST show a Coffer row first, of kind Coffer, naming
-its uses (Vault history · Sync) and opening nothing, and the banner of a missing
-one MUST say what Coffer can't do without it ("Coffer can't keep the
-vault's history and sync the vault.").
-
-#### Scenario: git shows Coffer under Needed by
-- **GIVEN** `git` needed by Coffer alone and missing on this machine
-- **WHEN** the user opens `/clis/git`
-- **THEN** the list row reads "Not found · Coffer needs it", the banner says Coffer can't keep the vault's history and sync the vault, and Needed by shows one Coffer row naming Vault history · Sync
 
 ### Requirement: Show a setup screen while the daemon waits for git
 While the daemon reports `status: "setup"` (spec [daemon](../daemon/spec.md)
@@ -2998,15 +2875,13 @@ store holds that no skill claims, listed under Not in your library, MUST show it
 files in the same locked tree and viewer, with its meta line saying how many files
 it holds and when it was found.
 
-The Requires tab MUST list what the skill declares in four groups: **Commands**,
-each with its state and a link to the CLIs page, **Secrets** (spec skill-manager
-"Declare the secrets a skill requires"), **Tools** — the MCP servers and
-custom-tool groups it names under `requires: tools:` (spec skill-manager "Declare
-the tools a skill requires"), each with its state and a link to its page — and
-**Skills** it needs. A skill that never declared what it needs (`requires_declared` is `false`; spec skill-manager "Tell a skill that declares nothing from one that has not declared") MUST show an unknown state — "This skill doesn’t declare what it needs, so Coffer doesn’t know" — in place of "Nothing required", carrying the hand-off button **Add requires with <agent>** (the label names the agent the button starts, e.g. Claude Code); a declared skill carries **Check with <agent>** at the top, with a one-line muted note beside it saying what the agent will do of the tab and, when it declares nothing, "Nothing required" (spec skill-manager "Hand a skill's review to an agent"). Both are the shared hand-off split button whose prompt is asked of the daemon when a verb is picked. Unknown is shown on this tab only: not in the Skills list, not as an attention item, not on Overview. A row's name is shown in full, never cut short: a group's
-name column is as wide as its longest name. **Check** re-checks the commands. The rows carry no
-install, copy-command or login step and no hand-off of their own: one banner
-carries a single hand-off to an agent for every command that needs the person. A
+The Requires tab MUST list what the skill declares in three groups: **Secrets**
+(spec skill-manager "Declare the secrets a skill requires"), **Tools** — the MCP
+servers and custom-tool groups it names under `requires: tools:` (spec
+skill-manager "Declare the tools a skill requires"), each with its state and a
+link to its page — and **Skills** it needs. A skill that never declared what it needs (`requires_declared` is `false`; spec skill-manager "Tell a skill that declares nothing from one that has not declared") MUST show an unknown state — "This skill doesn’t declare what it needs, so Coffer doesn’t know" — in place of "Nothing required", carrying the hand-off button **Add requires with <agent>** (the label names the agent the button starts, e.g. Claude Code); a declared skill carries **Check with <agent>** at the top, with a one-line muted note beside it saying what the agent will do of the tab and, when it declares nothing, "Nothing required" (spec skill-manager "Hand a skill's review to an agent"). Both are the shared hand-off split button whose prompt is asked of the daemon when a verb is picked. Unknown is shown on this tab only: not in the Skills list, not as an attention item, not on Overview. A row's name is shown in full, never cut short: a group's
+name column is as wide as its longest name. The rows carry no
+install, copy-command or login step and no hand-off of their own. A
 secret is named by the label the person gave it on the Secrets page (its id only
 when it has none), and its link MUST open that secret's own entry
 (`/secrets/secret%2F<id>`), selected. A
@@ -3033,9 +2908,9 @@ choice to keep that agent's folder is offered. The Add skill dialog is 640 wide,
 validates its source inline and MUST carry the Available to reach control.
 
 #### Scenario: a library row says what needs attention in place of its description
-- **GIVEN** a skill whose declared command is missing and a Git skill with an update waiting
+- **GIVEN** a skill whose declared tool is off and a Git skill with an update waiting
 - **WHEN** the user opens the Skills page
-- **THEN** the first row reads "Needs <command> · not installed" and the second "Update available" under their names, and a row with nothing to say shows its name alone
+- **THEN** the first row reads "Needs <tool> · off" and the second "Update available" under their names, and a row with nothing to say shows its name alone
 
 #### Scenario: selected skills are set or deleted together from the bar above the list
 - **GIVEN** the built-in skill and two of the user's skills
@@ -3051,11 +2926,6 @@ validates its source inline and MUST carry the Available to reach control.
 - **GIVEN** a skill whose folder holds `SKILL.md` and a script
 - **WHEN** the user opens the script in the Files tab
 - **THEN** its header bar offers Open in editor and Reveal in Finder, its body is read-only, and there is no Edit, Save or Not saved state
-
-#### Scenario: the requires tab checks the commands again and keeps the hand-off out of its rows
-- **GIVEN** a skill whose declared commands are missing or too old
-- **WHEN** the user opens its Requires tab and chooses Check again
-- **THEN** each command shows its state with a link to its CLI page, no install or Copy prompt appears in a row, and every command is probed again
 
 #### Scenario: a folder in the way of a skill's link is resolved by a confirmed choice
 - **GIVEN** a skill whose link in one agent is a real folder Coffer did not make
@@ -3091,9 +2961,9 @@ validates its source inline and MUST carry the Available to reach control.
 - **AND** with Chosen agents and none ticked the dialog refuses to add, as does every dialog that carries a draft reach (add MCP server, adopt, import, custom-tool group)
 
 #### Scenario: the requires tab lists a skill's secrets and opens Secrets for a missing one
-- **GIVEN** a skill declaring the command `jq` and the secrets `GITHUB_TOKEN`, which is set, and `NPM_TOKEN`, which is not
+- **GIVEN** a skill declaring the secrets `GITHUB_TOKEN`, which is set, and `NPM_TOKEN`, which is not
 - **WHEN** the user opens its Requires tab
-- **THEN** below the commands `GITHUB_TOKEN` reads Set and `NPM_TOKEN` reads "secret NPM_TOKEN is not set" with View in Secrets, which opens that secret's entry at `/secrets/secret%2FNPM_TOKEN`
+- **THEN** `GITHUB_TOKEN` reads Set and `NPM_TOKEN` reads "secret NPM_TOKEN is not set" with View in Secrets, which opens that secret's entry at `/secrets/secret%2FNPM_TOKEN`
 - **AND** the secrets offer no Copy prompt and no command
 
 #### Scenario: the requires tab names a secret by its label

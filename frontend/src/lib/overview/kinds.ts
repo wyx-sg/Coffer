@@ -16,7 +16,6 @@ import {
   RefreshCw,
   Server,
   Sparkle,
-  Terminal,
   Workflow,
   Wrench,
   type LucideIcon,
@@ -46,7 +45,6 @@ const KINDS: Record<string, KindMeta> = {
   sync: { labelKey: "overview.kinds.sync", icon: RefreshCw, identifier: false },
   sync_remote: { labelKey: "overview.kinds.sync", icon: RefreshCw, identifier: false },
   reconcile: { labelKey: "overview.kinds.reconcile", icon: Workflow, identifier: false },
-  cli: { labelKey: "overview.kinds.cli", icon: Terminal, identifier: true },
   secret: { labelKey: "overview.kinds.secret", icon: IdCard, identifier: false },
   custom_tool: { labelKey: "overview.kinds.custom_tool", icon: Wrench, identifier: true },
 };

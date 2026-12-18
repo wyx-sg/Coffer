@@ -41,7 +41,6 @@ test("every sidebar area but Overview, Conversations and Activity has a tile, in
     "/channels",
     "/sync",
     "/custom-tools",
-    "/clis",
     "/secrets",
     "/model-providers?tab=usage",
   ]);

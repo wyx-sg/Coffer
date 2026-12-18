@@ -16,8 +16,6 @@ MODULES = (
     "providers",
     "mcp_servers",
     "channels",
-    "scheduled_tasks",
-    "clis",
     "skills",
     "knowledge",
     "secrets_mgmt",

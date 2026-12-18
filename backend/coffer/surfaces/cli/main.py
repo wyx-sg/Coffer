@@ -12,7 +12,6 @@ from coffer.surfaces.cli import (
     _client,
     _io,
     _waits,
-    cli_cmd,
     commands,
     config_cmd,
     daemon_cmd,
@@ -78,7 +77,6 @@ groups.adopt("log", log_cmd.app)
 groups.adopt("path", path_cmd.app)
 groups.adopt("mcp", mcp_cmd.app)
 groups.adopt("secret", secret_cmd.app)
-groups.adopt("cli", cli_cmd.app)
 # `coffer run [--secret …] -- cmd`: everything after `--` is the child's argv.
 app.command(
     "run",

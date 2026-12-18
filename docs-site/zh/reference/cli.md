@@ -44,7 +44,6 @@ coffer [OPTIONS] COMMAND [ARGS]...
 | [`coffer path`](/zh/reference/cli/path) | Where Coffer keeps files you read directly. |
 | [`coffer mcp`](/zh/reference/cli/mcp) | MCP servers: register, change, test, their tools and logs. |
 | [`coffer secret`](/zh/reference/cli/secret) | Secrets: list, store, delete, reveal in the app, import. |
-| [`coffer cli`](/zh/reference/cli/cli) | Command-line tools Coffer manages for skills. |
 | [`coffer proxy`](/zh/reference/cli/proxy) | The local model proxy. |
 | [`coffer vault`](/zh/reference/cli/vault) | The vault's history and the hand edits it refused. |
 | [`coffer custom-tool`](/zh/reference/cli/custom-tool) | Custom tools: groups of HTTP API requests served as MCP tools. |
@@ -53,7 +52,6 @@ coffer [OPTIONS] COMMAND [ARGS]...
 | [`coffer channel`](/zh/reference/cli/channel) | Messaging channels: status, pairing, people, notify, restart. |
 | [`coffer knowledge`](/zh/reference/cli/knowledge) | Knowledge collections (documents are plain files you edit directly). |
 | [`coffer skill`](/zh/reference/cli/skill) | Skills: import, update, delivery to agents, sources. |
-| [`coffer task`](/zh/reference/cli/task) | Scheduled tasks: list, add, run now, runs, pause. |
 | [`coffer agent`](/zh/reference/cli/agent) | Manage coding agents: add, connect, their MCP entries, plugins and sessions. |
 | [`coffer provider`](/zh/reference/cli/provider) | Model providers: connections, prices, switching agents' models. |
 | [`coffer model`](/zh/reference/cli/model) | Ask a model endpoint which models it serves, or test it. |

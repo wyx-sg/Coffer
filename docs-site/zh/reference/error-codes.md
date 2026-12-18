@@ -104,15 +104,6 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | `CUSTOM_TOOL_ENVIRONMENT_EXISTS` | 409 | 该工具组已有同名环境。 | 换个名字，或修改已有的环境。 |
 | `CUSTOM_TOOL_LAST_ENVIRONMENT` | 409 | 删除这个环境会让工具组一个环境都不剩。 | 先添加另一个环境，或删除整个工具组。 |
 
-## 依赖的命令行工具 {#required-clis}
-
-| 错误码 | HTTP | 含义 | 常见修复 |
-| --- | --- | --- | --- |
-| `CLI_NOT_KNOWN` | 404 | 没有托管技能需要该命令，也没有以该名字添加的命令行工具。 | 在**命令行工具**页面列出已知的命令。 |
-| `CLI_TOOL_EXISTS` | 409 | 已经添加过同名的命令行工具。 | 在**命令行工具**页面修改它，或先移除。 |
-| `CLI_TOOL_INVALID` | 400 | 命令名、路径、显示名称或描述不合法。 | 使用普通的命令名或绝对路径，显示名称写成一行，描述不超过上限；字段见 `message`。 |
-| `CLI_TOOL_NOT_DECLARED` | 404 | 该命令行工具不是手动添加的，因此不能在这里编辑或移除。 | 技能需要的命令要在技能里修改，不在这里。 |
-
 ## 智能体与智能体工作目录 {#agents-and-agent-workspaces}
 
 | 错误码 | HTTP | 含义 | 常见修复 |
@@ -255,7 +246,7 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | 错误码 | HTTP | 含义 | 常见修复 |
 | --- | --- | --- | --- |
 | `FEATURE_DISABLED` | 404 | 该路由或资源属于一个在本机上已关闭的实验功能。`details.feature` 给出功能名。 | 在**设置 → 功能**里开启它。见[实验功能](/zh/guides/experimental-features)。 |
-| `FEATURE_UNKNOWN` | 404 | 该键不是实验功能。键只有 `knowledge` 和 `scheduled_tasks`；`sync` 和 `models` 已经转正，不再是功能。 | 使用这两个键之一。 |
+| `FEATURE_UNKNOWN` | 404 | 该键不是实验功能。键只有 `knowledge`；`sync` 和 `models` 已经转正，不再是功能。 | 使用 `knowledge`。 |
 | `FEATURE_PINNED` | 409 | `COFFER_FEATURES` 在守护进程的生命周期内固定了该功能。 | 修改 `COFFER_FEATURES` 并重启守护进程。 |
 
 ## 启动错误 {#startup-errors}

@@ -19,7 +19,6 @@ export const OBJECT_KINDS = [
   "mcpServer",
   "customTool",
   "skill",
-  "cli",
   "knowledge",
   "secret",
 ] as const;
@@ -65,7 +64,6 @@ export const KIND_PAGE: Record<ObjectKind, string> = {
   mcpServer: "/mcp-servers",
   customTool: "/custom-tools",
   skill: "/skills",
-  cli: "/clis",
   knowledge: "/knowledge",
   secret: "/secrets",
 };
@@ -81,13 +79,7 @@ export interface PaletteObject {
   note?: string;
 }
 
-// A CLI is addressed by its command, which it carries as its name.
-const ADDRESSED_BY_NAME: ReadonlySet<ObjectKind> = new Set([
-  "mcpServer",
-  "skill",
-  "customTool",
-  "cli",
-]);
+const ADDRESSED_BY_NAME: ReadonlySet<ObjectKind> = new Set(["mcpServer", "skill", "customTool"]);
 
 /** An object's detail route: by type for agents (one agent per type), by name
  *  where the kind's name is fixed, by uid where it can be

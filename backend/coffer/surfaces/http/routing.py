@@ -38,7 +38,6 @@ from coffer.surfaces.http.channel_routes import router as channel_router
 from coffer.surfaces.http.chat.agent_provider_routes import router as agent_provider_router
 from coffer.surfaces.http.chat.conversation_routes import router as chat_conversation_router
 from coffer.surfaces.http.chat.turn_routes import router as chat_turn_router
-from coffer.surfaces.http.cli_routes import router as cli_router
 from coffer.surfaces.http.daemon_port_routes import router as daemon_port_router
 from coffer.surfaces.http.daemon_restart_routes import router as daemon_restart_router
 from coffer.surfaces.http.daemon_uninstall_routes import router as daemon_uninstall_router
@@ -76,7 +75,6 @@ from coffer.surfaces.http.reconcile_routes import attention_router
 from coffer.surfaces.http.reconcile_routes import router as reconcile_router
 from coffer.surfaces.http.resource_routes import router as resource_router
 from coffer.surfaces.http.retention_routes import router as retention_router
-from coffer.surfaces.http.schedule_routes import router as schedule_router
 from coffer.surfaces.http.secret_boundary_routes import router as secret_boundary_router
 from coffer.surfaces.http.secret_notes_routes import router as secret_notes_router
 from coffer.surfaces.http.secret_routes import router as secret_router
@@ -144,7 +142,6 @@ def include_all_routers(app: FastAPI) -> None:
         skill_source_router,  # before skill_router: /skills/update-check is not a uid
         skill_router,
         skill_file_router,
-        cli_router,  # the commands skills require (spec skill-manager)
         # MCP
         mcp_protocol_router,
         mcp_capability_router,
@@ -164,7 +161,6 @@ def include_all_routers(app: FastAPI) -> None:
         chat_conversation_router,  # the Conversations page's REST surface
         chat_turn_router,  # … and stopping a turn
         channel_router,  # spec channels
-        schedule_router,  # spec scheduled-tasks
         price_list_router,  # spec provider-switching (before /providers/{uid})
         model_switch_router,  # spec provider-switching: review + apply a model change
         provider_health_router,  # spec provider-switching (before /providers/{uid})

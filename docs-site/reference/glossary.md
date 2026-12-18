@@ -148,8 +148,8 @@ daemon if none answers, under a lock so two clients never start two daemons. See
 
 ### Experimental feature
 
-A capability that ships switched off and can be switched on per machine. Two are: `knowledge`
-(Knowledge) and `scheduled_tasks` (Scheduled tasks). Vault sync and model providers graduated and are always on. While a feature is off its routes answer `404 FEATURE_DISABLED` and its UI looks absent; its data is kept. See [Experimental features](/guides/experimental-features) and
+A capability that ships switched off and can be switched on per machine. One is: `knowledge`
+(Knowledge). Vault sync and model providers graduated and are always on. While a feature is off its routes answer `404 FEATURE_DISABLED` and its UI looks absent; its data is kept. See [Experimental features](/guides/experimental-features) and
 [Configuration](/reference/configuration#experimental-features).
 
 ## I

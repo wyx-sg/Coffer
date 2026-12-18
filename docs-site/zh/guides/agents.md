@@ -38,7 +38,7 @@ Coffer 支持六种智能体类型：
 - **条款不允许**：产品的使用条款不允许。
 - **尚未支持**：产品可以，Coffer 还没做。
 
-| 类型 | MCP 网关 | 技能 | 模型提供商 | 对话、消息渠道、定时任务 | 会话 | 插件 | Hook |
+| 类型 | MCP 网关 | 技能 | 模型提供商 | 对话、消息渠道 | 会话 | 插件 | Hook |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `claude_code` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `codex` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -47,13 +47,13 @@ Coffer 支持六种智能体类型：
 | `opencode` | ✓ | ✓ | ✓ | ✓ | ✓ | 尚未支持 | 尚未支持 |
 | `deepseek_harness` | ✓ | ✓ | 尚未支持 | ✓ | ✓ | 尚未支持 | 尚未支持 |
 
-每一列对应一个页面：[MCP 网关](/zh/guides/mcp-servers)、[技能](/zh/guides/skills)、[模型提供商](/zh/guides/providers)、[对话](/zh/guides/chat)和[消息渠道](/zh/guides/channels)，以及会话、插件和 Hook，它们在智能体自己的页面上（见下文）。智能体缺的功能，Coffer 直接不显示，而不是置灰：它的页面上没有对应的 tab，选择器（比如对话或定时任务的智能体）只列出在这台 Mac 上能做这件事的智能体。见 [Antigravity 能得到什么](#what-antigravity-gets)和 [Cursor、OpenCode 和 DeepSeek Harness](#cursor-opencode-and-deepseek-harness)。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md)。
+每一列对应一个页面：[MCP 网关](/zh/guides/mcp-servers)、[技能](/zh/guides/skills)、[模型提供商](/zh/guides/providers)、[对话](/zh/guides/chat)和[消息渠道](/zh/guides/channels)，以及会话、插件和 Hook，它们在智能体自己的页面上（见下文）。智能体缺的功能，Coffer 直接不显示，而不是置灰：它的页面上没有对应的 tab，选择器（比如对话或消息渠道的智能体）只列出在这台 Mac 上能做这件事的智能体。见 [Antigravity 能得到什么](#what-antigravity-gets)和 [Cursor、OpenCode 和 DeepSeek Harness](#cursor-opencode-and-deepseek-harness)。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md)。
 
 ### Antigravity 能得到什么 {#what-antigravity-gets}
 
 Antigravity 的 App、`agy` CLI 和 IDE 读的是同一个个人配置文件夹 `~/.gemini/config`。Coffer 只在这里工作：把 `coffer` 条目写进 `mcp_config.json`，把技能链接进 `skills/`，并在智能体的**配置文件** tab 里展示 `mcp_config.json`、`config.json`、`AGENTS.md`、`rules/` 和 `hooks.json`。Coffer 的条目带 `"timeoutSeconds": 86400`，因为 Antigravity 默认三分钟就会中止一次工具调用，而 Coffer 的工具可能要等你处理。Antigravity 第一次调用 Coffer 的工具时会问你；在那里允许与否由你决定，Coffer 不替它写权限规则。
 
-Antigravity 只能用 Google 托管的模型，没有公开它把对话存在哪里，所以它在 Coffer 里没有[模型提供商](/zh/guides/providers)，也没有会话列表。Google 不支持在个人套餐下把 `agy` 包进其他工具里运行，所以[对话](/zh/guides/chat)、[消息渠道](/zh/guides/channels)和定时任务里都不提供 Antigravity。Coffer 从不读取 Antigravity 自己的数据文件夹（`~/.gemini/antigravity`、`antigravity-cli`、`antigravity-ide`），那里存着它的对话和登录信息。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/antigravity-joins-at-its-config-layer-only.md)。
+Antigravity 只能用 Google 托管的模型，没有公开它把对话存在哪里，所以它在 Coffer 里没有[模型提供商](/zh/guides/providers)，也没有会话列表。Google 不支持在个人套餐下把 `agy` 包进其他工具里运行，所以[对话](/zh/guides/chat)和[消息渠道](/zh/guides/channels)里都不提供 Antigravity。Coffer 从不读取 Antigravity 自己的数据文件夹（`~/.gemini/antigravity`、`antigravity-cli`、`antigravity-ide`），那里存着它的对话和登录信息。原因见[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/antigravity-joins-at-its-config-layer-only.md)。
 
 ### 每种类型一个智能体 {#one-agent-per-type}
 
@@ -309,7 +309,7 @@ Coffer 会把它写入的每个文件的上一版内容保存在 `~/.coffer/conf
 - **OpenCode** 1.x 和 2.x 的 MCP 表名字不同。Coffer 用 1.x 形状（`mcp.coffer`）写自己的条目，2.x 仍然能读；两种形状的条目都会列出。`mcp.servers` 下的 2.x 条目可以像其他条目一样移除和纳入托管。
 - **DeepSeek Harness** 用 YAML 补丁层组合配置，里面可能有 `!!js` 表达式，所以 Coffer 从不重写整个文件。它自己的那一行放在[各写到哪里](#what-gets-written-where)里那段带标记的内容中，连接和断开只替换这一段。其他 MCP 行会列出，但不能在 Coffer 里移除或纳入托管（`MCP_ENTRY_NOT_EDITABLE`）：请自己编辑 `cordis.patch.yml`。Coffer 只往顶层是块状列表（`- …`）的文件里加这一段；流式写法的文件会被拒绝，返回 `CONFIG_FILE_FORMAT_INVALID`。
 - **OpenCode 能用提供商。** 在它总览的**模型**下点**更改…**，可以把它切到一个有 OpenAI 兼容地址的 Coffer [模型提供商](/zh/guides/providers)上，或切回它自己的提供商。Coffer 会在 `opencode.json` 里写一个 `coffer` 提供商，它从 Coffer 保管的令牌文件读取 key，见[写入了什么](/zh/guides/providers#what-gets-written)。
-- **对话、消息渠道和定时任务。** Coffer 用它们各自的一次性命令运行一个轮次：`opencode run`、`cursor-agent -p` 和 `dsh --profile headless`，每个轮次一个进程，和 Claude Code、Codex 一样拥有智能体的全部权限。它们的回复按整条消息到达，而不是边写边显示。Cursor 用它自己的账号登录（`cursor-agent login`），而且没有办法追加系统提示，所以 Coffer 给这个轮次的说明（用的是哪个模型、正在回复手机）放在消息前面。[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands.md)解释了原因。
+- **对话和消息渠道。** Coffer 用它们各自的一次性命令运行一个轮次：`opencode run`、`cursor-agent -p` 和 `dsh --profile headless`，每个轮次一个进程，和 Claude Code、Codex 一样拥有智能体的全部权限。它们的回复按整条消息到达，而不是边写边显示。Cursor 用它自己的账号登录（`cursor-agent login`），而且没有办法追加系统提示，所以 Coffer 给这个轮次的说明（用的是哪个模型、正在回复手机）放在消息前面。[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands.md)解释了原因。
 - **会话。** 它们的**会话** tab 列出智能体存下的所有会话，不管是在哪个目录里跑的，从智能体自己的存储里读取；见[会话](#sessions)。
 - **Cursor 的 Hook。** 它的 **Hooks** tab 列出 `~/.cursor/hooks.json` 里的 Hook，编辑器和 `cursor-agent` 都会运行它们。Cursor 把每个 Hook 直接放在事件下面，所以位置写作 `hooks.<event>[i]`；prompt 类型的 Hook 显示它的 prompt。和其他智能体一样，不读项目里的 Hook 文件。
 - **暂不支持：** 让 DeepSeek Harness 使用 Coffer 的模型提供商（Cursor 不提供自定义模型地址，所以不会接入），插件，以及 OpenCode（它的 Hook 是插件里的代码）和 DeepSeek Harness 的 Hook。它们的智能体页面没有插件 tab，OpenCode 和 DeepSeek Harness 的页面没有 Hook tab，只有 OpenCode 的页面有模型部分。
@@ -387,7 +387,7 @@ Coffer 从不写 Claude Code 自己的清单文件。当 `claude` CLI 不在 `PA
 
 ### 会话 {#sessions}
 
-**会话** tab 列出智能体自己的会话——你在终端或应用里跑的，以及[消息渠道](/zh/guides/channels)发起的——带标题、智能体、工作目录和最近活动时间。能向智能体自己要的，Coffer 就向它要（Claude Code 的会话列表，Codex 的 `thread/list`）。OpenCode、DeepSeek Harness 和 Cursor 的命令行只能列出当前目录的会话，所以 Coffer 改为只读地读取它们各自的存储：OpenCode 的数据库（`~/.local/share/opencode/opencode.db`，1.x 和 2.x 都支持），DeepSeek Harness 在 `~/.dsh/sessions` 下的会话文件夹，以及 Cursor 在 `~/.cursor/chats` 下的对话。如果它们哪个新版本换了 Coffer 读不了的存法，这个 tab 会改为列出 Coffer 在它上面跑过的对话（来自消息渠道和定时任务），守护进程日志里会写明原因。搜索匹配标题和目录。属于某个消息渠道对话的会话还会显示它的消息渠道，轮次运行时显示**运行中**，并带行内**停止**。
+**会话** tab 列出智能体自己的会话——你在终端或应用里跑的，以及[消息渠道](/zh/guides/channels)发起的——带标题、智能体、工作目录和最近活动时间。能向智能体自己要的，Coffer 就向它要（Claude Code 的会话列表，Codex 的 `thread/list`）。OpenCode、DeepSeek Harness 和 Cursor 的命令行只能列出当前目录的会话，所以 Coffer 改为只读地读取它们各自的存储：OpenCode 的数据库（`~/.local/share/opencode/opencode.db`，1.x 和 2.x 都支持），DeepSeek Harness 在 `~/.dsh/sessions` 下的会话文件夹，以及 Cursor 在 `~/.cursor/chats` 下的对话。如果它们哪个新版本换了 Coffer 读不了的存法，这个 tab 会改为列出 Coffer 在它上面跑过的对话（来自消息渠道），守护进程日志里会写明原因。搜索匹配标题和目录。属于某个消息渠道对话的会话还会显示它的消息渠道，轮次运行时显示**运行中**，并带行内**停止**。
 
 打开一行，就在你的首选终端里、会话所在的目录恢复这个会话：Claude Code 是 `claude --resume <id>`，Codex 是 `codex resume <id>`，Cursor 是 `cursor-agent --resume <id>`，OpenCode 是 `opencode --session <id>`。DeepSeek Harness 没有终端界面，它的行打不开。分体按钮的**复制命令**是给 Coffer 不认识的终端用的替代方式。运行中的轮次会先询问：在消息渠道里继续，或停止轮次并在终端中继续。在**设置 › 通用 › 首选终端**里选择终端；见[对话](/zh/guides/chat#open-in-terminal)。
 

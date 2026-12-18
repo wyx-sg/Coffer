@@ -170,7 +170,7 @@ No test retries itself. A test that fails only on a loaded machine has a bug, in
 
 | Project | Specs | What it drives |
 | --- | --- | --- |
-| `web` | `e2e/web/specs/*.spec.ts`: `agent_workspace`, `clis`, `custom-tools`, and the `shell_*` specs for the other pages, cold start, the command palette and MCP flows | Chromium against the web UI |
+| `web` | `e2e/web/specs/*.spec.ts`: `agent_workspace`, `custom-tools`, and the `shell_*` specs for the other pages, cold start, the command palette and MCP flows | Chromium against the web UI |
 | `mcp` | `e2e/mcp/specs/*.spec.ts`: round trips over stdio and HTTP, concurrent clients, capability disable, a mutating upstream, upstream crash recovery | A real MCP client → `coffer-mcp-shim` (stdio) → daemon (`/mcp`) → upstream MCP servers. No browser |
 
 Before the first run:

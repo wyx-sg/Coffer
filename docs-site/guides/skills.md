@@ -5,7 +5,7 @@ description: Keep one library of AgentSkills-standard skills in Coffer — added
 
 # Skills
 
-Coffer keeps one master library of skills on your machine and links each skill into the skill directory of every agent that should have it. This page covers adding skills from a folder, an archive or a Git repository, updating a skill from its repository, adopting skills an agent already has, choosing which agents a skill reaches, viewing and editing skill files, the commands a skill needs, skill names, checking agents' copies, and Coffer's own built-in `coffer-guide` skill. How it works underneath is on the [Skills architecture](/architecture/skills) page.
+Coffer keeps one master library of skills on your machine and links each skill into the skill directory of every agent that should have it. This page covers adding skills from a folder, an archive or a Git repository, updating a skill from its repository, adopting skills an agent already has, choosing which agents a skill reaches, viewing and editing skill files, declaring the secrets and tools a skill needs, skill names, checking agents' copies, and Coffer's own built-in `coffer-guide` skill. How it works underneath is on the [Skills architecture](/architecture/skills) page.
 
 ## What skills are for
 
@@ -48,7 +48,7 @@ Coffer validates every folder before it accepts it:
 | Symlinks inside the folder | none may point outside the folder or at a folder (a link to a file counts as that file's bytes) |
 | Total folder size | at most 50 MB |
 
-Coffer also reads the optional `license` field, the experimental `allowed-tools` field (a list, or a comma- or space-separated string), and `requires:` — the command-line tools the skill drives, which Coffer checks on this machine and shows on the skill's **Requires** tab and the [CLIs page](/guides/clis), the Coffer secrets it needs (see [Secrets a skill needs](#secrets-a-skill-needs)) and the MCP servers and custom tools it calls (see [Tools a skill needs](#tools-a-skill-needs)). Any other frontmatter key is kept and ignored.
+Coffer also reads the optional `license` field, the experimental `allowed-tools` field (a list, or a comma- or space-separated string), and `requires:` — the Coffer secrets it needs (see [Secrets a skill needs](#secrets-a-skill-needs)) and the MCP servers and custom tools it calls (see [Tools a skill needs](#tools-a-skill-needs)). Any other frontmatter key is kept and ignored.
 
 A folder that breaks a rule is refused with the reason, and nothing is written to the vault.
 
@@ -71,9 +71,9 @@ Because the delivered path is a link, editing `SKILL.md` from inside `~/.claude/
 
 <Shot name="skill" alt="A skill's page, with the agents it is delivered to." />
 
-**Skills** (under Capabilities in the sidebar) is your library beside the skill you are reading. The list on the left has a search box and **Check copies**, and groups skills by what needs you: **Needs attention**, **In use**, **Off** and **Built-in**. A row shows the skill's name and its reach as a badge — its description is on the skill's page — and, under the name, only the one thing that needs you: **Master missing**, **Folder in the way in Codex**, **Needs jq · not installed**, **Tool off**, **Needs skill pdf · not on Codex**, **Secret missing**, **Source unreachable** or **Update available**. The **Reach** filter under the search box narrows the list to the skills that reach one agent (an agent's Skills tab links here with that agent chosen, `/skills?agent=<uid>`). Tick rows (a box appears on hover) to set the reach of several skills at once or to delete them; the selection shows as a bar under the search box and in the reading pane. Folders in `~/.coffer/vault/skills/` that no skill claims are listed apart, under **Not in your library** (see [below](#folders-not-in-your-library)).
+**Skills** (under Capabilities in the sidebar) is your library beside the skill you are reading. The list on the left has a search box and **Check copies**, and groups skills by what needs you: **Needs attention**, **In use**, **Off** and **Built-in**. A row shows the skill's name and its reach as a badge — its description is on the skill's page — and, under the name, only the one thing that needs you: **Master missing**, **Folder in the way in Codex**, **Tool off**, **Needs skill pdf · not on Codex**, **Secret missing**, **Source unreachable** or **Update available**. The **Reach** filter under the search box narrows the list to the skills that reach one agent (an agent's Skills tab links here with that agent chosen, `/skills?agent=<uid>`). Tick rows (a box appears on hover) to set the reach of several skills at once or to delete them; the selection shows as a bar under the search box and in the reading pane. Folders in `~/.coffer/vault/skills/` that no skill claims are listed apart, under **Not in your library** (see [below](#folders-not-in-your-library)).
 
-The open skill's header carries its name, a state pill (**In use**, **Off**, **Master missing**, **Folder in the way**, **Command missing**, **Tool off**, **Tool not shared**, **Skill not shared**, **Secret missing**, **Source unreachable**), and two fixed buttons: **Reach** and a **⋯** menu with **Open in editor**, **Reveal in Finder**, **Copy master path** and **Delete…**. Turning a skill off is **Reach** › **Off**; its copies are checked from the **Delivery** tab's **Check again** or the library's **Check copies**. Above its tabs, a banner says what needs you — a folder in the way, a missing command, a tool that is off, an update — with the one action that answers it.
+The open skill's header carries its name, a state pill (**In use**, **Off**, **Master missing**, **Folder in the way**, **Tool off**, **Tool not shared**, **Skill not shared**, **Secret missing**, **Source unreachable**), and two fixed buttons: **Reach** and a **⋯** menu with **Open in editor**, **Reveal in Finder**, **Copy master path** and **Delete…**. Turning a skill off is **Reach** › **Off**; its copies are checked from the **Delivery** tab's **Check again** or the library's **Check copies**. Above its tabs, a banner says what needs you — a folder in the way, a tool that is off, an update — with the one action that answers it.
 
 Choosing a skill opens it on the right, at its own address (`/skills/<name>`), with four tabs:
 
@@ -81,7 +81,7 @@ Choosing a skill opens it on the right, at its own address (`/skills/<name>`), w
 | --- | --- |
 | **Files** | The skill's files beside the open file, opening on `SKILL.md` rendered. **Preview / Source** switches a Markdown file between rendered and raw text, and **Open in editor** opens it in your editor. A binary file offers **Open in default app** and **Reveal in Finder**; a very large file shows its start, read-only. A Git skill shows its source above the files. |
 | **Delivery** | Every agent and the state of its copy: **Linked**, **Copied, not linked** (where links are not allowed), a folder in the way (with **Review…**), or not delivered and why. **Check again** looks at every copy afresh. |
-| **Requires** | What the skill says it needs, in four lists: **Commands** (each with its state and a link to the CLIs page), **Secrets** (set or not, with **View in Secrets**, opening that secret's entry), **Tools** (the MCP servers and custom tool groups it calls, each on or off and linking to its page) and **Skills** (the other skills it loads). Installing and logging in happen on the CLIs page. A skill that never declared anything reads as unknown instead; see [Declared or not](#declared-or-not). |
+| **Requires** | What the skill says it needs, in three lists: **Secrets** (set or not, with **View in Secrets**, opening that secret's entry), **Tools** (the MCP servers and custom tool groups it calls, each on or off and linking to its page) and **Skills** (the other skills it loads). A skill that never declared anything reads as unknown instead; see [Declared or not](#declared-or-not). |
 | **History** | The skill folder's versions, newest first, each with what it did, who wrote it and when, and the diff of the chosen one, with **Restore this version…**. See [Look back at an earlier version](#look-back-at-an-earlier-version). Coffer's built-in skill has this tab too, and it says the skill has no history: it is rebuilt from the running build at every start and is not stored in the vault. |
 
 The Skills page lists only the skills Coffer manages. Skills an agent has that Coffer does not manage are on that agent's **Skills** tab, where you can adopt them (see [below](#adopt-skills-an-agent-already-has)).
@@ -259,35 +259,20 @@ To look back at an earlier version of a skill, open its **History** tab. It is o
 
 **Restore this version…** asks first: every file of the folder goes back to that version, and files added since are removed, all **as a new version**, so nothing in the history is lost. It is recorded in [Activity](/guides/activity). If the folder changed since you opened the tab, the restore is refused with `VAULT_FILE_STALE`; reopen the tab and try again. You can read the same versions with git: `git -C ~/.coffer/vault log -p -- skills/<name>/`. See [Bring back an earlier version](/guides/knowledge#bring-back-an-earlier-version).
 
-## Commands a skill needs
-
-A skill can say which command-line tools it relies on with `requires` in its frontmatter:
-
-```yaml
----
-name: gh-triage
-description: Label new issues, find duplicates, ask for missing details.
-requires: [jq, gh, uv]
----
-```
-
-Each entry is a command name; `requires: {commands: [...]}` and entries like `{command: gh, why: Opens issues.}` are read too. Coffer only checks that the command is on `PATH`; a version the skill needs belongs in its own text, for the agent to check. The skill's **Requires** tab lists them, each linking to its page on the CLIs page. Declaring a requirement changes nothing about delivery: the skill is delivered whether or not the command is installed.
-
 ## Secrets a skill needs
 
-A skill whose commands need a token or key names the Coffer secret by its id under `secrets:` in the mapping form of `requires`:
+A skill that needs a token or key names the Coffer secret by its id under `secrets:` in the mapping form of `requires`:
 
 ```yaml
 ---
 name: gh-triage
 description: Label new issues, find duplicates, ask for missing details.
 requires:
-  commands: [jq, gh]
   secrets: [<id>]   # the secret's 32-hex id, from its page on the Secrets page
 ---
 ```
 
-Each entry is a secret's id in Coffer's secret store (the `<id>` of `secret/<id>`), never its name or its value. Only the mapping form carries `secrets:`; the list form (`requires: [jq, gh]`) names commands only. An entry that is not a valid id, or one given twice, is skipped with a warning, and a key other than `commands`, `secrets` and `tools` is refused: Coffer reports it as a warning and reads nothing under it.
+Each entry is a secret's id in Coffer's secret store (the `<id>` of `secret/<id>`), never its name or its value. Only the mapping form carries `secrets:`. The list form of `requires:` (such as `requires: [gh]` or `requires: []`) and the retired `commands:` key are accepted as a declaration but read nothing: Coffer keeps no command-line tool list. An entry that is not a valid id, or one given twice, is skipped, and a key other than `secrets` and `tools` is ignored: nothing under it is read.
 
 You set the value yourself on the [Secrets page](/guides/secrets), and allow `coffer run` to use that secret there once ([Secrets → Allow `coffer run` to use it](/guides/secrets#allow-coffer-run-to-use-it)). The skill's commands then receive it when they run under `coffer run --secret`, which sets it only in that command's environment:
 
@@ -295,26 +280,25 @@ You set the value yourself on the [Secrets page](/guides/secrets), and allow `co
 coffer run --secret GITHUB_TOKEN=coffer://secret/<id> -- gh issue list
 ```
 
-The skill's **Requires** tab lists each declared secret below its commands, as **Set** or "secret `<name>` is not set" with **View in Secrets**, which opens that secret's own entry. A secret shows under the name you gave it on the Secrets page (its id only if it has no name). Coffer answers that from the secret store by id alone and never reads the value. A skill with a secret that is not set also says so in its row and in a banner above its tabs, and appears on the Overview's **Needs you** list, whose action opens that secret on the Secrets page. As with commands, the skill is delivered whether or not its secrets are set.
+The skill's **Requires** tab lists each declared secret first, as **Set** or "secret `<name>` is not set" with **View in Secrets**, which opens that secret's own entry. A secret shows under the name you gave it on the Secrets page (its id only if it has no name). Coffer answers that from the secret store by id alone and never reads the value. A skill with a secret that is not set also says so in its row and in a banner above its tabs, and appears on the Overview's **Needs you** list, whose action opens that secret on the Secrets page. The skill is delivered whether or not its secrets are set.
 
 ## Tools a skill needs
 
-A skill that calls an MCP server or a custom tool names it under `tools:`, next to `commands:` and `secrets:`, in the mapping form of `requires`:
+A skill that calls an MCP server or a custom tool names it under `tools:`, next to `secrets:`, in the mapping form of `requires`:
 
 ```yaml
 ---
 name: invoice-chaser
 description: Find overdue invoices and draft reminders.
 requires:
-  commands: [jq]
   secrets: [<id>]
   tools: [github, {name: billing-api, why: Reads invoices.}]
 ---
 ```
 
-Each entry is the name the MCP server or the custom tool group has in Coffer, either bare or as a mapping with a `why` line. Only the mapping form carries `tools:`. A name Coffer does not know (no MCP server or tool group by that name) is skipped with a warning, shown on the [CLIs page](/guides/clis); it never stops the skill from being imported or delivered.
+Each entry is the name the MCP server or the custom tool group has in Coffer, either bare or as a mapping with a `why` line. Only the mapping form carries `tools:`. A name Coffer does not know (no MCP server or tool group by that name) is skipped; it never stops the skill from being imported or delivered.
 
-The skill's **Requires** tab lists each tool under **Tools** as on, off or failing, linking to its page. A required tool that is off puts the skill under **Needs attention** with the banner **Tool off**, whose action turns it on. As with commands and secrets, the skill is delivered whether or not its tools are on.
+The skill's **Requires** tab lists each tool under **Tools** as on, off or failing, linking to its page. A required tool that is off puts the skill under **Needs attention** with the banner **Tool off**, whose action turns it on. As with secrets, the skill is delivered whether or not its tools are on.
 
 A tool has its own reach. When a required tool is on but does not reach an agent this skill is delivered to, the skill goes under **Needs attention** with **Needs `<tool>` · not on `<agent>`**, the pill **Tool not shared**, and a banner that opens the tool so you can widen its reach (or narrow the skill's). Coffer changes neither reach for you.
 
@@ -386,7 +370,6 @@ Coffer ships one skill of its own, `coffer-guide`. It is the manual an agent rea
 - Coffer's own MCP tools and when to reach for each.
 - That tools hidden from the agent's tool list are still callable through `coffer__search_tools`.
 - [Knowledge](/guides/knowledge): where the knowledge root is, how to read it with the agent's own file tools, how to write into it and tidy it, and a catalogue of every document in every collection, with its path, title and description.
-- [CLIs](/guides/clis#what-your-agents-see): that `coffer cli list` prints the command-line tools Coffer manages — what each is for, who needs it and whether it is ready here.
 - That no Coffer tool waits on a human approval.
 
 Its frontmatter description names Coffer's tools and the subjects of your collections (taken from each collection's `README.md`), so the model has something concrete to match against. The description stays within 1024 characters; if the collections do not fit, whole subjects are dropped from the end.

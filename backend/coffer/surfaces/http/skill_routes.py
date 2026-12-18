@@ -37,7 +37,6 @@ from coffer.surfaces.http.skill_requires_view import requires_view
 from coffer.surfaces.http.skill_source_schemas import (
     ArchiveImportSourceOut,
     GitImportSourceOut,
-    SkillRequirementOut,
     SkillSecretRequirementOut,
     SkillSkillRequirementOut,
     SkillSourceStatusOut,
@@ -151,10 +150,6 @@ class SkillOut(BaseModel):
     #: the same as needing nothing (spec skill-manager "Tell a skill that
     #: declares nothing from one that has not declared").
     requires_declared: bool
-    #: The commands its SKILL.md declares it needs, read from the master folder
-    #: on each request (spec skill-manager "Show the commands a skill declares
-    #: it needs").
-    requires: list[SkillRequirementOut]
     #: The Coffer secrets it declares it needs (``requires: {secrets: [...]}``),
     #: each with whether the secret store holds it (spec skill-manager "Declare
     #: the secrets a skill requires").
@@ -292,7 +287,6 @@ async def _to_skill_out(
         # bookkeeping, not something the agent holds.
         bindings=[_binding_out(b, agents_by_uid) for b in bindings if b.enabled],
         requires_declared=needs.declared,
-        requires=needs.commands,
         requires_secrets=needs.secrets,
         requires_tools=needs.tools,
         requires_skills=needs.skills,
