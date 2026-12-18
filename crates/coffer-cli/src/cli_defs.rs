@@ -135,7 +135,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: crate::kb_cmd::KbCommand,
     },
-    /// Manage five local agent hosts (status/sync/unsync/enable/disable)
+    /// Manage local agent hosts (status/sync/unsync/enable/disable)
     Agents {
         #[command(subcommand)]
         action: crate::agents_cmd::AgentsCommand,

@@ -600,7 +600,7 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     (vault / "instructions" / "global.md").write_text("global rule\n")
     assert driver.cli("secret", "set", "keep_secret", "--stdin", "--json", stdin="keep-secret-value").exit_code == 0
 
-    for rel in (".claude", ".codex", ".gemini/config", ".cursor", ".config/opencode"):
+    for rel in (".claude", ".codex", ".gemini/config", ".config/opencode"):
         (isolated_home / rel).mkdir(parents=True, exist_ok=True)
     hand_claude = isolated_home / ".claude" / "skills" / "hand-written"
     hand_claude.mkdir(parents=True, exist_ok=True)
@@ -611,9 +611,6 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     codex_toml.write_text('# keep comment\n[mcp_servers.other]\ncommand = "other"\n')
     (isolated_home / ".gemini" / "config" / "mcp_config.json").write_text(
         json.dumps({"mcpServers": {"other": {"command": "other-antigravity"}}})
-    )
-    (isolated_home / ".cursor" / "mcp.json").write_text(
-        json.dumps({"mcpServers": {"other": {"command": "other-cursor"}}})
     )
     (isolated_home / ".config" / "opencode" / "opencode.json").write_text(
         json.dumps({"mcp": {"other": {"type": "local", "command": ["other"]}}})

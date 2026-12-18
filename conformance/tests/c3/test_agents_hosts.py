@@ -1,4 +1,4 @@
-"""C3: five-host manifest sync/status, global.md delivery, legacy cleanup and unsync."""
+"""C3: four-host manifest sync/status, global.md delivery, legacy cleanup and unsync."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def _skill(root: Path, name: str, description: str = "Demo skill") -> Path:
 
 
 def _setup_hosts(isolated_home: Path, vault: Path) -> dict[str, bytes]:
-    for rel in (".claude", ".codex", ".gemini/config", ".cursor", ".config/opencode"):
+    for rel in (".claude", ".codex", ".gemini/config", ".config/opencode"):
         (isolated_home / rel).mkdir(parents=True, exist_ok=True)
     # Hand-written skills that must never be overwritten/deleted.
     claude_hand = isolated_home / ".claude" / "skills" / "hand-written"
@@ -45,9 +45,6 @@ def _setup_hosts(isolated_home: Path, vault: Path) -> dict[str, bytes]:
     )
     (isolated_home / ".gemini" / "config" / "mcp_config.json").write_text(
         json.dumps({"mcpServers": {"other": {"command": "other-antigravity"}}}) + "\n"
-    )
-    (isolated_home / ".cursor" / "mcp.json").write_text(
-        json.dumps({"mcpServers": {"other": {"command": "other-cursor"}}}) + "\n"
     )
     (isolated_home / ".config" / "opencode" / "opencode.json").write_text(
         json.dumps({"mcp": {"other": {"type": "local", "command": ["other-opencode"]}}}) + "\n"
@@ -76,11 +73,11 @@ def _setup_hosts(isolated_home: Path, vault: Path) -> dict[str, bytes]:
 
 
 @requires(
-    "agents.five_hosts",
+    "agents.four_hosts",
     "agents.global_instructions",
     "agents.unsync",
 )
-def test_agents_five_hosts_global_delivery_and_lossless_unsync(
+def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     driver, isolated_home: Path
 ) -> None:
     vault = driver.vault()
@@ -98,18 +95,17 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
     before = driver.cli("agents", "status", "--json")
     assert before.exit_code == 0, before.stderr
     before_data = before.json()
-    assert len(before_data["agents"]) == 5
+    assert len(before_data["agents"]) == 4
     assert all(a["installed"] for a in before_data["agents"])
 
     synced = driver.cli("agents", "sync", "--json")
     assert synced.exit_code == 0, synced.stderr
     sync_data = synced.json()
     by_id = {a["id"]: a for a in sync_data["agents"]}
-    assert set(by_id) == {"claude", "codex", "antigravity", "cursor", "opencode"}
+    assert set(by_id) == {"claude", "codex", "antigravity", "opencode"}
     assert by_id["claude"]["synced_skills"] >= 2
     assert by_id["claude"]["mcp_status"] == "synced"
     assert by_id["claude"]["global_instructions_status"] == "synced"
-    assert by_id["cursor"]["global_instructions_status"] == "unsupported"
     assert any(
         "old-demo-link" in path for path in sync_data["migrated_legacy_links"]
     )
@@ -148,9 +144,6 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
     antigravity_cfg = json.loads((isolated_home / ".gemini" / "config" / "mcp_config.json").read_text())
     assert "other" in antigravity_cfg["mcpServers"]
     assert antigravity_cfg["mcpServers"]["coffer"]["timeoutSeconds"] == 86400
-    cursor_cfg = json.loads((isolated_home / ".cursor" / "mcp.json").read_text())
-    assert "other" in cursor_cfg["mcpServers"]
-    assert "coffer" in cursor_cfg["mcpServers"]
     opencode_cfg = json.loads((isolated_home / ".config" / "opencode" / "opencode.json").read_text())
     assert "other" in opencode_cfg["mcp"]
     assert opencode_cfg["mcp"]["coffer"]["type"] == "local"
@@ -169,14 +162,11 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
         text = (isolated_home / rel).read_text()
         assert text.encode().startswith(original)
         assert "global rule line" in text and "second rule" in text
-    assert not (isolated_home / ".cursor" / "AGENTS.md").exists()
-
     # Second sync is byte-idempotent.
     tracked = [
         isolated_home / ".claude.json",
         isolated_home / ".codex" / "config.toml",
         isolated_home / ".gemini" / "config" / "mcp_config.json",
-        isolated_home / ".cursor" / "mcp.json",
         isolated_home / ".config" / "opencode" / "opencode.json",
         isolated_home / ".claude" / "CLAUDE.md",
         isolated_home / ".codex" / "AGENTS.md",
@@ -195,11 +185,7 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
     status_data = status.json()
     assert all(a["mcp_status"] == "synced" for a in status_data["agents"])
     assert all(a["drift_count"] == 0 for a in status_data["agents"])
-    assert all(
-        a["global_instructions_status"] == "synced"
-        for a in status_data["agents"]
-        if a["id"] != "cursor"
-    )
+    assert all(a["global_instructions_status"] == "synced" for a in status_data["agents"])
     assert status_data["global_md"]["line_count"] == 2
     assert status_data["global_md"]["too_long"] is False
 
@@ -232,15 +218,15 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
     codex_agents.write_bytes(intact_codex)
 
     # Disabling a host unsyncs that host only while shared links remain for others.
-    disabled = driver.cli("agents", "disable", "cursor", "--json")
+    disabled = driver.cli("agents", "disable", "antigravity", "--json")
     assert disabled.exit_code == 0, disabled.stderr
-    cursor_cfg = json.loads((isolated_home / ".cursor" / "mcp.json").read_text())
-    assert "coffer" not in cursor_cfg["mcpServers"]
-    assert "other" in cursor_cfg["mcpServers"]
+    antigravity_cfg = json.loads((isolated_home / ".gemini" / "config" / "mcp_config.json").read_text())
+    assert "coffer" not in antigravity_cfg["mcpServers"]
+    assert "other" in antigravity_cfg["mcpServers"]
     assert (shared / "demo-skill").is_symlink()
-    status_cursor = driver.cli("agents", "status", "--agent", "cursor", "--json").json()
-    assert status_cursor["agents"][0]["enabled"] is False
-    assert driver.cli("agents", "enable", "cursor", "--json").exit_code == 0
+    status_antigravity = driver.cli("agents", "status", "--agent", "antigravity", "--json").json()
+    assert status_antigravity["agents"][0]["enabled"] is False
+    assert driver.cli("agents", "enable", "antigravity", "--json").exit_code == 0
     assert driver.cli("agents", "sync", "--json").exit_code == 0
 
     # Full unsync: Coffer artifacts removed, user content preserved byte-for-byte.
@@ -264,12 +250,8 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
     assert "other" in claude_cfg["mcpServers"] and "coffer" not in claude_cfg["mcpServers"]
     assert "other-codex-mcp" in (isolated_home / ".codex" / "config.toml").read_text()
     assert "[mcp_servers.coffer]" not in (isolated_home / ".codex" / "config.toml").read_text()
-    for path in (
-        isolated_home / ".gemini" / "config" / "mcp_config.json",
-        isolated_home / ".cursor" / "mcp.json",
-    ):
-        cfg = json.loads(path.read_text())
-        assert "other" in cfg["mcpServers"] and "coffer" not in cfg["mcpServers"]
+    ag_after = json.loads((isolated_home / ".gemini" / "config" / "mcp_config.json").read_text())
+    assert "other" in ag_after["mcpServers"] and "coffer" not in ag_after["mcpServers"]
     opencode_after = json.loads((isolated_home / ".config" / "opencode" / "opencode.json").read_text())
     assert "other" in opencode_after["mcp"] and "coffer" not in opencode_after["mcp"]
     # Idempotent second unsync.

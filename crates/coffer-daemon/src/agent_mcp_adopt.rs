@@ -28,7 +28,7 @@ fn host_servers(agent: &str) -> Result<Vec<coffer_infra::mcp_config::McpServerCo
             StatusCode::NOT_FOUND,
             "agent_not_found",
             format!("unknown agent: {agent}"),
-            "Use claude, codex, antigravity, cursor or opencode",
+            "Use claude, codex, antigravity or opencode",
         ));
     };
     Ok(scan_host_mcp_servers(host, &user_home_dir()))

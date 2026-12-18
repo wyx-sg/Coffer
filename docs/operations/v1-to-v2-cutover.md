@@ -40,9 +40,9 @@ TS="$(date +%Y%m%d-%H%M%S)"
 cp -a ~/.coffer "$HOME/.coffer.v1-backup-$TS"
 cp -a ~/Library/LaunchAgents/dev.coffer.daemon.plist "$HOME/.coffer.v1-backup-$TS/" 2>/dev/null || true
 mkdir -p "$HOME/.coffer.v1-backup-$TS/host-configs-backup"
-# Copy the 5 hosts' native config files: ~/.claude/CLAUDE.md, ~/.claude.json,
+# Copy the 4 hosts' native config files: ~/.claude/CLAUDE.md, ~/.claude.json,
 # ~/.claude/settings.json, ~/.codex/config.toml, ~/.codex/AGENTS.md,
-# ~/.gemini/** (global instructions/MCP), ~/.cursor/mcp.json,
+# ~/.gemini/** (global instructions/MCP),
 # ~/.config/opencode/opencode.json[c], ~/.config/opencode/AGENTS.md
 ```
 
@@ -76,14 +76,14 @@ SeaTalk `/status`. Target: under 5 minutes.
 
 ## 5. Rollback (if any core smoke fails)
 
-1. Run v2 `coffer agents unsync` first so the five hosts are restored cleanly.
+1. Run v2 `coffer agents unsync` first so the four hosts are restored cleanly.
 2. Quit v2, `launchctl bootout gui/$(id -u)/dev.coffer.daemon`, confirm no v2
    processes remain.
 3. Save v2 delta (git diff/patch or temporary branch) so post-cutover vault changes
    are not lost; keep `~/.local/state/work/work.db` untouched.
 4. Move failed `~/.coffer` aside, restore `~/.coffer.v1-backup-$TS` to `~/.coffer`,
    restore `/Applications/Coffer-v1.app` → `/Applications/Coffer.app`, bootstrap the
-   v1 LaunchAgent plist, restore the five host config backups, launch v1 and verify
+   v1 LaunchAgent plist, restore the four host config backups, launch v1 and verify
    `work doctor`, host sync and SeaTalk `/status`.
 5. Keep the failed v2 directory and logs for root-cause analysis.
 

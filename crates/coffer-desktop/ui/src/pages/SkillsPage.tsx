@@ -158,41 +158,41 @@ function SkillsListPage() {
         toolbar={
           <>
             <SearchField value={q} onChange={setQ} placeholder={tr("Search skills…")} />
-            <Button size="sm" variant="outline" onClick={() => setUnmanagedOpen(true)}>{tr("Find unmanaged…")}</Button>
+            <Button size="sm" variant="outline" onClick={() => setUnmanagedOpen(true)}>
+              {tr("Find unmanaged…")}
+              {(unmanaged.data?.skills.length ?? 0) > 0 ? (
+                <span className="rounded-full bg-chip px-1.5 py-px font-mono text-[10.5px] font-normal text-text-muted">
+                  {unmanaged.data?.skills.length}
+                </span>
+              ) : null}
+            </Button>
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              {missingCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setRequirementsOpen(true)}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-warning/25 bg-warning-soft px-2.5 text-[11.5px] font-label text-warning transition-[filter,transform] hover:brightness-[0.98] active:scale-[0.985]"
+                >
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {tr("Requirements: {count} missing across skills", { count: missingCount })}
+                  <span className="font-normal opacity-80">{tr("Review →")}</span>
+                </button>
+              ) : null}
+              {driftItems.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void repairDrift()}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-warning/25 bg-warning-soft px-2.5 text-[11.5px] font-label text-warning transition-[filter,transform] hover:brightness-[0.98] active:scale-[0.985]"
+                >
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {tr("{count} skill link(s) drifted", { count: driftItems.length })}
+                  <span className="font-normal opacity-80">{tr("Repair →")}</span>
+                </button>
+              ) : null}
+            </div>
           </>
         }
       />
-
-      {missingCount > 0 ? (
-        <button
-          type="button"
-          onClick={() => setRequirementsOpen(true)}
-          className="mb-2 flex w-full items-center justify-between gap-3 rounded-lg bg-warning-soft px-3 py-2 text-left text-xs text-warning"
-        >
-          <span>{tr("Requirements: {count} missing across skills", { count: missingCount })}</span>
-          <span className="font-label">{tr("Review →")}</span>
-        </button>
-      ) : null}
-      {driftItems.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => void repairDrift()}
-          className="mb-2 flex w-full items-center justify-between gap-3 rounded-lg bg-warning-soft px-3 py-2 text-left text-xs text-warning"
-        >
-          <span>{tr("{count} skill link(s) drifted", { count: driftItems.length })}</span>
-          <span className="font-label">{tr("Repair →")}</span>
-        </button>
-      ) : null}
-      {(unmanaged.data?.skills ?? []).length > 0 ? (
-        <button
-          type="button"
-          onClick={() => setUnmanagedOpen(true)}
-          className="mb-2 flex w-full items-center justify-between gap-3 rounded-lg bg-accent-soft px-3 py-2 text-left text-xs text-accent-text"
-        >
-          <span>{tr("{count} skills in agent folders aren't managed by Coffer", { count: unmanaged.data?.skills.length ?? 0 })}</span>
-          <span className="font-label">{tr("Review →")}</span>
-        </button>
-      ) : null}
 
       <ErrorCallout error={skills.error ?? check.error} onRetry={() => void skills.reload()} />
       {skills.loading && !skills.data ? <SkeletonCards count={4} /> : null}
@@ -204,8 +204,6 @@ function SkillsListPage() {
               (check.data?.missing_commands.some((c) => skill.requires.commands.includes(c)) ||
                 check.data?.missing_secrets.some((s) => skill.requires.secrets.includes(s)) ||
                 check.data?.missing_tools.some((t) => skill.requires.tools.includes(t)));
-            const statusTone = !skill.valid ? "error" : missing ? "warn" : skill.enabled ? "ok" : "off";
-            const statusLabel = !skill.valid ? tr("Invalid") : missing ? tr("Needs setup") : skill.enabled ? tr("Enabled") : tr("Disabled");
             const requiresCount =
               skill.requires.commands.length + skill.requires.secrets.length + skill.requires.tools.length;
             return (
@@ -214,9 +212,10 @@ function SkillsListPage() {
                 icon={<Sparkles className="size-4" />}
                 title={skill.name}
                 subtitle={skill.description || `vault/skills/${skill.name}/SKILL.md`}
+                subtitleMono={!skill.description}
                 pill={
                   <span className="flex shrink-0 items-center gap-2">
-                    <StatusPill tone={statusTone} label={statusLabel} />
+                    {!skill.valid ? <StatusPill tone="error" label={tr("Invalid")} /> : missing ? <StatusPill tone="warn" label={tr("Needs setup")} /> : null}
                     {skill.name === "coffer-guide" ? null : (
                       <Switch
                         checked={skill.enabled}
@@ -226,18 +225,22 @@ function SkillsListPage() {
                     )}
                   </span>
                 }
-                rows={[
-                  { label: tr("Source"), value: skill.name === "coffer-guide" ? tr("Built-in") : skill.layer ?? "vault" },
-                  {
-                    label: tr("Requires"),
-                    value:
-                      requiresCount === 0
+                secondary={
+                  <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-text-subtle">
+                    <span className="truncate">
+                      {tr("Source")}: {skill.name === "coffer-guide" ? tr("Built-in") : skill.layer ?? "vault"}
+                    </span>
+                    <span aria-hidden>·</span>
+                    <span className="truncate">
+                      {tr("Requires")}:{" "}
+                      {requiresCount === 0
                         ? tr("None")
                         : missing
                           ? tr("{count} declared · missing", { count: requiresCount })
-                          : tr("{count} declared", { count: requiresCount }),
-                  },
-                ]}
+                          : tr("{count} declared", { count: requiresCount })}
+                    </span>
+                  </span>
+                }
                 onClick={() => navigate(`/skills/${encodeURIComponent(skill.name)}`)}
               />
             );

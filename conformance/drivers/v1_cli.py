@@ -21,7 +21,6 @@ _AGENT_ID_MAP = {
     "claude-code": "claude",
     "codex": "codex",
     "antigravity": "antigravity",
-    "cursor": "cursor",
     "opencode": "opencode",
 }
 _READY_STATES = {"ready", "ok", "running", "healthy"}

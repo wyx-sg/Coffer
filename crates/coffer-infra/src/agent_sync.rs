@@ -1,4 +1,4 @@
-//! Unified five-host sync / status / unsync orchestration for Skills, MCP gateway
+//! Unified host sync / status / unsync orchestration for Skills, MCP gateway
 //! entries and managed `global.md` blocks.
 
 use std::fs;

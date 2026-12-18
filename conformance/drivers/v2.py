@@ -28,7 +28,7 @@ _V2_CAPABILITIES: frozenset[str] = frozenset(
         "kb.lint",
         "kb.search",
         "kb.group_privacy",
-        "agents.five_hosts",
+        "agents.four_hosts",
         "agents.global_instructions",
         "agents.unsync",
         "channels.pairing",

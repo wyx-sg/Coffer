@@ -1,4 +1,4 @@
-//! Daemon HTTP routes for five-host status, sync, unsync and toggles.
+//! Daemon HTTP routes for agent host status, sync, unsync and toggles.
 
 use std::sync::Arc;
 
@@ -37,7 +37,7 @@ pub async fn handle_status(
             StatusCode::BAD_REQUEST,
             "agent_status_failed",
             err,
-            "Use one of claude, codex, antigravity, cursor, opencode",
+            "Use one of claude, codex, antigravity, opencode",
         ),
     }
 }
@@ -165,7 +165,7 @@ pub async fn handle_toggle(
             StatusCode::NOT_FOUND,
             "agent_not_found",
             format!("unknown agent id: {id}"),
-            "Use claude, codex, antigravity, cursor or opencode",
+            "Use claude, codex, antigravity or opencode",
         );
     }
     if let Err(err) = set_agent_enabled(&state.paths.local_dir(), &id, req.enabled) {

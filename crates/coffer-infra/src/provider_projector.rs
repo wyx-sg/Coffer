@@ -1,5 +1,5 @@
 //! Orchestration and ownership tracking for non-invasive host provider projection.
-//! Supports Claude Code, Codex and OpenCode; Antigravity/Cursor return Unsupported.
+//! Supports Claude Code, Codex and OpenCode; Antigravity returns Unsupported.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -245,7 +245,11 @@ mod tests {
             .unwrap();
         assert!(out.changed);
         assert!(home.join(".config/opencode/opencode.json").exists());
-        assert!(projector.reconcile("cursor", &binding, &source()).is_err());
+        assert!(
+            projector
+                .reconcile("antigravity", &binding, &source())
+                .is_err()
+        );
 
         let removed = projector.deproject_all().unwrap();
         assert_eq!(removed.len(), 3);

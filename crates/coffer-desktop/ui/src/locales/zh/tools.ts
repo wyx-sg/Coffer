@@ -82,7 +82,7 @@ export const zhTools: Record<string, string> = {
   "Open in editor": "在编辑器中打开",
   "Opened path copied": "已复制路径",
   "Parsed MCP config": "已解析 MCP 配置",
-  "Paste Claude/Cursor config (optional)": "粘贴 Claude/Cursor 配置（可选）",
+  "Paste MCP JSON config (optional)": "粘贴 MCP JSON 配置（可选）",
   "Policy update failed": "策略更新失败",
   Prompt: "提示词",
   "Prompt failed": "获取提示词失败",

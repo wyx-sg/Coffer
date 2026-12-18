@@ -1,4 +1,4 @@
-//! Clean uninstall orchestration: stop daemon, unsync 5 hosts, remove machine residue,
+//! Clean uninstall orchestration: stop daemon, unsync supported hosts, remove machine residue,
 //! preserve vault/master key by default or purge with explicit option.
 
 use std::fs;

@@ -188,7 +188,7 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
         assert token_file.read_text() == driver.cli("proxy", "token", "--agent", "opencode").stdout.strip()
 
         # Unsupported hosts fail with an explicit structured error code.
-        for agent in ("antigravity", "cursor"):
+        for agent in ("antigravity",):
             unsupported = driver.cli(
                 "provider", "project", "--agent", agent, "--provider", "corp", "--model", "deepseek-v3", "--json"
             )

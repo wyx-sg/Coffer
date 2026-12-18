@@ -55,6 +55,7 @@ const NAV: NavItem[] = [
   { to: "/secrets", label: "Secrets", icon: KeyRound, key: "secrets" },
   { to: "/providers", label: "Providers", icon: LayoutGrid, key: "providers" },
   { to: "/channels", label: "Channels", icon: MessageSquare, key: "channels" },
+  { to: "/sync", label: "Sync", icon: RefreshCw, key: "sync" },
 ];
 
 function decodePart(part: string): string {
@@ -197,6 +198,7 @@ export function AppShell() {
     if (key === "channels" && channelAttention > 0) return true;
     if (key === "providers" && status?.proxy?.status === "degraded") return true;
     if (key === "knowledge" && knowledgeAttention) return true;
+    if (key === "sync" && (summary.tone === "warn" || summary.tone === "error")) return true;
     return false;
   };
 
@@ -232,11 +234,17 @@ export function AppShell() {
                   type="button"
                   onClick={() => navigate(item.to)}
                   aria-current={active ? "page" : undefined}
+                  title={item.key === "sync" ? summary.phrase ?? undefined : undefined}
                   className="nav-item"
                 >
                   <item.icon className={`size-[15px] shrink-0 transition-colors ${active ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
                   <span className="flex-1 truncate">{tr(`nav.${item.key}`)}</span>
-                  {dotFor(item.key) ? <span className="size-1.5 rounded-full bg-warning" aria-label={tr("Needs attention")} /> : null}
+                  {dotFor(item.key) ? (
+                    <span
+                      className={`size-1.5 rounded-full ${item.key === "sync" ? syncDotClass : "bg-warning"}`}
+                      aria-label={tr("Needs attention")}
+                    />
+                  ) : null}
                 </button>
               );
             })}
@@ -244,36 +252,11 @@ export function AppShell() {
           <div className="border-t border-border-subtle px-2.5 pb-2.5 pt-2">
             <button
               type="button"
-              onClick={() => navigate("/settings/service")}
-              className="mb-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-            >
-              <span
-                className={`status-dot ${status?.daemon_running ? "status-dot-live bg-success" : "bg-danger"}`}
-              />
-              <span className="flex-1 truncate">{status?.daemon_running ? tr("Daemon running") : tr("Daemon offline")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate("/sync")}
-              data-active={activeKey === "sync" ? "true" : undefined}
-              className="nav-item"
-            >
-              <RefreshCw className={`size-[15px] shrink-0 ${activeKey === "sync" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
-              <span className="flex-1 truncate">{tr("nav.sync")}</span>
-              {summary.phrase ? (
-                <span className="flex shrink-0 items-center gap-1 text-[10.5px] font-normal text-text-subtle">
-                  <span className={`size-1.5 rounded-full ${syncDotClass}`} />
-                  {summary.phrase}
-                </span>
-              ) : null}
-            </button>
-            <button
-              type="button"
               onClick={() => navigate("/settings/general")}
-              data-active={activeKey === "settings" ? "true" : undefined}
+              aria-current={activeKey === "settings" ? "page" : undefined}
               className="nav-item"
             >
-              <Settings className={`size-[15px] shrink-0 ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+              <Settings className={`size-[15px] shrink-0 transition-colors ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
               <span className="flex-1 truncate">{tr("nav.settings")}</span>
             </button>
           </div>

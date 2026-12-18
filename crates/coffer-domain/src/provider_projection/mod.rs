@@ -1,6 +1,6 @@
 //! Pure non-invasive host provider config projections (zero I/O).
 //! Hosts: Claude Code (`settings.json`), Codex (`config.toml` + model catalog),
-//! OpenCode (`opencode.json`). Antigravity and Cursor have no local provider projection.
+//! OpenCode (`opencode.json`). Antigravity has no local provider projection.
 
 pub mod claude;
 pub mod codex;
@@ -24,8 +24,8 @@ pub enum ProjectionError {
     InvalidRoot,
 }
 
-/// Canonical 5 host IDs.
-pub const CANONICAL_HOSTS: &[&str] = &["claude", "codex", "antigravity", "cursor", "opencode"];
+/// Canonical 4 host IDs.
+pub const CANONICAL_HOSTS: &[&str] = &["claude", "codex", "antigravity", "opencode"];
 
 #[must_use]
 pub fn is_canonical_host(id: &str) -> bool {

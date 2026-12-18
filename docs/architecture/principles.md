@@ -26,11 +26,11 @@ Coffer's lasting constitution. When a spec, a doc, or an implementation disagree
 ## 4. Non-Invasive Agent Ownership
 
 - Coffer never replaces your coding agent and never locks you in.
-- Skills are symlinked into your agents' native directories; uninstalling Coffer leaves Claude Code, Codex, Antigravity, Cursor, and OpenCode working without breakage.
+- Skills are symlinked into your agents' native directories; uninstalling Coffer leaves Claude Code, Codex, Antigravity, and OpenCode working without breakage.
 - Coffer does not rebuild what your agent or editor already does well (no built-in chat UI, no document converter, no Markdown editor, no cron scheduler).
 
 ## 5. Small, Sharp, and Open-Source Pure
 
-- **Desktop + CLI parity, no Web UI.** Official releases target macOS on Apple Silicon only (no Linux or Intel builds). `Coffer.app` (native macOS Menu Bar; seven object pages `Agents · Tools · Skills · Knowledge · Secrets · Providers · Channels` plus footer `Sync` and `Settings`) and `coffer` CLI are the two first-class human surfaces with equivalent product-configuration capability.
+- **Desktop + CLI parity, no Web UI.** Official releases target macOS on Apple Silicon only (no Linux or Intel builds). `Coffer.app` (native macOS Menu Bar; seven object pages `Agents · Tools · Skills · Knowledge · Secrets · Providers · Channels` plus sidebar `Sync` and footer `Settings`) and `coffer` CLI are the two first-class human surfaces with equivalent product-configuration capability.
 - **Radical restraint.** Say no to dashboards, matrices, price tables, and enterprise bloat. Every module must earn its bytes.
 - **100% self-contained open source.** MIT-licensed, zero proprietary build dependencies, zero private external design gates, and a fast, reproducible Rust harness anyone can verify in under 30 seconds.

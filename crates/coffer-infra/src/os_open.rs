@@ -49,8 +49,6 @@ fn try_editor(path: &Path, editor: &str, line: Option<u32>) -> Option<Result<(),
     let target = editor_target(path, line);
     let (program, args): (&str, Vec<String>) = if lower.contains("code") || lower == "vscode" {
         ("code", vec!["-g".to_owned(), target])
-    } else if lower.contains("cursor") {
-        ("cursor", vec!["-g".to_owned(), target])
     } else if lower == "zed" {
         ("zed", vec![target])
     } else if lower.contains("sublime") || lower == "subl" {

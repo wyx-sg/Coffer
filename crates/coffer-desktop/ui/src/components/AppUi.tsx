@@ -102,6 +102,7 @@ export function EntityCard({
   icon,
   title,
   subtitle,
+  subtitleMono = true,
   pill,
   rows,
   footer,
@@ -115,6 +116,7 @@ export function EntityCard({
   icon?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
+  subtitleMono?: boolean;
   pill?: ReactNode;
   rows?: { label: string; value: ReactNode }[];
   footer?: ReactNode;
@@ -165,7 +167,10 @@ export function EntityCard({
           </div>
           {subtitle ? (
             <div
-              className="mt-0.5 truncate font-mono text-[11px] leading-[15px] text-text-muted"
+              className={cn(
+                "mt-0.5 truncate leading-[16px] text-text-muted",
+                subtitleMono ? "font-mono text-[11px]" : "text-[12px]",
+              )}
               title={typeof subtitle === "string" ? subtitle : undefined}
             >
               {subtitle}

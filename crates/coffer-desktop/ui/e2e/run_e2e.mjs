@@ -106,7 +106,7 @@ async function main() {
       .evaluateAll((els) => els.map((el) => (el.textContent || "").trim()));
     assert(
       JSON.stringify(navLabels) ===
-        JSON.stringify(["Agents", "Tools", "Skills", "Knowledge", "Secrets", "Providers", "Channels"]),
+        JSON.stringify(["Agents", "Tools", "Skills", "Knowledge", "Secrets", "Providers", "Channels", "Sync"]),
       `unexpected nav labels: ${JSON.stringify(navLabels)}`,
     );
     const sidebarText = await page.locator("aside").innerText();
@@ -292,11 +292,11 @@ async function main() {
       .evaluateAll((els) => els.map((el) => (el.textContent || "").trim()));
     assert(
       JSON.stringify(zhNavLabels) ===
-        JSON.stringify(["智能体", "工具", "技能", "知识", "密钥", "模型提供商", "消息渠道"]),
+        JSON.stringify(["智能体", "工具", "技能", "知识", "密钥", "模型提供商", "消息渠道", "同步"]),
       `unexpected zh nav labels: ${JSON.stringify(zhNavLabels)}`,
     );
     const zhSidebar = await page.locator("aside").innerText();
-    for (const expected of ["守护进程运行中", "同步", "设置"]) {
+    for (const expected of ["同步", "设置"]) {
       assert(zhSidebar.includes(expected), `zh sidebar should include ${expected}`);
     }
     await textVisible(page, "主题");

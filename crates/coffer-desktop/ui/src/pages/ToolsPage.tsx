@@ -61,7 +61,7 @@ import type {
   ToolSummary,
 } from "@/types";
 
-const AGENT_IDS = ["claude", "codex", "antigravity", "cursor", "opencode"] as const;
+const AGENT_IDS = ["claude", "codex", "antigravity", "opencode"] as const;
 
 function riskLabel(risk: string): string {
   return tr(risk);
@@ -1006,7 +1006,7 @@ function McpServerDialog({
   return (
     <DialogPrimitive open={open} onOpenChange={onOpenChange} title={initial ? tr("Edit {name}", { name: initial.name }) : tr("Add MCP server")} onSave={() => void save()} busy={busy}>
       <div className="grid gap-3">
-        <FormRow label={tr("Paste Claude/Cursor config (optional)")}>
+        <FormRow label={tr("Paste MCP JSON config (optional)")}>
           <Textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"mcpServers":{"github":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]}}}' className="min-h-[72px] font-mono text-xs" />
           <Button size="sm" variant="outline" type="button" onClick={loadPaste}>{tr("Fill form")}</Button>
         </FormRow>

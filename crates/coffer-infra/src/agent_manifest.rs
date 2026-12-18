@@ -1,4 +1,4 @@
-//! Canonical five-host manifest (`claude`, `codex`, `antigravity`, `cursor`, `opencode`)
+//! Canonical four-host manifest (`claude`, `codex`, `antigravity`, `opencode`)
 //! covering provider paths, Skill delivery directories, MCP gateway config and `global.md`.
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,6 @@ pub enum McpConfigKind {
     ClaudeJson,
     CodexToml,
     AntigravityJson,
-    CursorJson,
     OpenCodeJson,
 }
 
@@ -79,18 +78,6 @@ pub const HOST_MANIFESTS: &[HostManifest] = &[
         global_file: Some("AGENTS.md"),
     },
     HostManifest {
-        id: "cursor",
-        display_name: "Cursor",
-        root_rel: ".cursor",
-        shared_skills: true,
-        skills_sub: "",
-        legacy_skills_rel: &["skills"],
-        provider_path: ProviderPathKind::Unsupported,
-        mcp_kind: McpConfigKind::CursorJson,
-        global_mode: GlobalDeliveryMode::Unsupported,
-        global_file: None,
-    },
-    HostManifest {
         id: "opencode",
         display_name: "OpenCode",
         root_rel: ".config/opencode",
@@ -123,9 +110,6 @@ impl HostManifest {
                 env_dir("CLAUDE_CONFIG_DIR").unwrap_or_else(|| user_home.join(self.root_rel))
             }
             "codex" => env_dir("CODEX_HOME").unwrap_or_else(|| user_home.join(self.root_rel)),
-            "cursor" => {
-                env_dir("CURSOR_CONFIG_DIR").unwrap_or_else(|| user_home.join(self.root_rel))
-            }
             "opencode" => {
                 env_dir("OPENCODE_CONFIG_DIR").unwrap_or_else(|| user_home.join(self.root_rel))
             }
@@ -182,7 +166,6 @@ impl HostManifest {
             }
             McpConfigKind::CodexToml => Some((root.join("config.toml"), self.mcp_kind)),
             McpConfigKind::AntigravityJson => Some((root.join("mcp_config.json"), self.mcp_kind)),
-            McpConfigKind::CursorJson => Some((root.join("mcp.json"), self.mcp_kind)),
             McpConfigKind::OpenCodeJson => {
                 let (path, _hint) = opencode_target_path(user_home);
                 Some((path, self.mcp_kind))
@@ -250,18 +233,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn canonical_five_hosts_paths_and_modes() {
-        assert_eq!(HOST_MANIFESTS.len(), 5);
-        for id in ["claude", "codex", "antigravity", "cursor", "opencode"] {
+    fn canonical_four_hosts_paths_and_modes() {
+        assert_eq!(HOST_MANIFESTS.len(), 4);
+        for id in ["claude", "codex", "antigravity", "opencode"] {
             assert!(manifest_by_id(id).is_some());
         }
+        assert!(manifest_by_id("cursor").is_none());
         assert_eq!(
             manifest_by_id("antigravity").map(|m| m.provider_path),
             Some(ProviderPathKind::Unsupported)
         );
         assert_eq!(
-            manifest_by_id("cursor").map(|m| m.global_mode),
-            Some(GlobalDeliveryMode::Unsupported)
+            manifest_by_id("opencode").map(|m| m.global_mode),
+            Some(GlobalDeliveryMode::InlineCopy)
         );
         let home = Path::new("/tmp/example-home");
         assert_eq!(

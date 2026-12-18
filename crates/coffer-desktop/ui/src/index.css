@@ -628,3 +628,6 @@ input[type="radio"] {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+.brand-svg-invert {
+  filter: invert(1);
+}

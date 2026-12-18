@@ -159,7 +159,7 @@ function GeneralSettings() {
             <Select value={editor} onValueChange={(value) => void savePreferences({ editor: value })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["system", "VS Code", "Cursor", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? tr("System default") : item}</SelectItem>)}
+                {["system", "VS Code", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? tr("System default") : item}</SelectItem>)}
               </SelectContent>
             </Select>
           </FormRow>

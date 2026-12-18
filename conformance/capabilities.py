@@ -67,7 +67,7 @@ ALL_CAPABILITIES: frozenset[str] = frozenset(
         "kb.search",
         "kb.group_privacy",
         # agents
-        "agents.five_hosts",
+        "agents.four_hosts",
         "agents.global_instructions",
         "agents.unsync",
         # ops

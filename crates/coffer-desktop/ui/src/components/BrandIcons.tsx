@@ -5,6 +5,7 @@ import openaiBlack from "../assets/brand/openai-blossom-black.svg";
 import openaiWhite from "../assets/brand/openai-blossom-white.svg";
 import claudeSpark from "../assets/brand/claude-spark-clay.svg";
 import antigravitySvg from "../assets/brand/agents/antigravity.svg";
+import opencodeSvg from "../assets/brand/agents/opencode.svg";
 import telegramSvg from "../assets/brand/telegram-logo.svg";
 import type { ProviderKind, ThemeMode } from "../types";
 
@@ -58,14 +59,16 @@ export function AgentBrandIcon({
           : openaiBlack
         : id === "antigravity"
           ? antigravitySvg
-          : geminiSvg;
+          : id === "opencode"
+            ? opencodeSvg
+            : geminiSvg;
   return (
     <img
       src={src}
       alt={agentId}
       width={size}
       height={size}
-      className="brand-svg"
+      className={`brand-svg${id === "opencode" && theme === "dark" ? " brand-svg-invert" : ""}`}
       draggable={false}
     />
   );

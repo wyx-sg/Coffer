@@ -216,11 +216,12 @@ def test_global_hosts_status_and_create_only_init(driver) -> None:
         status = http.get("/v1/agents/global")
         assert status.status_code == 200, status.text
         data = status.json()
-        assert len(data["hosts"]) == 5
+        assert len(data["hosts"]) == 4
         modes = {h["id"]: h for h in data["hosts"]}
         assert modes["claude"]["mode"] == "reference"
         assert modes["codex"]["mode"] == "inline_copy"
-        assert modes["cursor"]["status"] == "unsupported"
+        assert modes["antigravity"]["mode"] == "inline_copy"
+        assert modes["opencode"]["mode"] == "inline_copy"
         init = http.post("/v1/agents/global/init", json={})
         assert init.status_code == 200, init.text
         assert init.json()["created"] is True

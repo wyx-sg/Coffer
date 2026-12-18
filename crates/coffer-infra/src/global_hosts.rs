@@ -147,7 +147,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn global_status_lists_five_hosts_and_init_is_create_only() {
+    fn global_status_lists_hosts_and_init_is_create_only() {
         let base = std::env::temp_dir().join(format!(
             "coffer-global-hosts-{}-{}",
             std::process::id(),
@@ -161,13 +161,9 @@ mod tests {
         let paths = CofferPaths::new(user_home.join(".coffer-v2"));
         fs::create_dir_all(paths.vault_dir()).unwrap();
         let status = global_status_with_hosts(&paths, &user_home);
-        assert_eq!(status.hosts.len(), 5);
-        assert!(
-            status
-                .hosts
-                .iter()
-                .any(|h| h.id == "cursor" && h.status == "unsupported")
-        );
+        assert_eq!(status.hosts.len(), 4);
+        assert!(status.hosts.iter().all(|h| h.id != "cursor"));
+        assert!(status.hosts.iter().all(|h| h.status != "unsupported"));
         let (created, _) = init_global_md(&paths).unwrap();
         assert!(created);
         let (created_again, _) = init_global_md(&paths).unwrap();

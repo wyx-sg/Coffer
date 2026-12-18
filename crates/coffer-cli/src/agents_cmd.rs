@@ -17,7 +17,7 @@ use crate::uds_client;
 
 #[derive(Subcommand)]
 pub enum AgentsCommand {
-    /// Show five-host install, skills drift, MCP, provider and global.md status
+    /// Show host install, skills drift, MCP, provider and global.md status
     Status {
         #[arg(long)]
         agent: Option<String>,
@@ -198,7 +198,7 @@ async fn run_toggle_agents(
                 return Err(envelope(
                     "agent_not_found",
                     format!("unknown agent id: {id}"),
-                    "Use claude, codex, antigravity, cursor or opencode",
+                    "Use claude, codex, antigravity or opencode",
                 ));
             }
             set_agent_enabled(&paths.local_dir(), id, enabled)

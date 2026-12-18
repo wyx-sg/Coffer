@@ -1,4 +1,4 @@
-//! Non-invasive MCP gateway entry injection/removal for the five hosts.
+//! Non-invasive MCP gateway entry injection/removal for supported hosts.
 
 use std::fs;
 use std::path::Path;

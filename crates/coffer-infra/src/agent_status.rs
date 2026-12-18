@@ -1,4 +1,4 @@
-//! Read-only status inspection for the five local agent hosts.
+//! Read-only status inspection for the local agent hosts.
 
 use std::fs;
 use std::path::{Path, PathBuf};
