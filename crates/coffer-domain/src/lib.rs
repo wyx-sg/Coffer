@@ -79,3 +79,4 @@ pub mod sync_breaker;
 pub mod sync_conflict;
 pub mod sync_layout;
 pub mod sync_plaintext;
+pub mod sync_toml_merge;

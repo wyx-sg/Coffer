@@ -11,6 +11,7 @@ use crate::sync::SyncError;
 use crate::sync::git::{self, TreeEntry};
 use crate::sync::records::{self, ConflictRecord};
 use crate::sync::round_settle::git_err;
+use crate::sync::round_toml_merge;
 
 pub struct MergeOutcome {
     pub result_commit: String,
@@ -100,6 +101,21 @@ fn resolve_one_conflict(
         ),
         (Some(l), Some(r)) => {
             let binary = blobs_look_binary(vault, Some(l), Some(r));
+            if !binary
+                && let Some(text) =
+                    round_toml_merge::structured_merge(vault, path, base_entry.as_ref(), l, r)?
+            {
+                let sha = git::hash_object(vault, text.as_bytes()).map_err(git_err)?;
+                overrides.insert(
+                    path.to_owned(),
+                    Some(TreeEntry {
+                        mode: l.mode.clone(),
+                        sha,
+                        path: path.to_owned(),
+                    }),
+                );
+                return Ok(());
+            }
             let kind = classify_conflict(path, binary).as_str().to_owned();
             let winner = pick_newer(
                 left_side.at,

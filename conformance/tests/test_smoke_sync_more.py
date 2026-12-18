@@ -165,3 +165,184 @@ def test_sync_large_file_skipped_and_remote_url_credentials_rejected(
     tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)
     assert "notes/big.bin" not in tree
     assert "notes/small.md" in tree
+
+
+@requires("sync.mvp")
+def test_sync_structured_toml_merge_combines_distinct_entries(
+    driver, isolated_home: Path, home_factory, driver_factory, fake_agents
+) -> None:
+    import tomllib
+
+    base_mcp = (
+        "# shared header\n"
+        "[[server]]\n"
+        'name = "shared"\n'
+        'transport = "http"\n'
+        'url = "https://base.invalid/mcp"\n'
+        'enabled = true\n'
+    )
+    base_providers = (
+        "[[provider]]\n"
+        'name = "base"\n'
+        'kind = "anthropic"\n'
+        'base_url = "https://base.invalid"\n'
+        'secret = "secret://base"\n'
+    )
+    base_skills = '[[skill]]\nname = "base"\nenabled = true\n'
+    bare, second, second_cm = _start_pair(
+        driver,
+        isolated_home,
+        home_factory,
+        driver_factory,
+        fake_agents,
+        {
+            "mcp.toml": base_mcp,
+            "providers.toml": base_providers,
+            "skills.toml": base_skills,
+        },
+    )
+    try:
+        mac2_mcp = second.vault() / "mcp.toml"
+        mac2_providers = second.vault() / "providers.toml"
+        mac2_skills = second.vault() / "skills.toml"
+        mac1_mcp = driver.vault() / "mcp.toml"
+        mac1_providers = driver.vault() / "providers.toml"
+        mac1_skills = driver.vault() / "skills.toml"
+
+        # First Mac (driver) adds "alpha" entries; second Mac adds "beta" entries.
+        _write(
+            mac1_mcp,
+            base_mcp
+            + '\n[[server]]\nname = "alpha"\ntransport = "http"\nurl = "https://alpha.invalid/mcp"\n',
+        )
+        _write(
+            mac1_providers,
+            base_providers
+            + '\n[[provider]]\nname = "alpha"\nkind = "openai"\nbase_url = "https://alpha.invalid"\nsecret = "secret://alpha"\n',
+        )
+        _write(
+            mac1_skills,
+            base_skills + '\n[[skill]]\nname = "alpha"\nenabled = true\n',
+        )
+        assert driver.cli("sync", "now", "--json").exit_code == 0
+
+        _write(
+            mac2_mcp,
+            base_mcp
+            + '\n# local comment\n[[server]]\nname = "beta"\ntransport = "http"\nurl = "https://beta.invalid/mcp"\n',
+        )
+        _write(
+            mac2_providers,
+            base_providers
+            + '\n[[provider]]\nname = "beta"\nkind = "gemini"\nbase_url = "https://beta.invalid"\nsecret = "secret://beta"\n',
+        )
+        _write(
+            mac2_skills,
+            base_skills + '\n[[skill]]\nname = "beta"\nenabled = false\n',
+        )
+        merged = second.cli("sync", "now", "--json")
+        assert merged.exit_code == 0, merged.stderr
+        data = merged.json()
+        assert data["round"]["conflicts_new"] == 0
+        assert data["status"]["conflicts_count"] == 0
+        assert not list(second.vault().glob(".coffer/conflicts/*.toml"))
+
+        for path in (mac2_mcp, mac2_providers, mac2_skills):
+            assert path.read_text().count("alpha") >= 1
+            assert path.read_text().count("beta") >= 1
+        assert "# local comment" in mac2_mcp.read_text()
+        servers = tomllib.loads(mac2_mcp.read_text())["server"]
+        assert {entry["name"] for entry in servers} == {"shared", "alpha", "beta"}
+        providers = tomllib.loads(mac2_providers.read_text())["provider"]
+        assert {entry["name"] for entry in providers} == {"base", "alpha", "beta"}
+        skills = tomllib.loads(mac2_skills.read_text())["skill"]
+        assert {entry["name"] for entry in skills} == {"base", "alpha", "beta"}
+
+        # First Mac receives the merged tree without conflicts as well.
+        pulled = driver.cli("sync", "now", "--json")
+        assert pulled.exit_code == 0, pulled.stderr
+        assert pulled.json()["round"]["conflicts_new"] == 0
+        assert {entry["name"] for entry in tomllib.loads(mac1_mcp.read_text())["server"]} == {
+            "shared",
+            "alpha",
+            "beta",
+        }
+        tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)
+        assert ".coffer/conflicts" not in tree
+    finally:
+        second_cm.__exit__(None, None, None)
+
+
+@requires("sync.mvp")
+def test_sync_toml_same_key_and_edit_delete_conflicts_fall_back(
+    driver, isolated_home: Path, home_factory, driver_factory, fake_agents
+) -> None:
+    import tomllib
+
+    base_mcp = (
+        '[[server]]\nname = "shared"\ntransport = "http"\n'
+        'url = "https://base.invalid/mcp"\n'
+        '[[server]]\nname = "other"\ntransport = "http"\n'
+        'url = "https://other.invalid/mcp"\n'
+    )
+    bare, second, second_cm = _start_pair(
+        driver,
+        isolated_home,
+        home_factory,
+        driver_factory,
+        fake_agents,
+        {"mcp.toml": base_mcp},
+    )
+    try:
+        mac2_mcp = second.vault() / "mcp.toml"
+        mac1_mcp = driver.vault() / "mcp.toml"
+
+        _write(mac1_mcp, base_mcp.replace("https://base.invalid/mcp", "https://first.invalid/mcp"))
+        assert driver.cli("sync", "now", "--json").exit_code == 0
+        _write(mac2_mcp, base_mcp.replace("https://base.invalid/mcp", "https://second.invalid/mcp"))
+        conflict = second.cli("sync", "now", "--json")
+        assert conflict.exit_code == 0, conflict.stderr
+        data = conflict.json()
+        assert data["round"]["conflicts_new"] == 1
+        assert data["status"]["conflicts_count"] == 1
+        record = next(
+            item for item in data["status"]["needs_you"] if item["kind"] == "conflict"
+        )
+        parsed = tomllib.loads(mac2_mcp.read_text())
+        urls = {entry["name"]: entry["url"] for entry in parsed["server"]}
+        assert urls["shared"] in {"https://first.invalid/mcp", "https://second.invalid/mcp"}
+        docs = [
+            path
+            for path in second.vault().glob(".coffer/conflicts/*.toml")
+            if 'path = "mcp.toml"' in path.read_text()
+        ]
+        assert len(docs) == 1
+        # Resolve the conflict so the pair stays clean for the edit/delete scenario.
+        resolved = second.cli("sync", "resolve", record["id"], "--keep", "--json")
+        assert resolved.exit_code == 0, resolved.stderr
+        assert driver.cli("sync", "now", "--json").exit_code == 0
+        assert second.cli("sync", "now", "--json").exit_code == 0
+
+        # First Mac deletes "shared"; second Mac modifies "shared".
+        deleted = (
+            '[[server]]\nname = "other"\ntransport = "http"\n'
+            'url = "https://other.invalid/mcp"\n'
+        )
+        _write(mac1_mcp, deleted)
+        assert driver.cli("sync", "now", "--json").exit_code == 0
+        _write(mac2_mcp, base_mcp.replace("https://base.invalid/mcp", "https://edited.invalid/mcp"))
+        edit_delete = second.cli("sync", "now", "--json")
+        assert edit_delete.exit_code == 0, edit_delete.stderr
+        data = edit_delete.json()
+        assert data["round"]["conflicts_new"] >= 1
+        assert data["status"]["conflicts_count"] >= 1
+        parsed = tomllib.loads(mac2_mcp.read_text())
+        assert {entry["name"] for entry in parsed["server"]} <= {"shared", "other"}
+        docs = [
+            path
+            for path in second.vault().glob(".coffer/conflicts/*.toml")
+            if 'path = "mcp.toml"' in path.read_text()
+        ]
+        assert len(docs) >= 1
+    finally:
+        second_cm.__exit__(None, None, None)

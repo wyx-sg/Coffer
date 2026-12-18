@@ -25,6 +25,7 @@ pub mod round_files;
 pub mod round_merge;
 pub mod round_remote;
 pub mod round_settle;
+pub mod round_toml_merge;
 pub mod scan;
 pub mod state;
 pub mod status;

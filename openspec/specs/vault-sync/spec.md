@@ -16,3 +16,6 @@ Join SHALL require a Coffer vault remote (rejecting v1 `manifest.json` repos or 
 
 ### Requirement: Sync scheduling, remotes, CLI and doctor
 Auto sync SHALL default on after setup (30s debounce + 10m fetch), pausable with backoff; remotes SHALL reject credential URLs and sanitize output; files over 10 MB SHALL be skipped and listed. CLI SHALL offer `coffer sync status|now|pause|resume|history|show|conflicts|resolve|holds|hold|restore|machines|machine|remote|join|scan` (JSON); `/v1/doctor` SHALL expose sync issues to UI/Menu Bar.
+
+### Requirement: Structured TOML config merge
+Sync SHALL three-way merge non-conflicting changes in `vault/mcp.toml`, `providers.toml` and `skills.toml` with `toml_edit` keyed by entry name (`[[server]]`/`[[provider]]`/`[[skill]]`) and validate merged TOML; same-key, edit/delete or invalid-input clashes SHALL fall back to newer-wins whole-file with a conflict record.
