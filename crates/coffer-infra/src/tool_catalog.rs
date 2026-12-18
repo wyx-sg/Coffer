@@ -12,8 +12,8 @@ use coffer_ipc::ToolSummary;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::http_tools::LoadedHttpTool;
 use crate::mcp_client::DiscoveredMcpTool;
+use coffer_app::http_tool_policy::LoadedHttpTool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

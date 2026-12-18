@@ -1,17 +1,16 @@
 //! Read-side helpers for v1 migration: notes, secret decryption, deterministic
 //! secret name normalization and target-side crypto/verification helpers.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use coffer_app::migration::MigrationNote;
 use coffer_domain::SecretRef;
-use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::migrate_v1_fernet::{FernetKey, decrypt_v1_secret_file};
-use crate::migrate_v1_provider_mcp::RefMap;
-use crate::migrate_v1_types::{MigrateError, NoteInfo};
+use crate::migrate_v1_types::MigrateError;
 
 pub fn absolute_lexical(path: &Path) -> PathBuf {
     let abs = if path.is_absolute() {
@@ -53,7 +52,7 @@ pub fn absolute_lexical(path: &Path) -> PathBuf {
 fn parse_note_obj(
     obj: &serde_json::Value,
     fallback_ref: Option<&str>,
-    out: &mut BTreeMap<String, NoteInfo>,
+    out: &mut BTreeMap<String, MigrationNote>,
 ) {
     let raw_ref = obj
         .get("ref")
@@ -79,10 +78,10 @@ fn parse_note_obj(
         .and_then(serde_json::Value::as_str)
         .unwrap_or("")
         .to_owned();
-    out.insert(key, NoteInfo { label, description });
+    out.insert(key, MigrationNote { label, description });
 }
 
-fn parse_notes_value(value: &serde_json::Value, out: &mut BTreeMap<String, NoteInfo>) {
+fn parse_notes_value(value: &serde_json::Value, out: &mut BTreeMap<String, MigrationNote>) {
     if let Some(arr) = value.as_array() {
         for item in arr {
             parse_note_obj(item, None, out);
@@ -103,7 +102,7 @@ fn parse_notes_value(value: &serde_json::Value, out: &mut BTreeMap<String, NoteI
     }
 }
 
-pub fn load_notes(source: &Path) -> BTreeMap<String, NoteInfo> {
+pub fn load_notes(source: &Path) -> BTreeMap<String, MigrationNote> {
     let path = source.join("vault/state/secret-notes/notes.json");
     let Ok(raw) = fs::read_to_string(path) else {
         return BTreeMap::new();
@@ -192,89 +191,4 @@ pub fn decrypt_all_secrets(
         return Err(MigrateError::DecryptFailed(bad.join("; ")));
     }
     Ok(decrypted)
-}
-
-fn slugify_label(label: &str) -> String {
-    let mut out = String::new();
-    let mut last_dash = false;
-    for ch in label.chars() {
-        let lower = ch.to_ascii_lowercase();
-        if lower.is_ascii_alphanumeric() {
-            out.push(lower);
-            last_dash = false;
-        } else if !out.is_empty() && !last_dash {
-            out.push('-');
-            last_dash = true;
-        }
-    }
-    out.trim_matches('-').chars().take(48).collect()
-}
-
-fn sanitize_name(raw: &str) -> String {
-    let mut out = String::new();
-    for ch in raw.chars() {
-        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
-            out.push(ch);
-        } else {
-            out.push('.');
-        }
-    }
-    let trimmed = out.trim_matches('.').to_owned();
-    if trimmed.is_empty() {
-        "v1-secret".to_owned()
-    } else {
-        trimmed
-    }
-}
-
-fn hex6(raw: &str) -> String {
-    let tail = raw.rsplit('/').next().unwrap_or(raw);
-    let hex: String = tail
-        .chars()
-        .filter(char::is_ascii_hexdigit)
-        .collect::<String>()
-        .to_ascii_lowercase();
-    if hex.len() >= 6 {
-        return hex.chars().take(6).collect();
-    }
-    let digest = Sha256::digest(raw.as_bytes());
-    digest.iter().take(3).map(|b| format!("{b:02x}")).collect()
-}
-
-pub fn assign_names(old_refs: &[String], notes: &BTreeMap<String, NoteInfo>) -> RefMap {
-    let mut map = RefMap::new();
-    let mut used: HashSet<String> = HashSet::new();
-    for old_ref in old_refs {
-        let note = notes.get(old_ref);
-        let labeled = note.is_some_and(|n| !n.label.trim().is_empty());
-        let mut name = match note.map(|n| n.label.trim()).filter(|l| !l.is_empty()) {
-            Some(label) => {
-                let slug = slugify_label(label);
-                if slug.is_empty() {
-                    "v1-secret".to_owned()
-                } else {
-                    slug
-                }
-            }
-            None => {
-                if let Some(rest) = old_ref.strip_prefix("secret/").filter(|r| !r.is_empty()) {
-                    sanitize_name(&format!("v1-{rest}"))
-                } else {
-                    sanitize_name(&old_ref.replace('/', "."))
-                }
-            }
-        };
-        if used.contains(&name) && labeled {
-            name = format!("{}-{}", name, hex6(old_ref));
-        }
-        let base = name.clone();
-        let mut suffix = 2usize;
-        while used.contains(&name) || SecretRef::from_name(&name).is_err() {
-            name = format!("{base}-{suffix}");
-            suffix += 1;
-        }
-        used.insert(name.clone());
-        map.insert(old_ref.clone(), name);
-    }
-    map
 }

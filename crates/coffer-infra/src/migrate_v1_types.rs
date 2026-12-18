@@ -109,12 +109,6 @@ pub struct MigrationReport {
     pub checksum: String,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct NoteInfo {
-    pub label: String,
-    pub description: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::MigrateError;

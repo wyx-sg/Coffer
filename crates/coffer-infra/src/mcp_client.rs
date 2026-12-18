@@ -14,12 +14,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
 
-use crate::binding_targets::mcp_target;
 use crate::bindings_store::BindingsStore;
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 pub use crate::mcp_tool_parse::parse_mcp_tool;
 use crate::secret_store::SecretStore;
+use coffer_app::secret_policy::mcp_target;
 
 #[derive(Debug, Error)]
 pub enum McpTransportError {

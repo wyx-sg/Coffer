@@ -4,78 +4,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use coffer_domain::SecretRef;
 use serde_json::Value;
 
 use crate::mcp_config::{McpServerConfig, McpTransportConfig, save_mcp_servers};
 use crate::migrate_v1_reach::reach_enabled;
 use crate::providers::{ProviderEntry, ProviderKind, save_providers};
 
-pub type RefMap = BTreeMap<String, String>;
-
-pub fn rewrite_ref(raw: &str, map: &RefMap) -> Option<String> {
-    let trimmed = raw.trim();
-    let without_scheme = trimmed.strip_prefix(SecretRef::SCHEME).unwrap_or(trimmed);
-    let normalized = without_scheme.trim_start_matches('/');
-    if let Some(new_name) = map.get(normalized) {
-        return Some(format!("{}{new_name}", SecretRef::SCHEME));
-    }
-    if SecretRef::from_name(normalized).is_ok() {
-        return Some(format!("{}{normalized}", SecretRef::SCHEME));
-    }
-    None
-}
-
-pub fn rewrite_required(raw: &str, map: &RefMap, context: &str) -> Result<String, String> {
-    rewrite_ref(raw, map).ok_or_else(|| format!("unresolved secret reference in {context}: {raw}"))
-}
-
-pub fn json_str(value: &Value, keys: &[&str]) -> Option<String> {
-    for key in keys {
-        if let Some(found) = value.get(*key).and_then(Value::as_str)
-            && !found.trim().is_empty()
-        {
-            return Some(found.trim().to_owned());
-        }
-    }
-    None
-}
-
-pub fn json_bool(value: &Value, keys: &[&str]) -> Option<bool> {
-    keys.iter()
-        .find_map(|key| value.get(*key).and_then(Value::as_bool))
-}
-
-pub fn json_f64(value: &Value, keys: &[&str]) -> Option<f64> {
-    keys.iter().find_map(|key| {
-        value
-            .get(*key)
-            .and_then(|v| v.as_f64().or_else(|| v.as_i64().map(|i| i as f64)))
-    })
-}
-
-pub fn json_string_list(value: &Value, keys: &[&str]) -> Vec<String> {
-    let mut out = Vec::new();
-    for key in keys {
-        if let Some(arr) = value.get(*key).and_then(Value::as_array) {
-            for item in arr {
-                if let Some(s) = item.as_str() {
-                    out.push(s.to_owned());
-                } else if let Some(s) = item
-                    .get("id")
-                    .or_else(|| item.get("name"))
-                    .and_then(Value::as_str)
-                {
-                    out.push(s.to_owned());
-                }
-            }
-            if !out.is_empty() {
-                break;
-            }
-        }
-    }
-    out
-}
+use coffer_app::migration::{
+    RefMap, json_bool, json_str, rewrite_required_secret_ref as rewrite_required,
+};
 
 fn parse_protocol(raw: &str) -> Result<ProviderKind, String> {
     let lower = raw.trim().to_ascii_lowercase();

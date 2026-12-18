@@ -38,7 +38,7 @@ pub fn refresh_proxy_config(state: &DaemonState) {
             .secret
             .strip_prefix("secret://")
             .unwrap_or(&entry.secret);
-        let target = coffer_infra::binding_targets::provider_target(&entry.name, &entry.base_url);
+        let target = coffer_app::secret_policy::provider_target(&entry.name, &entry.base_url);
         if !state.bindings.is_bound(secret_name, &target) {
             continue;
         }
@@ -89,12 +89,12 @@ pub async fn probe_provider_by_name(
         .secret
         .strip_prefix("secret://")
         .unwrap_or(&entry.secret);
-    let target = coffer_infra::binding_targets::provider_target(&entry.name, &entry.base_url);
+    let target = coffer_app::secret_policy::provider_target(&entry.name, &entry.base_url);
     let record = if !state.bindings.is_bound(secret_name, &target) {
         let summary = format!(
             "Allow secret://{secret_name} to be sent to provider '{}' at {}",
             entry.name,
-            coffer_infra::binding_targets::canonical_origin(&entry.base_url)
+            coffer_app::secret_policy::canonical_origin(&entry.base_url)
         );
         let _ = crate::secret_bindings::ensure_binding(state, secret_name, &target, &summary).await;
         merge_health(

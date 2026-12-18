@@ -5,13 +5,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use coffer_app::migration::{
+    MigrationNote, MigrationTargetError, assign_secret_names, validate_migration_targets,
+};
 use coffer_domain::{KeySet, SecretRef};
 use sha2::{Digest, Sha256};
 
 use crate::migrate_v1_channels::{convert_channels, copy_http_tools};
 use crate::migrate_v1_copy::{copy_tree_clean, copy_tree_exact, copy_whitelist};
 use crate::migrate_v1_fernet::FernetKey;
-use crate::migrate_v1_inputs::{absolute_lexical, assign_names, decrypt_all_secrets, load_notes};
+use crate::migrate_v1_inputs::{absolute_lexical, decrypt_all_secrets, load_notes};
 use crate::migrate_v1_provider_mcp::{convert_mcp, convert_providers};
 use crate::migrate_v1_reach::read_reach;
 use crate::migrate_v1_runsdb::init_and_import;
@@ -137,29 +140,24 @@ fn validate_targets(
     target_abs: &Path,
 ) -> Result<(), MigrateError> {
     let home = crate::reconciler::user_home_dir();
-    if target_abs == std::path::Path::new("/") || target_abs == home {
-        return Err(MigrateError::UnsafeTarget(target_abs.display().to_string()));
-    }
-    if target_abs == source_abs
-        || target_abs.starts_with(source_abs)
-        || source_abs.starts_with(target_abs)
-    {
-        return Err(MigrateError::TargetOverlapsSource(
-            target_abs.display().to_string(),
-            source_abs.display().to_string(),
-        ));
-    }
-    if target_abs.exists() {
-        let non_empty = fs::read_dir(target_abs)
+    let non_empty = target_abs.exists()
+        && fs::read_dir(target_abs)
             .map(|mut it| it.next().is_some())
             .unwrap_or(false);
-        if non_empty && !opts.force_empty_target {
-            return Err(MigrateError::TargetNotEmpty(
-                target_abs.display().to_string(),
-            ));
+    validate_migration_targets(
+        source_abs,
+        target_abs,
+        &home,
+        non_empty,
+        opts.force_empty_target,
+    )
+    .map_err(|err| match err {
+        MigrationTargetError::UnsafeTarget(path) => MigrateError::UnsafeTarget(path),
+        MigrationTargetError::TargetOverlapsSource(target, source) => {
+            MigrateError::TargetOverlapsSource(target, source)
         }
-    }
-    Ok(())
+        MigrationTargetError::TargetNotEmpty(path) => MigrateError::TargetNotEmpty(path),
+    })
 }
 
 fn load_source_key(opts: &MigrateOptions, source_abs: &Path) -> Result<FernetKey, MigrateError> {
@@ -177,10 +175,10 @@ fn load_source_key(opts: &MigrateOptions, source_abs: &Path) -> Result<FernetKey
 
 fn plan_mappings(
     decrypted: &[(String, zeroize::Zeroizing<String>)],
-    notes: &BTreeMap<String, crate::migrate_v1_types::NoteInfo>,
+    notes: &BTreeMap<String, MigrationNote>,
 ) -> (Vec<SecretMapping>, BTreeMap<String, String>) {
     let old_refs: Vec<String> = decrypted.iter().map(|(r, _)| r.clone()).collect();
-    let map = assign_names(&old_refs, notes);
+    let map = assign_secret_names(&old_refs, notes);
     let mappings: Vec<SecretMapping> = decrypted
         .iter()
         .map(|(old_ref, _)| {

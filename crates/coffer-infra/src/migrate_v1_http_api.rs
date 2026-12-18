@@ -7,7 +7,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::migrate_v1_provider_mcp::{RefMap, json_bool, json_str, rewrite_required};
+use coffer_app::migration::{
+    RefMap, json_bool, json_str, rewrite_required_secret_ref as rewrite_required,
+};
 
 fn expand_home(raw: &str) -> String {
     let Ok(home) = std::env::var("HOME") else {

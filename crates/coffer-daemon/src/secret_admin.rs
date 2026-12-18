@@ -7,6 +7,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use coffer_app::secret_policy::{binding_kind, decode_binding_id, encode_binding_id};
 use coffer_infra::mcp_config::load_mcp_servers;
 use coffer_infra::secret_meta::{SecretMetaEntry, load_secret_meta};
 use coffer_infra::sqlite::AuditRecord;
@@ -53,41 +54,6 @@ pub struct SecretRevealResponse {
     pub name: String,
     pub value: String,
     pub expires_in_seconds: u64,
-}
-
-pub(crate) fn encode_binding_id(target: &str) -> String {
-    target
-        .as_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn decode_binding_id(raw: &str) -> Option<String> {
-    if raw.len() % 2 != 0 {
-        return None;
-    }
-    let mut bytes = Vec::with_capacity(raw.len() / 2);
-    let chars: Vec<char> = raw.chars().collect();
-    for pair in chars.chunks(2) {
-        let hex: String = pair.iter().collect();
-        bytes.push(u8::from_str_radix(&hex, 16).ok()?);
-    }
-    String::from_utf8(bytes).ok()
-}
-
-fn binding_kind(target: &str) -> &'static str {
-    if target.starts_with("provider:") {
-        "provider"
-    } else if target.starts_with("mcp:") {
-        "mcp"
-    } else if target.starts_with("http:") {
-        "http_tool"
-    } else if target == "local_process" {
-        "local_process"
-    } else {
-        "other"
-    }
 }
 
 fn file_times(state: &DaemonState, name: &str) -> (Option<i64>, Option<i64>) {

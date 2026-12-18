@@ -743,7 +743,10 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
+ "toml 0.8.2",
+ "url",
 ]
 
 [[package]]

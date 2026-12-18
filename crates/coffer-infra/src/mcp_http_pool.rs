@@ -7,12 +7,12 @@ use std::time::Duration;
 use coffer_domain::RequestState;
 use tokio::sync::Mutex;
 
-use crate::binding_targets::mcp_target;
 use crate::bindings_store::BindingsStore;
 use crate::mcp_client::McpTransportError;
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 use crate::mcp_http::HttpMcpSession;
 use crate::secret_store::SecretStore;
+use coffer_app::secret_policy::mcp_target;
 
 type HttpLeaseMap = HashMap<(String, String), Arc<Mutex<HttpMcpSession>>>;
 

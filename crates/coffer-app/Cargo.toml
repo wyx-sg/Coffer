@@ -10,6 +10,9 @@ coffer-domain = { path = "../coffer-domain" }
 coffer-ipc = { path = "../coffer-ipc" }
 rand.workspace = true
 serde.workspace = true
+sha2.workspace = true
+toml.workspace = true
+url.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 

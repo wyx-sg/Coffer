@@ -309,7 +309,7 @@ fn collect_secret_bindings(
         for p in providers {
             map.entry(p.secret)
                 .or_default()
-                .push(coffer_infra::binding_targets::provider_target(
+                .push(coffer_app::secret_policy::provider_target(
                     &p.name,
                     &p.base_url,
                 ));

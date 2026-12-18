@@ -13,7 +13,6 @@ use thiserror::Error;
 use crate::skill_archive::{TempDirGuard, extract_archive};
 use crate::skill_config::{SkillConfigEntry, record_skill_entry};
 use crate::skill_git_fetch::{clone_git_source, copy_tree};
-
 pub const MAX_SKILL_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_SKILL_FILES: usize = 10_000;
 const MAX_DISCOVERY_DEPTH: usize = 4;

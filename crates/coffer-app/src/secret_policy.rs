@@ -1,10 +1,12 @@
-//! Canonical secret-destination binding targets shared by providers, MCP servers
-//! and declarative HTTP tools.
+//! Pure secret-boundary policy: canonical destination targets, binding request
+//! construction and binding-id encoding.
 
-use reqwest::Url;
+use coffer_domain::{HttpEnvConfig, SecretRef};
 use sha2::{Digest, Sha256};
+use url::Url;
 
-use crate::mcp_config::McpTransportConfig;
+use crate::http_tool_policy::LoadedHttpTool;
+use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 
 /// Lowercase `scheme://host[:port]` for a URL; falls back to a trimmed string.
 #[must_use]
@@ -119,6 +121,127 @@ pub fn secret_names_in(raw: &str) -> Vec<String> {
     names
 }
 
+#[must_use]
+pub fn encode_binding_id(target: &str) -> String {
+    target
+        .as_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+#[must_use]
+pub fn decode_binding_id(raw: &str) -> Option<String> {
+    if raw.len() % 2 != 0 || !raw.is_ascii() {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(raw.len() / 2);
+    let chars: Vec<char> = raw.chars().collect();
+    for pair in chars.chunks(2) {
+        let hex: String = pair.iter().collect();
+        bytes.push(u8::from_str_radix(&hex, 16).ok()?);
+    }
+    String::from_utf8(bytes).ok()
+}
+
+#[must_use]
+pub fn binding_kind(target: &str) -> &'static str {
+    if target.starts_with("provider:") {
+        "provider"
+    } else if target.starts_with("mcp:") {
+        "mcp"
+    } else if target.starts_with("http:") {
+        "http_tool"
+    } else if target == "local_process" {
+        "local_process"
+    } else {
+        "other"
+    }
+}
+
+#[must_use]
+pub fn normalize_secret_uri(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("secret://") {
+        trimmed.to_owned()
+    } else {
+        format!("secret://{trimmed}")
+    }
+}
+
+fn push_unique(list: &mut Vec<String>, name: String) {
+    if !name.is_empty() && !list.contains(&name) {
+        list.push(name);
+    }
+}
+
+/// Build binding requests for an MCP server's configured secrets.
+#[must_use]
+pub fn mcp_binding_requests(cfg: &McpServerConfig) -> Vec<(String, String, String)> {
+    let target = mcp_target(&cfg.name, &cfg.transport);
+    let mut secrets = Vec::new();
+    let kind = match &cfg.transport {
+        McpTransportConfig::Stdio { env, .. } => {
+            for value in env.values() {
+                if let Some(name) = value.strip_prefix("secret://") {
+                    push_unique(&mut secrets, name.to_owned());
+                }
+            }
+            "stdio"
+        }
+        McpTransportConfig::Http { headers, .. } => {
+            for value in headers.values() {
+                for name in secret_names_in(value) {
+                    push_unique(&mut secrets, name);
+                }
+            }
+            "http"
+        }
+    };
+    secrets
+        .into_iter()
+        .map(|secret| {
+            let summary = format!(
+                "Allow secret://{secret} to be used by MCP server '{}' ({kind})",
+                cfg.name
+            );
+            (secret, target.clone(), summary)
+        })
+        .collect()
+}
+
+/// Build binding requests for an HTTP tool environment's auth and secret headers.
+#[must_use]
+pub fn http_binding_requests(
+    tool: &LoadedHttpTool,
+    env_name: &str,
+    env_cfg: &HttpEnvConfig,
+) -> Vec<(String, String, String)> {
+    let target = http_tool_target(&tool.group.group.name, env_name, &env_cfg.base_url);
+    let mut secrets = Vec::new();
+    if let Some(auth) = &env_cfg.auth
+        && let Ok(secret_ref) = auth.secret_ref()
+    {
+        push_unique(&mut secrets, secret_ref.name().to_owned());
+    }
+    for raw in env_cfg.secret_headers.values() {
+        if let Ok(secret_ref) = SecretRef::parse(raw) {
+            push_unique(&mut secrets, secret_ref.name().to_owned());
+        }
+    }
+    let origin = canonical_origin(&env_cfg.base_url);
+    secrets
+        .into_iter()
+        .map(|secret| {
+            let summary = format!(
+                "Allow secret://{secret} to be sent to HTTP tool group '{}' ({env_name}) at {origin}",
+                tool.group.group.name
+            );
+            (secret, target.clone(), summary)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,9 +272,38 @@ mod tests {
     }
 
     #[test]
-    fn extracts_embedded_secret_references() {
+    fn binding_ids_kinds_and_mcp_requests_are_pure() {
         let names = secret_names_in("Bearer secret://api-token and secret://api-token");
         assert_eq!(names, vec!["api-token"]);
         assert!(secret_names_in("plain").is_empty());
+        let target = provider_target("corp", "https://example.com");
+        let encoded = encode_binding_id(&target);
+        assert_eq!(
+            decode_binding_id(&encoded).as_deref(),
+            Some(target.as_str())
+        );
+        assert_eq!(decode_binding_id("zz"), None);
+        assert_eq!(binding_kind("provider:x@https://a"), "provider");
+        assert_eq!(binding_kind("mcp:x:http:u"), "mcp");
+        assert_eq!(binding_kind("http:g:test@https://a"), "http_tool");
+        assert_eq!(binding_kind("local_process"), "local_process");
+        assert_eq!(normalize_secret_uri("foo"), "secret://foo");
+        assert_eq!(normalize_secret_uri(" secret://foo "), "secret://foo");
+
+        let cfg = McpServerConfig {
+            name: "demo".to_owned(),
+            enabled: None,
+            transport: McpTransportConfig::Stdio {
+                command: "npx".to_owned(),
+                args: vec!["demo".to_owned()],
+                env: [("TOKEN".to_owned(), "secret://token".to_owned())]
+                    .into_iter()
+                    .collect(),
+            },
+        };
+        let requests = mcp_binding_requests(&cfg);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "token");
+        assert!(requests[0].2.contains("MCP server 'demo'"));
     }
 }

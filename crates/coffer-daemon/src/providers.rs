@@ -65,7 +65,7 @@ pub async fn handle_upsert_provider(
             "Fill in a provider name and valid HTTPS base URL",
         );
     }
-    let secret_uri = normalize_secret_uri(&req.secret);
+    let secret_uri = coffer_app::secret_policy::normalize_secret_uri(&req.secret);
     let parsed_ref = match SecretRef::parse(&secret_uri) {
         Ok(r) => r,
         Err(err) => {
@@ -123,12 +123,12 @@ pub async fn handle_upsert_provider(
             "Check vault permissions",
         );
     }
-    let binding_target = coffer_infra::binding_targets::provider_target(&name, &entry.base_url);
+    let binding_target = coffer_app::secret_policy::provider_target(&name, &entry.base_url);
     let binding_summary = format!(
         "Allow secret://{} to be sent to provider '{}' at {}",
         parsed_ref.name(),
         name,
-        coffer_infra::binding_targets::canonical_origin(&entry.base_url)
+        coffer_app::secret_policy::canonical_origin(&entry.base_url)
     );
     let _ = crate::secret_bindings::ensure_binding(
         &state,
@@ -235,13 +235,4 @@ pub async fn handle_delete_provider(
     });
     crate::proxy_runtime::refresh_proxy_config(&state);
     Json(OkResponse { ok: true }).into_response()
-}
-
-fn normalize_secret_uri(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.starts_with("secret://") {
-        trimmed.to_owned()
-    } else {
-        format!("secret://{trimmed}")
-    }
 }

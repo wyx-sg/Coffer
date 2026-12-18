@@ -2,12 +2,7 @@
 
 use std::sync::Arc;
 
-use coffer_domain::{ApprovalKind, HttpEnvConfig, canonical_call_digest};
-use coffer_infra::binding_targets::{
-    canonical_origin, http_tool_target, mcp_target, secret_names_in,
-};
-use coffer_infra::http_tools::LoadedHttpTool;
-use coffer_infra::mcp_config::{McpServerConfig, McpTransportConfig};
+use coffer_domain::{ApprovalKind, canonical_call_digest};
 
 use crate::DaemonState;
 use crate::approvals::NewApproval;
@@ -66,77 +61,4 @@ pub async fn ensure_bindings(
         }
     }
     ids
-}
-
-fn push_unique(list: &mut Vec<String>, name: String) {
-    if !name.is_empty() && !list.contains(&name) {
-        list.push(name);
-    }
-}
-
-/// Build binding requests for an MCP server's configured secrets.
-#[must_use]
-pub fn mcp_binding_requests(cfg: &McpServerConfig) -> Vec<(String, String, String)> {
-    let target = mcp_target(&cfg.name, &cfg.transport);
-    let mut secrets = Vec::new();
-    let kind = match &cfg.transport {
-        McpTransportConfig::Stdio { env, .. } => {
-            for value in env.values() {
-                if let Some(name) = value.strip_prefix("secret://") {
-                    push_unique(&mut secrets, name.to_owned());
-                }
-            }
-            "stdio"
-        }
-        McpTransportConfig::Http { headers, .. } => {
-            for value in headers.values() {
-                for name in secret_names_in(value) {
-                    push_unique(&mut secrets, name);
-                }
-            }
-            "http"
-        }
-    };
-    secrets
-        .into_iter()
-        .map(|secret| {
-            let summary = format!(
-                "Allow secret://{secret} to be used by MCP server '{}' ({kind})",
-                cfg.name
-            );
-            (secret, target.clone(), summary)
-        })
-        .collect()
-}
-
-/// Build binding requests for an HTTP tool environment's auth and secret headers.
-#[must_use]
-pub fn http_binding_requests(
-    tool: &LoadedHttpTool,
-    env_name: &str,
-    env_cfg: &HttpEnvConfig,
-) -> Vec<(String, String, String)> {
-    let target = http_tool_target(&tool.group.group.name, env_name, &env_cfg.base_url);
-    let mut secrets = Vec::new();
-    if let Some(auth) = &env_cfg.auth
-        && let Ok(secret_ref) = auth.secret_ref()
-    {
-        push_unique(&mut secrets, secret_ref.name().to_owned());
-    }
-    for raw in env_cfg.secret_headers.values() {
-        if let Ok(secret_ref) = coffer_domain::SecretRef::parse(raw) {
-            push_unique(&mut secrets, secret_ref.name().to_owned());
-        }
-    }
-    let origin = canonical_origin(&env_cfg.base_url);
-    secrets
-        .into_iter()
-        .map(|secret| {
-            let summary = format!(
-                "Allow secret://{secret} to be sent to HTTP tool group '{}' ({env_name}) at {origin}",
-                tool.group.group.name
-            );
-            (secret, target.clone(), summary)
-        })
-        .collect()
 }

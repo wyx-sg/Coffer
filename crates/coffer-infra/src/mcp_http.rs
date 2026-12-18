@@ -8,10 +8,10 @@ use coffer_domain::RequestState;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 
-use crate::binding_targets::secret_names_in;
 use crate::bindings_store::BindingsStore;
 use crate::mcp_client::{DiscoveredMcpTool, McpTransportError, parse_mcp_tool};
 use crate::secret_store::SecretStore;
+use coffer_app::secret_policy::secret_names_in;
 
 const PROTOCOL_VERSION: &str = "2025-03-26";
 

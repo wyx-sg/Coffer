@@ -1,10 +1,14 @@
 //! Application orchestration layer (use-cases & supervised task boundaries).
 
 pub mod channel;
+pub mod http_tool_policy;
 pub mod install_source;
 pub mod knowledge_governance;
+pub mod mcp_config;
+pub mod migration;
 pub mod preferences;
 pub mod provider_projector;
+pub mod secret_policy;
 pub mod skill_governance;
 pub mod supervisor;
 pub mod sync_doctor;

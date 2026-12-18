@@ -221,12 +221,12 @@ pub async fn handle_project_provider(
         .secret
         .strip_prefix("secret://")
         .unwrap_or(&provider.secret);
-    let target = coffer_infra::binding_targets::provider_target(&provider.name, &provider.base_url);
+    let target = coffer_app::secret_policy::provider_target(&provider.name, &provider.base_url);
     if !state.bindings.is_bound(secret_name, &target) {
         let summary = format!(
             "Allow secret://{secret_name} to be sent to provider '{}' at {}",
             provider.name,
-            coffer_infra::binding_targets::canonical_origin(&provider.base_url)
+            coffer_app::secret_policy::canonical_origin(&provider.base_url)
         );
         let _ =
             crate::secret_bindings::ensure_binding(&state, secret_name, &target, &summary).await;

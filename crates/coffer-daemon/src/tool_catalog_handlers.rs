@@ -36,7 +36,7 @@ async fn discover_mcp_server(
     }
     let binding_ids = crate::secret_bindings::ensure_bindings(
         state,
-        &crate::secret_bindings::mcp_binding_requests(cfg),
+        &coffer_app::secret_policy::mcp_binding_requests(cfg),
     )
     .await;
     if !binding_ids.is_empty() {

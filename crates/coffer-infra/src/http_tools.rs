@@ -4,19 +4,18 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use coffer_domain::http_tool::effective_tool_risk;
-use coffer_domain::{
-    HttpAuthConfig, HttpEnvConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup,
-    RequestState, RiskLevel, render_body_template, render_header_template,
-    render_http_request_target, template_holes, validate_tool_arguments,
+use coffer_app::http_tool_policy::{
+    LoadedHttpTool, build_dry_run_preview as build_preview, loaded_tool, prepare_http_request,
+    upsert_header,
 };
+use coffer_domain::{HttpAuthConfig, HttpMethod, HttpToolError, HttpToolGroup, RequestState};
 use coffer_ipc::{DryRunPreview, ToolSummary};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::binding_targets::http_tool_target;
 use crate::bindings_store::BindingsStore;
 use crate::secret_store::{SecretStore, SecretStoreError};
+use coffer_app::secret_policy::http_tool_target;
 
 #[derive(Debug, Error)]
 pub enum HttpExecError {
@@ -35,18 +34,6 @@ pub enum HttpExecError {
     },
     #[error("secret binding required for secret://{secret} → {target}")]
     BindingRequired { secret: String, target: String },
-}
-
-#[derive(Debug, Clone)]
-pub struct LoadedHttpTool {
-    pub uid: String,
-    pub group: HttpToolGroup,
-    pub def: HttpToolDef,
-    pub active_env: String,
-    pub available_envs: Vec<String>,
-    pub base_url: String,
-    pub auth: Option<HttpAuthConfig>,
-    pub risk: RiskLevel,
 }
 
 /// Load all enabled `*.toml` HTTP tool groups from `http_tools_dir`.
@@ -112,17 +99,13 @@ pub fn resolve_catalog(
         };
 
         for def in &group.tool {
-            let risk = effective_tool_risk(def, &env_cfg);
-            tools.push(LoadedHttpTool {
-                uid: format!("{}:{}", group.group.name, def.name),
-                group: group.clone(),
-                def: def.clone(),
-                active_env: env_name.clone(),
-                available_envs: available_envs.clone(),
-                base_url: env_cfg.base_url.clone(),
-                auth: env_cfg.auth.clone(),
-                risk,
-            });
+            tools.push(loaded_tool(
+                &group,
+                &env_name,
+                &env_cfg,
+                available_envs.clone(),
+                def,
+            ));
         }
     }
     Ok(tools)
@@ -157,120 +140,13 @@ pub fn search_catalog(
     crate::tool_catalog::search_unified(&unified, query, limit, brief)
 }
 
-fn join_url(base_url: &str, target: &str) -> String {
-    let base = base_url.trim_end_matches('/');
-    if target.starts_with('/') {
-        format!("{base}{target}")
-    } else {
-        format!("{base}/{target}")
-    }
-}
-
-fn upsert_header(headers: &mut Vec<(String, String)>, name: &str, value: String) {
-    if let Some(existing) = headers
-        .iter_mut()
-        .find(|(existing, _)| existing.eq_ignore_ascii_case(name))
-    {
-        existing.1 = value;
-    } else {
-        headers.push((name.to_owned(), value));
-    }
-}
-
-struct PreparedHttp {
-    url: String,
-    headers: Vec<(String, String)>,
-    body: Option<String>,
-}
-
-fn prepare_http(
-    tool: &LoadedHttpTool,
-    env_cfg: &HttpEnvConfig,
-    args: &Value,
-) -> Result<PreparedHttp, HttpToolError> {
-    validate_tool_arguments(tool.def.input_schema.as_ref(), args)
-        .map_err(HttpToolError::InvalidArguments)?;
-    let target = render_http_request_target(&tool.def.path, args, &env_cfg.variables)?;
-    let url = join_url(&env_cfg.base_url, &target);
-    let mut headers = Vec::new();
-    for (name, value) in &env_cfg.headers {
-        if let Some(rendered) = render_header_template(value, args, &env_cfg.variables)? {
-            upsert_header(&mut headers, name, rendered);
-        }
-    }
-    for (name, value) in &tool.def.headers {
-        if let Some(rendered) = render_header_template(value, args, &env_cfg.variables)? {
-            upsert_header(&mut headers, name, rendered);
-        }
-    }
-    let body = if let Some(template) = &tool.def.body_template {
-        Some(render_body_template(template, args, &env_cfg.variables)?)
-    } else if matches!(
-        tool.def.method,
-        HttpMethod::Post | HttpMethod::Put | HttpMethod::Patch
-    ) {
-        let used = template_holes(&tool.def.path, &tool.def.headers, None);
-        let rest: serde_json::Map<String, Value> = args
-            .as_object()
-            .map(|map| {
-                map.iter()
-                    .filter(|(key, _)| !used.contains(*key))
-                    .map(|(key, value)| (key.clone(), value.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if rest.is_empty() {
-            None
-        } else {
-            Some(
-                serde_json::to_string(&Value::Object(rest))
-                    .map_err(|e| HttpToolError::InvalidBodyTemplate(e.to_string()))?,
-            )
-        }
-    } else {
-        None
-    };
-    Ok(PreparedHttp { url, headers, body })
-}
-
 /// Build a redacted dry-run preview without touching network or exposing secret plaintext.
 pub fn build_dry_run_preview(
     tool: &LoadedHttpTool,
     override_env: Option<&str>,
     args: &Value,
 ) -> Result<(String, DryRunPreview), HttpExecError> {
-    let (env_name, env_cfg) = tool
-        .group
-        .resolve_env(override_env.or(Some(tool.active_env.as_str())))?;
-    let prepared = prepare_http(tool, &env_cfg, args)?;
-    let mut headers = prepared.headers;
-    if let Some(auth) = &env_cfg.auth {
-        match auth {
-            HttpAuthConfig::Bearer { secret } => upsert_header(
-                &mut headers,
-                "Authorization",
-                format!("Bearer [REDACTED {secret}]"),
-            ),
-            HttpAuthConfig::Header { header, secret } => {
-                upsert_header(&mut headers, header, format!("[REDACTED {secret}]"));
-            }
-        }
-    }
-    for (name, secret) in &env_cfg.secret_headers {
-        upsert_header(&mut headers, name, format!("[REDACTED {secret}]"));
-    }
-    let body = prepared
-        .body
-        .map(|raw| serde_json::from_str(&raw).unwrap_or(Value::String(raw)));
-    Ok((
-        env_name,
-        DryRunPreview {
-            method: tool.def.method.as_str().to_owned(),
-            url: prepared.url,
-            headers,
-            body,
-        },
-    ))
+    build_preview(tool, override_env, args).map_err(HttpExecError::from)
 }
 
 /// Execute an HTTP tool call with in-memory secret injection and honest `RequestState`.
@@ -306,7 +182,7 @@ pub async fn execute_http_tool(
             });
         }
     }
-    let prepared = prepare_http(tool, &env_cfg, args)?;
+    let prepared = prepare_http_request(tool, &env_cfg, args)?;
     let mut headers = prepared.headers;
     if let Some(auth) = &env_cfg.auth {
         let secret_ref = auth.secret_ref().map_err(HttpToolError::from)?;

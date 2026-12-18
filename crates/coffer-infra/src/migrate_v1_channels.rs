@@ -9,35 +9,10 @@ use coffer_ipc::channel::{ChannelConfig, ChannelPeerView};
 use serde_json::Value;
 
 use crate::channel_store::{PeersDocument, default_channel, save_channels, save_peers};
-use crate::migrate_v1_provider_mcp::{
-    RefMap, json_bool, json_f64, json_str, json_string_list, rewrite_required,
+use coffer_app::migration::{
+    RefMap, infer_channel_type, json_bool, json_f64, json_str, json_string_list,
+    rewrite_required_secret_ref as rewrite_required,
 };
-
-fn infer_channel_type(uid: &str, name: &str, explicit: Option<String>) -> String {
-    if let Some(raw) = explicit {
-        let lower = raw.to_ascii_lowercase();
-        if lower.contains("telegram") {
-            return "telegram".to_owned();
-        }
-        if lower.contains("seatalk") {
-            return "seatalk".to_owned();
-        }
-        if lower.contains("bridge") || lower.contains("external") {
-            return "external_bridge".to_owned();
-        }
-        if !raw.trim().is_empty() {
-            return raw.trim().to_owned();
-        }
-    }
-    let hay = format!("{uid} {name}").to_ascii_lowercase();
-    if hay.contains("telegram") {
-        "telegram".to_owned()
-    } else if hay.contains("bridge") {
-        "external_bridge".to_owned()
-    } else {
-        "seatalk".to_owned()
-    }
-}
 
 fn apply_channel_fields(
     uid: &str,

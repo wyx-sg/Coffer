@@ -61,6 +61,7 @@ regex = "1"
 unicode-normalization = "0.1"
 toml = "0.8"
 toml_edit = "0.25"
+url = "2"
 tower = "0.5"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 zeroize = { version = "1.8", features = ["derive"] }

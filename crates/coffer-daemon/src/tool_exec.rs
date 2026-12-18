@@ -6,9 +6,10 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use coffer_app::http_tool_policy::LoadedHttpTool;
 use coffer_domain::{PolicyDecision, RequestState, RiskLevel, evaluate_risk};
 use coffer_infra::http_tools::{
-    HttpExecError, LoadedHttpTool, build_dry_run_preview, execute_http_tool, resolve_catalog,
+    HttpExecError, build_dry_run_preview, execute_http_tool, resolve_catalog,
 };
 use coffer_infra::sqlite::AuditRecord;
 use coffer_infra::tool_catalog::{ToolSource, UnifiedTool, resolve_tool, validate_required_args};
@@ -295,14 +296,14 @@ async fn binding_block_response(
         };
         (
             format!("HTTP tool '{}'", http.uid),
-            crate::secret_bindings::http_binding_requests(http, &env_name, &env_cfg),
+            coffer_app::secret_policy::http_binding_requests(http, &env_name, &env_cfg),
         )
     } else if matches!(tool.source, ToolSource::McpStdio | ToolSource::McpHttp) {
         let server = tool.server_name.clone().unwrap_or_default();
         let cfg = mcp_server_config(state, &server)?;
         (
             format!("MCP server '{server}'"),
-            crate::secret_bindings::mcp_binding_requests(&cfg),
+            coffer_app::secret_policy::mcp_binding_requests(&cfg),
         )
     } else {
         return None;
