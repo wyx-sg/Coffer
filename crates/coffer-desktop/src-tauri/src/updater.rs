@@ -1,8 +1,12 @@
 //! Signed updater state, user-confirmed install and post-upgrade self-check.
 //! The plugin is registered only when `COFFER_UPDATER_PUBKEY` is present at compile time.
 
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use coffer_app::install_source::{
+    CASKROOM_ENTRIES, InstallSource, app_bundle_from_executable, classify_install_source,
+};
 use coffer_infra::CofferPaths;
 use serde::Serialize;
 use tauri_plugin_notification::NotificationExt;
@@ -15,6 +19,7 @@ pub struct UpdateCheckResult {
     pub latest_version: Option<String>,
     pub available: bool,
     pub status: String,
+    pub install_source: String,
 }
 
 #[must_use]
@@ -29,14 +34,38 @@ pub fn current_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
 }
 
-fn not_configured() -> UpdateCheckResult {
+#[must_use]
+pub fn current_install_source() -> InstallSource {
+    let bundle = std::env::current_exe()
+        .ok()
+        .and_then(|exe| app_bundle_from_executable(&exe));
+    let existing: Vec<PathBuf> = CASKROOM_ENTRIES
+        .iter()
+        .map(PathBuf::from)
+        .filter(|path| path.is_dir())
+        .collect();
+    let existing_refs: Vec<&Path> = existing.iter().map(PathBuf::as_path).collect();
+    classify_install_source(bundle.as_deref(), &existing_refs)
+}
+
+fn result_with(
+    configured: bool,
+    latest_version: Option<String>,
+    available: bool,
+    status: String,
+) -> UpdateCheckResult {
     UpdateCheckResult {
-        configured: false,
+        configured,
         current_version: current_version(),
-        latest_version: None,
-        available: false,
-        status: "not_configured".to_owned(),
+        latest_version,
+        available,
+        status,
+        install_source: current_install_source().as_str().to_owned(),
     }
+}
+
+fn not_configured() -> UpdateCheckResult {
+    result_with(false, None, false, "not_configured".to_owned())
 }
 
 #[tauri::command]
@@ -46,38 +75,17 @@ pub async fn update_check(app: tauri::AppHandle) -> UpdateCheckResult {
     }
     let updater = match app.updater() {
         Ok(updater) => updater,
-        Err(err) => {
-            return UpdateCheckResult {
-                configured: true,
-                current_version: current_version(),
-                latest_version: None,
-                available: false,
-                status: format!("error: {err}"),
-            };
-        }
+        Err(err) => return result_with(true, None, false, format!("error: {err}")),
     };
     match updater.check().await {
-        Ok(Some(update)) => UpdateCheckResult {
-            configured: true,
-            current_version: current_version(),
-            latest_version: Some(update.version.clone()),
-            available: true,
-            status: "available".to_owned(),
-        },
-        Ok(None) => UpdateCheckResult {
-            configured: true,
-            current_version: current_version(),
-            latest_version: None,
-            available: false,
-            status: "no_update".to_owned(),
-        },
-        Err(err) => UpdateCheckResult {
-            configured: true,
-            current_version: current_version(),
-            latest_version: None,
-            available: false,
-            status: format!("error: {err}"),
-        },
+        Ok(Some(update)) => result_with(
+            true,
+            Some(update.version.clone()),
+            true,
+            "available".to_owned(),
+        ),
+        Ok(None) => result_with(true, None, false, "no_update".to_owned()),
+        Err(err) => result_with(true, None, false, format!("error: {err}")),
     }
 }
 
@@ -88,6 +96,12 @@ pub async fn update_install(app: tauri::AppHandle, yes: bool) -> Result<String, 
     }
     if !yes {
         return Err("update_install_requires_confirmation".to_owned());
+    }
+    if current_install_source() == InstallSource::HomebrewCask {
+        return Err(format!(
+            "update_install_homebrew_cask: run `{}` in Terminal",
+            coffer_app::install_source::BREW_UPGRADE_COMMAND
+        ));
     }
     let updater = app.updater().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
@@ -176,5 +190,15 @@ mod tests {
             .map(|value| !value.trim().is_empty())
             .unwrap_or(false);
         assert_eq!(updater_configured(), expected);
+    }
+
+    #[test]
+    fn install_source_reports_known_kind() {
+        let source = current_install_source();
+        assert!(matches!(
+            source,
+            InstallSource::Direct | InstallSource::HomebrewCask
+        ));
+        assert!(!source.as_str().is_empty());
     }
 }

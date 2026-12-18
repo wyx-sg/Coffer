@@ -120,6 +120,8 @@ export const zhSettings: Record<string, string> = {
   "Signed in-app updates verify archives with the compile-time public key.": "已签名的应用内更新使用编译时公钥校验归档。",
   "Check now": "立即检查",
   "Download & restart": "下载并重启",
+  "Installed with Homebrew Cask. Update in Terminal with:": "通过 Homebrew Cask 安装。请在终端中运行以下命令更新：",
+  "Copy command": "复制命令",
   "Install update": "安装更新",
   "Update install failed": "更新安装失败",
   "Download {version}, verify its signature, replace Coffer.app and restart. Vault and secrets stay on this Mac.": "下载 {version}，验证签名，替换 Coffer.app 并重启。保管库和密钥保留在本机。",

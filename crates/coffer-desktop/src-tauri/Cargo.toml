@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 bytes.workspace = true
+coffer-app = { path = "../../coffer-app" }
 coffer-daemon = { path = "../../coffer-daemon" }
 coffer-domain = { path = "../../coffer-domain" }
 coffer-infra = { path = "../../coffer-infra", features = ["macos-privileged"] }

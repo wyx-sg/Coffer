@@ -810,6 +810,7 @@ name = "coffer-desktop"
 version = "1.0.0-alpha.1"
 dependencies = [
  "bytes",
+ "coffer-app",
  "coffer-daemon",
  "coffer-domain",
  "coffer-infra",

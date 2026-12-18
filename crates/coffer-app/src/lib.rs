@@ -1,6 +1,7 @@
 //! Application orchestration layer (use-cases & supervised task boundaries).
 
 pub mod channel;
+pub mod install_source;
 pub mod preferences;
 pub mod provider_projector;
 pub mod supervisor;

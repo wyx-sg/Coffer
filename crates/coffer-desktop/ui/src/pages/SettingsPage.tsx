@@ -481,7 +481,7 @@ function AboutSettings() {
   const { toast } = useToast();
   const status = useApi<StatusSnapshot>("/v1/status");
   const fingerprint = useApi<{ fingerprint: string }>("/v1/secrets/key/fingerprint");
-  const [update, setUpdate] = useState<{ configured: boolean; current_version: string; latest_version?: string | null; available: boolean; status: string } | null>(null);
+  const [update, setUpdate] = useState<{ configured: boolean; current_version: string; latest_version?: string | null; available: boolean; status: string; install_source?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
@@ -562,11 +562,24 @@ function AboutSettings() {
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" loading={busy} onClick={() => void checkUpdates()}><RefreshCw /> {tr("Check now")}</Button>
-            {update?.available ? (
+            {update?.available && update.install_source !== "homebrew_cask" ? (
               <Button size="sm" loading={busy} onClick={() => setUpdateConfirmOpen(true)}><Download /> {tr("Download & restart")}</Button>
             ) : null}
           </div>
         </div>
+        {update?.install_source === "homebrew_cask" ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-xs">
+            <span className="text-text-muted">{tr("Installed with Homebrew Cask. Update in Terminal with:")}</span>
+            <code className="font-mono text-[11px] text-text">brew upgrade --cask coffer</code>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void copyText("brew upgrade --cask coffer").then((ok) => toast.success(ok ? tr("Command copied") : tr("Copy failed")))}
+            >
+              <Copy /> {tr("Copy command")}
+            </Button>
+          </div>
+        ) : null}
       </Card>
       <DangerZone
         title={tr("Danger zone")}
