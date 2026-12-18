@@ -359,6 +359,7 @@ fn clear_bound(bound: &Arc<Mutex<Option<String>>>) {
 }
 
 fn locate_proxy_binary() -> Option<PathBuf> {
+    #[cfg(any(debug_assertions, feature = "e2e"))]
     if let Ok(explicit) = std::env::var("COFFER_PROXY_BIN")
         && !explicit.trim().is_empty()
     {

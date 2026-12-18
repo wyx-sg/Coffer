@@ -136,7 +136,14 @@ fn validate_targets(
     source_abs: &Path,
     target_abs: &Path,
 ) -> Result<(), MigrateError> {
-    if target_abs == source_abs || target_abs.starts_with(source_abs) {
+    let home = crate::reconciler::user_home_dir();
+    if target_abs == std::path::Path::new("/") || target_abs == home {
+        return Err(MigrateError::UnsafeTarget(target_abs.display().to_string()));
+    }
+    if target_abs == source_abs
+        || target_abs.starts_with(source_abs)
+        || source_abs.starts_with(target_abs)
+    {
         return Err(MigrateError::TargetOverlapsSource(
             target_abs.display().to_string(),
             source_abs.display().to_string(),
@@ -346,3 +353,7 @@ pub fn run_migration(opts: &MigrateOptions) -> Result<MigrationReport, MigrateEr
     set_mode(&report_path, 0o600);
     Ok(report)
 }
+
+#[cfg(test)]
+#[path = "migrate_v1_tests.rs"]
+mod tests;

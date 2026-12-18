@@ -342,6 +342,42 @@ def test_experiments_registry_fail_closed(driver) -> None:
         assert bad.status_code == 400 and bad.json()["error_code"] == "unknown_experiment"
 
 
+@requires("core.status")
+def test_daemon_single_instance_lock_and_v1_layout_guard(
+    driver, home_factory, driver_factory
+) -> None:
+    import subprocess
+
+    if getattr(driver, "name", None) != "v2":
+        pytest.skip("v2 daemon lock and v1 layout guard fixture")
+    sock = driver.vault().parent / "run" / "daemon.sock"
+    assert sock.exists()
+    second = subprocess.run(
+        [str(driver._v2_bin), "daemon"],
+        cwd=str(driver._home),
+        env=driver._env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+    assert second.returncode != 0
+    assert "daemon_already_running" in second.stderr + second.stdout
+    assert sock.exists()
+    assert driver.cli("status", "--json").exit_code == 0
+
+    v1_home = home_factory()
+    v1_dir = v1_home / ".coffer-v2"
+    (v1_dir / "vault").mkdir(parents=True, exist_ok=True)
+    (v1_dir / "vault" / "manifest.json").write_text('{"schema_version": 3}')
+    with pytest.raises(RuntimeError) as exc:
+        with driver_factory.start(v1_home):
+            pass
+    assert "v1_layout_detected" in str(exc.value)
+    assert not (v1_dir / "runs.db").exists()
+
+
 @requires("ops.sqlite_migrations")
 def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_factory) -> None:
     home = home_factory()

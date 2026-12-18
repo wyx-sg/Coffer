@@ -9,7 +9,7 @@ use coffer_ipc::ServiceStatusResponse;
 
 use crate::paths::CofferPaths;
 
-pub const RELEASE_LABEL: &str = "dev.coffer.daemon";
+pub const RELEASE_LABEL: &str = "dev.coffer.desktop.daemon";
 pub const DEBUG_LABEL: &str = "dev.coffer.v2.daemon";
 const FALLBACK_PATH: &str = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 

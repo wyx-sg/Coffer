@@ -142,7 +142,7 @@ fn remove_shell_path_lines(path: &Path) -> bool {
     let mut skip_next_path = false;
     for line in content.lines() {
         if line.contains(PATH_MARKER) {
-            skip_next_path = true;
+            skip_next_path = !(line.contains("PATH") && line.contains(".coffer"));
             continue;
         }
         if skip_next_path && line.contains("PATH") && line.contains(".coffer") {
@@ -150,11 +150,6 @@ fn remove_shell_path_lines(path: &Path) -> bool {
             continue;
         }
         skip_next_path = false;
-        if line.contains("PATH")
-            && (line.contains(".coffer/bin") || line.contains(".coffer-v2/bin"))
-        {
-            continue;
-        }
         kept.push(line);
     }
     let mut updated = kept.join("\n");
@@ -362,6 +357,34 @@ mod tests {
         assert!(!report.actions.is_empty());
         assert!(!report.preserved.is_empty());
         assert!(paths.vault_dir().join("keep.md").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn path_cleanup_only_removes_its_own_marker_pair() {
+        let base = std::env::temp_dir().join(format!(
+            "coffer-path-clean-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        fs::create_dir_all(&base).unwrap();
+        let profile = base.join(".zshrc");
+        fs::write(
+            &profile,
+            "export KEEP_ME=1\n\
+             export PATH=\"$HOME/.coffer-v2/bin:$PATH\" # Added by Coffer installer\n\
+             export PATH=\"$HOME/.coffer/bin:$PATH\"\n",
+        )
+        .unwrap();
+        assert!(remove_shell_path_lines(&profile));
+        let text = fs::read_to_string(&profile).unwrap();
+        assert!(text.contains("KEEP_ME=1"));
+        assert!(text.contains(".coffer/bin"), "{text}");
+        assert!(!text.contains(".coffer-v2/bin"), "{text}");
+        assert!(!text.contains(PATH_MARKER), "{text}");
         let _ = fs::remove_dir_all(&base);
     }
 }

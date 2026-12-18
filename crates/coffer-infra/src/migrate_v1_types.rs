@@ -10,6 +10,8 @@ use thiserror::Error;
 pub enum MigrateError {
     #[error("target_overlaps_source: target {0} overlaps source {1}")]
     TargetOverlapsSource(String, String),
+    #[error("unsafe_target: refusing unsafe migration target {0}")]
+    UnsafeTarget(String),
     #[error("target_not_empty: target directory {0} is not empty")]
     TargetNotEmpty(String),
     #[error("missing_source_key: v1 master.key not found (pass --source-key-file)")]
@@ -35,6 +37,7 @@ impl MigrateError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::TargetOverlapsSource(_, _) => "target_overlaps_source",
+            Self::UnsafeTarget(_) => "unsafe_target",
             Self::TargetNotEmpty(_) => "target_not_empty",
             Self::MissingSourceKey => "missing_source_key",
             Self::InvalidSourceKey(_) => "invalid_source_key",

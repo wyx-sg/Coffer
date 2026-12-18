@@ -174,6 +174,18 @@ pub async fn cmd_daemon(
                 err.to_string(),
                 "Upgrade Coffer before opening this runs.db",
             )
+        } else if matches!(err, coffer_daemon::DaemonError::V1LayoutDetected(_)) {
+            make_err(
+                "v1_layout_detected",
+                err.to_string(),
+                "Run `coffer migrate` to copy v1 data to an isolated v2 target before starting v2 on this home",
+            )
+        } else if matches!(err, coffer_daemon::DaemonError::AlreadyRunning(_)) {
+            make_err(
+                "daemon_already_running",
+                err.to_string(),
+                "Use the existing daemon or stop it first",
+            )
         } else {
             make_err(
                 "daemon_failed",

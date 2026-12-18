@@ -17,6 +17,20 @@ fn copy_file_exact(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn copy_symlink(from: &Path, to: &Path) -> io::Result<()> {
+    let target = fs::read_link(from)?;
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    std::os::unix::fs::symlink(target, to)
+}
+
+#[cfg(not(unix))]
+fn copy_symlink(from: &Path, to: &Path) -> io::Result<()> {
+    copy_file_exact(from, to)
+}
+
 fn copy_tree_inner(
     from: &Path,
     to: &Path,
@@ -39,7 +53,10 @@ fn copy_tree_inner(
         let source_path = entry.path();
         let target_path = to.join(&name);
         let meta = fs::symlink_metadata(&source_path)?;
-        if meta.is_dir() {
+        if meta.file_type().is_symlink() {
+            copy_symlink(&source_path, &target_path)?;
+            stats.files += 1;
+        } else if meta.is_dir() {
             copy_tree_inner(
                 &source_path,
                 &target_path,
@@ -95,4 +112,35 @@ pub fn copy_whitelist(
         copied.push((*name).to_owned());
     }
     Ok(copied)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_copy_preserves_symlinks() {
+        let base = std::env::temp_dir().join(format!(
+            "coffer-copy-symlink-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let from = base.join("from");
+        let to = base.join("to");
+        fs::create_dir_all(from.join("nested")).unwrap();
+        fs::write(from.join("nested").join("file.txt"), "hi").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("nested/file.txt", from.join("link.txt")).unwrap();
+        let stats = copy_tree_exact(&from, &to).unwrap();
+        assert_eq!(stats.files, 2);
+        #[cfg(unix)]
+        assert_eq!(
+            fs::read_link(to.join("link.txt")).unwrap(),
+            std::path::PathBuf::from("nested/file.txt")
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
 }

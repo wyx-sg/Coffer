@@ -20,6 +20,7 @@ pub mod env_hardening;
 pub mod experiments;
 pub mod global_delivery;
 pub mod http_tools;
+pub mod instance_lock;
 pub mod kb_index;
 mod kb_index_search;
 mod kb_lint;
@@ -81,6 +82,7 @@ pub mod tool_catalog;
 pub mod trace_context;
 pub mod uds_auth;
 pub mod uninstall;
+pub mod v1_layout;
 pub mod vault_git;
 
 #[cfg(all(target_os = "macos", feature = "macos-privileged"))]

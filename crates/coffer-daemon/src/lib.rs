@@ -67,6 +67,10 @@ pub enum DaemonError {
     Bindings(#[from] BindingsStoreError),
     #[error("crypto error: {0}")]
     Crypto(#[from] coffer_domain::CryptoError),
+    #[error("daemon already running for {}", .0.display())]
+    AlreadyRunning(std::path::PathBuf),
+    #[error("v1_layout_detected: {0}")]
+    V1LayoutDetected(String),
 }
 
 pub struct DaemonState {
@@ -224,6 +228,22 @@ impl DaemonState {
     }
 }
 
+fn acquire_daemon_lock(paths: &CofferPaths) -> Result<std::fs::File, DaemonError> {
+    coffer_infra::instance_lock::acquire_daemon_lock(paths).map_err(|err| match err {
+        coffer_infra::instance_lock::LockError::AlreadyRunning => {
+            DaemonError::AlreadyRunning(paths.home().to_path_buf())
+        }
+        coffer_infra::instance_lock::LockError::Io(err) => DaemonError::Io(err),
+    })
+}
+
+fn guard_v1_layout(paths: &CofferPaths) -> Result<(), DaemonError> {
+    if let Some(detail) = coffer_infra::v1_layout::detect_v1_layout(paths) {
+        return Err(DaemonError::V1LayoutDetected(detail));
+    }
+    Ok(())
+}
+
 /// Bind `~/.coffer/run/daemon.sock` (inside `0700` dir) and serve until `shutdown` resolves.
 pub async fn serve_uds<F>(
     paths: CofferPaths,
@@ -233,6 +253,8 @@ pub async fn serve_uds<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
+    guard_v1_layout(&paths)?;
+    let _daemon_lock = acquire_daemon_lock(&paths)?;
     let state = Arc::new(DaemonState::open(paths.clone(), master_ikm)?);
     if let Err(err) = state.channels.reload().await {
         eprintln!("channel reload failed: {err}");
@@ -307,6 +329,8 @@ async fn serve_tcp_inner<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
+    guard_v1_layout(&paths)?;
+    let _daemon_lock = acquire_daemon_lock(&paths)?;
     let state = Arc::new(DaemonState::open(paths, master_ikm)?);
     if let Err(err) = state.channels.reload().await {
         eprintln!("channel reload failed: {err}");

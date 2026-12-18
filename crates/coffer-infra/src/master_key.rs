@@ -77,6 +77,7 @@ pub enum MasterKeyOrigin {
 pub fn load_or_init_master_key(
     paths: &CofferPaths,
 ) -> Result<(Zeroizing<[u8; 32]>, MasterKeyOrigin), MasterKeyError> {
+    #[cfg(any(debug_assertions, feature = "e2e"))]
     if let Ok(raw) = std::env::var("COFFER_TEST_KEY_HEX")
         && !raw.trim().is_empty()
     {
@@ -138,6 +139,7 @@ pub fn store_master_key(
     new_key: &[u8; 32],
     previous_key: Option<&[u8; 32]>,
 ) -> Result<(), MasterKeyError> {
+    #[cfg(any(debug_assertions, feature = "e2e"))]
     if let Ok(raw) = std::env::var("COFFER_TEST_KEY_HEX")
         && !raw.trim().is_empty()
     {
