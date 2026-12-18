@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use coffer_app::skill_governance::{coffer_skill_name_for_target, resolve_link_target};
 use coffer_ipc::SkillDriftItem;
 
-use crate::agent_manifest::{HOST_MANIFESTS, HostManifest};
+use crate::agent_manifest::HOST_MANIFESTS;
 use crate::paths::CofferPaths;
 use crate::skill_config::{enabled_skill_names, is_agent_enabled};
 
@@ -338,6 +338,3 @@ pub fn repair_drift(paths: &CofferPaths, user_home: &Path) -> (Vec<SkillDriftIte
     }
     (items, repaired)
 }
-
-#[allow(dead_code)]
-fn _keep_manifest(_: &HostManifest) {}

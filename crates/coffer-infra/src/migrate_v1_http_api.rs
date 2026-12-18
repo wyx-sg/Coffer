@@ -12,10 +12,22 @@ use coffer_app::migration::{
 };
 
 fn expand_home(raw: &str) -> String {
-    let Ok(home) = std::env::var("HOME") else {
+    let Ok(home) = crate::platform_security::hardened_user_home() else {
         return raw.to_owned();
     };
+    let home = home.to_string_lossy();
     raw.replace("${HOME}", &home).replace("$HOME", &home)
+}
+
+fn valid_group_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && !name.contains('/')
+        && !name.contains('\\')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 fn json_to_toml(value: &Value) -> toml::Value {
@@ -90,25 +102,20 @@ fn rewrite_secret_headers(
     Ok(table)
 }
 
-fn method_name(raw: Option<String>, changes_data: bool) -> Option<(String, String)> {
+fn method_name(raw: Option<String>, changes_data: Option<bool>) -> Option<(String, String)> {
     let method = raw
         .unwrap_or_else(|| "POST".to_owned())
         .to_ascii_uppercase();
-    match method.as_str() {
-        "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" => {
-            let risk = if method == "DELETE" {
-                "destructive"
-            } else if method == "GET" || method == "HEAD" {
-                "read"
-            } else if changes_data {
-                "write"
-            } else {
-                "read"
-            };
-            Some((method, risk.to_owned()))
-        }
-        _ => None,
-    }
+    let risk = match method.as_str() {
+        "GET" | "HEAD" => "read",
+        "DELETE" => "destructive",
+        "POST" | "PUT" | "PATCH" => match changes_data {
+            Some(false) => "read",
+            _ => "write",
+        },
+        _ => return None,
+    };
+    Some((method, risk.to_owned()))
 }
 
 fn build_tool(name: &str, tool: &Value, map: &RefMap) -> Result<Option<toml::Table>, String> {
@@ -118,7 +125,7 @@ fn build_tool(name: &str, tool: &Value, map: &RefMap) -> Result<Option<toml::Tab
     let Some(tool_name) = json_str(tool, &["name"]) else {
         return Ok(None);
     };
-    let changes = json_bool(tool, &["changes_data"]).unwrap_or(false);
+    let changes = json_bool(tool, &["changes_data"]);
     let Some((method, risk)) = method_name(json_str(tool, &["method"]), changes) else {
         return Err(format!(
             "http_api {name}/{tool_name}: unsupported HTTP method"
@@ -171,6 +178,9 @@ pub fn convert_http_api(
         .to_ascii_lowercase();
     if kind != "http_api" {
         return Ok(false);
+    }
+    if !valid_group_name(name) {
+        return Err(format!("http_api invalid group name: {name}"));
     }
     let root_refs = transport.get("secret_refs");
     let mut env_table = toml::map::Map::new();
@@ -318,6 +328,51 @@ mod tests {
                 .map(String::as_str),
             Some("sg")
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_traversal_group_names_and_defaults_mutations_to_write() {
+        let dir = std::env::temp_dir().join(format!(
+            "coffer-mig-http-api-guard-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let value = json!({
+            "transport": {
+                "type": "http_api",
+                "environments": [
+                    {"key": "test", "base_url": "https://test.example"},
+                    {"key": "live", "base_url": "https://live.example"}
+                ],
+                "tools": [
+                    {"name": "mutate", "method": "POST", "path": "/submit"},
+                    {"name": "put", "method": "PUT", "path": "/item"},
+                    {"name": "patch", "method": "PATCH", "path": "/item"}
+                ]
+            }
+        });
+        let map = RefMap::new();
+        for bad in ["../escape", "a/b", ".hidden", ".."] {
+            let err = convert_http_api(bad, &value, &map, &dir, true).unwrap_err();
+            assert!(err.contains("invalid group name"), "{err}");
+        }
+        assert!(!dir.join("http-tools").exists());
+        assert!(convert_http_api("safe-group", &value, &map, &dir, true).unwrap());
+        let raw = fs::read_to_string(dir.join("http-tools/safe-group.toml")).unwrap();
+        let group = coffer_domain::HttpToolGroup::parse_toml(&raw).unwrap();
+        for tool in &group.tool {
+            assert_eq!(
+                tool.risk,
+                Some(coffer_domain::RiskLevel::Write),
+                "{}",
+                tool.name
+            );
+        }
+        assert!(group.env.get("live").is_some_and(|env| env.require_confirm));
         let _ = fs::remove_dir_all(&dir);
     }
 }

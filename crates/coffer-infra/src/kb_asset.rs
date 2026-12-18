@@ -1,6 +1,7 @@
 //! Safe read-only access to image assets under `vault/knowledge`.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 /// Upper bound for a single knowledge image response.
@@ -107,6 +108,37 @@ fn canonicalize_error(err: &std::io::Error, rel: &str) -> AssetError {
     }
 }
 
+fn open_or_read_error(err: &std::io::Error, rel: &str) -> AssetError {
+    #[cfg(unix)]
+    if err.raw_os_error() == Some(libc::ELOOP) {
+        return AssetError::new(
+            "knowledge_asset_forbidden",
+            "Symlinks are not served as knowledge assets",
+        );
+    }
+    match err.kind() {
+        std::io::ErrorKind::NotFound => canonicalize_error(err, rel),
+        std::io::ErrorKind::PermissionDenied => AssetError::new(
+            "knowledge_asset_forbidden",
+            format!("Knowledge asset is not readable: {rel}"),
+        ),
+        _ => AssetError::new(
+            "knowledge_asset_read_failed",
+            format!("Failed to read knowledge asset: {rel}"),
+        ),
+    }
+}
+
+fn too_large() -> AssetError {
+    AssetError::new(
+        "knowledge_asset_too_large",
+        format!(
+            "Knowledge asset exceeds the {} MB limit",
+            MAX_ASSET_BYTES / (1024 * 1024)
+        ),
+    )
+}
+
 /// Read an image asset confined to `knowledge_root`, rejecting traversal,
 /// symlink escapes, non-image files, executables and oversized files.
 pub fn read_knowledge_asset(
@@ -139,33 +171,56 @@ pub fn read_knowledge_asset(
         }
     })?;
     let candidate = root.join(&relative);
-    let canonical =
-        fs::canonicalize(&candidate).map_err(|err| canonicalize_error(&err, raw_path))?;
-    if !canonical.starts_with(&root) {
+    let (Some(parent), Some(file_name)) = (candidate.parent(), candidate.file_name()) else {
         return Err(AssetError::new(
-            "knowledge_asset_forbidden",
-            "Asset resolves outside vault/knowledge",
+            "invalid_knowledge_path",
+            "Asset path must name a file",
         ));
-    }
-    let Ok(canonical_relative) = canonical.strip_prefix(&root) else {
+    };
+    let canonical_parent =
+        fs::canonicalize(parent).map_err(|err| canonicalize_error(&err, raw_path))?;
+    let Ok(parent_relative) = canonical_parent.strip_prefix(&root) else {
         return Err(AssetError::new(
             "knowledge_asset_forbidden",
             "Asset resolves outside vault/knowledge",
         ));
     };
-    if canonical_has_hidden_component(canonical_relative) {
+    if canonical_has_hidden_component(parent_relative) {
         return Err(AssetError::new(
             "knowledge_asset_forbidden",
             "Hidden knowledge paths are not served",
         ));
     }
-    let Some(mime) = image_mime_for_path(&canonical) else {
+    let leaf = canonical_parent.join(file_name);
+    let Some(mime) = image_mime_for_path(&leaf) else {
         return Err(AssetError::new(
             "knowledge_asset_unsupported_type",
             "Only image assets can be served",
         ));
     };
-    let meta = fs::metadata(&canonical).map_err(|err| canonicalize_error(&err, raw_path))?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(not(unix))]
+    if fs::symlink_metadata(&leaf)
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err(AssetError::new(
+            "knowledge_asset_forbidden",
+            "Symlinks are not served as knowledge assets",
+        ));
+    }
+    let file = options
+        .open(&leaf)
+        .map_err(|err| open_or_read_error(&err, raw_path))?;
+    let meta = file
+        .metadata()
+        .map_err(|err| open_or_read_error(&err, raw_path))?;
     if !meta.is_file() {
         return Err(AssetError::new(
             "knowledge_asset_not_found",
@@ -179,32 +234,16 @@ pub fn read_knowledge_asset(
         ));
     }
     if meta.len() > MAX_ASSET_BYTES {
-        return Err(AssetError::new(
-            "knowledge_asset_too_large",
-            format!(
-                "Knowledge asset exceeds the {} MB limit",
-                MAX_ASSET_BYTES / (1024 * 1024)
-            ),
-        ));
+        return Err(too_large());
     }
-    let bytes = fs::read(&canonical).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => canonicalize_error(&err, raw_path),
-        std::io::ErrorKind::PermissionDenied => AssetError::new(
-            "knowledge_asset_forbidden",
-            format!("Knowledge asset is not readable: {raw_path}"),
-        ),
-        _ => AssetError::new(
-            "knowledge_asset_read_failed",
-            format!("Failed to read knowledge asset: {raw_path}"),
-        ),
-    })?;
+    let mut bytes = Vec::new();
+    file.take(MAX_ASSET_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|err| open_or_read_error(&err, raw_path))?;
+    if bytes.len() as u64 > MAX_ASSET_BYTES {
+        return Err(too_large());
+    }
     let size = bytes.len() as u64;
-    if size > MAX_ASSET_BYTES {
-        return Err(AssetError::new(
-            "knowledge_asset_too_large",
-            "Knowledge asset exceeds the size limit",
-        ));
-    }
     Ok(KnowledgeAsset { bytes, mime, size })
 }
 
@@ -254,6 +293,7 @@ mod tests {
     #[test]
     fn rejects_symlink_escape_and_oversize() {
         let root = temp_root("symlink");
+        fs::write(root.join("team/assets/pic.png"), b"\x89PNG\r\n").unwrap();
         let outside = root.parent().unwrap().join(format!(
             "coffer-kb-asset-outside-{}.png",
             std::process::id()
@@ -267,6 +307,20 @@ mod tests {
                 .code,
             "knowledge_asset_forbidden"
         );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(
+                root.join("team/assets/pic.png"),
+                root.join("team/assets/inside.png"),
+            )
+            .unwrap();
+            assert_eq!(
+                read_knowledge_asset(&root, "team/assets/inside.png")
+                    .unwrap_err()
+                    .code,
+                "knowledge_asset_forbidden"
+            );
+        }
         let big = root.join("team/assets/big.png");
         fs::write(
             &big,

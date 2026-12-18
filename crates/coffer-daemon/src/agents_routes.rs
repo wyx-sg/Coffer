@@ -13,9 +13,8 @@ use coffer_infra::reconciler::user_home_dir;
 use coffer_infra::skill_config::set_agent_enabled;
 use coffer_infra::sqlite::AuditRecord;
 use coffer_ipc::{
-    AgentToggleRequest, AgentToggleResponse, AgentsStatusResponse, AgentsSyncRequest,
-    AgentsSyncResponse, AgentsUnsyncRequest, AgentsUnsyncResponse, GlobalInitResponse,
-    GlobalMdStatus,
+    AgentToggleRequest, AgentToggleResponse, AgentsSyncRequest, AgentsUnsyncRequest,
+    GlobalInitResponse, GlobalMdStatus,
 };
 use serde::Deserialize;
 
@@ -194,6 +193,3 @@ pub async fn handle_toggle(
     })
     .into_response()
 }
-
-#[allow(dead_code)]
-fn _keep_responses(_: AgentsStatusResponse, _: AgentsSyncResponse, _: AgentsUnsyncResponse) {}

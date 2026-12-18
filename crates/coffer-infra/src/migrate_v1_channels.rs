@@ -39,7 +39,9 @@ fn apply_channel_fields(
     if let Some(v) = json_f64(value, &["new_conversation_after_idle_hours", "idle_hours"]) {
         cfg.new_conversation_after_idle_hours = v;
     }
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = crate::platform_security::hardened_user_home()
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
     cfg.directories = json_string_list(value, &["directories", "dirs"])
         .into_iter()
         .map(|raw| raw.replace("${HOME}", &home).replace("$HOME", &home))

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use coffer_app::skill_governance::{
@@ -150,12 +150,33 @@ fn move_dir_or_copy(source: &Path, target: &Path) -> Result<(), AdoptError> {
     Ok(())
 }
 
+fn validate_dir_name(raw: &str) -> Result<(), AdoptError> {
+    if raw.is_empty()
+        || raw.starts_with('.')
+        || raw.contains('/')
+        || raw.contains('\\')
+        || raw.contains('\0')
+    {
+        return Err(AdoptError::InvalidSkill(
+            "invalid skill directory name".to_owned(),
+        ));
+    }
+    let mut components = Path::new(raw).components();
+    match (components.next(), components.next()) {
+        (Some(Component::Normal(name)), None) if name.to_str() == Some(raw) => Ok(()),
+        _ => Err(AdoptError::InvalidSkill(
+            "invalid skill directory name".to_owned(),
+        )),
+    }
+}
+
 /// Adopt a host skill directory into `vault/skills/` and replace the host copy with a symlink.
 pub fn adopt_skill(
     paths: &CofferPaths,
     user_home: &Path,
     req: &AdoptSkillRequest,
 ) -> Result<AdoptSkillResponse, AdoptError> {
+    validate_dir_name(&req.dir_name)?;
     let manifest =
         manifest_by_id(&req.agent).ok_or_else(|| AdoptError::AgentNotFound(req.agent.clone()))?;
     let dirs = candidate_dirs(manifest, user_home, req.location.as_deref());
@@ -338,6 +359,33 @@ mod tests {
         assert!(Path::new(&res.backup_path).is_dir());
         let after = scan_unmanaged(&paths, &user_home, Some("claude"));
         assert!(!after.iter().any(|e| e.dir_name == "renamed-skill"));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rejects_traversal_and_non_normal_dir_names() {
+        for bad in ["../escape", "a/b", "/absolute", ".hidden", "a\\b", "", ".."] {
+            assert!(validate_dir_name(bad).is_err(), "expected reject: {bad:?}");
+        }
+        assert!(validate_dir_name("my-skill").is_ok());
+        let base =
+            std::env::temp_dir().join(format!("coffer-adopt-traversal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let paths = CofferPaths::new(home.join(".coffer-v2"));
+        fs::create_dir_all(home.join(".claude/skills")).unwrap();
+        let err = adopt_skill(
+            &paths,
+            &home,
+            &AdoptSkillRequest {
+                agent: "claude".to_owned(),
+                dir_name: "../../etc".to_owned(),
+                location: None,
+                rename: None,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, AdoptError::InvalidSkill(_)));
         let _ = fs::remove_dir_all(&base);
     }
 }

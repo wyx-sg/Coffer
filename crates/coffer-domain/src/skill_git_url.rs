@@ -45,10 +45,11 @@ pub fn parse_git_url(raw: &str) -> Result<ParsedGitUrl, GitUrlError> {
         let repo = repo_raw.strip_suffix(".git").unwrap_or(repo_raw);
         let next = parts.next();
         if next == Some("tree") {
-            let git_ref = parts
+            let git_ref_raw = parts
                 .next()
                 .filter(|s| !s.is_empty())
                 .ok_or(GitUrlError::Invalid)?;
+            let git_ref = validate_git_ref(git_ref_raw)?;
             let subpath_parts: Vec<&str> = parts.filter(|s| !s.is_empty()).collect();
             let subpath = if subpath_parts.is_empty() {
                 None
@@ -57,7 +58,7 @@ pub fn parse_git_url(raw: &str) -> Result<ParsedGitUrl, GitUrlError> {
             };
             return Ok(ParsedGitUrl {
                 url: format!("https://github.com/{owner}/{repo}.git"),
-                git_ref: Some(git_ref.to_owned()),
+                git_ref: Some(git_ref),
                 subpath,
             });
         }
@@ -70,7 +71,7 @@ pub fn parse_git_url(raw: &str) -> Result<ParsedGitUrl, GitUrlError> {
 
     if let Some(scheme_end) = trimmed.find("://") {
         let scheme = trimmed.get(..scheme_end).unwrap_or("").to_ascii_lowercase();
-        if !matches!(scheme.as_str(), "https" | "http" | "ssh" | "git" | "file") {
+        if !matches!(scheme.as_str(), "https" | "http" | "ssh" | "git") {
             return Err(GitUrlError::DisallowedProtocol(scheme));
         }
         let rest = trimmed.get(scheme_end + 3..).unwrap_or("");
@@ -116,6 +117,21 @@ pub fn parse_git_url(raw: &str) -> Result<ParsedGitUrl, GitUrlError> {
         return Err(GitUrlError::Invalid);
     }
     Err(GitUrlError::Invalid)
+}
+
+/// Validate a Git ref name strictly: non-empty, no leading `-`, no `..`, no
+/// whitespace/control characters, and only `[A-Za-z0-9._/@-]`.
+pub fn validate_git_ref(raw: &str) -> Result<String, GitUrlError> {
+    if raw.is_empty() || raw.starts_with('-') || raw.contains("..") {
+        return Err(GitUrlError::DangerousArgument);
+    }
+    let allowed = raw
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '@' | '-'));
+    if !allowed {
+        return Err(GitUrlError::DangerousArgument);
+    }
+    Ok(raw.to_owned())
 }
 
 /// Validate a user-supplied subpath (relative, no traversal).
@@ -170,5 +186,22 @@ mod tests {
         );
         assert!(normalize_subpath("../escape").is_err());
         assert!(normalize_subpath("a/b").is_ok());
+    }
+
+    #[test]
+    fn rejects_upload_pack_refs_and_file_protocol() {
+        assert_eq!(
+            parse_git_url("file:///tmp/repo.git"),
+            Err(GitUrlError::DisallowedProtocol("file".to_owned()))
+        );
+        assert!(validate_git_ref("--upload-pack=touch /tmp/pwn").is_err());
+        assert!(validate_git_ref("-b").is_err());
+        assert!(validate_git_ref("a..b").is_err());
+        assert!(validate_git_ref("bad ref").is_err());
+        assert!(validate_git_ref("feat/ok_1.0-rc@2").is_ok());
+        assert_eq!(
+            parse_git_url("https://github.com/acme/tools/tree/--upload-pack=x/skills"),
+            Err(GitUrlError::DangerousArgument)
+        );
     }
 }

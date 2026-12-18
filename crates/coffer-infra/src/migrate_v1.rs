@@ -9,7 +9,6 @@ use coffer_app::migration::{
     MigrationNote, MigrationTargetError, assign_secret_names, validate_migration_targets,
 };
 use coffer_domain::{KeySet, SecretRef};
-use sha2::{Digest, Sha256};
 
 use crate::migrate_v1_channels::{convert_channels, copy_http_tools};
 use crate::migrate_v1_copy::{copy_tree_clean, copy_tree_exact, copy_whitelist};
@@ -21,10 +20,9 @@ use crate::migrate_v1_runsdb::init_and_import;
 pub use crate::migrate_v1_types::{MigrateError, MigrateOptions};
 use crate::migrate_v1_types::{MigrationCounts, MigrationReport, SecretMapping};
 use crate::migrate_v1_write::{
-    count_files, count_json_files, count_skill_dirs, set_mode, verify_references, write_master_key,
-    write_secret,
+    build_report, count_files, count_json_files, count_skill_dirs, set_mode, verify_references,
+    write_master_key, write_secret,
 };
-use crate::sqlite_backup::format_rfc3339;
 
 const WHITELIST: &[&str] = &[
     "instructions",
@@ -57,67 +55,8 @@ const SKIP_CANDIDATES: &[&str] = &[
     "daemon-config.json",
 ];
 
-fn now_epoch() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
-}
-
 fn source_vault(source: &Path) -> PathBuf {
     source.join("vault")
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_report(
-    opts: &MigrateOptions,
-    source_abs: &Path,
-    target_abs: &Path,
-    mappings: Vec<SecretMapping>,
-    counts: MigrationCounts,
-    whitelist: Vec<String>,
-    skipped: Vec<String>,
-    started: Instant,
-) -> MigrationReport {
-    let old_to_new: BTreeMap<String, String> = mappings
-        .iter()
-        .map(|m| (m.old_ref.clone(), m.new_ref.clone()))
-        .collect();
-    let mut hasher = Sha256::new();
-    for m in &mappings {
-        hasher.update(m.old_ref.as_bytes());
-        hasher.update(b"->");
-        hasher.update(m.new_ref.as_bytes());
-    }
-    hasher.update(counts.secrets.to_string().as_bytes());
-    let checksum = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
-    MigrationReport {
-        dry_run: opts.dry_run,
-        source: source_abs.display().to_string(),
-        target: target_abs.display().to_string(),
-        target_key_mode: opts.target_key_mode.clone(),
-        migrated_at: format_rfc3339(now_epoch()),
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        secret_mappings: mappings.clone(),
-        secrets: mappings,
-        old_to_new,
-        counts: counts.clone(),
-        providers: counts.providers,
-        mcp_servers: counts.mcp_servers,
-        channels: counts.channels,
-        channel_peers: counts.channel_peers,
-        skills: counts.skills,
-        knowledge_docs: counts.knowledge_docs,
-        http_tools: counts.http_tools,
-        active_threads_imported: counts.active_threads_imported,
-        whitelist,
-        skipped,
-        checksum,
-    }
 }
 
 fn dry_run_counts(source_abs: &Path, secret_count: usize) -> MigrationCounts {
@@ -195,6 +134,38 @@ fn plan_mappings(
     (mappings, map)
 }
 
+fn keychain_has_master_key(opts: &MigrateOptions) -> Result<bool, MigrateError> {
+    if opts.target_key_mode != "keychain" {
+        return Ok(false);
+    }
+    #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+    {
+        crate::macos_keychain::load_master_key_optional()
+            .map(|key| key.is_some())
+            .map_err(|e| MigrateError::KeychainUnavailable(format!("keychain read failed: {e}")))
+    }
+    #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+    {
+        Err(MigrateError::KeychainUnavailable(
+            "keychain mode requires signed Coffer.app on macOS".to_owned(),
+        ))
+    }
+}
+
+pub(crate) fn prepare_target(
+    target_abs: &Path,
+    force_empty_target: bool,
+    keychain_present: bool,
+) -> Result<(), MigrateError> {
+    if keychain_present {
+        return Err(MigrateError::KeychainKeyExists);
+    }
+    if target_abs.exists() && force_empty_target {
+        fs::remove_dir_all(target_abs).map_err(|e| MigrateError::Failed(e.to_string()))?;
+    }
+    Ok(())
+}
+
 fn execute_migration(
     opts: &MigrateOptions,
     source_abs: &Path,
@@ -203,9 +174,8 @@ fn execute_migration(
     map: &BTreeMap<String, String>,
     mut skipped: Vec<String>,
 ) -> Result<(MigrationCounts, Vec<String>, Vec<String>), MigrateError> {
-    if target_abs.exists() && opts.force_empty_target {
-        fs::remove_dir_all(target_abs).map_err(|e| MigrateError::Failed(e.to_string()))?;
-    }
+    let keychain_present = keychain_has_master_key(opts)?;
+    prepare_target(target_abs, opts.force_empty_target, keychain_present)?;
     let target_vault = target_abs.join("vault");
     let target_local = target_abs.join("local");
     fs::create_dir_all(&target_vault).map_err(|e| MigrateError::Failed(e.to_string()))?;
@@ -234,20 +204,23 @@ fn execute_migration(
         + exported_http_tools;
     skipped.extend(skip_p);
     skipped.extend(skip_m);
+    let source_vault_root = source_vault(source_abs);
     let _ = copy_tree_clean(
-        &source_vault(source_abs).join("skills"),
+        &source_vault_root.join("skills"),
         &target_vault.join("skills"),
+        &source_vault_root,
     )
     .map_err(|e| MigrateError::Failed(e.to_string()))?;
     copy_tree_clean(
-        &source_vault(source_abs).join("knowledge"),
+        &source_vault_root.join("knowledge"),
         &target_vault.join("knowledge"),
+        &source_vault_root,
     )
     .map_err(|e| MigrateError::Failed(e.to_string()))?;
     let skills = count_skill_dirs(&target_vault.join("skills"));
     let _ = crate::kb_migrate::rewrite_legacy_verified_dir(&target_vault.join("knowledge"));
     let knowledge_docs = count_files(&target_vault.join("knowledge"), "md");
-    let whitelist = copy_whitelist(&source_vault(source_abs), &target_vault, WHITELIST)
+    let whitelist = copy_whitelist(&source_vault_root, &target_vault, WHITELIST)
         .map_err(|e| MigrateError::Failed(e.to_string()))?;
     let work_sql = target_vault.join("backup").join("work.sql");
     if work_sql.is_file() {
@@ -259,15 +232,19 @@ fn execute_migration(
         fs::remove_file(&work_sql).map_err(|e| MigrateError::Failed(e.to_string()))?;
         skipped.push("vault/backup/work.sql".to_owned());
     }
-    let git_src = source_vault(source_abs).join(".git");
+    let git_src = source_vault_root.join(".git");
     if git_src.is_dir() {
-        copy_tree_exact(&git_src, &target_vault.join(".git"))
+        copy_tree_exact(&git_src, &target_vault.join(".git"), &source_vault_root)
             .map_err(|e| MigrateError::Failed(e.to_string()))?;
     }
     let sdk_src = source_abs.join("vendor/seatalk_oapi_sdk");
     if sdk_src.is_dir() {
-        copy_tree_clean(&sdk_src, &target_abs.join("vendor/seatalk_oapi_sdk"))
-            .map_err(|e| MigrateError::Failed(e.to_string()))?;
+        copy_tree_clean(
+            &sdk_src,
+            &target_abs.join("vendor/seatalk_oapi_sdk"),
+            source_abs,
+        )
+        .map_err(|e| MigrateError::Failed(e.to_string()))?;
     }
     let active_threads_imported = init_and_import(
         &source_abs.join("runs.db"),

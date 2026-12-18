@@ -1,14 +1,79 @@
 //! Target-side writers and closure verification for v1 → v2 migration.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::time::Instant;
 
 use coffer_domain::{KeySet, NONCE_LEN, SecretRef, encrypt_secret_v2};
 use rand::RngCore;
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::migrate_v1_types::{MigrateError, MigrateOptions};
+use crate::migrate_v1_types::{
+    MigrateError, MigrateOptions, MigrationCounts, MigrationReport, SecretMapping,
+};
 use crate::secret_store::SecretStore;
+use crate::sqlite_backup::format_rfc3339;
+
+fn now_epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_report(
+    opts: &MigrateOptions,
+    source_abs: &Path,
+    target_abs: &Path,
+    mappings: Vec<SecretMapping>,
+    counts: MigrationCounts,
+    whitelist: Vec<String>,
+    skipped: Vec<String>,
+    started: Instant,
+) -> MigrationReport {
+    let old_to_new: BTreeMap<String, String> = mappings
+        .iter()
+        .map(|m| (m.old_ref.clone(), m.new_ref.clone()))
+        .collect();
+    let mut hasher = Sha256::new();
+    for m in &mappings {
+        hasher.update(m.old_ref.as_bytes());
+        hasher.update(b"->");
+        hasher.update(m.new_ref.as_bytes());
+    }
+    hasher.update(counts.secrets.to_string().as_bytes());
+    let checksum = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    MigrationReport {
+        dry_run: opts.dry_run,
+        source: source_abs.display().to_string(),
+        target: target_abs.display().to_string(),
+        target_key_mode: opts.target_key_mode.clone(),
+        migrated_at: format_rfc3339(now_epoch()),
+        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        secret_mappings: mappings.clone(),
+        secrets: mappings,
+        old_to_new,
+        counts: counts.clone(),
+        providers: counts.providers,
+        mcp_servers: counts.mcp_servers,
+        channels: counts.channels,
+        channel_peers: counts.channel_peers,
+        skills: counts.skills,
+        knowledge_docs: counts.knowledge_docs,
+        http_tools: counts.http_tools,
+        active_threads_imported: counts.active_threads_imported,
+        whitelist,
+        skipped,
+        checksum,
+    }
+}
 
 pub fn set_mode(path: &Path, mode: u32) {
     #[cfg(unix)]
@@ -39,32 +104,56 @@ pub fn write_master_key(
     let local = target.join("local");
     fs::create_dir_all(&local).map_err(|e| MigrateError::Failed(e.to_string()))?;
     set_mode(&local, 0o700);
-    if opts.target_key_mode == "keychain" {
-        #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
-        {
-            let existing = crate::macos_keychain::load_master_key_optional().map_err(|e| {
-                MigrateError::KeychainUnavailable(format!("keychain read failed: {e}"))
-            })?;
-            if existing.is_some() {
-                return Err(MigrateError::KeychainKeyExists);
+    match opts.target_key_mode.as_str() {
+        "keychain" => {
+            #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+            {
+                let existing = crate::macos_keychain::load_master_key_optional().map_err(|e| {
+                    MigrateError::KeychainUnavailable(format!("keychain read failed: {e}"))
+                })?;
+                if existing.is_some() {
+                    return Err(MigrateError::KeychainKeyExists);
+                }
+                let paths = crate::paths::CofferPaths::new(target.to_path_buf());
+                crate::master_key::store_master_key(&paths, &key, None)
+                    .map_err(|e| MigrateError::Failed(format!("keychain store failed: {e}")))?;
+                Ok(key)
             }
-            let paths = crate::paths::CofferPaths::new(target.to_path_buf());
-            crate::master_key::store_master_key(&paths, &key, None)
-                .map_err(|e| MigrateError::Failed(format!("keychain store failed: {e}")))?;
-            return Ok(key);
+            #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+            {
+                Err(MigrateError::KeychainUnavailable(
+                    "keychain mode requires signed Coffer.app on macOS".to_owned(),
+                ))
+            }
         }
-        #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
-        {
-            return Err(MigrateError::KeychainUnavailable(
-                "keychain mode requires signed Coffer.app on macOS".to_owned(),
-            ));
+        "file" => {
+            let key_path = local.join("master.key");
+            write_private_new(
+                &key_path,
+                crate::master_key::encode_hex_key(&key).as_bytes(),
+            )
+            .map_err(|e| MigrateError::Failed(e.to_string()))?;
+            Ok(key)
         }
+        other => Err(MigrateError::Failed(format!(
+            "unknown target_key_mode: {other}"
+        ))),
     }
-    let key_path = local.join("master.key");
-    fs::write(&key_path, crate::master_key::encode_hex_key(&key))
-        .map_err(|e| MigrateError::Failed(e.to_string()))?;
-    set_mode(&key_path, 0o600);
-    Ok(key)
+}
+
+fn write_private_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(())
 }
 
 pub fn write_secret(
@@ -83,8 +172,7 @@ pub fn write_secret(
     );
     fs::create_dir_all(secrets_dir).map_err(|e| e.to_string())?;
     let path = secrets_dir.join(format!("{name}.enc"));
-    fs::write(&path, encoded).map_err(|e| e.to_string())?;
-    set_mode(&path, 0o600);
+    write_private_new(&path, encoded.as_bytes()).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -173,4 +261,49 @@ pub fn count_files(dir: &Path, extension: &str) -> usize {
 
 pub fn count_json_files(dir: &Path) -> usize {
     count_files(dir, "json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migrate_v1::prepare_target;
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("coffer-mig-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn keychain_exists_is_checked_before_forced_target_cleanup() {
+        let target = temp_dir("ordering");
+        let _ = fs::remove_dir_all(&target);
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("marker.txt"), "keep").unwrap();
+        let err = prepare_target(&target, true, true).unwrap_err();
+        assert!(matches!(err, MigrateError::KeychainKeyExists));
+        assert!(target.join("marker.txt").exists());
+        prepare_target(&target, true, false).unwrap();
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&target);
+    }
+
+    #[test]
+    fn unknown_target_key_mode_is_rejected_without_plaintext_master_key() {
+        let base = temp_dir("unknown-mode");
+        let _ = fs::remove_dir_all(&base);
+        let opts = MigrateOptions {
+            source: base.join("src"),
+            target: base.clone(),
+            source_key_file: None,
+            target_key_mode: "bogus".to_owned(),
+            import_active_threads: false,
+            dry_run: false,
+            force_empty_target: false,
+            target_key_file: None,
+            allow_keychain: false,
+        };
+        let err = write_master_key(&base, &opts).unwrap_err();
+        assert!(matches!(err, MigrateError::Failed(_)));
+        assert!(!base.join("local/master.key").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
 }

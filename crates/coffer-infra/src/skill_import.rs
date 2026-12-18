@@ -36,7 +36,7 @@ pub enum SkillImportError {
     Io(String),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct SkillValidation {
     pub valid: bool,
     pub name: Option<String>,
@@ -89,14 +89,10 @@ pub fn validate_skill_folder(root: &Path) -> SkillValidation {
 
 fn invalid(reason: &str) -> SkillValidation {
     SkillValidation {
-        valid: false,
-        name: None,
-        description: None,
         reason: Some(reason.to_owned()),
-        warnings: Vec::new(),
+        ..Default::default()
     }
 }
-
 fn scan_folder_limits(root: &Path) -> Result<(), String> {
     let canonical_root = fs::canonicalize(root).map_err(|e| e.to_string())?;
     let mut queue = VecDeque::from([root.to_path_buf()]);
@@ -120,10 +116,9 @@ fn scan_folder_limits(root: &Path) -> Result<(), String> {
                 files += 1;
                 bytes = bytes.saturating_add(target_meta.len());
             } else if meta.is_dir() {
-                if entry.file_name() == ".git" {
-                    continue;
+                if entry.file_name() != ".git" {
+                    queue.push_back(path);
                 }
-                queue.push_back(path);
             } else {
                 files += 1;
                 bytes = bytes.saturating_add(meta.len());
@@ -190,12 +185,9 @@ fn candidate_from(path: &Path, root: &Path) -> ImportCandidate {
     let relative = path
         .strip_prefix(root)
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| ".".to_owned());
-    let relative = if relative.is_empty() {
-        ".".to_owned()
-    } else {
-        relative
-    };
+        .ok()
+        .filter(|rel| !rel.is_empty())
+        .unwrap_or_else(|| ".".to_owned());
     let validation = validate_skill_folder(path);
     ImportCandidate {
         relative_path: relative,
@@ -216,7 +208,7 @@ pub fn import_skill_source(
     if source.is_empty() {
         return Err(SkillImportError::SourceNotFound("empty source".to_owned()));
     }
-    let mut temp_guard: Option<TempDirGuard> = None;
+    let mut _temp_guard: Option<TempDirGuard> = None;
     let mut source_kind = "local";
     let mut source_url: Option<String> = None;
     let mut source_ref: Option<String> = options.ref_name.clone();
@@ -236,7 +228,7 @@ pub fn import_skill_source(
             extract_archive(local_path, guard.path())
                 .map_err(|e| SkillImportError::InvalidSkill(e.to_string()))?;
             root_path = guard.path().to_path_buf();
-            temp_guard = Some(guard);
+            _temp_guard = Some(guard);
         } else if local_path.is_dir() {
             root_path = local_path.to_path_buf();
         } else {
@@ -259,22 +251,32 @@ pub fn import_skill_source(
         source_commit = Some(commit);
         let _ = fs::remove_dir_all(guard.path().join(".git"));
         root_path = guard.path().to_path_buf();
-        temp_guard = Some(guard);
+        _temp_guard = Some(guard);
     }
-    let _ = &temp_guard;
 
-    let mut effective_root = root_path;
-    if let Some(sub) = source_subpath.clone() {
+    let canonical_base =
+        fs::canonicalize(&root_path).map_err(|e| SkillImportError::Io(e.to_string()))?;
+    let effective_root = if let Some(sub) = source_subpath.clone() {
         let normalized =
             normalize_subpath(&sub).map_err(|e| SkillImportError::InvalidSkill(e.to_string()))?;
-        let joined = effective_root.join(&normalized);
-        if !joined.is_dir() {
+        let joined = root_path.join(&normalized);
+        let canonical_joined = fs::canonicalize(&joined).map_err(|_| {
+            SkillImportError::SourceNotFound(format!("subpath not found: {normalized}"))
+        })?;
+        if !canonical_joined.starts_with(&canonical_base) {
+            return Err(SkillImportError::InvalidSkill(
+                "subpath escapes source root".to_owned(),
+            ));
+        }
+        if !canonical_joined.is_dir() {
             return Err(SkillImportError::SourceNotFound(format!(
                 "subpath not found: {normalized}"
             )));
         }
-        effective_root = joined;
-    }
+        canonical_joined
+    } else {
+        canonical_base
+    };
     let folders = find_skill_folders(&effective_root);
     if folders.is_empty() {
         return Err(SkillImportError::InvalidSkill(
@@ -320,12 +322,10 @@ pub fn import_skill_source(
                 validation.reason.unwrap_or_else(|| "invalid".to_owned())
             )));
         }
-        let front: SkillFrontmatter = {
-            let content = fs::read_to_string(folder.join("SKILL.md"))
-                .map_err(|e| SkillImportError::Io(e.to_string()))?;
-            parse_skill_frontmatter(&content)
-                .map_err(|e| SkillImportError::InvalidSkill(e.to_string()))?
-        };
+        let content = fs::read_to_string(folder.join("SKILL.md"))
+            .map_err(|e| SkillImportError::Io(e.to_string()))?;
+        let front: SkillFrontmatter = parse_skill_frontmatter(&content)
+            .map_err(|e| SkillImportError::InvalidSkill(e.to_string()))?;
         let final_name =
             match resolve_import_name(&front.name, options.name.as_deref(), folders.len() == 1) {
                 Ok(name) => name,

@@ -16,11 +16,19 @@ pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, Skill
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);
     }
-    cmd.env("GIT_ALLOW_PROTOCOL", "https:http:ssh:git:file")
+    cmd.env("GIT_ALLOW_PROTOCOL", "https:http:ssh:git")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    cmd.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "protocol.ext.allow=never",
+    ]);
     cmd.args(args);
     let mut child = cmd
         .spawn()
@@ -56,11 +64,15 @@ pub(crate) fn clone_git_source(
     git_ref: Option<&str>,
     dest: &Path,
 ) -> Result<String, SkillImportError> {
+    if let Some(reference) = git_ref {
+        coffer_domain::skill_git_url::validate_git_ref(reference)
+            .map_err(|e| SkillImportError::SourceNotFound(e.to_string()))?;
+    }
     let dest_str = dest.to_string_lossy().into_owned();
     let mut cloned = false;
     if let Some(reference) = git_ref {
         let args = [
-            "clone", "--depth", "1", "--branch", reference, url, &dest_str,
+            "clone", "--depth", "1", "--branch", reference, "--", url, &dest_str,
         ];
         if run_git(&args, None).is_ok() {
             cloned = true;
@@ -69,9 +81,12 @@ pub(crate) fn clone_git_source(
         }
     }
     if !cloned {
-        run_git(&["clone", "--depth", "1", url, &dest_str], None)?;
+        run_git(&["clone", "--depth", "1", "--", url, &dest_str], None)?;
         if let Some(reference) = git_ref {
-            run_git(&["fetch", "--depth", "1", "origin", reference], Some(dest))?;
+            run_git(
+                &["fetch", "--depth", "1", "--", "origin", reference],
+                Some(dest),
+            )?;
             run_git(&["checkout", "FETCH_HEAD"], Some(dest))?;
         }
     }
@@ -110,4 +125,28 @@ pub(crate) fn copy_tree(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::skill_archive::TempDirGuard;
+
+    #[test]
+    fn rejects_dangerous_git_refs_and_file_protocol() {
+        let guard = TempDirGuard::create("git-guard").unwrap();
+        for bad in [
+            "--upload-pack=touch /tmp/pwn",
+            "-b",
+            "a..b",
+            "bad ref",
+            "a\nb",
+        ] {
+            let err = clone_git_source("https://example.invalid/repo.git", Some(bad), guard.path())
+                .unwrap_err();
+            assert!(matches!(err, SkillImportError::SourceNotFound(_)));
+        }
+        let err = clone_git_source("file:///tmp/coffer-no-repo", None, guard.path()).unwrap_err();
+        assert!(matches!(err, SkillImportError::SourceUnreachable(_)));
+    }
 }

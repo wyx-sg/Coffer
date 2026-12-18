@@ -135,9 +135,10 @@ pub fn convert_providers(
 }
 
 fn expand_home(raw: &str) -> String {
-    let Ok(home) = std::env::var("HOME") else {
+    let Ok(home) = crate::platform_security::hardened_user_home() else {
         return raw.to_owned();
     };
+    let home = home.to_string_lossy();
     raw.replace("${HOME}", &home).replace("$HOME", &home)
 }
 

@@ -1,4 +1,4 @@
-//! Daemon HTTP handlers for Skills CRUD, Knowledge Markdown CRUD, and Agents inspection.
+//! Daemon HTTP handlers for skill detail and deletion.
 
 use std::fs;
 use std::sync::Arc;
@@ -8,18 +8,12 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use coffer_infra::sqlite::AuditRecord;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::{DaemonState, api_error};
 
 #[derive(Debug, Serialize)]
 pub struct SkillDetailResponse {
-    pub name: String,
-    pub content: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SaveSkillRequest {
     pub name: String,
     pub content: String,
 }
@@ -55,50 +49,6 @@ pub async fn handle_get_skill(
             "Run Sync Agents to generate coffer-guide or create the skill first",
         ),
     }
-}
-
-#[allow(dead_code)]
-pub async fn handle_save_skill(
-    State(state): State<Arc<DaemonState>>,
-    Json(req): Json<SaveSkillRequest>,
-) -> Response {
-    let Some(clean) = sanitize_slug(&req.name) else {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_skill_name",
-            "Skill name must use ASCII letters, digits, '-' or '_'".to_owned(),
-            "Use a simple name like `code-review`",
-        );
-    };
-    let dir = state.paths.skills_dir().join(&clean);
-    if let Err(err) = fs::create_dir_all(&dir) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "io_error",
-            err.to_string(),
-            "Check vault/skills permissions",
-        );
-    }
-    if let Err(err) = fs::write(dir.join("SKILL.md"), &req.content) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "io_error",
-            err.to_string(),
-            "Check vault/skills permissions",
-        );
-    }
-    let _ = state.db.record_audit(AuditRecord {
-        actor: "ui".to_owned(),
-        action: "skill.save".to_owned(),
-        target: clean.clone(),
-        outcome: "ok".to_owned(),
-        detail: String::new(),
-    });
-    Json(SkillDetailResponse {
-        name: clean,
-        content: req.content,
-    })
-    .into_response()
 }
 
 pub async fn handle_delete_skill(

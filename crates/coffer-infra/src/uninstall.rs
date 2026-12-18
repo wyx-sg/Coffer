@@ -170,7 +170,6 @@ fn remove_shell_path_lines(path: &Path) -> bool {
     }
     true
 }
-
 fn plan_actions(paths: &CofferPaths, user_home: &Path, opts: &UninstallOptions) -> UninstallReport {
     let mut actions = Vec::new();
     let mut preserved = Vec::new();
@@ -189,30 +188,21 @@ fn plan_actions(paths: &CofferPaths, user_home: &Path, opts: &UninstallOptions) 
             && let Ok(content) = fs::read_to_string(&mcp_path)
             && (content.contains("\"coffer\"") || content.contains("[mcp_servers.coffer]"))
         {
-            actions.push(format!(
-                "remove Coffer MCP entry from {}",
-                mcp_path.display()
-            ));
+            let entry = format!("remove Coffer MCP entry from {}", mcp_path.display());
+            actions.push(entry);
         }
         if let Some(global_path) = manifest.global_instructions_path(user_home)
             && let Ok(content) = fs::read_to_string(&global_path)
             && content.contains(GLOBAL_START)
         {
-            actions.push(format!(
-                "remove managed global block from {}",
-                global_path.display()
-            ));
+            let entry = format!("remove managed global block from {}", global_path.display());
+            actions.push(entry);
         }
     }
     for profile in shell_profiles(user_home) {
-        if fs::read_to_string(&profile)
-            .map(|c| c.contains(PATH_MARKER))
-            .unwrap_or(false)
-        {
-            actions.push(format!(
-                "remove Coffer PATH lines from {}",
-                profile.display()
-            ));
+        if fs::read_to_string(&profile).is_ok_and(|c| c.contains(PATH_MARKER)) {
+            let entry = format!("remove Coffer PATH lines from {}", profile.display());
+            actions.push(entry);
         }
     }
     for warp in warp_coffer_files(user_home) {
@@ -227,6 +217,8 @@ fn plan_actions(paths: &CofferPaths, user_home: &Path, opts: &UninstallOptions) 
     }
     if opts.purge_vault {
         actions.push(format!("purge {}", home.display()));
+        #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+        actions.push("delete macOS Keychain master key".to_owned());
     } else {
         preserved.push(home.join("vault").display().to_string());
         let master = home.join("local").join("master.key");
@@ -234,9 +226,11 @@ fn plan_actions(paths: &CofferPaths, user_home: &Path, opts: &UninstallOptions) 
             preserved.push(master.display().to_string());
         }
     }
+    let dry_run = opts.dry_run;
+    let purge_vault = opts.purge_vault;
     UninstallReport {
-        dry_run: opts.dry_run,
-        purge_vault: opts.purge_vault,
+        dry_run,
+        purge_vault,
         actions,
         preserved,
     }
@@ -265,6 +259,36 @@ fn clean_local_preserving_key(local_dir: &Path) -> Vec<String> {
     removed
 }
 
+/// Delete the macOS Keychain master key entry. `macos_keychain`/`coffer_macos.m`
+/// exposes no native delete binding, so this invokes `/usr/bin/security` and reports
+/// failures honestly instead of claiming success.
+#[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+fn purge_keychain_master_key(actions: &mut Vec<String>) -> Result<(), String> {
+    use std::process::Command;
+    let service = crate::platform_security::keychain_service_name();
+    let output = Command::new("/usr/bin/security")
+        .arg("delete-generic-password")
+        .args(["-s", service, "-a", "master-ikm-v2"])
+        .output()
+        .map_err(|e| format!("keychain master key cleanup failed: {e}"))?;
+    if output.status.success() {
+        actions.push(format!("delete Keychain master key ({service})"));
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.code() == Some(44) || stderr.contains("could not be found") {
+        actions.push("Keychain master key already absent".to_owned());
+        return Ok(());
+    }
+    let message = format!("keychain master key cleanup failed: {}", stderr.trim());
+    Err(message)
+}
+
+#[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+fn purge_keychain_master_key(_actions: &mut Vec<String>) -> Result<(), String> {
+    Ok(())
+}
+
 pub fn execute(
     paths: &CofferPaths,
     user_home: &Path,
@@ -288,17 +312,15 @@ pub fn execute(
     {
         for outcome in outcomes {
             for file in outcome.files {
-                report
-                    .actions
-                    .push(format!("restored provider config {file}"));
+                let entry = format!("restored provider config {file}");
+                report.actions.push(entry);
             }
         }
     }
     for profile in shell_profiles(user_home) {
         if remove_shell_path_lines(&profile) {
-            report
-                .actions
-                .push(format!("cleaned PATH in {}", profile.display()));
+            let entry = format!("cleaned PATH in {}", profile.display());
+            report.actions.push(entry);
         }
     }
     for warp in warp_coffer_files(user_home) {
@@ -319,6 +341,7 @@ pub fn execute(
         if home.exists() {
             fs::remove_dir_all(home).map_err(|e| e.to_string())?;
         }
+        purge_keychain_master_key(&mut report.actions)?;
         report.preserved.clear();
     } else {
         let local = home.join("local");
@@ -335,7 +358,6 @@ pub fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn dry_run_has_no_side_effects_and_preserves_vault_by_default() {
         let base = std::env::temp_dir().join(format!("coffer-uninst-test-{}", std::process::id()));
@@ -345,31 +367,19 @@ mod tests {
         paths.ensure_layout().unwrap();
         fs::write(paths.vault_dir().join("keep.md"), "vault\n").unwrap();
         fs::write(paths.local_dir().join("master.key"), "key").unwrap();
-        let report = execute(
-            &paths,
-            &home,
-            &UninstallOptions {
-                dry_run: true,
-                purge_vault: false,
-            },
-        )
-        .unwrap();
+        let opts = UninstallOptions {
+            dry_run: true,
+            purge_vault: false,
+        };
+        let report = execute(&paths, &home, &opts).unwrap();
         assert!(!report.actions.is_empty());
         assert!(!report.preserved.is_empty());
         assert!(paths.vault_dir().join("keep.md").exists());
         let _ = fs::remove_dir_all(&base);
     }
-
     #[test]
     fn path_cleanup_only_removes_its_own_marker_pair() {
-        let base = std::env::temp_dir().join(format!(
-            "coffer-path-clean-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
+        let base = std::env::temp_dir().join(format!("coffer-path-clean-{}", std::process::id()));
         fs::create_dir_all(&base).unwrap();
         let profile = base.join(".zshrc");
         fs::write(

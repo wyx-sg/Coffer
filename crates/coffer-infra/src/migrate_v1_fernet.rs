@@ -5,7 +5,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -80,6 +80,7 @@ fn gmul(mut a: u8, mut b: u8) -> u8 {
     p
 }
 
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub(crate) struct Aes128 {
     round_keys: [[u8; 16]; 11],
 }
@@ -198,6 +199,7 @@ fn inv_mix_columns(state: &mut [u8; 16]) {
 }
 
 /// Decoded v1 Fernet key (32 bytes: 16-byte signing key + 16-byte AES key).
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub struct FernetKey {
     signing: [u8; 16],
     encryption: [u8; 16],

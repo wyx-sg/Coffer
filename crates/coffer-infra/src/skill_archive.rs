@@ -2,7 +2,7 @@
 //! symlink, entry count and decompressed byte-limit defenses.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
 use coffer_app::skill_governance::{is_junk_entry, safe_archive_entry_path};
@@ -71,27 +71,6 @@ pub fn ensure_within(root: &Path, rel: &Path) -> Result<PathBuf, String> {
     Ok(root.join(rel))
 }
 
-struct LimitedWriter<'a> {
-    file: &'a mut File,
-    written: &'a mut u64,
-}
-
-impl Write for LimitedWriter<'_> {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let new_total = *self.written + buf.len() as u64;
-        if new_total > MAX_EXTRACT_BYTES {
-            return Err(io::Error::other("size_limit_exceeded"));
-        }
-        let n = self.file.write(buf)?;
-        *self.written += n as u64;
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
-    }
-}
-
 fn copy_limited<R: Read>(
     mut reader: R,
     target: &Path,
@@ -112,11 +91,7 @@ fn copy_limited<R: Read>(
         if *written > MAX_EXTRACT_BYTES {
             return Err(SkillArchiveError::SizeLimitExceeded);
         }
-        let mut writer = LimitedWriter {
-            file: &mut file,
-            written: &mut 0,
-        };
-        writer.write_all(chunk)?;
+        file.write_all(chunk)?;
     }
     file.flush()?;
     Ok(())
@@ -194,13 +169,13 @@ fn extract_zip(source: &Path, dest: &Path) -> Result<(), SkillArchiveError> {
 }
 
 fn extract_tar_gz(source: &Path, dest: &Path) -> Result<(), SkillArchiveError> {
-    let file = File::open(source)?;
-    let decoder = GzDecoder::new(file);
-    let mut archive = tar::Archive::new(decoder);
+    let mut file = File::open(source)?;
     let mut violations = Vec::new();
     let mut declared_bytes = 0u64;
     let mut count = 0usize;
     {
+        let decoder = GzDecoder::new(&mut file);
+        let mut archive = tar::Archive::new(decoder);
         let entries = archive
             .entries()
             .map_err(|e| SkillArchiveError::Corrupt(e.to_string()))?;
@@ -239,8 +214,8 @@ fn extract_tar_gz(source: &Path, dest: &Path) -> Result<(), SkillArchiveError> {
     if declared_bytes > MAX_EXTRACT_BYTES {
         return Err(SkillArchiveError::SizeLimitExceeded);
     }
-    let file = File::open(source)?;
-    let decoder = GzDecoder::new(file);
+    file.seek(SeekFrom::Start(0))?;
+    let decoder = GzDecoder::new(&mut file);
     let mut archive = tar::Archive::new(decoder);
     let mut written = 0u64;
     let entries = archive
@@ -292,5 +267,46 @@ mod tests {
         assert!(safe_archive_entry_path("a/../../b").is_err());
         assert!(safe_archive_entry_path("C:/x").is_err());
         assert!(safe_archive_entry_path("__MACOSX/._x").unwrap().is_none());
+    }
+
+    #[test]
+    fn extracts_valid_tar_gz_after_single_open_seek() {
+        let temp = TempDirGuard::create("tar-test").unwrap();
+        let src = temp.path().join("src/a.txt");
+        fs::create_dir_all(src.parent().unwrap()).unwrap();
+        fs::write(&src, b"hello").unwrap();
+        let archive_path = temp.path().join("good.tar.gz");
+        let file = File::create(&archive_path).unwrap();
+        let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+        let mut builder = tar::Builder::new(encoder);
+        builder.append_path_with_name(&src, "a.txt").unwrap();
+        builder.into_inner().unwrap().finish().unwrap();
+        let dest = temp.path().join("out");
+        extract_archive(&archive_path, &dest).unwrap();
+        assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"hello");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn import_rejects_subpath_symlink_escaping_source_root() {
+        use crate::skill_import::{ImportOptions, SkillImportError, import_skill_source};
+        let temp = TempDirGuard::create("import-symlink").unwrap();
+        let outside = temp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(
+            outside.join("SKILL.md"),
+            "---\nname: escape\ndescription: bad\n---\nbody\n",
+        )
+        .unwrap();
+        let src = temp.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("escape")).unwrap();
+        let vault = temp.path().join("vault");
+        let options = ImportOptions {
+            subpath: Some("escape".to_owned()),
+            ..ImportOptions::default()
+        };
+        let err = import_skill_source(&vault, src.to_str().unwrap(), &options).unwrap_err();
+        assert!(matches!(err, SkillImportError::InvalidSkill(_)));
     }
 }

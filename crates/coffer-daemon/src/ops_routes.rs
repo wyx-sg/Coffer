@@ -13,8 +13,8 @@ use coffer_infra::logging::{parse_since, read_daemon_log};
 use coffer_infra::os_open;
 use coffer_infra::reconciler;
 use coffer_ipc::{
-    DaemonLogResponse, ExperimentUpdateRequest, McpInvocationListResponse, OkResponse,
-    OsOpenRequest, ServiceStatusResponse,
+    ExperimentUpdateRequest, McpInvocationListResponse, OkResponse, OsOpenRequest,
+    ServiceStatusResponse,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -39,6 +39,15 @@ fn resolve_since(raw: Option<&str>) -> Result<Option<i64>, String> {
     }
 }
 
+fn invalid_since(err: String) -> Response {
+    let next = "Use a relative window like `24h` or RFC3339";
+    api_error(StatusCode::BAD_REQUEST, "invalid_since", err, next)
+}
+
+fn internal(code: &'static str, err: impl Into<String>, next: &str) -> Response {
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, code, err.into(), next)
+}
+
 fn trace_filter(q: &LogQuery) -> Option<String> {
     q.trace
         .as_deref()
@@ -53,25 +62,30 @@ pub async fn handle_logs_daemon(
 ) -> Response {
     let since = match resolve_since(q.since.as_deref()) {
         Ok(v) => v,
-        Err(err) => {
-            return api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_since",
-                err,
-                "Use a relative window like `15m` or RFC3339 `2026-12-17T10:00:00Z`",
-            );
-        }
+        Err(err) => return invalid_since(err),
     };
     let limit = q.limit.unwrap_or(30).clamp(1, 500);
     let trace = trace_filter(&q);
-    let resp: DaemonLogResponse = read_daemon_log(
-        &state.paths,
-        q.level.as_deref(),
-        trace.as_deref(),
-        usize::try_from(limit).unwrap_or(30),
-        since,
-    );
-    Json(resp).into_response()
+    let paths = state.paths.clone();
+    let level = q.level.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        read_daemon_log(
+            &paths,
+            level.as_deref(),
+            trace.as_deref(),
+            usize::try_from(limit).unwrap_or(30),
+            since,
+        )
+    })
+    .await;
+    match result {
+        Ok(resp) => Json(resp).into_response(),
+        Err(err) => internal(
+            "daemon_log_read_failed",
+            err.to_string(),
+            "Retry reading the daemon log",
+        ),
+    }
 }
 
 pub async fn handle_logs_mcp(
@@ -80,30 +94,18 @@ pub async fn handle_logs_mcp(
 ) -> Response {
     let since = match resolve_since(q.since.as_deref()) {
         Ok(v) => v,
-        Err(err) => {
-            return api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_since",
-                err,
-                "Use a relative window like `15m` or RFC3339 `2026-12-17T10:00:00Z`",
-            );
-        }
+        Err(err) => return invalid_since(err),
     };
     let limit = q.limit.unwrap_or(30).clamp(1, 500);
     let trace = trace_filter(&q);
+    let server = q.server.clone().filter(|s| !s.trim().is_empty());
     match state
         .db
-        .list_mcp_invocations(
-            limit,
-            trace,
-            since,
-            q.server.clone().filter(|s| !s.trim().is_empty()),
-        )
+        .list_mcp_invocations(limit, trace, since, server)
         .await
     {
         Ok(entries) => Json(McpInvocationListResponse { entries }).into_response(),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
+        Err(err) => internal(
             "mcp_log_query_failed",
             err.to_string(),
             "Run `coffer doctor --json` for diagnostics",
@@ -138,8 +140,7 @@ pub async fn handle_update_experiment(
             format!("unknown experiment: {key}"),
             "Run `coffer config experiment list` to see registered flags",
         ),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
+        Err(err) => internal(
             "experiment_write_failed",
             err.to_string(),
             "Check permissions on ~/.coffer/local/experiments.toml",
@@ -149,8 +150,18 @@ pub async fn handle_update_experiment(
 
 pub async fn handle_service_login_status(State(state): State<Arc<DaemonState>>) -> Response {
     let home = reconciler::user_home_dir();
-    let status = coffer_infra::launch_agent::status(&state.paths, &home);
-    Json(status).into_response()
+    let paths = state.paths.clone();
+    let result =
+        tokio::task::spawn_blocking(move || coffer_infra::launch_agent::status(&paths, &home))
+            .await;
+    match result {
+        Ok(status) => Json(status).into_response(),
+        Err(err) => internal(
+            "service_login_status_failed",
+            err.to_string(),
+            "Retry checking the LoginAgent status",
+        ),
+    }
 }
 
 #[derive(Deserialize)]
@@ -163,23 +174,21 @@ pub async fn handle_service_login_update(
     Json(req): Json<ServiceLoginRequest>,
 ) -> Response {
     let home = reconciler::user_home_dir();
-    let outcome = if req.enabled {
-        coffer_infra::launch_agent::install(&state.paths, &home, None).map(|_| ())
-    } else {
-        coffer_infra::launch_agent::uninstall(&state.paths, &home).map(|_| ())
-    };
-    match outcome {
-        Ok(()) => {
-            let status: ServiceStatusResponse =
-                coffer_infra::launch_agent::status(&state.paths, &home);
-            Json(status).into_response()
+    let paths = state.paths.clone();
+    let outcome = tokio::task::spawn_blocking(move || -> Result<ServiceStatusResponse, String> {
+        if req.enabled {
+            coffer_infra::launch_agent::install(&paths, &home, None).map(|_| ())?;
+        } else {
+            coffer_infra::launch_agent::uninstall(&paths, &home).map(|_| ())?;
         }
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "service_login_failed",
-            err,
-            "Check permissions on ~/Library/LaunchAgents",
-        ),
+        Ok(coffer_infra::launch_agent::status(&paths, &home))
+    })
+    .await;
+    let next = "Check permissions on ~/Library/LaunchAgents";
+    match outcome {
+        Ok(Ok(status)) => Json(status).into_response(),
+        Ok(Err(err)) => internal("service_login_failed", err, next),
+        Err(err) => internal("service_login_failed", err.to_string(), next),
     }
 }
 
@@ -233,6 +242,16 @@ pub async fn handle_os_open_file(
             "Only files under ~/.coffer/vault/ can be opened",
         );
     }
+    if let Err((code, message)) =
+        os_open::check_vault_target(&canonical_vault, &canonical_path, req.reveal)
+    {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            code,
+            message,
+            "Only non-secret vault documents can be opened",
+        );
+    }
     let requested_editor = req
         .editor
         .as_deref()
@@ -251,12 +270,7 @@ pub async fn handle_os_open_file(
         editor_value.as_deref(),
         req.line,
     ) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "os_open_failed",
-            err,
-            "Open the file manually from Finder",
-        );
+        return internal("os_open_failed", err, "Open the file manually from Finder");
     }
     Json(OkResponse { ok: true }).into_response()
 }
@@ -299,20 +313,12 @@ pub async fn handle_usage_query(
             }
             _ => match resolve_since(q.since.as_deref()) {
                 Ok(v) => v,
-                Err(err) => {
-                    return api_error(
-                        StatusCode::BAD_REQUEST,
-                        "invalid_since",
-                        err,
-                        "Use a relative window like `24h` or RFC3339",
-                    );
-                }
+                Err(err) => return invalid_since(err),
             },
         };
         return match state.db.usage_summary(since).await {
             Ok(summary) => Json(summary).into_response(),
-            Err(err) => api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
+            Err(err) => internal(
                 "usage_query_failed",
                 err.to_string(),
                 "Run `coffer doctor --json` for diagnostics",
@@ -321,14 +327,7 @@ pub async fn handle_usage_query(
     }
     let since = match resolve_since(q.since.as_deref()) {
         Ok(v) => v,
-        Err(err) => {
-            return api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_since",
-                err,
-                "Use a relative window like `24h` or RFC3339",
-            );
-        }
+        Err(err) => return invalid_since(err),
     };
     let task_id = q
         .task_id
@@ -337,8 +336,7 @@ pub async fn handle_usage_query(
         .filter(|s| !s.is_empty());
     match state.db.usage_by_task(since, task_id).await {
         Ok(tasks) => Json(coffer_ipc::UsageByTaskResponse { tasks }).into_response(),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
+        Err(err) => internal(
             "usage_query_failed",
             err.to_string(),
             "Run `coffer doctor --json` for diagnostics",
@@ -347,11 +345,20 @@ pub async fn handle_usage_query(
 }
 
 pub async fn handle_db_status(State(state): State<Arc<DaemonState>>) -> Response {
-    let status = coffer_infra::sqlite_backup::db_status(
-        &state.paths.runs_db(),
-        &state.paths.home().join("backups"),
-    );
-    Json(status).into_response()
+    let db_path = state.paths.runs_db();
+    let backup_dir = state.paths.home().join("backups");
+    let result = tokio::task::spawn_blocking(move || {
+        coffer_infra::sqlite_backup::db_status(&db_path, &backup_dir)
+    })
+    .await;
+    match result {
+        Ok(status) => Json(status).into_response(),
+        Err(err) => internal(
+            "db_status_failed",
+            err.to_string(),
+            "Retry `coffer db status`",
+        ),
+    }
 }
 
 pub async fn handle_db_backup(State(state): State<Arc<DaemonState>>) -> Response {
@@ -365,14 +372,12 @@ pub async fn handle_db_backup(State(state): State<Arc<DaemonState>>) -> Response
         Ok(Ok(path)) => {
             Json(json!({"ok": true, "path": path.display().to_string()})).into_response()
         }
-        Ok(Err(err)) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
+        Ok(Err(err)) => internal(
             "db_backup_failed",
             err,
             "Check permissions on ~/.coffer/backups",
         ),
-        Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
+        Err(err) => internal(
             "db_backup_failed",
             err.to_string(),
             "Retry `coffer db backup`",
