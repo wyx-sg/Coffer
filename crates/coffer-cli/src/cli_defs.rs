@@ -75,6 +75,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: crate::session_cmd::SessionCommand,
     },
+    /// Manage upstream MCP servers (`list|add|rm|enable|disable|refresh`)
+    Mcp {
+        #[command(subcommand)]
+        action: crate::mcp_cmd::McpCommand,
+    },
     /// Optional thin stdio MCP bridge (`coffer mcp-shim`)
     McpShim {
         /// Host agent id forwarded for per-tool agent reach checks
@@ -136,7 +141,11 @@ pub(crate) enum Command {
         action: crate::agents_cmd::AgentsCommand,
     },
     /// List or hand off recent remote channel sessions to your native terminal
-    Resume { session_id: Option<String> },
+    Resume {
+        session_id: Option<String>,
+        #[arg(long)]
+        channel: Option<String>,
+    },
     /// Back up or restore `~/.coffer/vault/` via Git
     Vault {
         #[command(subcommand)]
@@ -221,6 +230,12 @@ pub(crate) enum SecretCommand {
     },
     /// Delete a stored secret reference
     Rm { name: String },
+    /// Show secret metadata, destinations and bindings (never the value)
+    Show { name: String },
+    /// List destinations and bindings for one secret
+    Bindings { name: String },
+    /// Revoke one secret destination binding
+    Revoke { name: String, binding_id: String },
     /// Master key fingerprint and encrypted `.cfk` backup/import
     Key {
         #[command(subcommand)]

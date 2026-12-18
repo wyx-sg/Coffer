@@ -5,9 +5,11 @@ mod approval_cmd;
 mod basic_cmd;
 mod channel_cmd;
 mod channel_cmd_add;
+mod channel_config_cmd;
 mod cli_defs;
 mod extra_cmd;
 mod kb_cmd;
+mod mcp_cmd;
 mod mcp_shim;
 mod migrate_cmd;
 mod ops_cmd;
@@ -125,6 +127,7 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
         Command::Session { action } => session_cmd::run_session_cmd(action, paths, json)
             .await
             .map(|()| 0),
+        Command::Mcp { action } => mcp_cmd::run_mcp_cmd(action, paths, json).await.map(|()| 0),
         Command::McpShim { agent } => mcp_shim::run_mcp_shim(&paths.daemon_sock(), agent)
             .await
             .map_err(|e| make_err("mcp_shim_failed", e.to_string(), "Ensure daemon is running"))
@@ -157,7 +160,10 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
         Command::Agents { action } => agents_cmd::run_agents_cmd(action, paths, json)
             .await
             .map(|()| 0),
-        Command::Resume { session_id } => extra_cmd::cmd_resume(paths, session_id, json)
+        Command::Resume {
+            session_id,
+            channel,
+        } => extra_cmd::cmd_resume(paths, session_id, channel, json)
             .await
             .map(|()| 0),
         Command::Vault { action } => extra_cmd::cmd_vault(action, paths, json).map(|()| 0),

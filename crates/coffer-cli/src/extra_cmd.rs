@@ -18,6 +18,8 @@ pub enum VaultCommand {
     Push,
     /// Fast-forward pull vault updates from Git remote
     Pull,
+    /// Set or clear the vault Git remote URL
+    Remote { url: Option<String> },
 }
 
 pub fn cmd_vault(
@@ -34,6 +36,10 @@ pub fn cmd_vault(
         }
         VaultCommand::Push => vault_git::vault_push(&paths.vault_dir()).map(|o| ("push", o)),
         VaultCommand::Pull => vault_git::vault_pull(&paths.vault_dir()).map(|o| ("pull", o)),
+        VaultCommand::Remote { url } => {
+            let value = url.unwrap_or_default();
+            vault_git::set_remote_url(&paths.vault_dir(), &value).map(|o| ("remote", o))
+        }
     }
     .map_err(|e| {
         err(
@@ -61,12 +67,17 @@ pub fn cmd_vault(
 pub async fn cmd_resume(
     paths: &CofferPaths,
     session_id: Option<String>,
+    channel: Option<String>,
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
-    let (code, body) =
-        uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/sessions?limit=10", None)
-            .await
-            .map_err(offline)?;
+    let mut uri = "/v1/sessions?limit=50".to_owned();
+    if let Some(channel) = channel.filter(|value| !value.trim().is_empty()) {
+        uri.push_str("&channel_uid=");
+        uri.push_str(&channel);
+    }
+    let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", &uri, None)
+        .await
+        .map_err(offline)?;
     ensure_ok(code, &body)?;
     let list: RemoteSessionListResponse = serde_json::from_str(&body)
         .map_err(|e| err("decode_failed", e.to_string(), "Retry `coffer resume`"))?;

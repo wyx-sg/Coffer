@@ -51,6 +51,8 @@ pub enum SkillCommand {
         #[arg(long)]
         rename: Option<String>,
     },
+    /// Delete a skill from the vault and remove its host links
+    Rm { name: String },
     /// Enable a skill globally and sync hosts
     Enable { name: String },
     /// Disable a skill globally and sync hosts
@@ -251,6 +253,24 @@ pub async fn run_skill_cmd(
                     println!("adopted {} -> {}", response.name, response.vault_path);
                     return Ok(());
                 }
+            }
+        }
+        SkillCommand::Rm { name } => {
+            match call(paths, "DELETE", &format!("/v1/skills/{name}"), None).await {
+                Ok(Ok(body)) => {
+                    if json {
+                        println!("{body}");
+                    } else {
+                        println!("removed skill {name}");
+                    }
+                    let sync_payload =
+                        serde_json::to_string(&coffer_ipc::AgentsSyncRequest::default())
+                            .unwrap_or_else(|_| "{}".to_owned());
+                    let _ = call(paths, "POST", "/v1/agents/sync", Some(sync_payload)).await;
+                    Ok(())
+                }
+                Ok(Err((code, body))) => Err(from_body(code, &body)),
+                Err(err) => Err(err),
             }
         }
         SkillCommand::Enable { name } => run_toggle_skill(paths, json, &name, true).await,

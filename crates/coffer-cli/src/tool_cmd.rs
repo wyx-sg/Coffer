@@ -47,6 +47,18 @@ pub enum ToolsAdminCommand {
     List,
     /// Switch active environment (e.g. `test` / `live`) for a tool group
     Env { group: String, env: String },
+    /// Enable one tool in the sealed policy store
+    Enable { name: String },
+    /// Disable one tool (hidden from search and refused on call)
+    Disable { name: String },
+    /// Override one tool's risk (upgrades immediate; downgrades require approval)
+    Risk { name: String, risk: String },
+    /// Restrict a tool to named agent hosts (comma separated; empty resets to all)
+    Reach {
+        name: String,
+        #[arg(long, default_value = "")]
+        agents: String,
+    },
 }
 
 pub async fn run_tool_cmd(
@@ -174,6 +186,24 @@ pub async fn run_tools_admin_cmd(
             }
             Ok(())
         }
+        ToolsAdminCommand::Enable { name } => {
+            post_tool_policy(&sock, &name, serde_json::json!({"enabled": true}), json).await
+        }
+        ToolsAdminCommand::Disable { name } => {
+            post_tool_policy(&sock, &name, serde_json::json!({"enabled": false}), json).await
+        }
+        ToolsAdminCommand::Risk { name, risk } => {
+            let risk = risk.trim().to_ascii_lowercase();
+            post_tool_policy(&sock, &name, serde_json::json!({"risk": risk}), json).await
+        }
+        ToolsAdminCommand::Reach { name, agents } => {
+            let list: Vec<String> = agents
+                .split(',')
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+                .collect();
+            post_tool_policy(&sock, &name, serde_json::json!({"reach": list}), json).await
+        }
         ToolsAdminCommand::Env { group, env } => {
             let payload = serde_json::to_string(&EnvSwitchRequest { env })
                 .map_err(|e| err("encode_failed", e.to_string(), "Retry command"))?;
@@ -194,6 +224,36 @@ pub async fn run_tools_admin_cmd(
             Ok(())
         }
     }
+}
+
+async fn post_tool_policy(
+    sock: &std::path::Path,
+    name: &str,
+    body: serde_json::Value,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    let (code, text) = uds_client::send_json(
+        sock,
+        "POST",
+        &format!("/v1/tools/{name}/policy"),
+        Some(body.to_string()),
+    )
+    .await
+    .map_err(offline)?;
+    ensure_ok(code, &text)?;
+    if json {
+        println!("{text}");
+    } else if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&text) {
+        if let Some(id) = parsed
+            .get("approval_id")
+            .and_then(serde_json::Value::as_str)
+        {
+            println!("pending approval: {id}");
+        } else {
+            println!("updated policy for {name}");
+        }
+    }
+    Ok(())
 }
 
 fn read_tool_args(

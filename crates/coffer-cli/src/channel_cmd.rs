@@ -27,6 +27,18 @@ pub enum ChannelCommand {
     },
     /// Remove a channel and its persisted state
     Rm { target: String },
+    /// Show the complete machine-local channel config and revision
+    Show { target: String },
+    /// Enable one channel
+    Enable { target: String },
+    /// Disable one channel (keeps config, pairing and history)
+    Disable { target: String },
+    /// Set one channel config field
+    Set {
+        target: String,
+        field: String,
+        value: String,
+    },
     /// Show channel status (all channels when TARGET is omitted)
     Status { target: Option<String> },
     /// Issue an 8-character pairing code
@@ -112,6 +124,7 @@ fn emit(body: &str, json: bool) {
     }
 }
 
+#[allow(clippy::cognitive_complexity)]
 pub async fn run_channel_cmd(
     action: ChannelCommand,
     paths: &CofferPaths,
@@ -156,6 +169,20 @@ pub async fn run_channel_cmd(
             }
             Ok(())
         }
+        ChannelCommand::Show { target } => {
+            crate::channel_config_cmd::cmd_show(paths, &target, text_output).await
+        }
+        ChannelCommand::Enable { target } => {
+            crate::channel_config_cmd::cmd_toggle(paths, &target, true, text_output).await
+        }
+        ChannelCommand::Disable { target } => {
+            crate::channel_config_cmd::cmd_toggle(paths, &target, false, text_output).await
+        }
+        ChannelCommand::Set {
+            target,
+            field,
+            value,
+        } => crate::channel_config_cmd::cmd_set(paths, &target, &field, &value, text_output).await,
         ChannelCommand::Status { target } => cmd_status(target, paths, text_output).await,
         ChannelCommand::Pair { target } => {
             let body = call(

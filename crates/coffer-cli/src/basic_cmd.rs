@@ -230,6 +230,7 @@ pub async fn cmd_daemon_e2e(_paths: &CofferPaths, _port: u16) -> Result<(), Agen
     ))
 }
 
+#[allow(clippy::cognitive_complexity)]
 pub async fn cmd_secret(
     action: SecretCommand,
     paths: &CofferPaths,
@@ -299,6 +300,86 @@ pub async fn cmd_secret(
                 println!("{body}");
             } else if let Ok(resp) = serde_json::from_str::<SecretMutateResponse>(&body) {
                 println!("removed {}", resp.uri);
+            }
+            Ok(())
+        }
+        SecretCommand::Show { name } => {
+            let (code, body) =
+                uds_client::send_json(&sock, "GET", &format!("/v1/secrets/{name}"), None)
+                    .await
+                    .map_err(crate::daemon_offline_err)?;
+            crate::ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body) {
+                let label = value
+                    .get("label")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&name);
+                println!(
+                    "{label}  uri={}  bindings={}",
+                    value
+                        .get("uri")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(""),
+                    value
+                        .get("bindings")
+                        .and_then(serde_json::Value::as_array)
+                        .map(Vec::len)
+                        .unwrap_or(0)
+                );
+            }
+            Ok(())
+        }
+        SecretCommand::Bindings { name } => {
+            let (code, body) =
+                uds_client::send_json(&sock, "GET", &format!("/v1/secrets/{name}"), None)
+                    .await
+                    .map_err(crate::daemon_offline_err)?;
+            crate::ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body) {
+                for binding in value
+                    .get("bindings")
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    println!(
+                        "{}  {}  {}",
+                        binding
+                            .get("id")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
+                        binding
+                            .get("kind")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
+                        binding
+                            .get("target")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("")
+                    );
+                }
+            }
+            Ok(())
+        }
+        SecretCommand::Revoke { name, binding_id } => {
+            let (code, body) = uds_client::send_json(
+                &sock,
+                "DELETE",
+                &format!("/v1/secrets/{name}/bindings/{binding_id}"),
+                None,
+            )
+            .await
+            .map_err(crate::daemon_offline_err)?;
+            crate::ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else {
+                println!("revoked binding {binding_id} for secret://{name}");
             }
             Ok(())
         }
