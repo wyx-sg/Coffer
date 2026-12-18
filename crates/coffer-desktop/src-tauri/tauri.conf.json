@@ -64,5 +64,6 @@
       "pubkey": "",
       "requireSignedVersion": true
     }
-  }
+  },
+  "mainBinaryName": "Coffer"
 }

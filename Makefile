@@ -33,6 +33,7 @@ verify-desktop:
 	npm --prefix crates/coffer-desktop/ui run build
 	cargo clippy -p coffer-desktop --all-targets -- -D warnings
 	cargo test -p coffer-desktop
+	cargo build -p coffer-desktop
 
 verify-e2e:
 	cargo build -p coffer-daemon -p coffer-cli --features e2e

@@ -11,7 +11,7 @@ name = "coffer_desktop"
 path = "src/lib.rs"
 
 [[bin]]
-name = "Coffer"
+name = "coffer-desktop"
 path = "src/main.rs"
 
 [build-dependencies]
