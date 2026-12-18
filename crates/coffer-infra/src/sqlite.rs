@@ -104,6 +104,7 @@ pub(crate) enum DbCommand {
         reply: oneshot::Sender<Result<(), DbError>>,
     },
     UsageSummary {
+        since: Option<i64>,
         reply: oneshot::Sender<Result<UsageSummary, DbError>>,
     },
     UsageByTask {
@@ -293,8 +294,9 @@ impl RunsDb {
         self.send_nowait(|reply| DbCommand::RecordUsage { record, reply })
     }
 
-    pub async fn usage_summary(&self) -> Result<UsageSummary, DbError> {
-        self.send(|reply| DbCommand::UsageSummary { reply }).await
+    pub async fn usage_summary(&self, since: Option<i64>) -> Result<UsageSummary, DbError> {
+        self.send(|reply| DbCommand::UsageSummary { since, reply })
+            .await
     }
 
     pub async fn usage_by_task(
@@ -355,8 +357,11 @@ pub(crate) fn writer_query_audit(
     query_audit(conn, limit, trace_id, since)
 }
 
-pub(crate) fn writer_query_usage(conn: &Connection) -> Result<UsageSummary, DbError> {
-    query_usage(conn)
+pub(crate) fn writer_query_usage(
+    conn: &Connection,
+    since: Option<i64>,
+) -> Result<UsageSummary, DbError> {
+    query_usage(conn, since)
 }
 
 pub(crate) fn writer_query_usage_by_task(

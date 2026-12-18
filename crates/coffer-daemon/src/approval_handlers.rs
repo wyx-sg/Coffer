@@ -268,6 +268,20 @@ pub async fn handle_resolve_approval(
             if req.approved && row.kind == ApprovalKind::SecretDestinationBinding.as_str() {
                 crate::proxy_runtime::refresh_proxy_config(&state);
             }
+            if req.approved && row.kind == ApprovalKind::PolicyDowngrade.as_str() {
+                let requested = match row.env.as_str() {
+                    "read" => Some(coffer_domain::RiskLevel::Read),
+                    "write" => Some(coffer_domain::RiskLevel::Write),
+                    "destructive" => Some(coffer_domain::RiskLevel::Destructive),
+                    _ => None,
+                };
+                if let Some(risk) = requested
+                    && let Ok(mut doc) = state.policy.load()
+                {
+                    doc.overrides.insert(row.tool.clone(), risk);
+                    let _ = state.policy.save(&doc);
+                }
+            }
             let detail = ApprovalService::to_detail(&row);
             Json(ResolveApprovalResponse {
                 id: row.id,

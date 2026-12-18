@@ -1,6 +1,6 @@
 //! Tamper-evident per-operation risk policy and parameter-bound approval digests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,6 +16,9 @@ pub struct PolicyDocument {
     /// Anti-rug-pull baseline: first observed (or human-confirmed) risk per MCP tool.
     #[serde(default)]
     pub observed_risk: BTreeMap<String, RiskLevel>,
+    /// Per-tool enabled switches (disabled tools are hidden from search and refused at call time).
+    #[serde(default)]
+    pub disabled_tools: BTreeSet<String>,
 }
 
 /// Return the stricter of two risk levels (Destructive > Write > Read).

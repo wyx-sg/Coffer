@@ -32,7 +32,7 @@ async fn single_writer_records_audit_usage_and_sessions() {
         trace_id: "trace-test".to_owned(),
     })
     .unwrap();
-    let summary = db.usage_summary().await.unwrap();
+    let summary = db.usage_summary(None).await.unwrap();
     assert_eq!(summary.requests, 1);
     assert!((summary.cache_hit_ratio_pct - 80.0).abs() < 0.01);
 

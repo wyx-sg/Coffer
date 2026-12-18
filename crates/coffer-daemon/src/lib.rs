@@ -6,6 +6,7 @@ mod approval_service;
 mod approvals;
 mod channel_handlers;
 mod channels;
+mod core_handlers;
 mod kb_routes;
 mod mcp_invocation;
 mod mcp_providers;
@@ -25,6 +26,7 @@ mod tool_catalog_handlers;
 mod tool_errors;
 mod tool_exec;
 mod tool_exec_mcp;
+mod tool_policy_handlers;
 mod tools;
 mod tools_builtins;
 mod trace_layer;
@@ -394,7 +396,4 @@ where
     serve_tcp_inner(paths, master_ikm, listener, shutdown).await
 }
 
-mod core_handlers;
-pub(crate) use core_handlers::{
-    api_error, handle_delete_secret, handle_list_secrets, handle_set_secret, handle_status,
-};
+pub(crate) use core_handlers::*;

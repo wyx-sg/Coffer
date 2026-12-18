@@ -48,6 +48,17 @@ pub async fn handle_call_tool(
             "Run `coffer tool search <query>` to find available tools",
         );
     };
+    if let Ok(policy) = state.policy.load()
+        && policy.disabled_tools.contains(&tool.uid)
+    {
+        return tool_error(
+            StatusCode::FORBIDDEN,
+            "tool_disabled",
+            format!("tool '{}' is disabled in Coffer", tool.uid),
+            RequestState::NotSent,
+            "Enable the tool in Coffer Tools before calling it",
+        );
+    }
     if !matches!(tool.source, ToolSource::Http)
         && let Err(message) = validate_required_args(&tool, &req.args)
     {

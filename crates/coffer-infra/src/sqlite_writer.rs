@@ -41,8 +41,8 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
         DbCommand::RecordUsage { record, reply } => {
             let _ = reply.send(insert_usage(conn, &record));
         }
-        DbCommand::UsageSummary { reply } => {
-            let _ = reply.send(writer_query_usage(conn));
+        DbCommand::UsageSummary { since, reply } => {
+            let _ = reply.send(writer_query_usage(conn, since));
         }
         DbCommand::UsageByTask {
             since,

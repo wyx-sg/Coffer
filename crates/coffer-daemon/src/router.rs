@@ -113,6 +113,18 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         )
         .route("/v1/tools/call", post(crate::tool_exec::handle_call_tool))
         .route(
+            "/v1/tools/policy",
+            get(crate::tool_policy_handlers::handle_get_tool_policy),
+        )
+        .route(
+            "/v1/tools/{name}/policy",
+            post(crate::tool_policy_handlers::handle_update_tool_policy),
+        )
+        .route(
+            "/v1/tools/{name}/risk",
+            post(crate::tool_policy_handlers::handle_update_tool_policy),
+        )
+        .route(
             "/v1/tools/{group}/env",
             post(crate::tools::handle_switch_env),
         )

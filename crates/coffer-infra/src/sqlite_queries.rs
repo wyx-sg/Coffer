@@ -35,7 +35,7 @@ pub(crate) fn query_audit(
     rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
-pub(crate) fn query_usage(conn: &Connection) -> Result<UsageSummary, DbError> {
+pub(crate) fn query_usage(conn: &Connection, since: Option<i64>) -> Result<UsageSummary, DbError> {
     conn.query_row(
         "SELECT COUNT(*),
                 COALESCE(SUM(input_tokens), 0),
@@ -43,8 +43,9 @@ pub(crate) fn query_usage(conn: &Connection) -> Result<UsageSummary, DbError> {
                 COALESCE(SUM(cache_read_tokens), 0),
                 COALESCE(SUM(cache_write_tokens), 0),
                 COALESCE(AVG(latency_ms), 0.0)
-         FROM proxy_usage",
-        [],
+         FROM proxy_usage
+         WHERE (?1 IS NULL OR ts >= ?1)",
+        [since],
         |row| {
             let requests: i64 = row.get(0)?;
             let input_tokens: i64 = row.get(1)?;

@@ -243,6 +243,7 @@ pub struct UsageQuery {
     pub task_id: Option<String>,
     pub task: Option<String>,
     pub since: Option<String>,
+    pub window: Option<String>,
 }
 
 pub async fn handle_usage_query(
@@ -254,7 +255,32 @@ pub async fn handle_usage_query(
         .as_deref()
         .is_some_and(|v| matches!(v, "true" | "1" | "yes"));
     if !by_task {
-        return match state.db.usage_summary().await {
+        let since = match q.window.as_deref() {
+            Some("today") => {
+                let now = now_epoch();
+                Some(now - now.rem_euclid(86_400))
+            }
+            Some(other) if !other.trim().is_empty() => {
+                return api_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_window",
+                    format!("unknown usage window: {other}"),
+                    "Use `window=today` or omit it",
+                );
+            }
+            _ => match resolve_since(q.since.as_deref()) {
+                Ok(v) => v,
+                Err(err) => {
+                    return api_error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_since",
+                        err,
+                        "Use a relative window like `24h` or RFC3339",
+                    );
+                }
+            },
+        };
+        return match state.db.usage_summary(since).await {
             Ok(summary) => Json(summary).into_response(),
             Err(err) => api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,

@@ -247,10 +247,21 @@ pub async fn handle_search_tools(
 ) -> Response {
     let limit = req.limit.unwrap_or(3).clamp(1, 20);
     let servers = load_mcp_servers(&state.paths.vault_dir()).unwrap_or_default();
+    let disabled = state
+        .policy
+        .load()
+        .map(|doc| doc.disabled_tools)
+        .unwrap_or_default();
     let fast_hits = if servers.is_empty() {
-        cached_http_catalog(&state)
-            .ok()
-            .map(|entry| entry.search(&req.query, limit, req.brief))
+        cached_http_catalog(&state).ok().map(|entry| {
+            let visible: Vec<UnifiedTool> = entry
+                .tools()
+                .iter()
+                .filter(|tool| !disabled.contains(&tool.uid))
+                .cloned()
+                .collect();
+            search_unified(&visible, &req.query, limit, req.brief)
+        })
     } else {
         None
     };
@@ -258,7 +269,18 @@ pub async fn handle_search_tools(
         Ok(hits)
     } else {
         match build_catalog(&state).await {
-            Ok(catalog) => Ok(search_unified(&catalog, &req.query, limit, req.brief)),
+            Ok(catalog) => {
+                let disabled = state
+                    .policy
+                    .load()
+                    .map(|doc| doc.disabled_tools)
+                    .unwrap_or_default();
+                let visible: Vec<UnifiedTool> = catalog
+                    .into_iter()
+                    .filter(|tool| !disabled.contains(&tool.uid))
+                    .collect();
+                Ok(search_unified(&visible, &req.query, limit, req.brief))
+            }
             Err(err) => Err(err),
         }
     };
