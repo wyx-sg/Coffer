@@ -60,6 +60,6 @@ description = "Mutate"
         let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed["risk"], expected_risk);
     }
-    state.shutdown();
+    state.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
