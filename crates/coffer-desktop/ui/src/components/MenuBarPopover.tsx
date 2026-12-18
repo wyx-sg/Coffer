@@ -48,7 +48,7 @@ export function ApprovalInbox({
 
   if (approvals.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-muted">
+      <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-raised px-3 py-2.5 text-[11.5px] text-text-muted">
         <ShieldCheck className="size-4 text-success" />
         {tr("No pending approvals.")}
       </div>
@@ -59,21 +59,21 @@ export function ApprovalInbox({
       {approvals.slice(0, compact ? 3 : 6).map((item) => (
         <div
           key={item.id}
-          className="rounded-xl border border-border bg-surface-raised p-3 shadow-lifted"
+          className="panel p-3"
         >
           <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
-              <Fingerprint className="size-4" />
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
+              <Fingerprint className="size-3.5" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mono-wrap text-xs font-bold text-text">{item.tool}</span>
+                <span className="mono-wrap text-[12px] font-label text-text">{item.tool}</span>
                 {item.env ? <StatusPill tone="pending" label={item.env.toUpperCase()} /> : null}
               </div>
-              <div className="mono-wrap mt-1 text-xs leading-[1.45] text-text-muted">
+              <div className="mono-wrap mt-1 text-[11.5px] leading-[1.45] text-text-muted">
                 {item.summary}
               </div>
-              <div className="mono-wrap mt-1 text-2xs text-text-subtle">
+              <div className="mono-wrap mt-1 text-[10.5px] text-text-subtle">
                 {item.kind} · {item.target_digest.slice(0, 16)}…
               </div>
             </div>
@@ -183,10 +183,10 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-surface-raised p-3">
-        <div className="flex items-center justify-between text-xs">
+      <div className="panel p-3">
+        <div className="flex items-center justify-between text-[11.5px]">
           <span className="text-text-muted">{tr("Today Proxy")}</span>
-          <span className="font-mono font-label">
+          <span className="font-mono text-[11px] font-label">
             {tr("{count} tok", { count: formatNumber(totalTokens) })} ·{" "}
             <span className="text-success">{tr("{pct}% cache", { pct: cachePct.toFixed(0) })}</span>
           </span>
@@ -197,33 +197,32 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
             style={{ width: `${Math.max(cachePct, totalTokens > 0 ? 5 : 0)}%` }}
           />
         </div>
+        {syncStatus ? (
+          <div className="mt-2.5 flex items-center justify-between border-t border-border-subtle pt-2.5 text-[11.5px]">
+            <span className="flex items-center gap-2 text-text-muted">
+              {tr("Sync")}
+              {syncStatus.needs_you.length > 0 ? (
+                <span className="text-warning">
+                  {tr("{count} need you", { count: syncStatus.needs_you.length })}
+                </span>
+              ) : null}
+            </span>
+            <span className="flex items-center gap-2">
+              {syncStatus.last_synced_at ? (
+                <span className="text-[10.5px] text-text-subtle">{formatRelative(syncStatus.last_synced_at)}</span>
+              ) : null}
+              <StatusPill
+                tone={syncStatus.configured ? syncStateTone(syncStatus.state) : "off"}
+                label={syncStatus.configured ? syncStateLabel(syncStatus.state) : tr("Not set up")}
+              />
+            </span>
+          </div>
+        ) : null}
       </div>
-
-      {syncStatus ? (
-        <div className="flex items-center justify-between rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs">
-          <span className="flex items-center gap-2 text-text-muted">
-            {tr("Sync")}
-            {syncStatus.needs_you.length > 0 ? (
-              <span className="text-warning">
-                {tr("{count} need you", { count: syncStatus.needs_you.length })}
-              </span>
-            ) : null}
-          </span>
-          <span className="flex items-center gap-2">
-            {syncStatus.last_synced_at ? (
-              <span className="text-2xs text-text-subtle">{formatRelative(syncStatus.last_synced_at)}</span>
-            ) : null}
-            <StatusPill
-              tone={syncStatus.configured ? syncStateTone(syncStatus.state) : "off"}
-              label={syncStatus.configured ? syncStateLabel(syncStatus.state) : tr("Not set up")}
-            />
-          </span>
-        </div>
-      ) : null}
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+          <span className="text-[11.5px] font-label text-text-muted">
             {tr("Approval Inbox ({count})", { count: approvals.length })}
           </span>
           {approvals.length > 0 ? <StatusPill tone="pending" label={tr("Touch ID required")} /> : null}
@@ -233,19 +232,19 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
 
       {sessions.length > 0 ? (
         <div>
-          <div className="mb-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+          <div className="mb-2 text-[11.5px] font-label text-text-muted">
             {tr("Recent conversations")}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="list-panel">
             {sessions.map((session) => (
               <div
                 key={session.id}
-                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-2.5 py-2"
+                className="list-row flex items-center gap-2 border-b border-border-subtle px-2.5 py-2 last:border-0"
               >
                 <AgentBrandIcon agentId={session.agent} theme={resolvedTheme} size={16} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-medium">{session.title || session.native_session_id}</div>
-                  <div className="truncate text-2xs text-text-subtle">
+                  <div className="truncate text-[12px] font-medium">{session.title || session.native_session_id}</div>
+                  <div className="truncate text-[10.5px] text-text-subtle">
                     {session.place?.channel_name ?? session.source}
                   </div>
                 </div>

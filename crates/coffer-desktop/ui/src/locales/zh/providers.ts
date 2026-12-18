@@ -90,4 +90,9 @@ export const zhProviders: Record<string, string> = {
   "pending approval": "等待审批",
   "Paused": "已暂停",
   "Not checked": "未检查",
+  "Requests": "请求数",
+  "Tokens": "Token 数",
+  "Cache": "缓存命中",
+  "Route requests through this provider.": "通过此提供商路由请求。",
+  "Status": "状态",
 };

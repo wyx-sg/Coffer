@@ -25,11 +25,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import {
   ConfirmDialog,
-  DetailSection,
+  DangerZone,
   ErrorCallout,
   FormRow,
+  InfoGrid,
   PageHeader,
+  Panel,
   PathLine,
+  SectionCard,
+  SettingRow,
   StatusPill,
 } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useHashLocation } from "@/lib/hooks";
@@ -54,45 +58,39 @@ export function SettingsPage({ section }: { section?: string }) {
         title={tr("Settings")}
         subtitle={tr("Appearance, security, backup, local service and about Coffer.")}
       />
-      <div className="flex gap-6">
-        <nav className="w-[150px] shrink-0" aria-label={tr("Settings sections")}>
-          <div className="flex flex-col gap-0.5">
-            {SECTIONS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(`/settings/${item.id}`)}
-                className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors ${
-                  active === item.id
-                    ? "bg-surface-selected font-label text-text"
-                    : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
-                }`}
-              >
-                <item.icon className="size-3.5" />
-                {tr(item.label)}
-              </button>
-            ))}
-          </div>
-        </nav>
-        <div className="min-w-0 flex-1">
-          {active === "general" ? <GeneralSettings /> : null}
-          {active === "security" ? <SecuritySettings /> : null}
-          {active === "backup" ? <BackupSettings /> : null}
-          {active === "service" ? <ServiceSettings /> : null}
-          {active === "about" ? <AboutSettings /> : null}
-        </div>
+      <nav
+        className="mb-4 inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-border-subtle bg-surface-sunken/80 p-1"
+        aria-label={tr("Settings sections")}
+      >
+        {SECTIONS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => navigate(`/settings/${item.id}`)}
+            className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-left text-[12.5px] transition-[background-color,color,box-shadow,transform] duration-base ease-out active:scale-[0.98] ${
+              active === item.id
+                ? "bg-surface-raised font-label text-text shadow-lifted"
+                : "font-book text-text-muted hover:bg-surface-hover/70 hover:text-text"
+            }`}
+          >
+            <item.icon className={`size-3.5 ${active === item.id ? "text-accent" : ""}`} />
+            {tr(item.label)}
+          </button>
+        ))}
+      </nav>
+      <div className="min-w-0">
+        {active === "general" ? <GeneralSettings /> : null}
+        {active === "security" ? <SecuritySettings /> : null}
+        {active === "backup" ? <BackupSettings /> : null}
+        {active === "service" ? <ServiceSettings /> : null}
+        {active === "about" ? <AboutSettings /> : null}
       </div>
     </div>
   );
 }
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mb-4 rounded-xl border border-border bg-surface-raised p-4">
-      <div className="mb-3 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{title}</div>
-      <div className="grid gap-3">{children}</div>
-    </section>
-  );
+  return <SectionCard title={title}>{children}</SectionCard>;
 }
 
 function GeneralSettings() {
@@ -136,59 +134,61 @@ function GeneralSettings() {
   return (
     <div>
       <Card title={tr("Appearance")}>
-        <div className="flex items-center justify-between gap-4">
-          <div><div className="text-xs font-label">{tr("Theme")}</div><div className="text-2xs text-text-muted">{tr("System follows macOS appearance.")}</div></div>
-          <Segmented
-            label={tr("Theme")}
-            value={theme}
-            options={[{ value: "system", label: tr("System") }, { value: "light", label: tr("Light") }, { value: "dark", label: tr("Dark") }]}
-            onChange={(value) => setTheme(value as ThemePreference)}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <div><div className="text-xs font-label">{tr("Language")}</div><div className="text-2xs text-text-muted">{tr("English and 简体中文.")}</div></div>
-          <Segmented
-            label={tr("Language")}
-            value={language}
-            options={[{ value: "en", label: "English" }, { value: "zh", label: "简体中文" }]}
-            onChange={(value) => setLanguage(value as Language)}
-          />
+        <div className="grid gap-0 divide-y divide-border-subtle">
+          <SettingRow title={tr("Theme")} hint={tr("System follows macOS appearance.")} className="pb-3">
+            <Segmented
+              label={tr("Theme")}
+              value={theme}
+              options={[{ value: "system", label: tr("System") }, { value: "light", label: tr("Light") }, { value: "dark", label: tr("Dark") }]}
+              onChange={(value) => setTheme(value as ThemePreference)}
+            />
+          </SettingRow>
+          <SettingRow title={tr("Language")} hint={tr("English and 简体中文.")} className="pt-3">
+            <Segmented
+              label={tr("Language")}
+              value={language}
+              options={[{ value: "en", label: "English" }, { value: "zh", label: "简体中文" }]}
+              onChange={(value) => setLanguage(value as Language)}
+            />
+          </SettingRow>
         </div>
       </Card>
       <Card title={tr("Open with")}>
-        <FormRow label={tr("Editor")}>
-          <Select value={editor} onValueChange={(value) => void savePreferences({ editor: value })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {["system", "VS Code", "Cursor", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? tr("System default") : item}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </FormRow>
-        <FormRow label={tr("Terminal")} hint={tr("Used by Resume in terminal.")}>
-          <Select value={terminal} onValueChange={(value) => void savePreferences({ terminal: value })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {["Terminal", "iTerm2", "Ghostty", "Warp", "WezTerm", "kitty"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </FormRow>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FormRow label={tr("Editor")}>
+            <Select value={editor} onValueChange={(value) => void savePreferences({ editor: value })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {["system", "VS Code", "Cursor", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? tr("System default") : item}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </FormRow>
+          <FormRow label={tr("Terminal")} hint={tr("Used by Resume in terminal.")}>
+            <Select value={terminal} onValueChange={(value) => void savePreferences({ terminal: value })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {["Terminal", "iTerm2", "Ghostty", "Warp", "WezTerm", "kitty"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </FormRow>
+        </div>
       </Card>
       <Card title={tr("Notifications")}>
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <div><div className="font-label">{tr("Approvals")}</div><div className="text-2xs text-text-muted">{tr("Always on — required for Touch ID approval prompts.")}</div></div>
-          <StatusPill tone="pending" label={tr("Always on")} />
+        <div className="grid gap-0 divide-y divide-border-subtle">
+          <SettingRow title={tr("Approvals")} hint={tr("Always on — required for Touch ID approval prompts.")} className="pb-3">
+            <StatusPill tone="pending" label={tr("Always on")} />
+          </SettingRow>
+          {[
+            { label: tr("Channel disconnects"), value: notifyChannels, set: setNotifyChannels, key: "coffer.notify.channels" },
+            { label: tr("Daemon stopped"), value: notifyDaemon, set: setNotifyDaemon, key: "coffer.notify.daemon" },
+            { label: tr("External alerts"), value: notifyExternal, set: setNotifyExternal, key: "coffer.notify.external" },
+          ].map((item) => (
+            <SettingRow key={item.key} title={item.label} className="py-3">
+              <Switch checked={item.value} onCheckedChange={(checked) => { item.set(checked); persist(item.key, checked ? "1" : "0"); }} />
+            </SettingRow>
+          ))}
         </div>
-        {[
-          { label: tr("Channel disconnects"), value: notifyChannels, set: setNotifyChannels, key: "coffer.notify.channels" },
-          { label: tr("Daemon stopped"), value: notifyDaemon, set: setNotifyDaemon, key: "coffer.notify.daemon" },
-          { label: tr("External alerts"), value: notifyExternal, set: setNotifyExternal, key: "coffer.notify.external" },
-        ].map((item) => (
-          <div key={item.key} className="flex items-center justify-between gap-3 text-xs">
-            <span>{item.label}</span>
-            <Switch checked={item.value} onCheckedChange={(checked) => { item.set(checked); persist(item.key, checked ? "1" : "0"); }} />
-          </div>
-        ))}
-        <div className="text-2xs text-text-muted">{tr("Settings · macOS notification permissions are managed by the system.")}</div>
+        <div className="text-[11.5px] leading-[16px] text-text-muted">{tr("Settings · macOS notification permissions are managed by the system.")}</div>
       </Card>
     </div>
   );
@@ -282,27 +282,26 @@ function SecuritySettings() {
         </div>
       </Card>
       <Card title={tr("Master key")}>
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div>
-            <div className="text-2xs text-text-subtle">{tr("Fingerprint")}</div>
-            <div className="font-mono text-sm font-label">{fingerprint.data?.fingerprint ?? "—"}</div>
+        <Panel className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
+          <div className="min-w-0">
+            <div className="text-[11px] text-text-subtle">{tr("Fingerprint")}</div>
+            <div className="mt-0.5 truncate font-mono text-[13px] font-label">{fingerprint.data?.fingerprint ?? "—"}</div>
           </div>
           <Button size="sm" variant="outline" onClick={() => void copyText(fingerprint.data?.fingerprint ?? "").then((ok) => toast.success(ok ? tr("Fingerprint copied") : tr("Copy failed")))}><Copy /> {tr("Copy")}</Button>
-        </div>
+        </Panel>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}><Download /> {tr("Export backup… (.cfk)")}</Button>
           <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><Upload /> {tr("Import backup…")}</Button>
         </div>
-        <div className="text-2xs text-text-muted">{tr("Exports are bound to the 12-hex fingerprint and protected by an Argon2id-derived passphrase. Store the file and passphrase separately.")}</div>
+        <div className="text-[11.5px] leading-[16px] text-text-muted">{tr("Exports are bound to the 12-hex fingerprint and protected by an Argon2id-derived passphrase. Store the file and passphrase separately.")}</div>
       </Card>
       <Card title={tr("Local process access")}>
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <div>
-            <div className="font-label">{tr("{count} secret(s) readable by any local process via `coffer run`", { count: localProcess.length })}</div>
-            <div className="text-2xs text-text-muted">{tr("Approving a local_process binding lets any process on this Mac resolve that secret with `coffer run`.")}</div>
-          </div>
+        <SettingRow
+          title={tr("{count} secret(s) readable by any local process via `coffer run`", { count: localProcess.length })}
+          hint={tr("Approving a local_process binding lets any process on this Mac resolve that secret with `coffer run`.")}
+        >
           <Button size="sm" variant="outline" onClick={() => navigate("/secrets")}>{tr("Open Secrets")}</Button>
-        </div>
+        </SettingRow>
       </Card>
 
       <ConfirmDialog
@@ -380,11 +379,20 @@ function BackupSettings() {
         </div>
       </Card>
       <Card title={tr("Local database")}>
-        <div className="grid gap-2 text-xs sm:grid-cols-3">
-          <div><div className="text-2xs text-text-subtle">runs.db</div><div>{formatBytes(db.data?.size_bytes ?? 0)}</div></div>
-          <div><div className="text-2xs text-text-subtle">{tr("Schema")}</div><div>v{db.data?.schema_version ?? "—"} / v{db.data?.supported_version ?? "—"}</div></div>
-          <div><div className="text-2xs text-text-subtle">{tr("Backups")}</div><div>{tr("{count} kept · latest {when}", { count: db.data?.backups?.length ?? 0, when: formatEpoch(db.data?.backups?.[0]?.created_at) })}</div></div>
-        </div>
+        <InfoGrid
+          items={[
+            { label: "runs.db", value: formatBytes(db.data?.size_bytes ?? 0) },
+            { label: tr("Schema"), value: `v${db.data?.schema_version ?? "—"} / v${db.data?.supported_version ?? "—"}` },
+            {
+              label: tr("Backups"),
+              value: tr("{count} kept · latest {when}", {
+                count: db.data?.backups?.length ?? 0,
+                when: formatEpoch(db.data?.backups?.[0]?.created_at),
+              }),
+              wide: true,
+            },
+          ]}
+        />
         <Button
           size="sm"
           variant="outline"
@@ -436,28 +444,28 @@ function ServiceSettings() {
         </div>
       </Card>
       <Card title={tr("Start at login")}>
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <div>
-            <div className="font-label">{service.data?.label ?? "LaunchAgent"}</div>
-            <div className="text-text-muted">
+        <SettingRow
+          title={service.data?.label ?? "LaunchAgent"}
+          hint={
+            <>
               {tr("Installed: {installed} · Loaded: {loaded}", {
                 installed: service.data?.installed ? tr("Yes") : tr("No"),
                 loaded: service.data?.loaded ? tr("Yes") : tr("No"),
               })}
-            </div>
-            <div className="mono-wrap text-2xs text-text-subtle">{service.data?.plist_path}</div>
-          </div>
+              <span className="mono-wrap mt-1 block text-[11px] text-text-subtle">{service.data?.plist_path}</span>
+            </>
+          }
+        >
           <Switch checked={service.data?.installed ?? false} disabled={busy} onCheckedChange={(checked) => void toggleLogin(checked)} />
-        </div>
+        </SettingRow>
       </Card>
       <Card title={tr("Proxy")}>
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <div>
-            <div className="font-label">{status.data?.proxy?.bound_addr ?? "127.0.0.1"}</div>
-            <div className="text-text-muted">{tr("Managed proxy routes provider keys without exposing them to agents.")}</div>
-          </div>
+        <SettingRow
+          title={<span className="font-mono text-[12px]">{status.data?.proxy?.bound_addr ?? "127.0.0.1"}</span>}
+          hint={tr("Managed proxy routes provider keys without exposing them to agents.")}
+        >
           <Button size="sm" variant="outline" onClick={() => navigate("/providers")}>{tr("Providers")}</Button>
-        </div>
+        </SettingRow>
       </Card>
       <Card title={tr("Logs")}>
         <div className="flex flex-wrap gap-2">
@@ -560,12 +568,11 @@ function AboutSettings() {
           </div>
         </div>
       </Card>
-      <Card title={tr("Danger zone")}>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
-          <div className="text-xs text-text-muted">{tr("Remove LaunchAgent, host links/entries and machine residue; vault is preserved unless explicitly purged.")}</div>
-          <Button size="sm" variant="danger" onClick={() => { setUninstallReport(null); setUninstallOpen(true); }}><Trash2 /> {tr("Uninstall Coffer…")}</Button>
-        </div>
-      </Card>
+      <DangerZone
+        title={tr("Danger zone")}
+        description={tr("Remove LaunchAgent, host links/entries and machine residue; vault is preserved unless explicitly purged.")}
+        action={<Button size="sm" variant="danger" onClick={() => { setUninstallReport(null); setUninstallOpen(true); }}><Trash2 /> {tr("Uninstall Coffer…")}</Button>}
+      />
 
       <ConfirmDialog
         open={updateConfirmOpen}

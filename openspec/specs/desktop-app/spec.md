@@ -12,7 +12,7 @@ The main window SHALL present seven object sidebar items (`Agents`, `Tools`, `Sk
 Product configuration (Agents, Tools, Skills, Secrets, Providers, Channels, Settings) SHALL be fully operable in the UI with CLI parity; content/declarative files stay in external editors without embedded `<textarea>`/Markdown editors or form builders. MCP Prompts/Resources and per-tool enable, risk and agent reach SHALL be supported.
 
 ### Requirement: Unified cards, search and navigation
-Every card page SHALL use fixed-height 152px `EntityCard` grids (2 columns wide, 1 narrow), unified pills, page search (`?q=`), empty/error states, and external-editor handoff. Agents list five hosts with Skills/MCP/channel-only Sessions; Channels merge sessions; Knowledge opens docs in the external editor with Documents/Sources/Problems and Undo-able trash.
+Card pages SHALL use compact auto-height `EntityCard` grids, unified status pills and toggle switches, page-toolbar search (`?q=`), empty/error states, and external-editor handoff. Agents list five hosts with Skills/MCP/channel Sessions and open directly without an `Open` button; Channels merge sessions; Knowledge opens docs externally with Documents/Sources/Problems and Undo trash.
 
 ### Requirement: UDS-only IPC with zero production TCP surface
 `Coffer.app` SHALL proxy all WebView API requests to the local daemon exclusively over Unix Domain Socket through Tauri IPC, exposing zero TCP control-plane ports in release builds. Sensitive approval resolve, secret reveal and key export/import routes SHALL use dedicated presence-gated Tauri commands.

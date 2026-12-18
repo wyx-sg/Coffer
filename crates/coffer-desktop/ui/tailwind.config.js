@@ -34,6 +34,7 @@ export default {
         border: {
           DEFAULT: role("border"),
           subtle: role("border-subtle"),
+          strong: role("border-strong"),
         },
         text: {
           DEFAULT: role("text"),
@@ -42,6 +43,8 @@ export default {
         },
         accent: {
           DEFAULT: role("accent"),
+          hover: role("accent-hover"),
+          active: role("accent-active"),
           foreground: role("on-accent"),
           soft: role("accent-soft"),
           text: role("accent-text"),
@@ -64,6 +67,7 @@ export default {
         "on-status": role("on-status"),
         chip: role("chip"),
         "control-off": role("control-off"),
+        "control-off-hover": role("control-off-hover"),
         knob: role("knob"),
         code: role("code"),
         "focus-ring": role("focus-ring"),
@@ -122,12 +126,15 @@ export default {
         heavy: "700", // count badges, display
       },
       fontFamily: {
-        sans: ['"Figtree"', "system-ui", "-apple-system", "sans-serif"],
+        sans: ['"Figtree"', '"PingFang SC"', "system-ui", "-apple-system", "sans-serif"],
         mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {
         overlay: "var(--shadow-overlay)",
         lifted: "var(--shadow-lifted)",
+        control: "var(--shadow-control)",
+        card: "var(--shadow-card)",
+        "card-hover": "var(--shadow-card-hover)",
         knob: "var(--shadow-knob)",
         focus: "var(--shadow-focus)",
       },
@@ -158,9 +165,11 @@ export default {
         slow: "240ms",
       },
       transitionTimingFunction: {
-        out: "cubic-bezier(0.2, 0, 0, 1)",
+        out: "cubic-bezier(0.16, 1, 0.3, 1)",
         in: "cubic-bezier(0.4, 0, 1, 1)",
         standard: "cubic-bezier(0.4, 0, 0.2, 1)",
+        spring: "cubic-bezier(0.34, 1.4, 0.64, 1)",
+        swift: "cubic-bezier(0.22, 1, 0.36, 1)",
       },
       opacity: {
         disabled: "0.45",

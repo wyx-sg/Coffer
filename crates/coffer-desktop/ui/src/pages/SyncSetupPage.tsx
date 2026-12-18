@@ -193,37 +193,38 @@ export function SyncSetupPage() {
               })
         }
         onBack={() => navigate("/sync")}
+        subtitleMono={false}
       />
       <ErrorCallout error={error} onRetry={step === "remote" ? () => void checkRemote() : undefined} />
 
       {step === "choose" ? (
         <>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
-                  <CloudUpload className="size-4" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="panel flex flex-col p-4 transition-[border-color,box-shadow,transform] duration-base ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="icon-tile size-9">
+                  <CloudUpload className="size-4 text-accent" />
                 </span>
-                <span className="text-sm font-label">{tr("Start syncing from this Mac")}</span>
+                <span className="text-[13px] font-label">{tr("Start syncing from this Mac")}</span>
               </div>
-              <p className="text-xs text-text-muted">
+              <p className="flex-1 text-[12px] leading-[17px] text-text-muted">
                 {tr("Use an empty private repository. This Mac's vault becomes the first copy.")}
               </p>
-              <Button size="sm" className="mt-3" onClick={() => chooseIntent("start")}>
+              <Button size="sm" className="mt-4 w-fit" onClick={() => chooseIntent("start")}>
                 {tr("Start…")}
               </Button>
             </div>
-            <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
-                  <CloudDownload className="size-4" />
+            <div className="panel flex flex-col p-4 transition-[border-color,box-shadow,transform] duration-base ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="icon-tile size-9">
+                  <CloudDownload className="size-4 text-accent" />
                 </span>
-                <span className="text-sm font-label">{tr("Join a vault you already sync")}</span>
+                <span className="text-[13px] font-label">{tr("Join a vault you already sync")}</span>
               </div>
-              <p className="text-xs text-text-muted">
+              <p className="flex-1 text-[12px] leading-[17px] text-text-muted">
                 {tr("Bring this Mac in sync with your other Macs. Nothing here is lost; a backup is saved first.")}
               </p>
-              <Button size="sm" variant="outline" className="mt-3" onClick={() => chooseIntent("join")}>
+              <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={() => chooseIntent("join")}>
                 {tr("Join…")}
               </Button>
             </div>
@@ -234,7 +235,7 @@ export function SyncSetupPage() {
 
       {step === "remote" ? (
         <div className="grid gap-4">
-          <div className="rounded-xl border border-border bg-surface-raised p-4">
+          <div className="panel p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Button
                 size="sm"

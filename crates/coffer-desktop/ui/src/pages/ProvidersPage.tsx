@@ -12,9 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import {
   ConfirmDialog,
+  DangerZone,
   DetailHeader,
   DetailSection,
   EmptyState,
+  InfoGrid,
+  Panel,
+  SettingRow,
   EntityCard,
   EntityGrid,
   ErrorCallout,
@@ -102,44 +106,64 @@ function ProvidersListPage() {
       <PageHeader
         title={tr("Providers")}
         subtitle={tr("Model provider routing through the local Coffer proxy.")}
-        actions={
-          <>
-            <SearchField value={q} onChange={setQ} placeholder={tr("Search providers…")} />
-            <Button size="sm" onClick={() => { setEditing(null); setEditOpen(true); }}><Plus /> {tr("Add provider")}</Button>
-          </>
-        }
+        actions={<Button size="sm" onClick={() => { setEditing(null); setEditOpen(true); }}><Plus /> {tr("Add provider")}</Button>}
+        toolbar={<SearchField value={q} onChange={setQ} placeholder={tr("Search providers…")} />}
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 shadow-lifted">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-          <span className="flex items-center gap-2 font-label">
-            <Activity className="size-3.5 text-accent" /> {tr("Proxy")} <span className="font-mono">{proxyAddr}</span>
-            <StatusPill tone={toneForStatus(proxy?.status ?? "running")} label={tr(proxy?.status ?? "running")} />
-          </span>
-          <span className="text-text-muted">
-            {tr("Today")} <span className="font-mono text-text">{tr("{count} req", { count: formatNumber(usage.data?.requests) })}</span> ·{" "}
-            <span className="font-mono text-text">{tr("{count} tok", { count: formatNumber(totalTokens) })}</span> ·{" "}
-            <span className="font-mono text-success">{tr("{percent}% cache", { percent: Math.round(usage.data?.cache_hit_ratio_pct ?? 0) })}</span> ·{" "}
-            <span className="font-mono text-text">{tr("{ms} ms avg", { ms: Math.round(usage.data?.avg_latency_ms ?? 0) })}</span>
-          </span>
+      <Panel className="mb-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="icon-tile size-8"><Activity className="size-4 text-accent" /></span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[12.5px] font-label text-text">
+                {tr("Proxy")}
+                <span className="font-mono text-[11.5px] font-normal text-text-muted">{proxyAddr}</span>
+                <StatusPill tone={toneForStatus(proxy?.status ?? "running")} label={tr(proxy?.status ?? "running")} />
+              </div>
+              <div className="mt-0.5 text-[11px] text-text-subtle">{tr("Today")}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-4 rounded-lg border border-border-subtle bg-surface-sunken/60 px-3 py-2">
+              <div>
+                <div className="font-mono text-[12px] font-label text-text">{tr("{count} req", { count: formatNumber(usage.data?.requests) })}</div>
+                <div className="text-[10px] text-text-subtle">{tr("Requests")}</div>
+              </div>
+              <div className="h-6 w-px bg-border-subtle" />
+              <div>
+                <div className="font-mono text-[12px] font-label text-text">{tr("{count} tok", { count: formatNumber(totalTokens) })}</div>
+                <div className="text-[10px] text-text-subtle">{tr("Tokens")}</div>
+              </div>
+              <div className="h-6 w-px bg-border-subtle" />
+              <div>
+                <div className="font-mono text-[12px] font-label text-success">{tr("{percent}% cache", { percent: Math.round(usage.data?.cache_hit_ratio_pct ?? 0) })}</div>
+                <div className="text-[10px] text-text-subtle">{tr("Cache")}</div>
+              </div>
+              <div className="h-6 w-px bg-border-subtle" />
+              <div>
+                <div className="font-mono text-[12px] font-label text-text">{tr("{ms} ms avg", { ms: Math.round(usage.data?.avg_latency_ms ?? 0) })}</div>
+                <div className="text-[10px] text-text-subtle">{tr("Latency")}</div>
+              </div>
+            </div>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label={tr("Proxy actions")}><MoreHorizontal /></Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[230px] p-1.5">
+                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover" onClick={() => void copyText(`http://${proxyAddr}`).then((ok) => toast.success(ok ? tr("Proxy URL copied") : tr("Copy failed")))}>
+                  <Copy className="size-3.5" /> {tr("Copy proxy URL")}
+                </button>
+                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover" onClick={() => setRotateOpen(true)}>
+                  <RotateCw className="size-3.5" /> {tr("Rotate proxy token…")}
+                </button>
+                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover" onClick={() => void copyText("coffer usage --json").then((ok) => toast.success(ok ? tr("Command copied") : tr("Copy failed")))}>
+                  <Copy className="size-3.5" /> {tr("Copy usage command")}
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
         </div>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label={tr("Proxy actions")}><MoreHorizontal /></Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-[230px] p-1.5">
-            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => void copyText(`http://${proxyAddr}`).then((ok) => toast.success(ok ? tr("Proxy URL copied") : tr("Copy failed")))}>
-              <Copy className="size-3.5" /> {tr("Copy proxy URL")}
-            </button>
-            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => setRotateOpen(true)}>
-              <RotateCw className="size-3.5" /> {tr("Rotate proxy token…")}
-            </button>
-            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => void copyText("coffer usage --json").then((ok) => toast.success(ok ? tr("Command copied") : tr("Copy failed")))}>
-              <Copy className="size-3.5" /> {tr("Copy usage command")}
-            </button>
-          </PopoverContent>
-        </Popover>
-      </div>
+      </Panel>
       {proxy?.status === "degraded" ? (
         <ErrorCallout error={{ error_code: "proxy_degraded", message: proxy.degraded_reason ?? tr("Managed proxy is degraded"), next_action: tr("Check Settings › Service and daemon logs") }} />
       ) : null}
@@ -159,19 +183,9 @@ function ProvidersListPage() {
                 icon={<ProviderBrandIcon kind={provider.kind} theme={theme} size={18} />}
                 title={provider.name}
                 subtitle={provider.base_url}
-                pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={tr(state.replace(/_/g, " "))} title={healthItem?.message} />}
-                rows={[
-                  { label: tr("Kind"), value: provider.kind },
-                  { label: tr("Secret"), value: provider.secret },
-                  { label: tr("Models"), value: String(provider.models?.length ?? 0) },
-                  { label: tr("Used by"), value: usedBy.length ? tr(usedBy.length > 1 ? "{count} agents" : "{count} agent", { count: usedBy.length }) : tr("None") },
-                ]}
-                onClick={() => navigate(`/providers/${encodeURIComponent(provider.name)}`)}
-                footer={
-                  <div className="flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                    {keyRejected ? (
-                      <Button size="sm" variant="outline" onClick={() => navigate(`/providers/${encodeURIComponent(provider.name)}`)}>{tr("Replace key")}</Button>
-                    ) : null}
+                pill={
+                  <span className="flex shrink-0 items-center gap-2">
+                    <StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={tr(state.replace(/_/g, " "))} title={healthItem?.message} />
                     <Switch
                       checked={enabled}
                       aria-label={tr("Enable {name}", { name: provider.name })}
@@ -181,8 +195,14 @@ function ProvidersListPage() {
                         else toast.error(res.error?.message ?? tr("Toggle failed"));
                       }}
                     />
-                  </div>
+                  </span>
                 }
+                rows={[
+                  { label: tr("Kind"), value: provider.kind },
+                  { label: tr("Models"), value: String(provider.models?.length ?? 0) },
+                  { label: tr("Used by"), value: usedBy.length ? tr(usedBy.length > 1 ? "{count} agents" : "{count} agent", { count: usedBy.length }) : tr("None") },
+                ]}
+                onClick={() => navigate(`/providers/${encodeURIComponent(provider.name)}`)}
               />
             );
           })}
@@ -387,37 +407,64 @@ function ProviderDetailPage({ name }: { name: string }) {
         onBack={() => navigate("/providers")}
         actions={
           <>
-            <Button size="sm" variant="outline" loading={busy} onClick={() => void testHealth()}><RefreshCw /> {tr("Test")}</Button>
-            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
             <Button size="sm" variant="outline" onClick={() => setReplaceOpen(true)}>{tr("Replace key")}</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void testHealth()}><RefreshCw /> {tr("Test")}</Button>
+            <Button size="sm" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
           </>
         }
       />
       <ErrorCallout error={providers.error ?? health.error} onRetry={() => void health.reload()} />
 
       <DetailSection title={tr("Endpoint")}>
-        <div className="grid gap-2 rounded-xl border border-border bg-surface-raised p-4 text-xs sm:grid-cols-2">
-          <div><span className="text-text-subtle">{tr("Base URL")}</span><PathLine value={provider.base_url} /></div>
-          <div><span className="text-text-subtle">{tr("Kind")}</span><div>{provider.kind}</div></div>
-          <div><span className="text-text-subtle">{tr("Secret")}</span><button className="font-mono text-accent-text hover:underline" onClick={() => navigate(`/secrets/${encodeURIComponent(provider.secret.replace(/^secret:\/\//, ""))}`)}>{provider.secret}</button></div>
-          <div className="flex items-center justify-between"><span className="text-text-subtle">{tr("Enabled")}</span><Switch checked={enabled} onCheckedChange={(checked) => void toggle(checked)} /></div>
-          {healthItem ? (
-            <>
-              <div><span className="text-text-subtle">{tr("Latency")}</span><div>{healthItem.latency_ms ? `${healthItem.latency_ms} ms` : "—"}</div></div>
-              <div><span className="text-text-subtle">{tr("Message")}</span><div className="truncate">{healthItem.message || "—"}</div></div>
-            </>
-          ) : null}
-        </div>
+        <Panel className="p-4">
+          <InfoGrid
+            items={[
+              { label: tr("Base URL"), value: <PathLine value={provider.base_url} />, wide: true },
+              { label: tr("Kind"), value: provider.kind },
+              {
+                label: tr("Secret"),
+                value: (
+                  <button
+                    className="font-mono text-[11.5px] text-accent-text hover:underline"
+                    onClick={() => navigate(`/secrets/${encodeURIComponent(provider.secret.replace(/^secret:\/\//, ""))}`)}
+                  >
+                    {provider.secret}
+                  </button>
+                ),
+              },
+            ]}
+          />
+          <div className="mt-3.5 border-t border-border-subtle pt-3.5">
+            <SettingRow title={tr("Enabled")} hint={tr("Route requests through this provider.")}>
+              <Switch checked={enabled} onCheckedChange={(checked) => void toggle(checked)} />
+            </SettingRow>
+          </div>
+        </Panel>
       </DetailSection>
 
+      {healthItem ? (
+        <DetailSection title={tr("Health")}>
+          <Panel className="p-4">
+            <InfoGrid
+              items={[
+                { label: tr("Status"), value: tr(healthItem.status.replace(/_/g, " ")) },
+                { label: tr("Latency"), value: healthItem.latency_ms ? `${healthItem.latency_ms} ms` : "—" },
+                { label: tr("Message"), value: healthItem.message || "—", wide: true },
+              ]}
+            />
+          </Panel>
+        </DetailSection>
+      ) : null}
+
       <DetailSection title={tr("Models · {count}", { count: provider.models?.length ?? 0 })}>
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-surface-raised p-3">
-          {(provider.models ?? []).map((model) => (
-            <span key={model} className="rounded-md bg-chip px-2 py-1 font-mono text-xs">{model}</span>
-          ))}
-          {(provider.models ?? []).length === 0 ? <span className="text-xs text-text-muted">{tr("No model IDs listed; agents may still enter one manually.")}</span> : null}
-        </div>
+        <Panel className="p-3">
+          <div className="flex flex-wrap gap-1.5">
+            {(provider.models ?? []).map((model) => (
+              <span key={model} className="rounded-md bg-chip px-2 py-1 font-mono text-[11px] text-text-muted">{model}</span>
+            ))}
+            {(provider.models ?? []).length === 0 ? <span className="text-xs text-text-muted">{tr("No model IDs listed; agents may still enter one manually.")}</span> : null}
+          </div>
+        </Panel>
       </DetailSection>
 
       <DetailSection title={tr("Used by · {count}", { count: usedBy.length })}>
@@ -431,6 +478,12 @@ function ProviderDetailPage({ name }: { name: string }) {
           </div>
         )}
       </DetailSection>
+
+      <DangerZone
+        title={tr("Danger zone")}
+        description={usedBy.length ? tr("Affected agents: {agents}. Their projected configs will need host default or regeneration.", { agents: usedBy.join(", ") }) : tr("This provider will be removed from providers.toml.")}
+        action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>}
+      />
 
       <ProviderDialog open={editOpen} onOpenChange={setEditOpen} initial={provider} onSaved={() => { void providers.reload(); void health.reload(); }} />
 

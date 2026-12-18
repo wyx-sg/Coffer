@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import {
   ConfirmDialog,
+  DangerZone,
   DetailSection,
   EmptyState,
   EntityCard,
@@ -29,6 +30,7 @@ import {
   ErrorCallout,
   FormRow,
   PageHeader,
+  Panel,
   SectionHeader,
   SearchField,
   SkeletonCards,
@@ -273,37 +275,37 @@ export function SyncPage() {
           actions={<StatusPill tone="off" label={tr("Not set up")} />}
         />
         <ErrorCallout error={status.error} onRetry={() => void status.reload()} />
-        <div className="mb-4 grid gap-3 md:grid-cols-2">
-          <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
-            <div className="mb-2 flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
-                <CloudUpload className="size-4" />
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <div className="panel group flex flex-col p-4 transition-[border-color,box-shadow,transform] duration-base ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover">
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="icon-tile size-9">
+                <CloudUpload className="size-4 text-accent" />
               </span>
-              <span className="text-sm font-label">{tr("Start syncing from this Mac")}</span>
+              <span className="text-[13px] font-label text-text">{tr("Start syncing from this Mac")}</span>
             </div>
-            <p className="text-xs text-text-muted">
+            <p className="flex-1 text-[12px] leading-[17px] text-text-muted">
               {tr("Use an empty private repository. This Mac's vault becomes the first copy.")}
             </p>
-            <Button size="sm" className="mt-3" onClick={() => navigate("/sync/setup?mode=start")}>
+            <Button size="sm" className="mt-4 w-fit" onClick={() => navigate("/sync/setup?mode=start")}>
               {tr("Start…")}
             </Button>
           </div>
-          <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
-            <div className="mb-2 flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
-                <CloudDownload className="size-4" />
+          <div className="panel group flex flex-col p-4 transition-[border-color,box-shadow,transform] duration-base ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover">
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="icon-tile size-9">
+                <CloudDownload className="size-4 text-accent" />
               </span>
-              <span className="text-sm font-label">{tr("Join a vault you already sync")}</span>
+              <span className="text-[13px] font-label text-text">{tr("Join a vault you already sync")}</span>
             </div>
-            <p className="text-xs text-text-muted">
+            <p className="flex-1 text-[12px] leading-[17px] text-text-muted">
               {tr("Bring this Mac in sync with your other Macs. Nothing here is lost; a backup is saved first.")}
             </p>
-            <Button size="sm" variant="outline" className="mt-3" onClick={() => navigate("/sync/setup?mode=join")}>
+            <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={() => navigate("/sync/setup?mode=join")}>
               {tr("Join…")}
             </Button>
           </div>
         </div>
-        <div className="flex items-start gap-2 rounded-xl border border-border bg-surface-raised/60 p-3 text-2xs text-text-muted">
+        <div className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/50 p-3 text-[11.5px] leading-[16px] text-text-muted">
           <Info className="mt-0.5 size-3.5 shrink-0 text-text-subtle" />
           <div>
             {tr(
@@ -372,11 +374,11 @@ export function SyncPage() {
         </div>
       ) : null}
 
-      <div className="mb-4 rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
+      <Panel className="mb-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-9 items-center justify-center rounded-xl border border-border-subtle bg-surface-sunken">
-              <GitBranch className="size-4" />
+            <span className="icon-tile size-9">
+              <GitBranch className="size-4 text-accent" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -417,7 +419,7 @@ export function SyncPage() {
             </div>
           </div>
         </div>
-      </div>
+      </Panel>
 
       {needs.length > 0 ? (
         <DetailSection
@@ -432,7 +434,7 @@ export function SyncPage() {
         >
           <div className="grid gap-2">
             {visibleNeeds.map((item) => (
-              <div key={item.id} className="rounded-xl border border-border bg-surface-raised p-3 shadow-lifted">
+              <div key={item.id} className="panel p-3.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex min-w-0 items-start gap-2.5">
                     <span
@@ -604,9 +606,7 @@ export function SyncPage() {
                   label: tr("Last sync"),
                   value: machine.last_sync_at ? formatRelative(machine.last_sync_at) : tr("Never"),
                 },
-                { label: tr("Key"), value: machine.key_matches ? tr("✓ same") : tr("differs") },
                 { label: tr("Machine ID"), value: machine.machine_id.slice(0, 14) },
-                { label: tr("Self"), value: machine.is_self ? tr("Yes") : tr("No") },
               ]}
               footer={
                 machine.is_self ? (
@@ -649,13 +649,13 @@ export function SyncPage() {
           </div>
         }
       />
-      <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+      <div className="list-panel">
         {(historyApi.data?.entries ?? []).map((entry) => (
           <button
             key={entry.sha}
             type="button"
             onClick={() => navigate(`/sync/history/${entry.sha}`)}
-            className="flex w-full items-center gap-3 border-b border-border-subtle px-3 py-2 text-left text-xs last:border-0 hover:bg-surface-hover"
+            className="list-row flex w-full items-center gap-3 border-b border-border-subtle px-3.5 py-2.5 text-left text-xs last:border-0"
           >
             <span className="w-[72px] shrink-0 font-mono text-2xs text-text-subtle">{formatRelative(entry.timestamp)}</span>
             <span className="w-[110px] shrink-0 truncate text-2xs text-text-muted">
@@ -681,16 +681,16 @@ export function SyncPage() {
         ) : null}
       </div>
 
-      <DetailSection className="mt-8" title={tr("Danger zone")}>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
-          <div className="text-xs text-text-muted">
-            {tr("Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.")}
-          </div>
-          <Button size="sm" variant="danger" onClick={() => setStopOpen(true)}>
-            <Trash2 /> {tr("Stop syncing on this Mac…")}
-          </Button>
-        </div>
-      </DetailSection>
+      <div className="mt-8">
+        <DangerZone
+          description={tr("Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.")}
+          action={
+            <Button size="sm" variant="danger" onClick={() => setStopOpen(true)}>
+              <Trash2 /> {tr("Stop syncing on this Mac…")}
+            </Button>
+          }
+        />
+      </div>
 
       <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
         <DialogContent className="max-w-[440px]">

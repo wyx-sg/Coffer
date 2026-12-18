@@ -13,7 +13,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "flex h-[38px] items-stretch gap-[22px] border-b border-border text-text-muted",
+      "inline-flex h-8 max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border-subtle bg-surface-sunken/80 p-[3px] text-text-muted",
       className,
     )}
     {...props}
@@ -21,8 +21,6 @@ const TabsList = React.forwardRef<
 ));
 TabsList.displayName = TabsPrimitive.List.displayName;
 
-// The underline sits on the rail (-mb-px) so the active tab reads as attached
-// to it; the focus ring hugs the label, not the whole 38px cell.
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
@@ -30,16 +28,16 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "group relative -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-sm font-book text-text-muted outline-none transition-colors duration-fast",
-      "hover:text-text disabled:pointer-events-none disabled:opacity-disabled",
-      "data-[state=active]:border-text data-[state=active]:font-label data-[state=active]:text-text",
+      "inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-book text-text-muted outline-none transition-[background-color,color,box-shadow,transform] duration-base ease-out",
+      "hover:text-text active:scale-[0.98]",
+      "disabled:pointer-events-none disabled:opacity-disabled",
+      "focus-visible:ring-2 focus-visible:ring-focus-ring",
+      "data-[state=active]:bg-surface-raised data-[state=active]:font-label data-[state=active]:text-text data-[state=active]:shadow-lifted",
       className,
     )}
     {...props}
   >
-    <span className="inline-flex items-center gap-1.5 rounded-xs px-0.5 group-focus-visible:ring-2 group-focus-visible:ring-focus-ring">
-      {children}
-    </span>
+    {children}
   </TabsPrimitive.Trigger>
 ));
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
@@ -50,7 +48,10 @@ const TabsContent = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Content
     ref={ref}
-    className={cn("mt-4 focus-visible:outline-none data-[state=inactive]:hidden", className)}
+    className={cn(
+      "mt-4 focus-visible:outline-none data-[state=inactive]:hidden data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:duration-base data-[state=active]:ease-out",
+      className,
+    )}
     {...props}
   />
 ));

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 // The icon is the first child; everything after it is indented past it
 // (12 inset + 15 icon + 10 gap), so callers just drop an icon in front.
 const alertVariants = cva(
-  "relative w-full rounded-lg px-3 py-2.5 text-xs text-text-muted [&>svg]:absolute [&>svg]:left-3 [&>svg]:top-[12px] [&>svg]:size-[15px] [&>svg~*]:pl-[25px]",
+  "relative w-full rounded-xl border border-transparent px-3.5 py-3 text-xs text-text-muted [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:top-[13px] [&>svg]:size-[15px] [&>svg~*]:pl-[25px]",
   {
     variants: {
       variant: {

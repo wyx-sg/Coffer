@@ -219,11 +219,11 @@ export function AppShell() {
       <div className="flex h-[100vh] overflow-hidden bg-surface text-text">
         <aside className="app-sidebar flex w-[200px] shrink-0 flex-col">
           <div className="titlebar-drag h-[38px] shrink-0" />
-          <div className="flex items-center gap-2 px-4 pb-3 pt-1">
+          <div className="flex items-center gap-2.5 px-4 pb-3 pt-0.5">
             <CofferEmblem size={22} />
-            <span className="text-md font-bold tracking-[-0.01em]">Coffer</span>
+            <span className="text-[15px] font-bold tracking-[-0.02em]">Coffer</span>
           </div>
-          <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5" aria-label={tr("Primary")}>
+          <nav className="scroll-overlay flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5" aria-label={tr("Primary")}>
             {NAV.map((item) => {
               const active = activeKey === item.key;
               return (
@@ -232,39 +232,36 @@ export function AppShell() {
                   type="button"
                   onClick={() => navigate(item.to)}
                   aria-current={active ? "page" : undefined}
-                  className={`flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors duration-fast ${
-                    active
-                      ? "bg-surface-selected font-label text-text"
-                      : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
-                  }`}
+                  className="nav-item"
                 >
-                  <item.icon className={`size-[15px] shrink-0 ${active ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+                  <item.icon className={`size-[15px] shrink-0 transition-colors ${active ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
                   <span className="flex-1 truncate">{tr(`nav.${item.key}`)}</span>
                   {dotFor(item.key) ? <span className="size-1.5 rounded-full bg-warning" aria-label={tr("Needs attention")} /> : null}
                 </button>
               );
             })}
           </nav>
-          <div className="border-t border-border px-2.5 py-2">
+          <div className="border-t border-border-subtle px-2.5 pb-2.5 pt-2">
             <button
               type="button"
               onClick={() => navigate("/settings/service")}
-              className="mb-1 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-2xs text-text-muted hover:bg-surface-hover"
+              className="mb-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
             >
-              <span className={`size-1.5 rounded-full ${status?.daemon_running ? "bg-success" : "bg-danger"}`} />
-              {status?.daemon_running ? tr("Daemon running") : tr("Daemon offline")}
+              <span
+                className={`status-dot ${status?.daemon_running ? "status-dot-live bg-success" : "bg-danger"}`}
+              />
+              <span className="flex-1 truncate">{status?.daemon_running ? tr("Daemon running") : tr("Daemon offline")}</span>
             </button>
             <button
               type="button"
               onClick={() => navigate("/sync")}
-              className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors ${
-                activeKey === "sync" ? "bg-surface-selected font-label text-text" : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
-              }`}
+              data-active={activeKey === "sync" ? "true" : undefined}
+              className="nav-item"
             >
-              <RefreshCw className={`size-[15px] ${activeKey === "sync" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+              <RefreshCw className={`size-[15px] shrink-0 ${activeKey === "sync" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
               <span className="flex-1 truncate">{tr("nav.sync")}</span>
               {summary.phrase ? (
-                <span className="flex items-center gap-1 text-2xs text-text-subtle">
+                <span className="flex shrink-0 items-center gap-1 text-[10.5px] font-normal text-text-subtle">
                   <span className={`size-1.5 rounded-full ${syncDotClass}`} />
                   {summary.phrase}
                 </span>
@@ -273,33 +270,35 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => navigate("/settings/general")}
-              className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors ${
-                activeKey === "settings" ? "bg-surface-selected font-label text-text" : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
-              }`}
+              data-active={activeKey === "settings" ? "true" : undefined}
+              className="nav-item"
             >
-              <Settings className={`size-[15px] ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
-              {tr("nav.settings")}
+              <Settings className={`size-[15px] shrink-0 ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+              <span className="flex-1 truncate">{tr("nav.settings")}</span>
             </button>
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="titlebar-drag flex h-[38px] shrink-0 items-center justify-end gap-2 border-b border-border-subtle bg-surface/80 px-4 backdrop-blur">
+          <header className="titlebar-drag flex h-[38px] shrink-0 items-center justify-end gap-2 border-b border-border-subtle bg-surface/75 px-4 backdrop-blur-xl">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="titlebar-no-drag flex h-7 w-[200px] items-center gap-2 rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text-subtle hover:bg-surface-hover"
+              className="titlebar-no-drag flex h-7 w-[196px] items-center gap-2 rounded-lg border border-border bg-surface-raised/90 px-2.5 text-xs text-text-subtle shadow-card transition-[background-color,border-color,box-shadow,transform] duration-fast hover:border-border-strong hover:bg-surface-raised hover:text-text-muted active:scale-[0.985]"
             >
               <Search className="size-3.5" />
               <span className="flex-1 text-left">{tr("Search…")}</span>
-              <Command className="size-3" /> K
+              <span className="flex items-center gap-0.5 rounded bg-surface-sunken px-1 py-px font-mono text-[10px] text-text-subtle">
+                <Command className="size-2.5" />K
+              </span>
             </button>
             {approvals.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setApprovalsOpen(true)}
-                className="titlebar-no-drag flex h-7 items-center gap-1.5 rounded-md bg-warning-soft px-2.5 text-xs font-label text-warning hover:brightness-[0.98]"
+                className="titlebar-no-drag flex h-7 items-center gap-1.5 rounded-lg bg-warning-soft px-2.5 text-xs font-label text-warning transition-[filter,transform] duration-fast hover:brightness-[0.97] active:scale-[0.985]"
               >
+                <span className="size-1.5 rounded-full bg-warning" />
                 {approvals.length === 1
                   ? tr("{count} Approval", { count: approvals.length })
                   : tr("{count} Approvals", { count: approvals.length })}
@@ -307,8 +306,8 @@ export function AppShell() {
               </button>
             ) : null}
           </header>
-          <main className="min-h-0 flex-1 overflow-y-auto px-7 py-5">
-            <div className="mx-auto max-w-[1120px]">
+          <main className="scroll-overlay min-h-0 flex-1 overflow-y-auto px-7 py-5">
+            <div key={pathname} className="page-enter mx-auto max-w-[1120px]">
               {status && !status.daemon_running ? (
                 <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
                   <div className="text-lg font-bold">{tr("Coffer daemon isn't running")}</div>
@@ -360,7 +359,7 @@ export function AppShell() {
               <div className="mt-2 max-h-[420px] overflow-y-auto">
                 {filteredObjects.length > 0 ? (
                   <div className="mb-2">
-                    <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Objects")}</div>
+                    <div className="px-2 py-1 text-[11px] font-label text-text-subtle">{tr("Objects")}</div>
                     {filteredObjects.map((object) => (
                       <button
                         key={`${object.to}:${object.label}`}
@@ -375,7 +374,7 @@ export function AppShell() {
                   </div>
                 ) : null}
                 <div>
-                  <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Actions & pages")}</div>
+                  <div className="px-2 py-1 text-[11px] font-label text-text-subtle">{tr("Actions & pages")}</div>
                   {filteredActions.map((action) => (
                     <button
                       key={action.label}

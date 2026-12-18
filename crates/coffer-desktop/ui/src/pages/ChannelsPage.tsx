@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Copy, MessageSquare, Plus, RefreshCw, Send, Trash2, UserPlus } from "lucide-react";
 import { api } from "@/api";
 import { tr } from "@/i18n";
@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ConfirmDialog,
+  DangerZone,
   DetailHeader,
   DetailSection,
   EmptyState,
@@ -24,6 +25,8 @@ import {
   PageHeader,
   PathLine,
   SearchField,
+  SectionCard,
+  SettingRow,
   SkeletonCards,
   StatusPill,
   toneForStatus,
@@ -126,12 +129,8 @@ function ChannelsListPage() {
       <PageHeader
         title={tr("Channels")}
         subtitle={tr("Chat channels bridging conversations to your local coding agents.")}
-        actions={
-          <>
-            <SearchField value={q} onChange={setQ} placeholder={tr("Search channels…")} />
-            <Button size="sm" onClick={() => setAddOpen(true)}><Plus /> {tr("Add channel")}</Button>
-          </>
-        }
+        actions={<Button size="sm" onClick={() => setAddOpen(true)}><Plus /> {tr("Add channel")}</Button>}
+        toolbar={<SearchField value={q} onChange={setQ} placeholder={tr("Search channels…")} />}
       />
       <ErrorCallout error={channels.error} onRetry={() => void channels.reload()} />
       {channels.loading && !channels.data ? <SkeletonCards count={4} /> : null}
@@ -145,9 +144,7 @@ function ChannelsListPage() {
               subtitle={`${channel.channel_type} · ${channel.uid}`}
               pill={<StatusPill tone={toneForStatus(channel.health_state)} label={tr(channel.health_state.replace(/_/g, " "))} title={channel.health_detail} />}
               rows={[
-                { label: tr("Type"), value: channel.channel_type },
                 { label: tr("Owners"), value: String(channel.paired_owners) },
-                { label: tr("Health"), value: tr(channel.health_state.replace(/_/g, " ")) },
                 { label: tr("Enabled"), value: channel.enabled ? tr("On") : tr("Off") },
               ]}
               onClick={() => navigate(`/channels/${channel.uid}`)}
@@ -348,18 +345,20 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         onBack={() => navigate("/channels")}
         actions={
           <>
+            <Button size="sm" variant="ghost" onClick={() => void restart()}><RefreshCw /> {tr("Restart")}</Button>
             <Button size="sm" variant="outline" onClick={() => void issuePairing()}><UserPlus /> {tr("Pair owner")}</Button>
-            <Button size="sm" variant="outline" onClick={() => void sendTest()}><Send /> {tr("Send test")}</Button>
-            <Button size="sm" variant="outline" onClick={() => void restart()}><RefreshCw /> {tr("Restart")}</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
+            <Button size="sm" onClick={() => void sendTest()}><Send /> {tr("Send test")}</Button>
           </>
         }
       />
       <ErrorCallout error={status.error ?? config.error} onRetry={() => void status.reload()} />
       {channel && toneForStatus(channel.health_state) !== "ok" ? (
-        <div className="mb-3 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
-          {channel.health_detail || tr(channel.health_state.replace(/_/g, " "))}
-          {channel.diagnostics.length ? ` · ${channel.diagnostics.join(" · ")}` : ""}
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-xs text-warning">
+          <span className="mt-1 size-1.5 shrink-0 rounded-full bg-current" />
+          <div>
+            {channel.health_detail || tr(channel.health_state.replace(/_/g, " "))}
+            {channel.diagnostics.length ? ` · ${channel.diagnostics.join(" · ")}` : ""}
+          </div>
         </div>
       ) : null}
 
@@ -373,13 +372,13 @@ function ChannelDetailPage({ uid }: { uid: string }) {
             {(channel?.people ?? []).length === 0 ? (
               <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">{tr("No paired owners yet.")}</div>
             ) : (
-              <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+              <div className="list-panel">
                 {(channel?.people ?? []).map((person) => (
-                  <div key={`${person.chat_id}:${person.sender_id}`} className="flex items-center gap-3 border-b border-border-subtle px-3 py-2 last:border-0 text-xs">
+                  <div key={`${person.chat_id}:${person.sender_id}`} className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 text-xs last:border-0">
                     <span className="font-label">{person.display_name}</span>
-                    <span className="mono-wrap text-text-muted">{tr("chat {chatId} · sender {senderId}", { chatId: person.chat_id, senderId: person.sender_id })}</span>
-                    <span className="ml-auto text-text-subtle">{formatRelative(person.paired_at)}</span>
-                    <Button size="sm" variant="danger" onClick={() => void unpair(person.sender_id)}>{tr("Remove")}</Button>
+                    <span className="mono-wrap truncate text-text-muted">{tr("chat {chatId} · sender {senderId}", { chatId: person.chat_id, senderId: person.sender_id })}</span>
+                    <span className="ml-auto shrink-0 text-text-subtle">{formatRelative(person.paired_at)}</span>
+                    <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft/60" onClick={() => void unpair(person.sender_id)}>{tr("Remove")}</Button>
                   </div>
                 ))}
               </div>
@@ -397,7 +396,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                 description={tr("Conversations started through this channel appear here with their agent session.")}
               />
             ) : (
-              <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+              <div className="list-panel">
                 {visibleSessions.map((session) => {
                   const cmd =
                     session.agent === "claude"
@@ -406,7 +405,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                         ? `codex resume ${session.native_session_id}`
                         : `gemini --resume ${session.native_session_id}`;
                   return (
-                    <div key={session.id} className="flex items-center gap-3 border-b border-border-subtle px-3 py-2 last:border-0">
+                    <div key={session.id} className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 last:border-0">
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-label">{session.title || session.native_session_id}</div>
                         <div className="truncate text-2xs text-text-muted">
@@ -437,8 +436,12 @@ function ChannelDetailPage({ uid }: { uid: string }) {
               extra={<Button size="sm" variant="outline" onClick={() => void config.reload()}>{tr("Reload")}</Button>}
             />
           ) : null}
-          <div className="grid gap-4">
-            <SettingsGroup title={tr("Connection")} onSave={() => void saveConfig(true)} busy={saveBusy} note={tr("Stored on this Mac only (local/channels.toml · not synced)")}>
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11.5px] text-text-muted">{tr("Stored on this Mac only (local/channels.toml · not synced)")}</div>
+              <Button size="sm" loading={saveBusy} onClick={() => void saveConfig(true)}>{tr("Save")}</Button>
+            </div>
+            <SectionCard title={tr("Connection")}>
               <FormRow label={tr("Name")}><Input value={draft.name} onChange={(e) => update("name", e.target.value)} /></FormRow>
               {draft.channel_type === "telegram" ? (
                 <>
@@ -459,30 +462,27 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                   <FormRow label={tr("Bridge args")}><Input value={draft.bridge_args.join(" ")} onChange={(e) => update("bridge_args", e.target.value.split(/\s+/).filter(Boolean))} /></FormRow>
                 </>
               ) : null}
-              <div className="flex items-center justify-between rounded-lg border border-border-subtle px-3 py-2">
-                <span className="text-xs">{tr("Enabled")}</span>
+              <SettingRow title={tr("Enabled")}>
                 <Switch checked={draft.enabled} onCheckedChange={(checked) => update("enabled", checked)} />
-              </div>
-            </SettingsGroup>
+              </SettingRow>
+            </SectionCard>
 
-            <SettingsGroup title={tr("Receiving messages")} onSave={() => void saveConfig()} busy={saveBusy}>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div className="flex items-center justify-between rounded-lg border border-border-subtle px-3 py-2">
-                  <span className="text-xs">{tr("Require @mention in groups")}</span>
+            <SectionCard title={tr("Receiving messages")}>
+              <div className="grid gap-x-6 sm:grid-cols-2">
+                <SettingRow title={tr("Require @mention in groups")}>
                   <Switch checked={draft.require_mention} onCheckedChange={(checked) => update("require_mention", checked)} />
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-border-subtle px-3 py-2">
-                  <span className="text-xs">{tr("Let non-owners ask in groups")}</span>
+                </SettingRow>
+                <SettingRow title={tr("Let non-owners ask in groups")}>
                   <Switch checked={draft.others_can_ask} onCheckedChange={(checked) => update("others_can_ask", checked)} />
-                </div>
+                </SettingRow>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <FormRow label={tr("Wait after text message (s)")}><Input type="number" min={0} max={60} step={0.1} value={draft.wait_after_text_seconds} onChange={(e) => update("wait_after_text_seconds", Number(e.target.value))} /></FormRow>
                 <FormRow label={tr("Wait after forwarded batch (s)")}><Input type="number" min={0} max={60} step={0.1} value={draft.wait_after_forward_seconds} onChange={(e) => update("wait_after_forward_seconds", Number(e.target.value))} /></FormRow>
               </div>
-            </SettingsGroup>
+            </SectionCard>
 
-            <SettingsGroup title={tr("Replies & conversations")} onSave={() => void saveConfig()} busy={saveBusy}>
+            <SectionCard title={tr("Replies & conversations")}>
               <FormRow label={tr("Direct reply style")}><Textarea value={draft.direct_reply_style} maxLength={6000} onChange={(e) => update("direct_reply_style", e.target.value)} className="min-h-[90px]" /></FormRow>
               <FormRow label={tr("Group reply style")}><Textarea value={draft.group_reply_style} maxLength={6000} onChange={(e) => update("group_reply_style", e.target.value)} className="min-h-[90px]" /></FormRow>
               <div className="grid grid-cols-2 gap-3">
@@ -497,9 +497,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                   </Select>
                 </FormRow>
               </div>
-            </SettingsGroup>
+            </SectionCard>
 
-            <SettingsGroup title={tr("Working directories")} onSave={() => void saveConfig()} busy={saveBusy}>
+            <SectionCard title={tr("Working directories")}>
               <div className="grid gap-2">
                 {draft.directories.map((dir, index) => (
                   <div key={`${dir}:${index}`} className="flex items-center gap-2">
@@ -509,9 +509,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                 ))}
                 <Button size="sm" variant="outline" className="w-fit" onClick={() => update("directories", [...draft.directories, "/"])} disabled={draft.directories.length >= 32}><Plus /> {tr("Add folder")}</Button>
               </div>
-            </SettingsGroup>
+            </SectionCard>
 
-            <SettingsGroup title={tr("Voice transcription")} onSave={() => void saveConfig()} busy={saveBusy}>
+            <SectionCard title={tr("Voice transcription")}>
               <div className="grid grid-cols-2 gap-3">
                 <FormRow label={tr("Provider")}>
                   <Select value={draft.transcribe_provider ?? "off"} onValueChange={(value) => update("transcribe_provider", value === "off" ? null : value)}>
@@ -524,19 +524,17 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                 </FormRow>
                 <FormRow label={tr("Model")}><Input value={draft.transcribe_model ?? ""} onChange={(e) => update("transcribe_model", e.target.value || null)} placeholder="gpt-4o-mini-transcribe" /></FormRow>
               </div>
-            </SettingsGroup>
+            </SectionCard>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs">
+            <div className="panel flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
               <span className="text-text-muted">{tr("Advanced escape hatch (not the primary editor)")}</span>
               <PathLine value="~/.coffer/local/channels.toml" className="max-w-[260px]" />
             </div>
 
-            <DetailSection title={tr("Danger zone")}>
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
-                <div className="text-xs text-text-muted">{tr("Stops channel tasks and removes this machine's config and pairing. Channel history stays in runs.db.")}</div>
-                <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete channel…")}</Button>
-              </div>
-            </DetailSection>
+            <DangerZone
+              description={tr("Stops channel tasks and removes this machine's config and pairing. Channel history stays in runs.db.")}
+              action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete channel…")}</Button>}
+            />
           </div>
         </TabsContent>
       </Tabs>
@@ -564,32 +562,5 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         onConfirm={() => void removeChannel()}
       />
     </div>
-  );
-}
-
-function SettingsGroup({
-  title,
-  note,
-  onSave,
-  busy,
-  children,
-}: {
-  title: string;
-  note?: string;
-  onSave: () => void;
-  busy: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-xl border border-border bg-surface-raised p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{title}</div>
-          {note ? <div className="mt-0.5 text-2xs text-text-muted">{note}</div> : null}
-        </div>
-        <Button size="sm" loading={busy} onClick={onSave}>{tr("Save")}</Button>
-      </div>
-      <div className="grid gap-3">{children}</div>
-    </section>
   );
 }

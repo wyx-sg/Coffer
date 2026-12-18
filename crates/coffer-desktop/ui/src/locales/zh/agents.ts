@@ -45,6 +45,7 @@ export const zhAgents: Record<string, string> = {
   "Enabled for Coffer": "为 Coffer 启用",
   "Deliver skills, gateway entry, instructions and model projection": "下发技能、网关入口、指令与模型投射",
   "Skills dir": "技能目录",
+  "Config folder": "配置目录",
   "MCP config": "MCP 配置",
   "Provider config": "模型提供商配置",
   "Model provider": "模型提供商",

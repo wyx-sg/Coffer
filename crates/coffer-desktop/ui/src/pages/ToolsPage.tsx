@@ -23,9 +23,10 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   ConfirmDialog,
+  DangerZone,
   DetailHeader,
   DetailSection,
   EmptyState,
@@ -34,10 +35,12 @@ import {
   ErrorCallout,
   FormRow,
   PageHeader,
+  Panel,
   PathLine,
   RiskPill,
   SearchField,
   SectionHeader,
+  SettingRow,
   SkeletonCards,
   StatusPill,
   toneForStatus,
@@ -186,11 +189,13 @@ function ToolsListPage() {
         title={tr("Tools")}
         subtitle={tr("Upstream MCP servers and declarative HTTP tool groups exposed through one gateway.")}
         actions={
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Plus /> {tr("Add MCP server")}
+          </Button>
+        }
+        toolbar={
           <>
             <SearchField value={q} onChange={setQ} placeholder={tr("Search tools…")} />
-            <Button size="sm" onClick={() => setAddOpen(true)}>
-              <Plus /> {tr("Add MCP server")}
-            </Button>
             <Button size="sm" variant="outline" onClick={() => setNewGroupOpen(true)}>
               <FileCode2 /> {tr("New HTTP group")}
             </Button>
@@ -230,8 +235,6 @@ function ToolsListPage() {
                     : String(related.length),
                 },
                 { label: tr("Secrets"), value: refs.length ? tr("{count} referenced", { count: refs.length }) : tr("None") },
-                { label: tr("Transport"), value: server.transport.toUpperCase() },
-                { label: tr("Enabled"), value: enabled ? tr("On") : tr("Off") },
               ]}
               onClick={() => navigate(`/tools/mcp/${encodeURIComponent(server.name)}`)}
             />
@@ -278,24 +281,6 @@ function ToolsListPage() {
                 { label: tr("Risk"), value: [...new Set(list.map((t) => t.risk))].map(riskLabel).join(", ") },
               ]}
               onClick={() => navigate(`/tools/http/${encodeURIComponent(group)}`)}
-              footer={
-                <div className="flex items-center gap-1">
-                  {first.available_envs.slice(0, 3).map((env) => (
-                    <button
-                      key={env}
-                      type="button"
-                      onClick={() => void switchEnv(group, env)}
-                      className={`rounded px-1.5 py-0.5 text-2xs font-label ${
-                        env === first.active_env
-                          ? "bg-surface-selected text-text"
-                          : "text-text-muted hover:bg-surface-hover"
-                      }`}
-                    >
-                      {env}
-                    </button>
-                  ))}
-                </div>
-              }
             />
           );
         })}
@@ -319,9 +304,7 @@ function ToolsListPage() {
           pill={<StatusPill tone="ok" label={tr("Ready")} />}
           rows={[
             { label: tr("Tools"), value: tr("Built-in gateway helpers") },
-            { label: tr("Managed"), value: tr("Read-only") },
             { label: tr("Access"), value: tr("Every enabled agent") },
-            { label: tr("Source"), value: "Coffer" },
           ]}
           disabled
         />
@@ -456,55 +439,56 @@ function McpDetailPage({ name }: { name: string }) {
             <Button size="sm" variant="outline" loading={busy} onClick={() => void refresh()}>
               <RefreshCw /> {tr("Refresh tools")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
+            <Button size="sm" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
           </>
         }
       />
       <ErrorCallout error={servers.error ?? tools.error ?? prompts.error ?? resources.error} onRetry={() => void refresh()} />
 
       <DetailSection title={tr("Connection")}>
-        <div className="grid gap-3 rounded-xl border border-border bg-surface-raised p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-text-muted">
-              {tr("Transport")} <span className="ml-1 font-label uppercase text-text">{server.transport}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-text-muted">{tr("Enabled")}</span>
-              <Switch checked={enabled} onCheckedChange={(checked) => void toggleServer(checked)} />
-            </div>
+        <Panel className="p-4">
+          <SettingRow title={tr("Enabled")} hint={tr("Transport") + ": " + server.transport.toUpperCase()}>
+            <Switch checked={enabled} onCheckedChange={(checked) => void toggleServer(checked)} />
+          </SettingRow>
+          <div className="mt-3.5 border-t border-border-subtle pt-3.5 text-xs">
+            {server.transport === "stdio" ? (
+              <div className="grid gap-2.5">
+                <div>
+                  <div className="mb-1 text-[11px] text-text-subtle">{tr("Command")}</div>
+                  <PathLine value={`${server.command} ${server.args.join(" ")}`} />
+                </div>
+                {Object.entries(server.env).length > 0 ? (
+                  <div className="grid gap-1.5">
+                    {Object.entries(server.env).map(([key, value]) => (
+                      <div key={key} className="flex items-center justify-between gap-2 font-mono text-[11.5px]">
+                        <span className="text-text-muted">{key}</span>
+                        <span className="truncate text-text">{value}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="grid gap-2.5">
+                <div>
+                  <div className="mb-1 text-[11px] text-text-subtle">URL</div>
+                  <PathLine value={server.url} />
+                </div>
+                {Object.entries(server.headers).map(([key, value]) => (
+                  <div key={key} className="flex items-center justify-between gap-2 font-mono text-[11.5px]">
+                    <span className="text-text-muted">{key}</span>
+                    <span className="truncate text-text">{value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          {server.transport === "stdio" ? (
-            <>
-              <PathLine value={`${server.command} ${server.args.join(" ")}`} />
-              {Object.entries(server.env).length > 0 ? (
-                <div className="grid gap-1.5">
-                  {Object.entries(server.env).map(([key, value]) => (
-                    <div key={key} className="flex items-center justify-between gap-2 font-mono">
-                      <span className="text-text-muted">{key}</span>
-                      <span className="truncate text-text">{value}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <PathLine value={server.url} />
-              {Object.entries(server.headers).map(([key, value]) => (
-                <div key={key} className="flex items-center justify-between gap-2 font-mono">
-                  <span className="text-text-muted">{key}</span>
-                  <span className="truncate text-text">{value}</span>
-                </div>
-              ))}
-            </>
-          )}
           {missingScript ? (
-            <div className="rounded-lg bg-warning-soft px-2.5 py-2 text-warning">
+            <div className="mt-3 rounded-lg bg-warning-soft px-2.5 py-2 text-[11.5px] text-warning">
               {tr("Waiting for approval — review the pending secret binding in the menu bar, then refresh tools.")}
             </div>
           ) : null}
-        </div>
+        </Panel>
       </DetailSection>
 
       <DetailSection title={tr("Tools · {count}", { count: related.length })}>
@@ -513,7 +497,7 @@ function McpDetailPage({ name }: { name: string }) {
             {tr("No tools discovered yet.")}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+          <div className="list-panel">
             {related.map((tool) => (
               <ToolPolicyRow key={tool.name} tool={tool} policy={policy.data} onChanged={() => void policy.reload()} />
             ))}
@@ -529,10 +513,10 @@ function McpDetailPage({ name }: { name: string }) {
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
             {(prompts.data?.prompts ?? []).map((prompt) => (
-              <div key={prompt.name} className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2">
+              <div key={prompt.name} className="panel flex items-center gap-2 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-label">{prompt.name}</div>
-                  <div className="truncate text-2xs text-text-muted">{prompt.description ?? tr("Prompt")}</div>
+                  <div className="truncate text-[11px] text-text-muted">{prompt.description ?? tr("Prompt")}</div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => void readPrompt(prompt)}>
                   <Play /> {tr("Get")}
@@ -551,11 +535,11 @@ function McpDetailPage({ name }: { name: string }) {
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
             {[...(resources.data?.resources ?? []), ...(resources.data?.resource_templates ?? [])].map((resource) => (
-              <div key={resource.uri} className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2">
+              <div key={resource.uri} className="panel flex items-center gap-2 px-3 py-2.5">
                 <BookOpen className="size-3.5 shrink-0 text-text-subtle" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-label">{resource.name ?? resource.uri}</div>
-                  <div className="mono-wrap truncate text-2xs text-text-muted">{resource.uri}</div>
+                  <div className="mono-wrap truncate text-[11px] text-text-muted">{resource.uri}</div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => void readResource(resource)}>
                   <Play /> {tr("Read")}
@@ -567,12 +551,12 @@ function McpDetailPage({ name }: { name: string }) {
       </DetailSection>
 
       <DetailSection title={tr("Logs · recent MCP calls")}>
-        <div className="overflow-hidden rounded-xl border border-border bg-surface-raised text-xs">
+        <div className="list-panel text-xs">
           {(logs.data?.entries ?? []).length === 0 ? (
-            <div className="px-3 py-3 text-text-muted">{tr("No recent calls.")}</div>
+            <div className="px-3.5 py-3.5 text-text-muted">{tr("No recent calls.")}</div>
           ) : (
             (logs.data?.entries ?? []).slice(0, 30).map((entry, index) => (
-              <div key={index} className="flex items-center gap-3 border-b border-border-subtle px-3 py-1.5 last:border-0 font-mono text-2xs">
+              <div key={index} className="list-row flex items-center gap-3 border-b border-border-subtle px-3.5 py-1.5 font-mono text-[11px] last:border-0">
                 <span className="text-text-muted">{entry.created_at ? formatRelative(entry.created_at) : "—"}</span>
                 <span className="truncate">{entry.tool}</span>
                 <span className="ml-auto">{entry.outcome}</span>
@@ -581,6 +565,11 @@ function McpDetailPage({ name }: { name: string }) {
           )}
         </div>
       </DetailSection>
+
+      <DangerZone
+        description={tr("Agents using this server through Coffer lose its tools. Skills that require them may need setup.")}
+        action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>}
+      />
 
       <McpServerDialog
         open={editOpen}
@@ -596,17 +585,15 @@ function McpDetailPage({ name }: { name: string }) {
         confirmLabel={tr("Delete server")}
         onConfirm={() => void removeServer()}
       />
-      {resultOpen ? (
-        <div className="fixed inset-0 z-dialog flex items-center justify-center bg-scrim p-4" onClick={() => setResultOpen(null)}>
-          <div className="max-h-[80vh] w-full max-w-[720px] overflow-auto rounded-2xl bg-surface-raised p-4 shadow-overlay" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-2 flex items-center justify-between">
-              <div className="text-sm font-label">{tr("Server response")}</div>
-              <Button size="sm" variant="ghost" onClick={() => setResultOpen(null)}>{tr("Close")}</Button>
-            </div>
-            <pre className="mono-wrap whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs">{resultOpen}</pre>
-          </div>
-        </div>
-      ) : null}
+      <Dialog open={!!resultOpen} onOpenChange={(open) => { if (!open) setResultOpen(null); }}>
+        <DialogContent className="max-h-[82vh] max-w-[720px] overflow-y-auto">
+          <DialogHeader><DialogTitle>{tr("Server response")}</DialogTitle></DialogHeader>
+          <pre className="mono-wrap whitespace-pre-wrap rounded-lg border border-border-subtle bg-surface-sunken p-3 text-xs">{resultOpen}</pre>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setResultOpen(null)}>{tr("Close")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -650,13 +637,13 @@ function ToolPolicyRow({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2.5 last:border-0">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3.5 py-2.5 last:border-0">
       <div className="min-w-[180px] flex-1">
         <div className="flex items-center gap-2">
           <span className="mono-wrap truncate text-xs font-label">{tool.name}</span>
           <RiskPill risk={risk} />
         </div>
-        <div className="truncate text-2xs text-text-muted">{tool.description}</div>
+        <div className="truncate text-[11px] text-text-muted">{tool.description}</div>
       </div>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
@@ -665,7 +652,7 @@ function ToolPolicyRow({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[220px] p-2" align="end">
-          <div className="mb-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Agent reach")}</div>
+          <div className="mb-1.5 px-1 text-[11px] font-label text-text-subtle">{tr("Agent reach")}</div>
           <div className="grid gap-1">
             {AGENT_IDS.map((agent) => {
               const checked = reach.length === 0 || reach.includes(agent);
@@ -801,6 +788,10 @@ function HttpGroupDetailPage({ group }: { group: string }) {
         onBack={() => navigate("/tools")}
         actions={
           <>
+            <Button size="sm" variant="ghost" onClick={() => void groupToml.reload()} aria-label={tr("Reload")} title={tr("Reload")}>
+              <RefreshCw />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void openToml()}>{tr("Open in editor")}</Button>
             {first ? (
               <Segmented
                 label={tr("Environment")}
@@ -809,27 +800,24 @@ function HttpGroupDetailPage({ group }: { group: string }) {
                 onChange={(env) => void switchEnv(env)}
               />
             ) : null}
-            <Button size="sm" variant="outline" onClick={() => void openToml()}>{tr("Open in editor")}</Button>
-            <Button size="sm" variant="ghost" onClick={() => void groupToml.reload()}>{tr("Reload")}</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
           </>
         }
       />
       <ErrorCallout error={tools.error ?? policy.error ?? groupToml.error} onRetry={() => void tools.reload()} />
 
       <DetailSection title={tr("Tools · {count}", { count: related.length })}>
-        <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+        <div className="list-panel">
           {related.map((tool) => (
             <div key={tool.name} className="border-b border-border-subtle last:border-0">
               <ToolPolicyRow tool={tool} policy={policy.data} onChanged={() => void policy.reload()} />
-              <div className="flex items-center justify-between gap-2 border-t border-border-subtle bg-surface-sunken/40 px-3 py-1.5 text-2xs text-text-muted">
+              <div className="flex items-center justify-between gap-2 border-t border-border-subtle bg-surface-sunken/40 px-3.5 py-1.5 text-[11px] text-text-muted">
                 <span className="font-mono">{tool.input_schema ? tr("schema available") : tr("no schema")}</span>
                 <Button size="sm" variant="ghost" onClick={() => setTestTool(tool)}><Play /> {tr("Test")}</Button>
               </div>
             </div>
           ))}
           {related.length === 0 ? (
-            <div className="px-3 py-4 text-center text-xs text-text-muted">{tr("No tools loaded from this group.")}</div>
+            <div className="px-3.5 py-4 text-center text-xs text-text-muted">{tr("No tools loaded from this group.")}</div>
           ) : null}
         </div>
       </DetailSection>
@@ -843,15 +831,20 @@ function HttpGroupDetailPage({ group }: { group: string }) {
         }
       >
         {showToml ? (
-          <pre className="mono-wrap max-h-[420px] overflow-auto whitespace-pre rounded-xl border border-border bg-surface-sunken p-3 text-xs">
+          <pre className="mono-wrap max-h-[420px] overflow-auto whitespace-pre rounded-xl border border-border-subtle bg-surface-sunken p-3.5 text-[11.5px] leading-[17px]">
             {groupToml.data?.toml_content ?? tr("Loading…")}
           </pre>
         ) : (
-          <div className="rounded-xl border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-muted">
+          <Panel className="px-3.5 py-2.5 text-xs text-text-muted">
             {tr("Source of truth: declarative TOML edited in your editor or by an agent.")}
-          </div>
+          </Panel>
         )}
       </DetailSection>
+
+      <DangerZone
+        description={tr("The group file is removed from vault/http-tools/. Skills that require its tools may need setup.")}
+        action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>}
+      />
 
       <TestToolDialog
         tool={testTool}
@@ -907,15 +900,12 @@ function TestToolDialog({
 
   if (!tool) return null;
   return (
-    <div className="fixed inset-0 z-dialog flex items-center justify-center bg-scrim p-4" onClick={onClose}>
-      <div className="w-full max-w-[640px] rounded-2xl bg-surface-raised p-5 shadow-overlay" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <div className="text-md font-label">{tool.name}</div>
-            <div className="text-xs text-text-muted">{tr("Env {env} · {description}", { env: activeEnv, description: tool.description })}</div>
-          </div>
-          <Button size="sm" variant="ghost" onClick={onClose}>{tr("Close")}</Button>
-        </div>
+    <Dialog open={!!tool} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-[640px]">
+        <DialogHeader>
+          <DialogTitle>{tool.name}</DialogTitle>
+          <DialogDescription>{tr("Env {env} · {description}", { env: activeEnv, description: tool.description })}</DialogDescription>
+        </DialogHeader>
         <div className="grid gap-3">
           <FormRow label={tr("Arguments (JSON)")}>
             <Textarea value={args} onChange={(e) => setArgs(e.target.value)} className="min-h-[110px] font-mono text-xs" />
@@ -927,13 +917,16 @@ function TestToolDialog({
             <Button size="sm" loading={busy} onClick={() => void run()}><Play /> {tr("Run")}</Button>
           </div>
           {result ? (
-            <pre className="mono-wrap max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs">
+            <pre className="mono-wrap max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg border border-border-subtle bg-surface-sunken p-3 text-[11.5px]">
               {JSON.stringify(result, null, 2)}
             </pre>
           ) : null}
         </div>
-      </div>
-    </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>{tr("Close")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

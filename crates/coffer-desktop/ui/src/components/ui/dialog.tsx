@@ -18,8 +18,8 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-dialog bg-scrim",
-      "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-base data-[state=open]:ease-out",
+      "fixed inset-0 z-dialog bg-scrim backdrop-blur-[3px]",
+      "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-slow data-[state=open]:ease-out",
       "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-fast data-[state=closed]:ease-in",
       className,
     )}
@@ -50,9 +50,9 @@ const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "fixed left-[50%] top-[50%] z-dialog grid w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] max-w-[480px] translate-x-[-50%] translate-y-[-50%] gap-3.5 rounded-2xl bg-surface-raised p-5 text-sm text-text shadow-overlay outline-none",
-          "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[.98] data-[state=open]:duration-slow data-[state=open]:ease-out",
-          "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-fast data-[state=closed]:ease-in",
+          "fixed left-[50%] top-[50%] z-dialog grid w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] max-w-[480px] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border border-border-subtle bg-surface-raised p-5 text-sm text-text shadow-overlay outline-none",
+          "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[.96] data-[state=open]:duration-slow data-[state=open]:ease-out",
+          "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[.97] data-[state=closed]:duration-fast data-[state=closed]:ease-in",
           className,
         )}
         {...props}
@@ -79,7 +79,7 @@ function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   return (
     <div
       className={cn(
-        "-mx-5 -mb-5 mt-1 flex flex-col-reverse gap-2 rounded-b-2xl border-t border-border-subtle bg-surface-footer px-5 py-3.5 sm:flex-row sm:flex-wrap sm:justify-end",
+        "-mx-5 -mb-5 mt-1 flex flex-col-reverse gap-2 rounded-b-2xl border-t border-border-subtle bg-surface-footer px-5 py-3 sm:flex-row sm:flex-wrap sm:justify-end",
         className,
       )}
       {...props}

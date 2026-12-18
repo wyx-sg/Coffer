@@ -22,9 +22,9 @@ import { cn } from "@/lib/utils";
 // than the disabled .45 — it is working, not unavailable.
 const buttonVariants = cva(
   [
-    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border font-label",
-    "transition-[background-color,border-color,color,filter,transform] duration-fast ease-standard",
-    "active:scale-[.98]",
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-label",
+    "transition-[background-color,border-color,color,box-shadow,filter,transform] duration-150 ease-out",
+    "active:scale-[.97]",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
     "disabled:pointer-events-none disabled:opacity-disabled",
     "[&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:stroke-[1.75]",
@@ -33,24 +33,24 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "border-transparent bg-accent text-accent-foreground hover:brightness-[.94] active:brightness-[.88]",
+          "border-transparent bg-accent text-accent-foreground shadow-control hover:bg-accent-hover active:bg-accent-active",
         outline:
-          "border-border bg-surface-raised text-text hover:bg-surface-hover active:bg-surface-selected",
+          "border-border bg-surface-raised text-text shadow-control hover:border-border-strong hover:bg-surface-hover active:bg-surface-selected",
         secondary:
-          "border-border bg-surface-raised text-text hover:bg-surface-hover active:bg-surface-selected",
+          "border-border bg-surface-raised text-text shadow-control hover:border-border-strong hover:bg-surface-hover active:bg-surface-selected",
         ghost:
           "border-transparent bg-transparent text-text-muted hover:bg-surface-hover hover:text-text active:bg-surface-selected",
         danger:
-          "border-border bg-surface-raised text-danger hover:bg-surface-hover active:bg-surface-selected",
+          "border-border bg-surface-raised text-danger shadow-control hover:border-danger/30 hover:bg-danger-soft/50 active:bg-danger-soft",
         destructive:
-          "border-transparent bg-danger-strong text-on-status hover:brightness-[.94] active:brightness-[.88]",
+          "border-transparent bg-danger-strong text-on-status shadow-control hover:bg-danger-strong/90 active:bg-danger-strong/85",
         "danger-solid":
-          "border-transparent bg-danger-strong text-on-status hover:brightness-[.94] active:brightness-[.88]",
+          "border-transparent bg-danger-strong text-on-status shadow-control hover:bg-danger-strong/90 active:bg-danger-strong/85",
         link: "border-transparent text-accent-text underline-offset-4 hover:underline active:scale-100",
       },
       size: {
-        default: "h-control-md px-3 text-sm",
-        sm: "h-control-sm px-2 text-xs",
+        default: "h-control-md px-3 text-[13px]",
+        sm: "h-control-sm px-2.5 text-xs",
         lg: "h-control-lg px-4 text-sm [&_svg]:size-4",
         icon: "size-control-md p-0",
         "icon-md": "size-control-md p-0",

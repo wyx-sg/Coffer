@@ -12,11 +12,13 @@ const Switch = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "peer inline-flex h-[18px] w-control-md shrink-0 cursor-pointer items-center rounded-full p-0.5",
-      "transition-colors duration-fast ease-standard",
-      "data-[state=checked]:bg-accent data-[state=unchecked]:bg-control-off",
+      "peer relative inline-flex h-5 w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent p-[2px]",
+      "transition-[background-color,box-shadow,transform] duration-200 ease-out",
+      "bg-control-off shadow-[var(--shadow-switch-track)] data-[state=checked]:bg-accent data-[state=checked]:shadow-[var(--shadow-switch-track-on)]",
+      "hover:data-[state=unchecked]:bg-control-off-hover hover:data-[state=checked]:bg-accent-hover",
+      "active:scale-[0.96]",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-      "disabled:cursor-default disabled:opacity-disabled",
+      "disabled:cursor-default disabled:opacity-disabled disabled:hover:bg-control-off",
       className,
     )}
     {...props}
@@ -24,8 +26,8 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none block size-3.5 rounded-full bg-knob shadow-knob ring-0",
-        "transition-transform duration-fast ease-standard",
+        "pointer-events-none block size-4 rounded-full bg-knob shadow-knob ring-0",
+        "transition-transform duration-200 ease-spring",
         "data-[state=checked]:translate-x-3 data-[state=unchecked]:translate-x-0",
       )}
     />

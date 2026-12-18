@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Bot,
   Copy,
-  FolderOpen,
   Plug,
   RefreshCw,
   Sparkles,
@@ -24,8 +23,11 @@ import {
   EntityGrid,
   ErrorCallout,
   FormRow,
+  InfoGrid,
   PageHeader,
+  Panel,
   PathLine,
+  SettingRow,
   SkeletonCards,
   StatusPill,
   toneForStatus,
@@ -147,17 +149,6 @@ function AgentsListPage() {
                 ]}
                 onClick={agent.installed ? () => navigate(`/agents/${agent.id}`) : undefined}
                 disabled={!agent.installed}
-                footer={
-                  agent.installed ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate(`/agents/${agent.id}`)}
-                    >
-                      {tr("Open")}
-                    </Button>
-                  ) : undefined
-                }
               />
             );
           })}
@@ -326,18 +317,9 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
         pill={connected ? <StatusPill tone={connected.tone} label={connected.label} /> : null}
         onBack={() => navigate("/agents")}
         actions={
-          <>
-            <Button size="sm" variant="outline" disabled={!agent.installed || busy} onClick={() => void syncOne()}>
-              <RefreshCw /> {tr("Sync now")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void copyText(agent.root_dir).then((ok) => toast.success(ok ? tr("Config path copied") : tr("Copy failed")))}
-            >
-              <FolderOpen /> {tr("Copy config path")}
-            </Button>
-          </>
+          <Button size="sm" variant="outline" disabled={!agent.installed || busy} onClick={() => void syncOne()}>
+            <RefreshCw /> {tr("Sync now")}
+          </Button>
         }
       />
 
@@ -351,13 +333,12 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
         />
       ) : (
         <>
-          <DetailSection title={tr("Overview")}>
-            <div className="grid gap-3 rounded-xl border border-border bg-surface-raised p-4 md:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-sunken/50 px-3 py-2">
-                <div>
-                  <div className="text-xs font-label text-text">{tr("Enabled for Coffer")}</div>
-                  <div className="text-2xs text-text-muted">{tr("Deliver skills, gateway entry, instructions and model projection")}</div>
-                </div>
+          <DetailSection title={tr("Connection")}>
+            <Panel className="p-4">
+              <SettingRow
+                title={tr("Enabled for Coffer")}
+                hint={tr("Deliver skills, gateway entry, instructions and model projection")}
+              >
                 <Switch
                   checked={agent.enabled}
                   disabled={busy}
@@ -366,25 +347,48 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     else void toggleEnabled(true);
                   }}
                 />
+              </SettingRow>
+              <div className="mt-3.5 border-t border-border-subtle pt-3.5">
+                <InfoGrid
+                  items={[
+                    {
+                      label: tr("Config folder"),
+                      value: <PathLine value={agent.root_dir} />,
+                      wide: true,
+                    },
+                    {
+                      label: tr("Skills dir"),
+                      value: (
+                        <span className="mono-wrap block truncate text-[11px] font-normal text-text-muted" title={agent.skills_dir}>
+                          {agent.skills_dir}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: tr("MCP config"),
+                      value: (
+                        <span className="mono-wrap block truncate text-[11px] font-normal text-text-muted" title={agent.mcp_path ?? ""}>
+                          {agent.mcp_path ?? "—"}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: tr("Provider config"),
+                      value: (
+                        <span className="mono-wrap block truncate text-[11px] font-normal text-text-muted" title={agent.provider_file ?? ""}>
+                          {agent.provider_file ?? "—"}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
               </div>
-              <div className="min-w-0">
-                <PathLine value={agent.root_dir} />
-                <div className="mt-2 grid gap-1 text-xs text-text-muted">
-                  <div className="flex justify-between gap-2">
-                    <span>{tr("Skills dir")}</span>
-                    <span className="mono-wrap truncate">{agent.skills_dir}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span>{tr("MCP config")}</span>
-                    <span className="mono-wrap truncate">{agent.mcp_path ?? "—"}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span>{tr("Provider config")}</span>
-                    <span className="mono-wrap truncate">{agent.provider_file ?? "—"}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="md:col-span-2 mt-1 flex flex-wrap items-end gap-3 border-t border-border-subtle pt-3">
+            </Panel>
+          </DetailSection>
+
+          <DetailSection title={tr("Model")}>
+            <Panel className="p-4">
+              <div className="flex flex-wrap items-end gap-3">
                 <FormRow label={tr("Model provider")} className="min-w-[170px] flex-1">
                   <Select value={provider} onValueChange={setProvider}>
                     <SelectTrigger>
@@ -403,7 +407,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                 </FormRow>
                 <FormRow label={tr("Model")} className="min-w-[180px] flex-1">
                   <input
-                    className="h-control-md w-full rounded-md border border-border bg-surface-raised px-2.5 text-sm text-text outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    className="h-control-md w-full rounded-lg border border-border bg-surface-raised px-2.5 text-[13px] text-text shadow-card outline-none transition-[border-color,box-shadow] hover:border-border-strong focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/15"
                     value={model}
                     list={`models-${agentId}`}
                     onChange={(event) => setModel(event.target.value)}
@@ -423,17 +427,18 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     {tr("Change model")}
                   </Button>
                 </div>
-                {agent.provider_status === "unsupported" ? (
-                  <div className="w-full text-2xs text-text-muted">
-                    {tr("Coffer can't set the model for {name}. Configure it in {name}.", { name: agent.display_name })}
-                  </div>
-                ) : binding ? (
-                  <div className="w-full text-2xs text-success">
-                    {tr("Projected: {provider} / {model}", { provider: binding.provider, model: binding.model })}
-                  </div>
-                ) : null}
               </div>
-            </div>
+              {agent.provider_status === "unsupported" ? (
+                <div className="mt-2.5 text-[11.5px] text-text-muted">
+                  {tr("Coffer can't set the model for {name}. Configure it in {name}.", { name: agent.display_name })}
+                </div>
+              ) : binding ? (
+                <div className="mt-2.5 flex items-center gap-1.5 text-[11.5px] text-success">
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {tr("Projected: {provider} / {model}", { provider: binding.provider, model: binding.model })}
+                </div>
+              ) : null}
+            </Panel>
           </DetailSection>
 
           <Tabs defaultValue="skills">

@@ -31,11 +31,12 @@ import {
   EntityGrid,
   ErrorCallout,
   FormRow,
+  InfoGrid,
   PageHeader,
+  Panel,
   SearchField,
   SkeletonCards,
   StatusPill,
-  toneForStatus,
   type StatusTone,
 } from "@/components/AppUi";
 import { copyText, formatRelative, navigate, useApi, useQueryState } from "@/lib/hooks";
@@ -288,11 +289,13 @@ function KnowledgeHome() {
         title={tr("Knowledge")}
         subtitle={tr("Pure Markdown collections indexed for agents; edit content in your editor or with an agent.")}
         actions={
+          <Button size="sm" onClick={() => setNewDocOpen(true)}>
+            <Plus /> {tr("New document")}
+          </Button>
+        }
+        toolbar={
           <>
             <SearchField value={q} onChange={setQ} placeholder={tr("Search knowledge…")} />
-            <Button size="sm" onClick={() => setNewDocOpen(true)}>
-              <Plus /> {tr("New document")}
-            </Button>
             <Button size="sm" variant="outline" onClick={() => setNewColOpen(true)}>
               <Library /> {tr("New collection")}
             </Button>
@@ -317,15 +320,15 @@ function KnowledgeHome() {
         onRetry={() => void reloadAll()}
       />
 
-      <div className="mb-4 rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
+      <Panel className="mb-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
+            <span className="icon-tile size-9">
               <Library className="size-4" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+                <span className="text-[12.5px] font-label text-text">
                   {tr("Global instructions · Always loaded")}
                 </span>
                 {globalData?.too_long ? (
@@ -393,7 +396,7 @@ function KnowledgeHome() {
             )}
           </div>
         </div>
-      </div>
+      </Panel>
 
       {lintResult ? (
         <div
@@ -438,8 +441,8 @@ function KnowledgeHome() {
       ) : null}
 
       {collections.loading && !collections.data ? <SkeletonCards count={4} /> : null}
-      <div className="mb-2 mt-5 flex items-center justify-between gap-2">
-        <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+      <div className="mb-2.5 mt-6 flex items-center justify-between gap-2">
+        <div className="text-[12px] font-label text-text-muted">
           {tr("Collections · {count}", { count: matchingCollections.length })}
         </div>
         <Button
@@ -483,7 +486,7 @@ function KnowledgeHome() {
                 { label: tr("Stale"), value: col.stale_count > 0 ? `${col.stale_count} / ${col.doc_count}` : "—" },
                 { label: tr("Group chat"), value: groupChatLabel(col) },
               ]}
-              footerLeft={<span className="truncate">{footerText}</span>}
+              secondary={footerText ? <span className="truncate">{footerText}</span> : undefined}
               onClick={() => navigate(`/knowledge/c/${encodeURIComponent(col.name)}`)}
             />
           );
@@ -1273,11 +1276,13 @@ function CollectionPage({ collection }: { collection: string }) {
         pill={info ? collectionPill(info) : null}
         onBack={() => navigate("/knowledge")}
         actions={
+          <Button size="sm" onClick={() => setNewDocOpen(true)}>
+            <Plus /> {tr("New document")}
+          </Button>
+        }
+        toolbar={
           <>
             <SearchField value={q} onChange={setQ} placeholder={tr("Search in collection…")} />
-            <Button size="sm" onClick={() => setNewDocOpen(true)}>
-              <Plus /> {tr("New document")}
-            </Button>
             <Button
               size="sm"
               variant="outline"
@@ -1319,57 +1324,62 @@ function CollectionPage({ collection }: { collection: string }) {
       ) : null}
 
       {info ? (
-        <div className="mb-4 rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              {info.description ? (
-                <p className="line-clamp-2 text-xs text-text-muted">{info.description}</p>
-              ) : null}
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-2xs text-text-muted">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 hover:text-text"
-                  onClick={() => void openVault(`knowledge/${collection}/README.md`)}
-                >
-                  {tr("Open README")}
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 hover:text-text"
-                  onClick={() => void openVault(`knowledge/${collection}/README.md`, { reveal: true })}
-                >
-                  {tr("Reveal in Finder")}
-                </button>
-                {info.entry ? (
-                  <span>
-                    {tr("Entry")} <span className="font-mono text-text">{info.entry}</span>
-                    {!info.entry_exists ? ` ${tr("(missing)")}` : ""}
-                  </span>
-                ) : null}
-                {info.rules ? (
-                  <span>
-                    {tr("Rules")} <span className="font-mono text-text">{info.rules}</span>
-                    {!info.rules_exists ? ` ${tr("(missing)")}` : ""}
-                  </span>
-                ) : null}
-                <span>
-                  {tr("Uploads")} <span className="font-mono text-text">{info.uploads || "—"}</span>
-                </span>
-                <span>
-                  {tr("Stale after")}{" "}
-                  <span className="text-text">{info.stale_days ? tr("{days}d", { days: info.stale_days }) : tr("90/180d")}</span>
-                </span>
-                <span title={tr("visibility: private or allow_group_chat: false hides this collection from group-chat turns")}>
-                  {tr("Group chat")} <span className="text-text">{groupChatLabel(info)}</span>
-                </span>
-              </div>
-            </div>
+        <Panel className="mb-4 p-4">
+          {info.description ? <p className="line-clamp-2 text-[12px] leading-[17px] text-text-muted">{info.description}</p> : null}
+          <div className={info.description ? "mt-3 border-t border-border-subtle pt-3" : ""}>
+            <InfoGrid
+              items={[
+                {
+                  label: tr("Entry"),
+                  value: (
+                    <span className="font-mono text-[11.5px]">
+                      {info.entry || "—"}
+                      {info.entry && !info.entry_exists ? ` ${tr("(missing)")}` : ""}
+                    </span>
+                  ),
+                },
+                {
+                  label: tr("Rules"),
+                  value: (
+                    <span className="font-mono text-[11.5px]">
+                      {info.rules || "—"}
+                      {info.rules && !info.rules_exists ? ` ${tr("(missing)")}` : ""}
+                    </span>
+                  ),
+                },
+                { label: tr("Uploads"), value: <span className="font-mono text-[11.5px]">{info.uploads || "—"}</span> },
+                {
+                  label: tr("Stale after"),
+                  value: info.stale_days ? tr("{days}d", { days: info.stale_days }) : tr("90/180d"),
+                },
+                {
+                  label: tr("Group chat"),
+                  value: (
+                    <span title={tr("visibility: private or allow_group_chat: false hides this collection from group-chat turns")}>
+                      {groupChatLabel(info)}
+                    </span>
+                  ),
+                },
+              ]}
+            />
           </div>
-        </div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2.5">
+            <Button size="sm" variant="ghost" onClick={() => void openVault(`knowledge/${collection}/README.md`)}>
+              {tr("Open README")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void openVault(`knowledge/${collection}/README.md`, { reveal: true })}>
+              {tr("Reveal in Finder")}
+            </Button>
+          </div>
+        </Panel>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
-        <div className="flex items-center gap-1" role="tablist" aria-label={tr("Collection sections")}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border-subtle bg-surface-sunken/80 p-[3px]"
+          role="tablist"
+          aria-label={tr("Collection sections")}
+        >
           {(
             [
               ["docs", tr("Documents {count}", { count: docItems.length })],
@@ -1388,10 +1398,10 @@ function CollectionPage({ collection }: { collection: string }) {
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`h-7 rounded-md px-2.5 text-xs transition-colors ${
+              className={`h-[26px] shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color,box-shadow,transform] duration-base ease-out active:scale-[0.98] ${
                 tab === key
-                  ? "bg-surface-selected font-label text-text"
-                  : "text-text-muted hover:bg-surface-hover hover:text-text"
+                  ? "bg-surface-raised font-label text-text shadow-lifted"
+                  : "font-book text-text-muted hover:text-text"
               }`}
             >
               {label}
@@ -1403,7 +1413,7 @@ function CollectionPage({ collection }: { collection: string }) {
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
-              className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
+              className="select-inline"
               aria-label={tr("Status filter")}
             >
               <option value="all">{tr("Status: All")}</option>
@@ -1417,7 +1427,7 @@ function CollectionPage({ collection }: { collection: string }) {
               <select
                 value={typeFilter}
                 onChange={(event) => setTypeFilter(event.target.value)}
-                className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
+                className="select-inline"
                 aria-label={tr("Type filter")}
               >
                 <option value="all">{tr("Type: All")}</option>
@@ -1431,7 +1441,7 @@ function CollectionPage({ collection }: { collection: string }) {
             <select
               value={sortBy}
               onChange={(event) => setSortBy(event.target.value)}
-              className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
+              className="select-inline"
               aria-label={tr("Sort documents")}
             >
               <option value="updated">{tr("Sort: Updated")}</option>
@@ -1447,7 +1457,7 @@ function CollectionPage({ collection }: { collection: string }) {
         <div className="flex gap-3">
           {folders.length >= 2 ? (
             <nav className="hidden w-[140px] shrink-0 md:block" aria-label={tr("Folders")}>
-              <div className="mb-1 px-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Folders")}</div>
+              <div className="mb-1 px-1.5 text-[11px] font-label text-text-subtle">{tr("Folders")}</div>
               <button
                 type="button"
                 onClick={() => setFolder("")}
@@ -1483,7 +1493,7 @@ function CollectionPage({ collection }: { collection: string }) {
               </span>
               {lintLoading ? <span>{tr("lint running…")}</span> : null}
             </div>
-            <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+            <div className="list-panel">
               {visibleDocs.map((doc) => (
                 <div
                   key={doc.path}
@@ -1604,7 +1614,7 @@ function CollectionPage({ collection }: { collection: string }) {
               {tr("Uncited only")}
             </label>
           </div>
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+          <div className="list-panel">
             {visibleSources.map((doc) => (
               <button
                 type="button"

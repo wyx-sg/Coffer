@@ -1,7 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import {
   AlertTriangle,
-  Check,
   ChevronRight,
   Copy,
   ExternalLink,
@@ -43,7 +42,7 @@ export function toneForStatus(status: string | undefined | null): StatusTone {
 const toneClasses: Record<StatusTone, string> = {
   ok: "bg-success-soft text-success",
   info: "bg-accent-soft text-accent-text",
-  pending: "bg-warning-soft text-warning ring-1 ring-warning/30",
+  pending: "bg-warning-soft text-warning ring-1 ring-warning/20",
   warn: "bg-warning-soft text-warning",
   error: "bg-danger-soft text-danger",
   off: "bg-chip text-text-muted",
@@ -66,12 +65,12 @@ export function StatusPill({
       role="status"
       title={title}
       className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-2xs font-label",
+        "inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium tracking-[-0.005em] whitespace-nowrap",
         toneClasses[tone],
         className,
       )}
     >
-      {tone === "ok" ? <Check className="size-2.5" strokeWidth={2.4} aria-hidden /> : null}
+      {tone !== "absent" ? <span className="size-1.5 rounded-full bg-current opacity-70" aria-hidden /> : null}
       {label}
     </span>
   );
@@ -149,43 +148,54 @@ export function EntityCard({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        {icon ? (
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface-sunken">
-            {icon}
-          </span>
-        ) : null}
-        <div className="min-w-0 flex-1 truncate text-sm font-label text-text">{title}</div>
-        {pill}
+      <div className="flex min-w-0 items-start gap-2.5">
+        {icon ? <span className="icon-tile size-[30px]">{icon}</span> : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1 truncate text-[13px] font-label leading-[18px] text-text">{title}</div>
+            {pill ? (
+              <span
+                className="flex shrink-0 items-center gap-2"
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                {pill}
+              </span>
+            ) : null}
+          </div>
+          {subtitle ? (
+            <div
+              className="mt-0.5 truncate font-mono text-[11px] leading-[15px] text-text-muted"
+              title={typeof subtitle === "string" ? subtitle : undefined}
+            >
+              {subtitle}
+            </div>
+          ) : null}
+        </div>
       </div>
-      {subtitle ? (
-        <div className="truncate font-mono text-xs text-text-muted" title={typeof subtitle === "string" ? subtitle : undefined}>
-          {subtitle}
+      {rows && rows.length > 0 ? (
+        <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1">
+          {rows.slice(0, 4).map((row) => (
+            <div key={row.label} className="flex min-w-0 items-baseline justify-between gap-2 leading-[17px]">
+              <span className="shrink-0 truncate text-[11px] text-text-subtle">{row.label}</span>
+              <span className="min-w-0 truncate text-right text-[11.5px] font-medium text-text">{row.value}</span>
+            </div>
+          ))}
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {rows ? (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-            {rows.slice(0, 4).map((row) => (
-              <div key={row.label} className="min-w-0">
-                <div className="truncate text-2xs text-text-subtle">{row.label}</div>
-                <div className="truncate text-xs font-medium text-text">{row.value}</div>
-              </div>
-            ))}
+      {secondary ? <div className="mt-2 truncate text-[11.5px] text-text-muted">{secondary}</div> : null}
+      {footer || footerLeft ? (
+        <div className="mt-2.5 flex min-w-0 shrink-0 items-center justify-between gap-2 border-t border-border-subtle pt-2">
+          <div className="min-w-0 truncate text-[11px] text-text-subtle">{footerLeft}</div>
+          <div
+            className="flex shrink-0 items-center gap-2"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {footer}
           </div>
-        ) : null}
-        {secondary ? <div className="mt-1 truncate text-xs text-text-muted">{secondary}</div> : null}
-      </div>
-      <div className="flex h-7 min-w-0 shrink-0 items-center justify-between gap-2">
-        <div className="min-w-0 truncate text-2xs text-text-subtle">{footerLeft}</div>
-        <div
-          className="flex shrink-0 items-center gap-2"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          {footer}
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -196,15 +206,17 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, index) => (
         <div key={index} className="entity-card pointer-events-none">
           <div className="flex items-center gap-2.5">
-            <Skeleton className="size-7 rounded-md" />
-            <Skeleton className="h-4 w-36" />
+            <Skeleton className="size-[30px] rounded-[9px]" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-2.5 w-44" />
+            </div>
           </div>
-          <Skeleton className="h-3 w-52" />
-          <div className="grid grid-cols-2 gap-3">
-            <Skeleton className="h-7" />
-            <Skeleton className="h-7" />
-            <Skeleton className="h-7" />
-            <Skeleton className="h-7" />
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+            <Skeleton className="h-3" />
+            <Skeleton className="h-3" />
+            <Skeleton className="h-3" />
+            <Skeleton className="h-3" />
           </div>
         </div>
       ))}
@@ -216,18 +228,23 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  toolbar,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  toolbar?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-lg font-bold tracking-[-0.01em] text-text">{title}</h1>
-        {subtitle ? <p className="mt-0.5 text-xs text-text-muted">{subtitle}</p> : null}
+    <div className="mb-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 max-w-[620px]">
+          <h1 className="text-[19px] font-bold leading-[25px] tracking-[-0.02em] text-text">{title}</h1>
+          {subtitle ? <p className="mt-0.5 text-[12px] leading-[17px] text-text-muted">{subtitle}</p> : null}
+        </div>
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {toolbar ? <div className="mt-4 flex flex-wrap items-center gap-2">{toolbar}</div> : null}
     </div>
   );
 }
@@ -236,10 +253,12 @@ export function SearchField({
   value,
   onChange,
   placeholder,
+  className,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
+  className?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -264,7 +283,7 @@ export function SearchField({
     return () => ref.current?.removeEventListener("keydown", onKey);
   }, [value, onChange]);
   return (
-    <div className="relative w-[240px] max-w-full">
+    <div className={cn("relative w-[220px] max-w-full", className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-subtle" />
       <Input
         ref={ref}
@@ -272,14 +291,14 @@ export function SearchField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-control-md w-full pl-8 pr-7 text-xs"
+        className="h-8 w-full rounded-lg pl-8 pr-7 text-xs"
       />
       {value ? (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label={tr("Clear search")}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-text-subtle hover:bg-surface-hover hover:text-text"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text"
         >
           <X className="size-3" />
         </button>
@@ -298,10 +317,14 @@ export function SectionHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-3 mt-6 flex items-center justify-between gap-3 first:mt-0">
-      <div className="flex items-center gap-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+    <div className="mb-2.5 mt-6 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2 text-[12px] font-label text-text-muted">
         {title}
-        {count !== undefined ? <span className="font-mono normal-case tracking-normal text-text-muted">{count}</span> : null}
+        {count !== undefined ? (
+          <span className="rounded-full bg-chip px-1.5 py-px font-mono text-[10.5px] leading-[15px] text-text-subtle">
+            {count}
+          </span>
+        ) : null}
       </div>
       {action}
     </div>
@@ -324,14 +347,18 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "entity-grid-span flex min-h-[152px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-sunken/50 px-6 py-8 text-center",
+        "entity-grid-span flex min-h-[136px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-sunken/40 px-6 py-7 text-center",
         className,
       )}
     >
-      {icon ? <div className="text-text-subtle">{icon}</div> : null}
-      <div className="text-sm font-label text-text">{title}</div>
-      {description ? <div className="max-w-[420px] text-xs text-text-muted">{description}</div> : null}
-      {action ? <div className="mt-1 flex items-center gap-2">{action}</div> : null}
+      {icon ? (
+        <div className="mb-0.5 flex size-9 items-center justify-center rounded-xl border border-border-subtle bg-surface-raised text-text-subtle shadow-card">
+          {icon}
+        </div>
+      ) : null}
+      <div className="text-[13px] font-label text-text">{title}</div>
+      {description ? <div className="max-w-[440px] text-[12px] leading-[17px] text-text-muted">{description}</div> : null}
+      {action ? <div className="mt-1.5 flex items-center gap-2">{action}</div> : null}
     </div>
   );
 }
@@ -400,41 +427,60 @@ export function DetailHeader({
   icon,
   title,
   subtitle,
+  subtitleMono = true,
   pill,
   actions,
+  toolbar,
   onBack,
 }: {
   icon?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
+  subtitleMono?: boolean;
   pill?: ReactNode;
   actions?: ReactNode;
+  toolbar?: ReactNode;
   onBack?: () => void;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-3">
-        {onBack ? (
-          <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label={tr("Back")} className="mt-0.5">
-            <ChevronRight className="rotate-180" />
-          </Button>
-        ) : null}
-        {icon ? (
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-raised shadow-lifted">
-            {icon}
-          </div>
-        ) : null}
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-xl font-bold tracking-[-0.01em] text-text">{title}</h1>
-            {pill}
-          </div>
-          {subtitle ? (
-            <div className="mt-0.5 break-all font-mono text-xs text-text-muted">{subtitle}</div>
+    <div className="mb-5">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          {onBack ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onBack}
+              aria-label={tr("Back")}
+              className="mt-[7px] shrink-0 text-text-muted hover:text-text"
+            >
+              <ChevronRight className="rotate-180" />
+            </Button>
           ) : null}
+          {icon ? <div className="icon-tile mt-0.5 size-9 shadow-card">{icon}</div> : null}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="min-w-0 truncate text-[20px] font-bold leading-[26px] tracking-[-0.02em] text-text">
+                {title}
+              </h1>
+              {pill}
+            </div>
+            {subtitle ? (
+              <div
+                className={cn(
+                  "mt-0.5 truncate text-[11.5px] leading-[16px] text-text-muted",
+                  subtitleMono && "font-mono",
+                )}
+                title={typeof subtitle === "string" ? subtitle : undefined}
+              >
+                {subtitle}
+              </div>
+            ) : null}
+          </div>
         </div>
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {toolbar ? <div className="mt-4 flex flex-wrap items-center gap-2">{toolbar}</div> : null}
     </div>
   );
 }
@@ -453,11 +499,119 @@ export function DetailSection({
   return (
     <section className={cn("mb-5", className)}>
       {title || action ? (
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{title}</div>
+        <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
+          <div className="text-[12px] font-label text-text-muted">{title}</div>
           {action}
         </div>
       ) : null}
+      {children}
+    </section>
+  );
+}
+
+export function Panel({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("panel", className)}>{children}</div>;
+}
+
+export function SectionCard({
+  title,
+  description,
+  action,
+  children,
+  className,
+}: {
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("panel mb-4 p-4", className)}>
+      {title || action || description ? (
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {title ? <div className="text-[13px] font-label text-text">{title}</div> : null}
+            {description ? <div className="mt-0.5 text-[11.5px] leading-[16px] text-text-muted">{description}</div> : null}
+          </div>
+          {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+        </div>
+      ) : null}
+      <div className="grid gap-3">{children}</div>
+    </section>
+  );
+}
+
+export function InfoGrid({
+  items,
+  className,
+}: {
+  items: { label: string; value: ReactNode; wide?: boolean }[];
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid gap-x-6 gap-y-3 sm:grid-cols-2", className)}>
+      {items.map((item) => (
+        <div key={item.label} className={cn("min-w-0", item.wide && "sm:col-span-2")}>
+          <div className="text-[11px] leading-[15px] text-text-subtle">{item.label}</div>
+          <div className="mt-0.5 min-w-0 break-words text-[12px] leading-[17px] font-medium text-text">
+            {item.value}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SettingRow({
+  title,
+  hint,
+  children,
+  className,
+}: {
+  title: ReactNode;
+  hint?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between gap-4 border-b border-border-subtle py-3 first:pt-0 last:border-b-0 last:pb-0",
+        className,
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="text-[12.5px] font-label leading-[17px] text-text">{title}</div>
+        {hint ? <div className="mt-0.5 text-[11.5px] leading-[16px] text-text-muted">{hint}</div> : null}
+      </div>
+      {children ? <div className="flex shrink-0 items-center gap-2">{children}</div> : null}
+    </div>
+  );
+}
+
+export function DangerZone({
+  title,
+  description,
+  action,
+  children,
+}: {
+  title?: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="mb-5 rounded-xl border border-danger/25 bg-danger-soft/35 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-[12.5px] font-label text-text">{title ?? tr("Danger zone")}</div>
+          {description ? (
+            <div className="mt-0.5 text-[11.5px] leading-[16px] text-text-muted">{description}</div>
+          ) : null}
+        </div>
+        {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
+      </div>
       {children}
     </section>
   );

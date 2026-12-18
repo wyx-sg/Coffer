@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import {
   ConfirmDialog,
+  DangerZone,
   DetailHeader,
   DetailSection,
   EmptyState,
@@ -16,8 +17,9 @@ import {
   EntityGrid,
   ErrorCallout,
   FormRow,
+  InfoGrid,
   PageHeader,
-  PathLine,
+  Panel,
   SearchField,
   SkeletonCards,
   StatusPill,
@@ -100,12 +102,8 @@ function SecretsListPage() {
       <PageHeader
         title={tr("Secrets")}
         subtitle={tr("Encrypted secret:// references injected only at execution time.")}
-        actions={
-          <>
-            <SearchField value={q} onChange={setQ} placeholder={tr("Search secrets…")} />
-            <Button size="sm" onClick={() => setAddOpen(true)}><KeyRound /> {tr("Add secret")}</Button>
-          </>
-        }
+        actions={<Button size="sm" onClick={() => setAddOpen(true)}><KeyRound /> {tr("Add secret")}</Button>}
+        toolbar={<SearchField value={q} onChange={setQ} placeholder={tr("Search secrets…")} />}
       />
       {pendingSecrets.size > 0 ? (
         <div className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
@@ -132,8 +130,6 @@ function SecretsListPage() {
                 rows={[
                   { label: tr("Destinations"), value: String(item.bound_targets.length) },
                   { label: tr("Local processes"), value: local ? tr("Any process") : tr("No") },
-                  { label: tr("Cipher"), value: item.cipher },
-                  { label: tr("Reference"), value: item.name },
                 ]}
                 onClick={() => navigate(`/secrets/${encodeURIComponent(item.name)}`)}
               />
@@ -296,12 +292,12 @@ function SecretDetailPage({ name }: { name: string }) {
             {tr("No approved destinations. Approvals appear in the menu bar when a provider, channel, MCP server or HTTP tool first uses this secret.")}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+          <div className="list-panel">
             {data.bindings.map((binding) => (
-              <div key={binding.id} className="flex items-center gap-2 border-b border-border-subtle px-3 py-2.5 last:border-0">
+              <div key={binding.id} className="list-row flex items-center gap-2 border-b border-border-subtle px-3 py-2.5 last:border-0">
                 <StatusPill tone={binding.kind === "local_process" ? "warn" : "ok"} label={secretKindLabel(binding.kind)} />
                 <span className="mono-wrap min-w-0 flex-1 truncate text-xs">{binding.target === "local_process" ? tr("Any process on this Mac (coffer run)") : binding.target}</span>
-                <Button size="sm" variant="danger" onClick={() => setRevokeTarget(binding)}>{tr("Revoke")}</Button>
+                <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft/60" onClick={() => setRevokeTarget(binding)}>{tr("Revoke")}</Button>
               </div>
             ))}
           </div>
@@ -312,13 +308,13 @@ function SecretDetailPage({ name }: { name: string }) {
         {(usage.data?.used_by ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">{tr("Not referenced by any configured object.")}</div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+          <div className="list-panel">
             {(usage.data?.used_by ?? []).map((item, index) => (
               <button
                 type="button"
                 key={`${item.kind}:${item.id}:${index}`}
                 onClick={() => navigate(item.route)}
-                className="flex w-full items-center gap-3 border-b border-border-subtle px-3 py-2 text-left text-xs last:border-0 hover:bg-surface-hover"
+                className="list-row flex w-full items-center gap-3 border-b border-border-subtle px-3 py-2 text-left text-xs last:border-0"
               >
                 <StatusPill tone="off" label={secretKindLabel(item.kind)} />
                 <span className="font-label">{item.name}</span>
@@ -331,22 +327,24 @@ function SecretDetailPage({ name }: { name: string }) {
       </DetailSection>
 
       <DetailSection title={tr("Details")}>
-        <div className="grid gap-2 rounded-xl border border-border bg-surface-raised p-3 text-xs sm:grid-cols-3">
-          <div><span className="text-text-subtle">{tr("Cipher")}</span><div>{data.cipher}</div></div>
-          <div><span className="text-text-subtle">{tr("Created")}</span><div>{formatEpoch(data.created_at)}</div></div>
-          <div><span className="text-text-subtle">{tr("Updated")}</span><div>{formatEpoch(data.updated_at)}</div></div>
-          {data.description ? <div className="sm:col-span-3"><span className="text-text-subtle">{tr("Description")}</span><div>{data.description}</div></div> : null}
-        </div>
+        <Panel className="p-4">
+          <InfoGrid
+            items={[
+              { label: tr("Cipher"), value: <span className="font-mono text-[11.5px]">{data.cipher}</span> },
+              { label: tr("Created"), value: formatEpoch(data.created_at) },
+              { label: tr("Updated"), value: formatEpoch(data.updated_at) },
+              ...(data.description
+                ? [{ label: tr("Description"), value: data.description, wide: true }]
+                : []),
+            ]}
+          />
+        </Panel>
       </DetailSection>
 
-      <DetailSection title={tr("Danger zone")}>
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
-          <div className="text-xs text-text-muted">
-            {inUse ? tr("This secret is in use. Deleting it breaks every reference until replaced.") : tr("Permanently remove this encrypted secret.")}
-          </div>
-          <Button size="sm" variant="danger" onClick={() => { setConfirmName(""); setDeleteOpen(true); }}><Trash2 /> {tr("Delete secret…")}</Button>
-        </div>
-      </DetailSection>
+      <DangerZone
+        description={inUse ? tr("This secret is in use. Deleting it breaks every reference until replaced.") : tr("Permanently remove this encrypted secret.")}
+        action={<Button size="sm" variant="danger" onClick={() => { setConfirmName(""); setDeleteOpen(true); }}><Trash2 /> {tr("Delete secret…")}</Button>}
+      />
 
       <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
         <DialogContent className="max-w-[440px]">

@@ -6,10 +6,11 @@
  *  fill and fades to .6. Read-only is added per control (a `<button>` trigger
  *  would match `:read-only` too). */
 export const fieldClass = [
-  "w-full rounded-md border border-border bg-surface-raised text-sm font-normal text-text",
+  "w-full rounded-lg border border-border bg-surface-raised text-[13px] font-normal text-text shadow-card",
   "placeholder:text-text-subtle",
-  "transition-[border-color,box-shadow] duration-fast ease-standard",
-  "focus-visible:border-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-soft",
+  "transition-[border-color,box-shadow,background-color] duration-150 ease-out",
+  "hover:border-border-strong",
+  "focus-visible:border-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/15",
   "aria-[invalid=true]:border-danger aria-[invalid=true]:ring-[3px] aria-[invalid=true]:ring-danger-soft",
   "disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-surface-sunken disabled:opacity-field-disabled",
 ].join(" ");

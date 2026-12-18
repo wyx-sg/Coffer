@@ -38,13 +38,13 @@ export function SyncHistoryPage() {
         actions={<SearchField value={q} onChange={setQ} placeholder={tr("Search files…")} />}
       />
       <ErrorCallout error={history.error} onRetry={() => void history.reload()} />
-      <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+      <div className="list-panel">
         {entries.map((entry) => (
           <button
             key={entry.sha}
             type="button"
             onClick={() => navigate(`/sync/history/${entry.sha}`)}
-            className="flex w-full items-center gap-3 border-b border-border-subtle px-3 py-2.5 text-left text-xs last:border-0 hover:bg-surface-hover"
+            className="list-row flex w-full items-center gap-3 border-b border-border-subtle px-3.5 py-2.5 text-left text-xs last:border-0"
           >
             <span className="w-[86px] shrink-0 font-mono text-2xs text-text-subtle">{formatRelative(entry.timestamp)}</span>
             <span className="w-[130px] shrink-0 truncate text-2xs text-text-muted">
@@ -165,6 +165,7 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
         icon={<GitBranch className="size-4" />}
         title={entry?.short_sha ?? sha}
         subtitle={localizeSyncDetail(entry?.subject) || tr("Commit details")}
+        subtitleMono={false}
         pill={entry?.exec_surface ? <StatusPill tone="warn" label={tr("exec surface")} /> : null}
         onBack={() => navigate("/sync/history")}
         actions={
@@ -200,22 +201,22 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
 
       {data && entry ? (
         <>
-          <div className="mb-4 grid gap-2 rounded-xl border border-border bg-surface-raised p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+          <div className="panel mb-4 grid gap-x-6 gap-y-3 p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <div className="text-2xs text-text-subtle">{tr("Time")}</div>
-              <div>{formatEpoch(entry.timestamp)}</div>
+              <div className="text-[11px] text-text-subtle">{tr("Time")}</div>
+              <div className="mt-0.5 font-medium">{formatEpoch(entry.timestamp)}</div>
             </div>
             <div>
-              <div className="text-2xs text-text-subtle">{tr("Author / Machine")}</div>
-              <div className="truncate">{entry.machine || entry.author}</div>
+              <div className="text-[11px] text-text-subtle">{tr("Author / Machine")}</div>
+              <div className="mt-0.5 truncate font-medium">{entry.machine || entry.author}</div>
             </div>
             <div>
-              <div className="text-2xs text-text-subtle">{tr("Actor")}</div>
-              <div>{entry.actor ?? "—"}</div>
+              <div className="text-[11px] text-text-subtle">{tr("Actor")}</div>
+              <div className="mt-0.5 font-medium">{entry.actor ?? "—"}</div>
             </div>
             <div>
-              <div className="text-2xs text-text-subtle">{tr("Round")}</div>
-              <div className="truncate font-mono">{entry.round ?? "—"}</div>
+              <div className="text-[11px] text-text-subtle">{tr("Round")}</div>
+              <div className="mt-0.5 truncate font-mono text-[11.5px]">{entry.round ?? "—"}</div>
             </div>
           </div>
           {entry.exec_surface ? (
@@ -228,14 +229,14 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
               </div>
             </div>
           ) : null}
-          <div className="mb-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+          <div className="mb-2 text-[12px] font-label text-text-muted">
             {tr("Files · {count}", { count: data.files.length })}
           </div>
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+          <div className="list-panel">
             {data.files.map((file) => (
               <div
                 key={file.path}
-                className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2 text-xs last:border-0"
+                className="list-row flex flex-wrap items-center gap-2 border-b border-border-subtle px-3.5 py-2.5 text-xs last:border-0"
               >
                 <span className="w-5 shrink-0 font-mono font-bold text-text-muted">{file.status.slice(0, 1)}</span>
                 <FileText className="size-3.5 shrink-0 text-text-subtle" />

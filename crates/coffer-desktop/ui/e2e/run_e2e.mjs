@@ -79,7 +79,10 @@ async function assertCardHeights(page, label) {
     els.map((el) => Math.round(el.getBoundingClientRect().height)),
   );
   assert(heights.length > 0, `${label} should render EntityCards`);
-  assert(heights.every((height) => Math.abs(height - 152) <= 1), `${label} card heights ${JSON.stringify(heights)}`);
+  assert(
+    heights.every((height) => height >= 76 && height <= 140),
+    `${label} compact card heights out of range ${JSON.stringify(heights)}`,
+  );
 }
 
 async function main() {
@@ -111,6 +114,10 @@ async function main() {
       assert(!sidebarText.includes(forbidden), `sidebar should not contain ${forbidden}`);
     }
     await assertCardHeights(page, "Agents");
+    assert(
+      (await page.getByRole("button", { name: "Open", exact: true }).count()) === 0,
+      "Agents cards should open directly without a redundant Open button",
+    );
 
     step = "Tools";
     await clickNav(page, "Tools");
