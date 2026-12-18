@@ -5,9 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use coffer_domain::skill_frontmatter::{
-    RESERVED_SKILL_GUIDE, is_valid_slug, parse_skill_frontmatter, rename_skill_frontmatter,
+use coffer_app::skill_governance::{
+    SkillNameError, link_points_into_vault, normalize_lexical_path, resolve_adopt_name,
 };
+use coffer_domain::skill_frontmatter::{parse_skill_frontmatter, rename_skill_frontmatter};
 use coffer_ipc::{AdoptSkillRequest, AdoptSkillResponse, SkillUnmanagedEntry};
 use thiserror::Error;
 
@@ -33,41 +34,6 @@ pub enum AdoptError {
     InvalidName(String),
     #[error("adopt_failed: {0}")]
     Io(String),
-}
-
-fn resolve_link_target(link: &Path, target: &Path) -> PathBuf {
-    if target.is_absolute() {
-        normalize_lexically(target)
-    } else {
-        let base = link.parent().unwrap_or_else(|| Path::new("."));
-        normalize_lexically(&base.join(target))
-    }
-}
-
-fn normalize_lexically(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            std::path::Component::ParentDir => {
-                out.pop();
-            }
-            std::path::Component::CurDir => {}
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
-fn points_into_vault(link_path: &Path, target: &Path, vault_dir: &Path) -> bool {
-    let resolved = resolve_link_target(link_path, target);
-    let vault_skills = normalize_lexically(&vault_dir.join("skills"));
-    let derived_skills = normalize_lexically(
-        &vault_dir
-            .parent()
-            .unwrap_or(vault_dir)
-            .join("derived/skills"),
-    );
-    resolved.starts_with(&vault_skills) || resolved.starts_with(&derived_skills)
 }
 
 /// List unmanaged skills across hosts (or one host when `agent_filter` is set).
@@ -97,7 +63,7 @@ pub fn scan_unmanaged(
                     continue;
                 }
                 let path = child.path();
-                let key = normalize_lexically(&path);
+                let key = normalize_lexical_path(&path);
                 if !seen_paths.insert(key) {
                     continue;
                 }
@@ -108,7 +74,7 @@ pub fn scan_unmanaged(
                     let Ok(target) = fs::read_link(&path) else {
                         continue;
                     };
-                    if points_into_vault(&path, &target, &vault_dir) {
+                    if link_points_into_vault(&path, &target, &vault_dir) {
                         continue;
                     }
                     entries.push(SkillUnmanagedEntry {
@@ -225,15 +191,19 @@ pub fn adopt_skill(
         .map_err(|e| AdoptError::Io(e.to_string()))?;
     let front =
         parse_skill_frontmatter(&content).map_err(|e| AdoptError::InvalidSkill(e.to_string()))?;
-    let final_name = req.rename.clone().unwrap_or(front.name.clone());
-    if !is_valid_slug(&final_name) {
-        return Err(AdoptError::InvalidName(final_name));
-    }
-    if final_name == RESERVED_SKILL_GUIDE {
-        return Err(AdoptError::InvalidName(
-            "coffer-guide is reserved and cannot be adopted".to_owned(),
-        ));
-    }
+    let final_name = match resolve_adopt_name(&front.name, req.rename.as_deref()) {
+        Ok(name) => name,
+        Err(SkillNameError::Invalid) => {
+            return Err(AdoptError::InvalidName(
+                req.rename.clone().unwrap_or_else(|| front.name.clone()),
+            ));
+        }
+        Err(SkillNameError::Reserved) => {
+            return Err(AdoptError::InvalidName(
+                "coffer-guide is reserved and cannot be adopted".to_owned(),
+            ));
+        }
+    };
 
     let vault_dir = paths.vault_dir();
     let skills_dir = vault_dir.join("skills");

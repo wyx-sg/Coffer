@@ -4,6 +4,8 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+
+use coffer_app::skill_governance::{is_junk_entry, safe_archive_entry_path};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::read::GzDecoder;
@@ -57,61 +59,6 @@ impl Drop for TempDirGuard {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.path);
     }
-}
-
-#[must_use]
-pub fn is_archive_path(path: &Path) -> bool {
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    name.ends_with(".zip")
-        || name.ends_with(".skill")
-        || name.ends_with(".tar.gz")
-        || name.ends_with(".tgz")
-}
-
-#[must_use]
-pub fn is_junk_entry(name: &str) -> bool {
-    let normalized = name.replace('\\', "/");
-    normalized.starts_with("__MACOSX/")
-        || normalized.contains("/__MACOSX/")
-        || normalized == "__MACOSX"
-        || normalized.ends_with("/.DS_Store")
-        || normalized == ".DS_Store"
-}
-
-/// Validate an archive entry path and convert to a safe relative `PathBuf`.
-pub fn safe_archive_entry_path(raw: &str) -> Result<Option<PathBuf>, String> {
-    if is_junk_entry(raw) {
-        return Ok(None);
-    }
-    let normalized = raw.replace('\\', "/");
-    if normalized.starts_with('/') {
-        return Err(format!("absolute path: {raw}"));
-    }
-    let bytes = normalized.as_bytes();
-    if bytes.len() >= 2
-        && bytes.get(1) == Some(&b':')
-        && bytes.first().is_some_and(u8::is_ascii_alphabetic)
-    {
-        return Err(format!("drive-qualified path: {raw}"));
-    }
-    let mut rel = PathBuf::new();
-    for segment in normalized.split('/') {
-        if segment.is_empty() || segment == "." {
-            continue;
-        }
-        if segment == ".." {
-            return Err(format!("parent traversal: {raw}"));
-        }
-        rel.push(segment);
-    }
-    if rel.as_os_str().is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(rel))
 }
 
 /// Check that a resolved destination lies inside `root`.

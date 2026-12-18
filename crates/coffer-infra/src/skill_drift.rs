@@ -1,59 +1,24 @@
-//! Skill delivery drift detection and safe repair across the five hosts.
+//! Skill delivery drift detection and safe repair across supported hosts.
 
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use coffer_app::skill_governance::{coffer_skill_name_for_target, resolve_link_target};
 use coffer_ipc::SkillDriftItem;
 
 use crate::agent_manifest::{HOST_MANIFESTS, HostManifest};
 use crate::paths::CofferPaths;
 use crate::skill_config::{enabled_skill_names, is_agent_enabled};
 
-fn normalize_lexically(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            std::path::Component::ParentDir => {
-                out.pop();
-            }
-            std::path::Component::CurDir => {}
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
 fn link_target_path(link: &Path) -> Option<PathBuf> {
     let target = fs::read_link(link).ok()?;
-    if target.is_absolute() {
-        Some(normalize_lexically(&target))
-    } else {
-        let base = link.parent().unwrap_or_else(|| Path::new("."));
-        Some(normalize_lexically(&base.join(target)))
-    }
+    Some(resolve_link_target(link, &target))
 }
 
 fn coffer_skill_name(link: &Path, vault_dir: &Path) -> Option<String> {
     let target = link_target_path(link)?;
-    let vault_skills = normalize_lexically(&vault_dir.join("skills"));
-    let derived = normalize_lexically(
-        &vault_dir
-            .parent()
-            .unwrap_or(vault_dir)
-            .join("derived/skills"),
-    );
-    if let Ok(rel) = target.strip_prefix(&vault_skills)
-        && let Some(first) = rel.components().next()
-    {
-        return Some(first.as_os_str().to_string_lossy().into_owned());
-    }
-    if let Ok(rel) = target.strip_prefix(&derived)
-        && let Some(first) = rel.components().next()
-    {
-        return Some(first.as_os_str().to_string_lossy().into_owned());
-    }
-    None
+    coffer_skill_name_for_target(&target, vault_dir)
 }
 
 #[allow(clippy::too_many_arguments)]

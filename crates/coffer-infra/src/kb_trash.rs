@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::kb_mutations::{KbOpError, validate_relative_md_path};
 use crate::paths::CofferPaths;
+use coffer_app::knowledge_governance::{KbOpError, validate_relative_md_path};
 
 fn ensure_trash_gitignored(vault_dir: &Path) -> Result<(), KbOpError> {
     let path = vault_dir.join(".gitignore");

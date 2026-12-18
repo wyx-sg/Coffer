@@ -3,50 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-fn rewrite_frontmatter_line(line: &str) -> Option<String> {
-    let trimmed = line.trim_start();
-    let prefix_len = line.len().saturating_sub(trimmed.len());
-    if !trimmed.starts_with("verified:") {
-        return None;
-    }
-    let rest = trimmed.strip_prefix("verified:")?;
-    let indent = line.get(..prefix_len)?;
-    Some(format!("{indent}verified_at:{rest}"))
-}
-
-/// Rewrite `verified:` keys inside leading YAML frontmatter of one Markdown document.
-pub fn rewrite_legacy_verified_content(content: &str) -> Option<String> {
-    let mut lines = content.split_inclusive('\n');
-    let first = lines.next()?;
-    if first.trim_end_matches(['\r', '\n']).trim() != "---" {
-        return None;
-    }
-    let mut out = String::with_capacity(content.len() + 8);
-    out.push_str(first);
-    let mut in_front = true;
-    let mut changed = false;
-    for line in lines {
-        if in_front {
-            let clean = line.trim_end_matches(['\r', '\n']);
-            if clean.trim() == "---" {
-                in_front = false;
-                out.push_str(line);
-                continue;
-            }
-            if let Some(rewritten) = rewrite_frontmatter_line(clean) {
-                let newline =
-                    line.get(clean.len()..)
-                        .unwrap_or(if line.ends_with('\n') { "\n" } else { "" });
-                out.push_str(&rewritten);
-                out.push_str(newline);
-                changed = true;
-                continue;
-            }
-        }
-        out.push_str(line);
-    }
-    changed.then_some(out)
-}
+use coffer_app::knowledge_governance::rewrite_legacy_verified_content;
 
 fn rewrite_file(path: &Path) -> Result<bool, String> {
     let Ok(content) = fs::read_to_string(path) else {

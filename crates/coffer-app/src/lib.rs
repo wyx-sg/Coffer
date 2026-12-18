@@ -2,8 +2,10 @@
 
 pub mod channel;
 pub mod install_source;
+pub mod knowledge_governance;
 pub mod preferences;
 pub mod provider_projector;
+pub mod skill_governance;
 pub mod supervisor;
 pub mod sync_doctor;
 

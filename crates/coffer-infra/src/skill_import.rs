@@ -4,14 +4,13 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use coffer_domain::skill_frontmatter::{
-    RESERVED_SKILL_GUIDE, SkillFrontmatter, is_valid_slug, parse_skill_frontmatter,
-};
+use coffer_app::skill_governance::{SkillNameError, is_archive_path, resolve_import_name};
+use coffer_domain::skill_frontmatter::{SkillFrontmatter, parse_skill_frontmatter};
 use coffer_domain::skill_git_url::{normalize_subpath, parse_git_url};
 use coffer_ipc::{ImportCandidate, ImportedSkill, SkillImportResponse};
 use thiserror::Error;
 
-use crate::skill_archive::{TempDirGuard, extract_archive, is_archive_path};
+use crate::skill_archive::{TempDirGuard, extract_archive};
 use crate::skill_config::{SkillConfigEntry, record_skill_entry};
 use crate::skill_git_fetch::{clone_git_source, copy_tree};
 
@@ -328,19 +327,23 @@ pub fn import_skill_source(
             parse_skill_frontmatter(&content)
                 .map_err(|e| SkillImportError::InvalidSkill(e.to_string()))?
         };
-        let final_name = if folders.len() == 1 && options.name.is_some() {
-            options.name.clone().unwrap_or_default()
-        } else {
-            front.name.clone()
-        };
-        if !is_valid_slug(&final_name) {
-            return Err(SkillImportError::InvalidName(final_name));
-        }
-        if final_name == RESERVED_SKILL_GUIDE {
-            return Err(SkillImportError::InvalidName(
-                "coffer-guide is generated and cannot be imported".to_owned(),
-            ));
-        }
+        let final_name =
+            match resolve_import_name(&front.name, options.name.as_deref(), folders.len() == 1) {
+                Ok(name) => name,
+                Err(SkillNameError::Invalid) => {
+                    let attempted = if folders.len() == 1 {
+                        options.name.clone().unwrap_or_else(|| front.name.clone())
+                    } else {
+                        front.name.clone()
+                    };
+                    return Err(SkillImportError::InvalidName(attempted));
+                }
+                Err(SkillNameError::Reserved) => {
+                    return Err(SkillImportError::InvalidName(
+                        "coffer-guide is generated and cannot be imported".to_owned(),
+                    ));
+                }
+            };
         warnings.extend(validation.warnings.iter().cloned());
         let target = skills_dir.join(&final_name);
         if target.exists() && !options.replace {

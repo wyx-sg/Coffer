@@ -1,145 +1,21 @@
-//! Create-only knowledge document/collection writers, trash deletes and restores.
+//! Create-only knowledge document/collection writers (filesystem adapter).
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
+pub use coffer_app::knowledge_governance::{
+    KbOpError, sanitize_vault_relative, validate_relative_md_path,
+};
+use coffer_app::knowledge_governance::{
+    clean_title, default_title_for_file, normalize_file_name, render_collection_readme,
+    render_document_skeleton, validate_collection_name, validate_folder,
+};
 use coffer_domain::kb_frontmatter::epoch_days_to_ymd;
 use coffer_ipc::{KbNewCollectionRequest, KbNewDocRequest};
 
 use crate::kb_summary::today_epoch_days;
 use crate::paths::CofferPaths;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KbOpError {
-    pub code: &'static str,
-    pub message: String,
-    pub next_action: String,
-}
-
-impl KbOpError {
-    pub(crate) fn new(
-        code: &'static str,
-        message: impl Into<String>,
-        next_action: impl Into<String>,
-    ) -> Self {
-        Self {
-            code,
-            message: message.into(),
-            next_action: next_action.into(),
-        }
-    }
-}
-
-fn safe_component(raw: &str) -> bool {
-    !raw.is_empty()
-        && raw != "."
-        && raw != ".."
-        && !raw.starts_with('.')
-        && !raw.contains(['/', '\\'])
-        && !raw.chars().any(char::is_control)
-}
-
-fn validate_collection_name(raw: &str) -> Result<String, KbOpError> {
-    let trimmed = raw.trim();
-    let valid = !trimmed.is_empty()
-        && trimmed.len() <= 100
-        && !trimmed.starts_with('.')
-        && trimmed
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-    if !valid {
-        return Err(KbOpError::new(
-            "invalid_collection_name",
-            "Collection name must use ASCII letters, digits, '-' or '_'".to_owned(),
-            "Try a name like `runbooks` or `team-notes`",
-        ));
-    }
-    Ok(trimmed.to_owned())
-}
-
-pub(crate) fn validate_relative_md_path(raw: &str) -> Result<String, KbOpError> {
-    let trimmed = raw.trim().trim_start_matches('/');
-    if trimmed.is_empty() || !trimmed.ends_with(".md") {
-        return Err(KbOpError::new(
-            "invalid_knowledge_path",
-            "Path must be a relative `.md` path".to_owned(),
-            "Use a path like `runbooks/deploy.md`",
-        ));
-    }
-    let mut parts = Vec::new();
-    for part in trimmed.split('/') {
-        if !safe_component(part) {
-            return Err(KbOpError::new(
-                "invalid_knowledge_path",
-                "Path contains an unsafe or hidden segment".to_owned(),
-                "Use plain relative path segments without leading dots",
-            ));
-        }
-        parts.push(part);
-    }
-    Ok(parts.join("/"))
-}
-
-fn normalize_file_name(raw: &str) -> Result<String, KbOpError> {
-    let mut name = raw.trim().to_owned();
-    if name.to_ascii_lowercase().ends_with(".md") {
-        name.truncate(name.len().saturating_sub(3));
-    }
-    let name = name.trim().replace(char::is_whitespace, "-");
-    let valid = !name.is_empty()
-        && name.len() <= 160
-        && !name.starts_with('.')
-        && !name.contains(['/', '\\'])
-        && !name.chars().any(char::is_control);
-    if !valid {
-        return Err(KbOpError::new(
-            "invalid_file_name",
-            "File name must be a single safe filename".to_owned(),
-            "Use letters, digits and dashes like `deploy-checklist`",
-        ));
-    }
-    Ok(format!("{name}.md"))
-}
-
-fn clean_title(raw: &str, fallback: &str) -> String {
-    let cleaned: String = raw
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    let trimmed = cleaned.trim();
-    if trimmed.is_empty() {
-        fallback.to_owned()
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-fn yaml_quoted(value: &str) -> String {
-    serde_json::to_string(value).unwrap_or_else(|_| format!("\"{}\"", value.replace('"', "'")))
-}
-
-fn validate_folder(folder: Option<&str>) -> Result<Option<String>, KbOpError> {
-    let Some(raw) = folder else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim().trim_matches('/');
-    if trimmed.is_empty() {
-        return Ok(Some(String::new()));
-    }
-    let mut parts = Vec::new();
-    for part in trimmed.split('/') {
-        if !safe_component(part) {
-            return Err(KbOpError::new(
-                "invalid_knowledge_folder",
-                "Folder contains an unsafe or hidden segment".to_owned(),
-                "Choose an existing folder such as `pages`",
-            ));
-        }
-        parts.push(part);
-    }
-    Ok(Some(parts.join("/")))
-}
 
 fn write_create_new(path: &Path, content: &str) -> Result<(), KbOpError> {
     let mut file = OpenOptions::new()
@@ -222,24 +98,13 @@ pub fn create_document(paths: &CofferPaths, req: &KbNewDocRequest) -> Result<Str
             )
         })?;
     }
-    let fallback_title = file_name.trim_end_matches(".md").replace('-', " ");
-    let title = clean_title(req.title.as_deref().unwrap_or_default(), &fallback_title);
-    let verified_at = epoch_days_to_ymd(today_epoch_days());
-    let mut front = format!(
-        "---\ntitle: {}\nverified_at: {verified_at}\n",
-        yaml_quoted(&title)
+    let title = clean_title(
+        req.title.as_deref().unwrap_or_default(),
+        &default_title_for_file(&file_name),
     );
-    if let Some(doc_type) = req
-        .doc_type
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
-        front.push_str(&format!("type: {}\n", yaml_quoted(doc_type)));
-    }
-    front.push_str("---\n\n");
-    front.push_str(&format!("# {title}\n\n"));
-    write_create_new(&full, &front)?;
+    let verified_at = epoch_days_to_ymd(today_epoch_days());
+    let content = render_document_skeleton(&title, req.doc_type.as_deref(), &verified_at);
+    write_create_new(&full, &content)?;
     Ok(rel)
 }
 
@@ -266,43 +131,11 @@ pub fn create_collection(
         )
     })?;
     let title = clean_title(req.title.as_deref().unwrap_or_default(), &name);
-    let visibility = if req.allow_group_chat {
-        String::new()
-    } else {
-        "visibility: private\n".to_owned()
-    };
-    let content = format!(
-        "---\ntitle: {}\nuploads: sources\nallow_group_chat: {}\n{visibility}---\n\n# {title}\n\n",
-        yaml_quoted(&title),
-        req.allow_group_chat
-    );
+    let content = render_collection_readme(&title, req.allow_group_chat);
     let readme = dir.join("README.md");
     if let Err(err) = write_create_new(&readme, &content) {
         let _ = fs::remove_dir_all(&dir);
         return Err(err);
     }
     Ok(name)
-}
-
-/// Normalize a vault-relative path for safe resolution (no `..`, no hidden segments).
-#[must_use]
-pub fn sanitize_vault_relative(raw: &str) -> Option<PathBuf> {
-    let trimmed = raw.trim().trim_start_matches('/');
-    if trimmed.is_empty() {
-        return None;
-    }
-    let mut out = PathBuf::new();
-    for comp in Path::new(trimmed).components() {
-        match comp {
-            Component::Normal(part) => {
-                let text = part.to_string_lossy();
-                if text.starts_with('.') {
-                    return None;
-                }
-                out.push(part);
-            }
-            _ => return None,
-        }
-    }
-    Some(out)
 }
