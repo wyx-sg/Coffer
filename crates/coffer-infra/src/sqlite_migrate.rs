@@ -166,6 +166,7 @@ fn apply_version(conn: &mut Connection, version: i64) -> Result<(), DbError> {
 pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
     let existed = path.exists();
     let mut conn = Connection::open(path)?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;

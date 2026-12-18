@@ -48,4 +48,8 @@ if grep -q "keychain-access-groups" <<<"$CLI_ENTITLEMENTS"; then
 fi
 codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/coffer"
 codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/coffer-proxy"
+if otool -L "$APP/Contents/MacOS/coffer" | grep -q "Security.framework"; then
+  echo "bundled coffer CLI must not link Security.framework" >&2
+  exit 1
+fi
 echo "verified signed bundle: $APP"

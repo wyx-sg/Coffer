@@ -21,7 +21,25 @@ export function isTauriRuntime(): boolean {
   return tauriInvoke() !== null;
 }
 
-export function newTraceId(): string {
+export function parseJsonBody(text: string): { ok: true; value: unknown } | { ok: false; raw: string } {
+  if (!text) return { ok: true, value: undefined };
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, raw: text };
+  }
+}
+
+function nonJsonError(status: number, raw: string): { error_code: string; message: string; next_action?: string } {
+  const snippet = raw.trim().slice(0, 300);
+  return {
+    error_code: status >= 500 || status === 0 ? "invalid_daemon_response" : `http_${status}`,
+    message: snippet ? `Unexpected non-JSON response (HTTP ${status}): ${snippet}` : `Empty response (HTTP ${status})`,
+    next_action: status >= 500 || status === 0 ? "Check the Coffer daemon log and retry" : "Review the request and retry",
+  };
+}
+
+function newTraceId(): string {
   const bytes = new Uint8Array(8);
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
     crypto.getRandomValues(bytes);
@@ -46,11 +64,21 @@ export async function resolveApprovalWithPresence<T = { id: string; approved: bo
       })) as { status?: number; body?: string } | undefined;
       const status = raw?.status ?? 0;
       const text = raw?.body ?? "";
-      const parsed = text ? JSON.parse(text) : undefined;
-      if (status < 200 || status >= 300) {
-        return { ok: false, status, error: parsed };
+      const parsed = parseJsonBody(text);
+      if (!parsed.ok) {
+        return { ok: false, status, error: nonJsonError(status, parsed.raw) };
       }
-      return { ok: true, status, data: parsed as T };
+      if (status < 200 || status >= 300) {
+        return {
+          ok: false,
+          status,
+          error:
+            parsed.value && typeof parsed.value === "object"
+              ? (parsed.value as { error_code: string; message: string; next_action?: string })
+              : nonJsonError(status, text),
+        };
+      }
+      return { ok: true, status, data: parsed.value as T };
     } catch (err) {
       return {
         ok: false,
@@ -84,11 +112,21 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
       })) as { status?: number; body?: string } | undefined;
       const status = raw?.status ?? 0;
       const text = raw?.body ?? "";
-      const parsed = text ? JSON.parse(text) : undefined;
-      if (status < 200 || status >= 300) {
-        return { ok: false, status, error: parsed };
+      const parsed = parseJsonBody(text);
+      if (!parsed.ok) {
+        return { ok: false, status, error: nonJsonError(status, parsed.raw) };
       }
-      return { ok: true, status, data: parsed as T };
+      if (status < 200 || status >= 300) {
+        return {
+          ok: false,
+          status,
+          error:
+            parsed.value && typeof parsed.value === "object"
+              ? (parsed.value as { error_code: string; message: string; next_action?: string })
+              : nonJsonError(status, text),
+        };
+      }
+      return { ok: true, status, data: parsed.value as T };
     } catch (err) {
       return {
         ok: false,
@@ -122,11 +160,21 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
       ...init,
     });
     const text = await res.text();
-    const parsed = text ? JSON.parse(text) : undefined;
-    if (!res.ok) {
-      return { ok: false, status: res.status, error: parsed };
+    const parsed = parseJsonBody(text);
+    if (!parsed.ok) {
+      return { ok: false, status: res.status, error: nonJsonError(res.status, parsed.raw) };
     }
-    return { ok: true, status: res.status, data: parsed as T };
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error:
+          parsed.value && typeof parsed.value === "object"
+            ? (parsed.value as { error_code: string; message: string; next_action?: string })
+            : nonJsonError(res.status, text),
+      };
+    }
+    return { ok: true, status: res.status, data: parsed.value as T };
   } catch (err) {
     return {
       ok: false,

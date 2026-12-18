@@ -6,8 +6,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use coffer_domain::{ApprovalKind, PresenceGrant, RequestState};
-use coffer_ipc::AgentErrorEnvelope;
+use coffer_domain::{ApprovalKind, PresenceGrant};
 use serde::{Deserialize, Serialize};
 
 use crate::approvals::{
@@ -339,6 +338,3 @@ pub async fn handle_verify_approval(
     )
     .into_response()
 }
-
-#[allow(dead_code)]
-fn _keep_envelope(_: &AgentErrorEnvelope, _: RequestState) {}

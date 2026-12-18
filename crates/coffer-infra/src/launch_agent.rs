@@ -52,15 +52,11 @@ pub fn spec(
         if app.exists() {
             vec![app.display().to_string(), "--daemon".to_owned()]
         } else {
-            vec![
-                paths
-                    .home()
-                    .join("bin")
-                    .join("coffer-daemon")
-                    .display()
-                    .to_string(),
-                "--daemon".to_owned(),
-            ]
+            let program = std::env::current_exe()
+                .ok()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "coffer".to_owned());
+            vec![program, "--daemon".to_owned()]
         }
     };
     LaunchAgentSpec {
@@ -193,6 +189,12 @@ pub fn install(
 pub fn uninstall(paths: &CofferPaths, user_home: &Path) -> Result<bool, String> {
     let spec = spec(paths, user_home, None);
     let existed = spec.plist_path.exists();
+    #[cfg(all(target_os = "macos", not(debug_assertions)))]
+    if existed {
+        let uid = crate::uds_auth::current_euid();
+        let domain = format!("gui/{uid}");
+        let _ = launchctl(&["bootout", &domain, &spec.label]);
+    }
     if existed {
         fs::remove_file(&spec.plist_path).map_err(|e| e.to_string())?;
     }

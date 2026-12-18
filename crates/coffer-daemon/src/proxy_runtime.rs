@@ -173,7 +173,15 @@ pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
             let backup_dir = backup_state.paths.home().join("backups");
             let logs_dir = backup_state.paths.home().join("logs");
             let _ = tokio::task::spawn_blocking(move || {
-                if db_path.exists() {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+                    .unwrap_or(0);
+                let today = now / 86_400;
+                let already_backed_up = coffer_infra::sqlite_backup::list_backups(&backup_dir)
+                    .first()
+                    .is_some_and(|latest| latest.created_at / 86_400 == today);
+                if db_path.exists() && !already_backed_up {
                     let _ = coffer_infra::sqlite_backup::backup_runs_db(&db_path, &backup_dir);
                 }
                 coffer_infra::sqlite_backup::prune_log_dir(&logs_dir);
