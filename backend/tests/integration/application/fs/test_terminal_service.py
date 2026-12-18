@@ -166,23 +166,19 @@ def test_invalid_requests_are_refused_before_anything_starts(
     assert platform.terminal_launches == [] and spawns.argvs == []
 
 
-@pytest.mark.acceptance(
-    spec="daemon", scenario="a body with neither resume nor prompt starts a blank session"
-)
-def test_neither_resume_nor_prompt_starts_a_blank_session(
+@pytest.mark.acceptance(spec="daemon", scenario="a body with neither resume nor prompt is refused")
+def test_neither_resume_nor_prompt_is_refused(
     svc: TerminalService, platform: FakePlatform, spawns: _Spawns, tmp_path: pathlib.Path
 ) -> None:
     work = tmp_path / "api"
     work.mkdir()
 
-    _open(svc, cwd=str(work))
-    _open(svc, agent="codex", cwd=str(work))
+    for body in ({"cwd": str(work)}, {"agent": "codex", "cwd": str(work)}):
+        with pytest.raises(FsTerminalInvalid):
+            _open(svc, **body)
 
-    assert platform.terminal_launches == [
-        (None, f"cd '{work}' && claude", str(work)),
-        (None, f"cd '{work}' && codex", str(work)),
-    ]
-    assert len(spawns.argvs) == 2
+    assert platform.terminal_launches == []
+    assert spawns.argvs == []
 
 
 @pytest.mark.acceptance(spec="daemon", scenario="a custom template runs as an argument vector")

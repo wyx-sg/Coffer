@@ -1,10 +1,10 @@
 // pages/ConversationsPage.test.tsx — the Conversations page as the Run canvas
-// draws it: every agent's sessions as a list and nothing else — a header row,
-// day groups without counts, a row's source, status word, Stop and ⋯ menu, the
-// filter row and its URL, rename and delete (through the agent, or through the
-// conversation for a channel row with no session yet), opening a row in the
+// draws it: every channel conversation as a list and nothing else — a header
+// row, day groups without counts, a row's source, status word, Stop and ⋯ menu,
+// the filter row and its URL, rename and delete (through the agent, or through
+// the conversation for a row with no session yet), opening a row in the
 // preferred terminal (and asking first while its turn is busy), and the list's
-// states, including the agents whose sessions could not be read.
+// states.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -26,9 +26,6 @@ vi.mock("@/lib/api/chat", () => ({
 }));
 vi.mock("@/lib/api/agentSessions", () => ({
   agentSessionsApi: { listAll: vi.fn(), rename: vi.fn(), remove: vi.fn() },
-}));
-vi.mock("@/components/conversations/NewConversationButton", () => ({
-  NewConversationButton: () => <button type="button">New conversation</button>,
 }));
 vi.mock("@/lib/hooks/useAgents", () => ({
   useAgents: () => ({
@@ -136,7 +133,7 @@ const row = (title: string) => screen.getByText(title).closest("li") as HTMLElem
 const rowOf = (id: string) => document.querySelector(`li[data-session="${id}"]`) as HTMLElement;
 const loc = () => decodeURIComponent(screen.getByTestId("loc").textContent ?? "");
 const listed = (...rows: ReturnType<typeof makeSessionRow>[]) =>
-  sessions.listAll.mockResolvedValue({ sessions: rows, next_cursor: null, unavailable: [] });
+  sessions.listAll.mockResolvedValue({ sessions: rows, next_cursor: null });
 const openMenu = async (title: string) => {
   fireEvent.click(within(row(title)).getByRole("button", { name: `More actions for ${title}` }));
   return screen.findByRole("menu");
@@ -155,8 +152,8 @@ describe("Conversations list", () => {
     renderPage();
     await screen.findByText("Today one");
     expect(screen.getByRole("heading", { name: "Conversations" })).toBeInTheDocument();
-    // New conversation is the header's one primary action.
-    expect(screen.getByRole("button", { name: "New conversation" })).toBeInTheDocument();
+    // There is no local New conversation action.
+    expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull();
     // The only text box is the search: there is no reply box.
     expect(screen.getAllByRole("textbox").map((e) => e.getAttribute("aria-label"))).toEqual([
       "Search titles and directories",
@@ -221,27 +218,6 @@ describe("Conversations list", () => {
     expect(row("From a DM")).not.toHaveTextContent("Running");
   });
 
-  acceptance("chat", "a session no channel started shows This Mac as its source", async () => {
-    const terminal = makeSessionRow({
-      session_id: "t1",
-      conversation_id: null,
-      title: "Started in a terminal",
-      channel_binding: null,
-    });
-    const dm = makeSessionRow({
-      session_id: "dm",
-      conversation_id: "dm",
-      title: "From a DM",
-      channel_binding: makeBinding({ place: place({}) }),
-    });
-    listed(terminal, dm);
-    renderPage();
-    await screen.findByText("Started in a terminal");
-    expect(row("Started in a terminal")).toHaveTextContent("This Mac");
-    expect(row("From a DM")).toHaveTextContent("SeaTalk · DM");
-    expect(row("From a DM")).not.toHaveTextContent("This Mac");
-  });
-
   acceptance("chat", "rows are grouped by day without counts", async () => {
     renderPage();
     await screen.findByText("Today one");
@@ -300,8 +276,8 @@ describe("Conversations list", () => {
     });
     sessions.listAll.mockImplementation(async (opts: { cursor?: string | null }) =>
       opts.cursor
-        ? { sessions: [target], next_cursor: null, unavailable: [] }
-        : { sessions: [today, yesterday], next_cursor: "c1", unavailable: [] },
+        ? { sessions: [target], next_cursor: null }
+        : { sessions: [today, yesterday], next_cursor: "c1" },
     );
     renderPage("/conversations?open=c-9");
     // The full list, paged on until the row shows; nothing is filtered out.
@@ -330,8 +306,8 @@ describe("Conversations list", () => {
     });
     sessions.listAll.mockImplementation(async (opts: { cursor?: string | null }) =>
       opts.cursor
-        ? { sessions: [more], next_cursor: null, unavailable: [] }
-        : { sessions: [today], next_cursor: "c1", unavailable: [] },
+        ? { sessions: [more], next_cursor: null }
+        : { sessions: [today], next_cursor: "c1" },
     );
     renderPage();
     await screen.findByText("Today one");
@@ -453,28 +429,6 @@ describe("Row actions route by row", () => {
     await waitFor(() => expect(chat.deleteConversation).toHaveBeenCalledWith("cf"));
     expect(sessions.remove).not.toHaveBeenCalled();
   });
-
-  test("a terminal session of another agent goes to that agent's own route", async () => {
-    sessions.rename.mockResolvedValue(undefined);
-    listed(
-      makeSessionRow({
-        agent_key: "codex",
-        session_id: "cx-1",
-        conversation_id: null,
-        channel_binding: null,
-        title: "Terminal one",
-      }),
-    );
-    renderPage();
-    await screen.findByText("Terminal one");
-    fireEvent.click(
-      within(await openMenu("Terminal one")).getByRole("menuitem", { name: "Rename" }),
-    );
-    const input = await within(rowOf("cx-1")).findByRole("textbox", { name: "Title" });
-    fireEvent.change(input, { target: { value: "Renamed" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(sessions.rename).toHaveBeenCalledWith("ag-cx", "cx-1", "Renamed"));
-  });
 });
 
 describe("Conversations filter row", () => {
@@ -510,9 +464,7 @@ describe("Conversations filter row", () => {
     renderPage();
     await screen.findByText("Today one");
     fireEvent.click(screen.getByRole("button", { name: /^Source/ }));
-    // This Mac comes first, then each channel.
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
-      "This Mac",
       "SeaTalk · Team bot",
       "Telegram · Personal",
     ]);
@@ -525,14 +477,6 @@ describe("Conversations filter row", () => {
       }),
     );
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
-    // Then This Mac alone.
-    fireEvent.click(screen.getByRole("option", { name: "SeaTalk · Team bot" }));
-    fireEvent.click(screen.getByRole("option", { name: "Telegram · Personal" }));
-    fireEvent.click(screen.getByRole("option", { name: "This Mac" }));
-    await waitFor(() => expect(loc()).toContain("?source=local"));
-    await waitFor(() =>
-      expect(sessions.listAll.mock.calls.at(-1)?.[0]).toMatchObject({ source: ["local"] }),
-    );
   });
 
   test("a link carrying ?source=<uid> opens filtered by that channel", async () => {
@@ -560,10 +504,9 @@ describe("Conversations filter row", () => {
 
 describe("Conversations list states", () => {
   acceptance("chat", "an empty conversation list offers no search", async () => {
-    sessions.listAll.mockResolvedValue({ sessions: [], next_cursor: null, unavailable: [] });
+    sessions.listAll.mockResolvedValue({ sessions: [], next_cursor: null });
     renderPage();
     expect(await screen.findByText("No conversations yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New conversation" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Source/ })).toBeNull();
   });
@@ -595,41 +538,6 @@ describe("Conversations list states", () => {
     expect(await screen.findByText("Today one")).toBeInTheDocument();
   });
 
-  acceptance(
-    "chat",
-    "one agent's sessions that cannot be read are named above the list",
-    async () => {
-      sessions.listAll.mockResolvedValue({
-        sessions: [today],
-        next_cursor: null,
-        unavailable: [{ agent: "codex", reason: "unreadable" }],
-      });
-      renderPage();
-      await screen.findByText("Today one");
-      // Claude Code's sessions are listed under one line naming Codex, with Retry.
-      const line = screen.getByText(/Couldn’t read Codex/).closest("p") as HTMLElement;
-      expect(line).toHaveTextContent("Couldn’t read Codex’s sessions");
-      expect(screen.queryByText("Couldn’t load conversations")).toBeNull();
-      sessions.listAll.mockResolvedValue({ sessions: [today], next_cursor: null, unavailable: [] });
-      fireEvent.click(within(line).getByRole("button", { name: "Retry" }));
-      await waitFor(() => expect(screen.queryByText(/Couldn’t read Codex/)).toBeNull());
-      expect(screen.getByText("Today one")).toBeInTheDocument();
-    },
-  );
-
-  test("a list that no agent could read is an error, not an empty list", async () => {
-    sessions.listAll.mockResolvedValue({
-      sessions: [],
-      next_cursor: null,
-      unavailable: [
-        { agent: "claude_code", reason: "x" },
-        { agent: "codex", reason: "y" },
-      ],
-    });
-    renderPage();
-    expect(await screen.findByText("Couldn’t load conversations")).toBeInTheDocument();
-    expect(screen.queryByText("No conversations yet")).toBeNull();
-  });
 });
 
 describe("Opening a conversation in the terminal", () => {

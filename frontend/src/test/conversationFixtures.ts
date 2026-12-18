@@ -23,8 +23,8 @@ export function makeSession(overrides: Partial<AgentSession> = {}): AgentSession
     cwd: "/work/api",
     created_at: "2026-01-01T00:00:00Z",
     last_activity_at: "2026-01-01T00:00:00Z",
-    conversation_id: null,
-    channel_binding: null,
+    conversation_id: "conv-1",
+    channel_binding: makeBinding(),
     running: false,
     ...overrides,
   };

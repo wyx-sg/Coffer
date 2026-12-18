@@ -9,7 +9,7 @@ Coffer keeps one master library of skills on your machine and links each skill i
 
 ## What skills are for
 
-A skill is a folder an agent loads on demand: a `SKILL.md` with instructions, plus any scripts or reference files it needs. Claude Code reads skills from `~/.claude/skills/`; Codex, Cursor, OpenCode and DeepSeek Harness read the shared `~/.agents/skills/`. Without Coffer, the same skill ends up copied into both, and the copies drift apart.
+A skill is a folder an agent loads on demand: a `SKILL.md` with instructions, plus any scripts or reference files it needs. Claude Code reads skills from `~/.claude/skills/`; Codex and OpenCode read the shared `~/.agents/skills/` (OpenCode also reads `~/.claude/skills/`); Antigravity reads `~/.gemini/config/skills/`. Without Coffer, the same skill ends up copied into both, and the copies drift apart.
 
 Coffer keeps a single master copy of each skill under `~/.coffer/vault/skills/<name>/` and places a directory link to it in each agent's skill folder. You edit the skill once and every agent reads the same bytes.
 
@@ -19,7 +19,7 @@ Coffer manages skills in the open [AgentSkills](https://agentskills.io) format. 
 
 - The Coffer daemon is running (see [Running the daemon](/guides/daemon)).
 - To add from a Git repository, `git` is installed on this machine.
-- At least one agent is registered (see [Agents](/guides/agents)). Coffer delivers skills to every supported agent: Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness.
+- At least one agent is registered (see [Agents](/guides/agents)). Coffer delivers skills to every supported agent: Claude Code, Codex, Antigravity and OpenCode.
 
 ## The skill format
 
@@ -61,7 +61,7 @@ The AgentSkills specification caps `description` at 1024 characters, but neither
 | `~/.coffer/vault/skills/<name>/` | The master folder. This is the only copy you edit. |
 | `~/.claude/skills/<name>` (Claude Code) and `~/.agents/skills/<name>` (Codex) | The delivered link in each agent's skill folder. It points at the master folder. A Claude Code agent with another config directory gets `<config_dir>/skills/<name>`. |
 
-`~/.agents/skills/` is shared by Codex, Cursor, OpenCode and DeepSeek Harness, so Coffer keeps one link per skill there and places it when the skill's reach includes any of the agents that read the folder. Reach cannot hide a skill from one of them while another sees it: a skill that reaches only Codex is also seen by Cursor, OpenCode and DeepSeek Harness. Cursor and OpenCode read `~/.claude/skills` too, so a skill that reaches Claude Code is seen by them as well. The Reach panel says so in a line under the agents, naming the added agents that share a folder and the ones that also see a skill delivered for another.
+`~/.agents/skills/` is shared by Codex and OpenCode, so Coffer keeps one link per skill there and places it when the skill's reach includes any of the agents that read the folder. Reach cannot hide a skill from one of them while another sees it: a skill that reaches only Codex is also seen by OpenCode. OpenCode reads `~/.claude/skills` too, so a skill that reaches Claude Code is seen by OpenCode as well. The Reach panel says so in a line under the agents, naming the added agents that share a folder and the ones that also see a skill delivered for another.
 
 Codex still reads its old `~/.codex/skills/` folder but has deprecated it; Coffer delivers to `~/.agents/skills/`, the folder Codex documents, and moves any link it once made in the old folder on its next pass, so Codex never lists a skill twice.
 
@@ -257,7 +257,7 @@ Coffer writes no file inside a skill's folder on your behalf, so there is no sav
 
 To look back at an earlier version of a skill, open its **History** tab. It is one card split by a divider you can drag. On the left are the versions of the skill's folder, newest first, under **Versions** with their count. Each row says what the version did (*Added &lt;file&gt;*, *Removed &lt;file&gt;*, *Changed &lt;file&gt;*, *Changed N files*, or *Restored the version of &lt;date&gt;*), who wrote it, when, and the lines it moved (+N −M). The writer reads **You**, **Edited on disk** (your editor, a shell, or an agent's own file tools), an agent by product name, **Coffer** or **Sync**. The newest is marked **Current** and is chosen when the tab opens. On the right are the chosen version's short id, writer and time, and the diff of every file it changed; for any other version a switch shows **Changes in this version** or **Compare with current**.
 
-**Restore this version…** asks first: every file of the folder goes back to that version, and files added since are removed, all **as a new version**, so nothing in the history is lost. It is recorded in [Activity](/guides/activity). If the folder changed since you opened the tab, the restore is refused with `VAULT_FILE_STALE`; reopen the tab and try again. You can read the same versions with git: `git -C ~/.coffer/vault log -p -- skills/<name>/`. See [Bring back an earlier version](/guides/knowledge#bring-back-an-earlier-version).
+**Restore this version…** asks first: every file of the folder goes back to that version, and files added since are removed, all **as a new version**, so nothing in the history is lost. It is recorded in the audit log as `vault_file_restored`. If the folder changed since you opened the tab, the restore is refused with `VAULT_FILE_STALE`; reopen the tab and try again. You can read the same versions with git: `git -C ~/.coffer/vault log -p -- skills/<name>/`. See [Bring back an earlier version](/guides/knowledge#bring-back-an-earlier-version).
 
 ## Secrets a skill needs
 
@@ -280,7 +280,7 @@ You set the value yourself on the [Secrets page](/guides/secrets), and allow `co
 coffer run --secret GITHUB_TOKEN=coffer://secret/<id> -- gh issue list
 ```
 
-The skill's **Requires** tab lists each declared secret first, as **Set** or "secret `<name>` is not set" with **View in Secrets**, which opens that secret's own entry. A secret shows under the name you gave it on the Secrets page (its id only if it has no name). Coffer answers that from the secret store by id alone and never reads the value. A skill with a secret that is not set also says so in its row and in a banner above its tabs, and appears on the Overview's **Needs you** list, whose action opens that secret on the Secrets page. The skill is delivered whether or not its secrets are set.
+The skill's **Requires** tab lists each declared secret first, as **Set** or "secret `<name>` is not set" with **View in Secrets**, which opens that secret's own entry. A secret shows under the name you gave it on the Secrets page (its id only if it has no name). Coffer answers that from the secret store by id alone and never reads the value. A skill with a secret that is not set also says so in its row and in a banner above its tabs. The skill is delivered whether or not its secrets are set.
 
 ## Tools a skill needs
 
@@ -306,7 +306,7 @@ The skills a skill loads, listed under `metadata.requires`, show under **Skills*
 
 ## Declared or not, and checking with an agent {#declared-or-not}
 
-Coffer tells a skill that declares nothing from one that has not declared. A skill whose `SKILL.md` carries no `requires:` key is **undeclared**: its **Requires** tab reads that what it needs is unknown, because it doesn't say, and offers **Add requires with an agent**. A skill with a `requires:` key, even an empty `requires: []`, is declared; an empty one means it needs nothing, and the tab reads **Nothing required**. Unknown shows on the **Requires** tab only: the Skills list, the attention items and the Overview don't mention it, and delivery is unchanged.
+Coffer tells a skill that declares nothing from one that has not declared. A skill whose `SKILL.md` carries no `requires:` key is **undeclared**: its **Requires** tab reads that what it needs is unknown, because it doesn't say, and offers **Add requires with an agent**. A skill with a `requires:` key, even an empty `requires: []`, is declared; an empty one means it needs nothing, and the tab reads **Nothing required**. Unknown shows on the **Requires** tab only: the Skills list and attention banners do not mention it, and delivery is unchanged.
 
 A declared skill's tab carries **Check with an agent** at the top, and the Skills list's selection bar has the same button for the ticked skills, one prompt for all of them. The button is the usual hand-off split button, labelled with the agent it starts (**Check with Claude Code**, or **Add requires with Claude Code** for a skill that never declared), with **Copy prompt** and the other agent in its menu; picking the other agent makes it the hand-off agent, and the label follows. On the skill's tab a one-line note beside the button says what the agent will do. Coffer builds the prompt when you press it, naming each skill's master folder, whether it declares anything and where it came from; for a Git-imported skill it says edits are kept as local edits across updates and suggests proposing them upstream too.
 
@@ -342,7 +342,7 @@ Every time the daemon starts, Coffer re-creates missing links and re-points tamp
 
 **Check copies** on the Skills page runs the report and lists each finding with the skill, the agent (or Library), what differs and whether it needs you. A missing or repointed link has **Repair**, which puts it back (a tampered link is first moved aside to `~/.coffer/content/backup/skills/<agent>/<name>.coffer-backup-<timestamp>`, outside the agent's skills directory, so the agent never loads it); a folder in the way, a missing master and a folder not in your library have **Review…**, which opens the place to answer it. A skill's **Delivery** tab has **Check again**, which does the same for that one skill's copies.
 
-Those three kinds need a judgement Coffer does not make for you — which of two folders to keep, what a stray folder is, where a lost master can be found — so each also offers a prompt for your agent, with **Hand off to &lt;Agent&gt;** (and **Copy prompt** in its menu) beside the finding, in the compare dialog, on the folder's pane and in the banner of a skill whose master is gone. The agent looks and tells you which button to press; it moves, deletes and edits nothing itself. The same prompts appear on the Overview's "needs you" list.
+Those three kinds need a judgement Coffer does not make for you — which of two folders to keep, what a stray folder is, where a lost master can be found — so each also offers a prompt for your agent, with **Hand off to &lt;Agent&gt;** (and **Copy prompt** in its menu) beside the finding, in the compare dialog, on the folder's pane and in the banner of a skill whose master is gone. The agent looks and tells you which button to press; it moves, deletes and edits nothing itself.
 
 ### Resolve a folder in the way
 
@@ -409,9 +409,9 @@ Removing an agent from Coffer also removes that agent's skill links. The master 
 
 Each skill is a `skill` resource in Coffer's registry, identified by an immutable uid. Its name is fixed once registered and its description is its `SKILL.md`'s (see [Skill names and descriptions](#skill-names-and-descriptions)).
 
-Coffer records each delivered link in internal bookkeeping (the link path, the link mode, when it was linked). The link on disk is the live truth; the record is what **Check copies** compares it against. Every import, delivery, removal of a link, removal of a skill and repair is written to the audit log, which you can read on the [Activity](/guides/activity) page.
+Coffer records each delivered link in internal bookkeeping (the link path, the link mode, when it was linked). The link on disk is the live truth; the record is what **Check copies** compares it against. Every import, delivery, removal of a link, removal of a skill and repair is written to the audit log.
 
-Coffer exposes no skill tools over MCP. Both supported agents read skills from disk, and a second, tool-based path would bypass each skill's reach.
+Coffer exposes no skill tools over MCP. Supported agents read skills from disk, and a second, tool-based path would bypass each skill's reach.
 
 For the resource model behind enable and reach, see [Resource framework](/architecture/resource-framework).
 

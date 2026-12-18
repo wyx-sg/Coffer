@@ -37,20 +37,12 @@ export const agentsKey = ["agents"] as const;
 export const agentKey = (uid: string) => ["agents", uid] as const;
 /** One row per supported type, registered or not (`GET /agents/types`). */
 export const agentTypesKey = ["agents", "types"] as const;
-export const agentConfigFilesKey = (uid: string) => ["agents", uid, "config-files"] as const;
-export const agentConfigFileContentKey = (uid: string, key: string, child: string) =>
-  ["agents", uid, "config-files", key, child] as const;
 export const agentConnectionKey = (uid: string) => ["agents", uid, "coffer-connection"] as const;
 export const agentMcpEntriesKey = (uid: string) => ["agents", uid, "mcp-entries"] as const;
 /** One entry's detail — under the listing's key, so whatever refreshes the
  *  listing (a remove, an adopt) refreshes the detail too. */
 export const agentMcpEntryKey = (uid: string, entry: string, source: string) =>
   ["agents", uid, "mcp-entries", entry, source] as const;
-export const agentHooksKey = (uid: string) => ["agents", uid, "hooks"] as const;
-export const agentPluginsKey = (uid: string) => ["agents", uid, "plugins"] as const;
-/** One plugin's detail — under the listing's key, so a toggle or uninstall that
- *  invalidates the listing refreshes the detail page too. */
-export const agentPluginKey = (uid: string, id: string) => ["agents", uid, "plugins", id] as const;
 export const agentUnmanagedSkillsKey = (uid: string) =>
   ["agents", uid, "unmanaged-skills"] as const;
 /** One unmanaged folder's file tree — nested under the list key, so adopting or
@@ -85,7 +77,7 @@ export const vaultHistoryKey = (path: string) => [...vaultKey, "history", path] 
 export const vaultDiffKey = (path: string, version: string, against: string) =>
   [...vaultKey, "diff", path, version, against] as const;
 
-// --- attention — the cross-kind "needs you" list the Overview shows --------
+// --- attention — the cross-kind "needs you" list ----------------------------
 
 /** GET /attention. A `change` event of kind `attention` invalidates it. */
 export const attentionKey = ["attention"] as const;
@@ -121,8 +113,6 @@ export const channelStatusKey = (uid: string) => ["channels", uid, "status"] as 
 // --- daemon ----------------------------------------------------------------
 
 export const daemonStatusKey = ["daemon", "status"] as const;
-export const daemonLogsKey = (filters: Record<string, unknown>) =>
-  ["daemon", "logs", filters] as const;
 export const daemonVersionSkewKey = (version: string | undefined) =>
   ["daemon", "version-skew", version] as const;
 export const daemonResidencyKey = ["daemon", "residency"] as const;
@@ -140,12 +130,6 @@ export const fsEditorsKey = ["fs", "editors"] as const;
 export const fsTerminalsKey = ["fs", "terminals"] as const;
 
 // --- audit / retention -----------------------------------------------------
-
-export const auditListKey = (filters: Record<string, unknown>) => ["audit", filters] as const;
-/** Whether any of the three Activity logs holds a record (the first-run check). */
-export const activityAnyRecordsKey = ["activity", "any-records"] as const;
-/** One tool call with its recorded content (the call drawer). */
-export const activityCallKey = (id: number) => ["activity", "call", id] as const;
 
 export const retentionKey = ["retention"] as const;
 export const retentionPoliciesKey = ["retention", "policies"] as const;

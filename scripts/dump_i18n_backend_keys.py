@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Dump the backend error codes + audit event types the frontend must localize.
+"""Dump the backend error codes the frontend must localize.
 
 The output is a checked-in JSON fixture
 (``frontend/src/i18n/backend-keys.fixture.json``) that the frontend i18n parity
 test diffs against ``locales/{en,zh}.json``. Re-run this whenever a new
-``CofferError`` subclass or ``AuditEventType`` value lands so the fixture — and
-therefore the locale-coverage guard — stays in sync:
+``CofferError`` subclass lands so the fixture — and therefore the
+locale-coverage guard — stays in sync:
 
     PYTHONPATH=backend ./.venv/bin/python scripts/dump_i18n_backend_keys.py
 
@@ -17,11 +17,6 @@ It is intentionally generated rather than hand-maintained: the source of truth
 is the Python enums, and a stale fixture would let untranslated codes ship
 silently — the exact drift this guard exists to prevent.
 
-Audit event types are dumped again because the Activity page renders them as
-plain-language lines: an untranslated event type would show a zh reader a raw
-``resource_enabled``. They were dropped while the only reader was an agent
-tool that wanted the wire value rather than a translation; ``coffer log audit``
-still prints the wire value either way.
 """
 
 from __future__ import annotations
@@ -60,14 +55,8 @@ def _error_codes() -> list[str]:
     return sorted(codes)
 
 
-def _audit_events() -> list[str]:
-    from coffer.domain.audit import AuditEventType
-
-    return sorted(e.value for e in AuditEventType)
-
-
 def build() -> dict[str, list[str]]:
-    return {"errorCodes": _error_codes(), "auditEvents": _audit_events()}
+    return {"errorCodes": _error_codes()}
 
 
 def _render(payload: dict[str, list[str]]) -> str:
@@ -81,11 +70,11 @@ def check() -> int:
     if expected == actual:
         print(f"{_FIXTURE.relative_to(_REPO_ROOT)} is up to date")
         return 0
-    want = set(json.loads(expected)["errorCodes"]) | set(json.loads(expected)["auditEvents"])
+    want = set(json.loads(expected)["errorCodes"])
     have: set[str] = set()
     if actual:
         got = json.loads(actual)
-        have = set(got.get("errorCodes", [])) | set(got.get("auditEvents", []))
+        have = set(got.get("errorCodes", []))
     print(f"{_FIXTURE.relative_to(_REPO_ROOT)} is stale; regenerate it with:")
     print("    PYTHONPATH=backend ./.venv/bin/python scripts/dump_i18n_backend_keys.py")
     for key in sorted(want - have):
@@ -100,10 +89,7 @@ def main() -> None:
         sys.exit(check())
     payload = build()
     _FIXTURE.write_text(_render(payload))
-    print(
-        f"wrote {len(payload['errorCodes'])} error codes + "
-        f"{len(payload['auditEvents'])} audit events to {_FIXTURE}"
-    )
+    print(f"wrote {len(payload['errorCodes'])} error codes to {_FIXTURE}")
 
 
 if __name__ == "__main__":

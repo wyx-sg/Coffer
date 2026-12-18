@@ -1,8 +1,8 @@
-"""``coffer attention``, ``coffer usage`` and ``coffer proxy`` — Overview, Usage and the proxy.
+"""``coffer attention``, ``coffer usage`` and ``coffer proxy`` — attention, Usage and the proxy.
 
-Spec web-ui "Show what needs the user and each area's health on Overview",
-provider-switching's usage and proxy requirements. The audit, MCP and daemon logs are
-``coffer log``.
+Spec resource-framework "Report what needs a person across every kind",
+provider-switching's usage and proxy requirements. An MCP server's call history
+is ``coffer log mcp``.
 """
 
 from __future__ import annotations
@@ -14,21 +14,21 @@ SPECS = [
         "attention list",
         "GET",
         "/attention",
-        "Overview · needs you",
+        "Needs you · attention list",
         "What needs you, each with its fix or its hand-off prompt.",
     ),
     RouteCommand(
         "attention ignore",
         "PUT",
         "/attention/ignored/{key}",
-        "Overview · Ignore",
+        "Needs you · Ignore",
         "Stop listing an informational item.",
     ),
     RouteCommand(
         "attention unignore",
         "DELETE",
         "/attention/ignored/{key}",
-        "Overview · ignored · Show again",
+        "Needs you · ignored · Show again",
         "List an ignored item again.",
     ),
     RouteCommand(

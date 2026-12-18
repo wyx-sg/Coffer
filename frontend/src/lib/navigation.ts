@@ -5,11 +5,10 @@
 // one route everywhere (spec web-ui "Call a surface by one name everywhere").
 //
 // The sidebar is grouped by what the person comes to do (ADR
-// sidebar-grouped-by-what-the-person-comes-to-do): Overview under no heading,
-// then Agents · Run · Capabilities · Context · System — twelve entries, and no
-// thirteenth without a spec change (spec web-ui "Keep the sidebar to its
-// twelve entries"). Settings is not an entry: it is a modal opened from the
-// labelled row in the sidebar footer, from ⌘, and from the palette.
+// sidebar-grouped-by-what-the-person-comes-to-do): Agents · Run ·
+// Capabilities · Context · System — ten entries. Settings is not an entry: it
+// is a modal opened from the labelled row in the sidebar footer, from ⌘, and
+// from the palette.
 import {
   Activity,
   Book,
@@ -19,7 +18,6 @@ import {
   FlaskConical,
   IdCard,
   Info,
-  LayoutDashboard,
   MessageSquare,
   Radio,
   RefreshCw,
@@ -45,17 +43,14 @@ export interface NavEntry {
 }
 
 export interface NavGroup {
-  /** `null` for the ungrouped Overview entry that sits above the headings. */
   labelKey: string | null;
   entries: NavEntry[];
 }
 
+/** The page the app opens on, and where `/` redirects. */
+export const LANDING_PATH = "/agents";
+
 export const NAV_GROUPS: readonly NavGroup[] = [
-  {
-    // Overview summarises all five groups, so it is filed under none of them.
-    labelKey: null,
-    entries: [{ to: "/", labelKey: "nav.overview", icon: LayoutDashboard }],
-  },
   {
     // Set up the agents and the models they run on.
     labelKey: "nav.group.agents",
@@ -91,7 +86,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     labelKey: "nav.group.system",
     entries: [
       { to: "/secrets", labelKey: "nav.secrets", icon: IdCard },
-      { to: "/activity", labelKey: "nav.activity", icon: Activity },
       { to: "/sync", labelKey: "nav.sync", icon: RefreshCw },
     ],
   },

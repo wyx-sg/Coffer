@@ -121,8 +121,8 @@ accepting the old layout):
   may hold files on another machine that this one has not synced, which is why
   nothing is dropped.
 
-Both steps are deleted in a later release. The Activity labels for `memory.*`
-events stay, so old rows read as words.
+Both steps are deleted in a later release. The historical audit event types for
+`memory.*` stay in the vocabulary, so old audit rows keep their names.
 
 ## Consequences
 

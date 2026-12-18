@@ -67,7 +67,7 @@ src/i18n/locales/{en,zh}.json     copy under the top-level "x" key
 ```ts
 export const agentsKey = ["agents"] as const;
 export const agentKey = (uid: string) => ["agents", uid] as const;
-export const agentConfigFilesKey = (uid: string) => ["agents", uid, "config-files"] as const;
+export const agentConnectionKey = (uid: string) => ["agents", uid, "coffer-connection"] as const;
 ```
 
 - 在其他任何地方写字面量 `queryKey: ["…"]` 都是 ESLint 错误。
@@ -151,7 +151,7 @@ token 来自 [`frontend/tailwind.config.js`](https://github.com/wyx-sg/Coffer/bl
 - 每一个面向用户的字符串都经过 `t(...)`，包括 `aria-label`。
 - key 是功能顶层 key 下嵌套的 camelCase 路径，比如 `handoff.promptCopied`。
 - 在同一个改动里把每个 key 同时加到**两份**文案目录。`src/i18n/locales.test.ts` 会让任何只存在于一份目录中的 key 失败。
-- 后端错误码和审计事件类型也需要条目：每个错误对应一个 `errors.<CODE>`。当你新增一个 `CofferError` 子类或 `AuditEventType` 时，重新生成对等测试读取的 fixture：
+- 后端错误码也需要条目：每个错误对应一个 `errors.<CODE>`。当你新增一个 `CofferError` 子类时，重新生成对等测试读取的 fixture：
 
   ```sh
   PYTHONPATH=backend .venv/bin/python scripts/dump_i18n_backend_keys.py

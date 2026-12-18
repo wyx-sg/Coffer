@@ -175,7 +175,7 @@ describe("ResourcesPage", () => {
     const { container } = renderAt();
     expect(screen.getByText(/couldn.t load mcp servers/i)).toBeInTheDocument();
     // A readable message that says where to look, not a shrug.
-    expect(screen.getByText(/activity/i)).toBeInTheDocument();
+    expect(screen.getByText(/daemon log/i)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/unexpected error/i);
     expect(container.textContent).not.toContain("INTERNAL_ERROR");
   });
@@ -198,8 +198,7 @@ describe("ResourcesPage", () => {
       "GET /api/v1/resources?kind=mcp_server · 500 · trace 01J9Z4K2QX",
     );
     fireEvent.click(within(block).getByRole("button", { name: "Retry" }));
-    fireEvent.click(within(block).getByRole("button", { name: "Open daemon log" }));
-    expect(where.url).toBe("/activity?tab=daemon");
+    expect(within(block).queryByRole("button", { name: "Open daemon log" })).toBeNull();
   });
 
   acceptance(
@@ -229,10 +228,7 @@ describe("ResourcesPage", () => {
       "href",
       "/mcp-servers",
     );
-    expect(screen.getByRole("link", { name: "View in Activity" })).toHaveAttribute(
-      "href",
-      "/activity?tab=changes",
-    );
+    expect(screen.queryByRole("link", { name: "View in Activity" })).toBeNull();
   });
 
   acceptance("web-ui", "empty resources list renders a welcome view", () => {

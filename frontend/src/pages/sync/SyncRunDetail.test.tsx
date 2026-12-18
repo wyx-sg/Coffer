@@ -67,10 +67,7 @@ describe("SyncRunDetail", () => {
     // Steps are numbered, the number in grey.
     expect(drawer.getByRole("heading", { name: "1 Safety snapshot" })).toBeInTheDocument();
     expect(drawer.getByRole("heading", { name: "3 Applied here" })).toBeInTheDocument();
-    expect(drawer.getByRole("link", { name: "View in Activity" })).toHaveAttribute(
-      "href",
-      "/activity?tab=changes",
-    );
+    expect(drawer.queryByRole("link", { name: "View in Activity" })).toBeNull();
   });
 
   test("says so where a step did nothing, and shows git's words for a round that failed", () => {

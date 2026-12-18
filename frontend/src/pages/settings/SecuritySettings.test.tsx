@@ -246,9 +246,7 @@ describe("SecuritySettings — master key", () => {
 
     await waitFor(() => expect(dialog).toHaveTextContent("Master key exported"));
     expect(exportBackup).toHaveBeenCalledWith("correct horse");
-    expect(dialog).toHaveTextContent(
-      "Saved coffer-master-key.cfk to ~/Documents · recorded in Activity.",
-    );
+    expect(dialog).toHaveTextContent("Saved coffer-master-key.cfk to ~/Documents.");
     fireEvent.click(within(dialog).getByRole("button", { name: /done/i }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // Closing tells the shell, so a command waiting on this dialog stops waiting.
@@ -329,7 +327,7 @@ describe("SecuritySettings — master key", () => {
     );
     expect(within(dialog).getByTestId("key-file-name")).toHaveTextContent("coffer-master-key.cfk");
     expect(dialog).toHaveTextContent("7F3A 91C2 5D0E");
-    expect(dialog).toHaveTextContent("Recorded in Activity");
+    expect(dialog).toHaveTextContent("Recorded.");
     // Nothing is replaced by choosing the file.
     expect(bodies).toHaveLength(0);
     expect(replace).toBeDisabled();

@@ -163,7 +163,7 @@ Two consumers are polling the same bot (Telegram answers the second with `409 Co
 Mention it or reply to it. If you turned `require_mention` off, check the privacy-mode warning above.
 
 **`telegram.poll.retry` repeats in the daemon log.**
-Polling keeps failing. Besides network trouble, Telegram refuses `getUpdates` while another program polls the same bot, and while the bot has a webhook set — for example from a bot framework you tested with earlier. Coffer does not remove a webhook for you: stop the other program, or clear the webhook with the Bot API's `deleteWebhook` method. Coffer backs off and resumes on its own. **Activity → Daemon log** shows these records.
+Polling keeps failing. Besides network trouble, Telegram refuses `getUpdates` while another program polls the same bot, and while the bot has a webhook set — for example from a bot framework you tested with earlier. Coffer does not remove a webhook for you: stop the other program, or clear the webhook with the Bot API's `deleteWebhook` method. Coffer backs off and resumes on its own. The daemon log (`coffer path logs` shows the file) has these records.
 
 **Formatting looks flat.**
 The Bot API server does not offer rich messages, so replies use the HTML fallback. Everything is still delivered.

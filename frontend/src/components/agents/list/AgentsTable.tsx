@@ -4,7 +4,7 @@
 // is and where its config lives, what reaches it through Coffer, its Coffer
 // state with the one action that state calls for, and the ⋯ menu. The columns
 // are the Agents boards' fixed template (Agent takes the rest; Config 80,
-// Provider 120, Model 112, counts 40/32/44, Coffer 172, Actions 140, ⋯ 26 with
+// Provider 120, Model 112, counts 40/32, Coffer 172, Actions 140, ⋯ 26 with
 // a 10px gap and 12px side padding): a fixed-layout table whose cells carry
 // 5px each side, so every width below is the content width plus 10. The list
 // has two rows, so there is no search, no selection and no bulk bar. An added
@@ -80,12 +80,6 @@ export function AgentsTable({ rows, isLoading }: Props) {
       header: t("agents.list.col.mcp"),
       className: "px-[5px] w-[42px]",
       cell: ({ row }) => <CountCell row={row} kind="mcp" />,
-    },
-    {
-      key: "plugins",
-      header: t("agents.list.col.plugins"),
-      className: "px-[5px] w-[54px]",
-      cell: ({ row }) => <CountCell row={row} kind="plugins" />,
     },
     {
       key: "coffer",

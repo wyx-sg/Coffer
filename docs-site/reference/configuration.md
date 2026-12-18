@@ -102,10 +102,11 @@ Coffer never reads these from its own environment; it sets them for child proces
 | --- | --- | --- |
 | `CLAUDE_CONFIG_DIR` | Claude Code turns | Points Claude Code at a registered agent's config directory when it is not `~/.claude`. |
 | `CODEX_HOME` | Codex turns | Points Codex at a registered agent's config directory when it is not `~/.codex`. |
+| `OPENCODE_CONFIG_DIR` | OpenCode turns | Points OpenCode at a registered agent's config directory when it is not `~/.config/opencode`. |
 | `COFFER_GIT_TOKEN`, `COFFER_GIT_USERNAME` | `git` during vault sync | The sync remote's token and the username derived from the remote's host, read by a credential helper at run time so the token never appears in `argv` or on disk. |
 | `COFFER_GIT_PROTOCOL`, `COFFER_GIT_HOST` | `git` during vault sync | The sync remote's own protocol and host. The credential helper hands the token over only when git asks for exactly that origin, so a redirect to another host never receives it. |
 | `COFFER_TURN_TOKEN` | Every turn Coffer runs | A random token naming the turn. The MCP shim forwards it as the `X-Coffer-Turn` header, which is how the gateway lists `coffer__channel_read_thread` only inside a turn Coffer runs. |
-| `COFFER_CHANNEL_TURN` | Claude Code and Codex turns a channel drives | `1`, marking the agent process as answering a [channel](/guides/channels) turn. |
+| `COFFER_CHANNEL_TURN` | Claude Code, Codex and OpenCode turns a channel drives | `1`, marking the agent process as answering a [channel](/guides/channels) turn. |
 | `COFFER_DAEMON_PREDECESSOR_PID` | the successor a daemon starts when it restarts itself | The pid of the daemon being replaced; the successor waits for it to exit before it binds the port. |
 | `PATH`, `HOME` | the login service | Captured from your login shell when you install the service, so the daemon can find `npx`, `uvx` and other upstream launchers. |
 
@@ -222,13 +223,13 @@ The window is set in **Settings → Data → History**, which shows four policie
 | Policy | Key | Default | Effect |
 | --- | --- | --- | --- |
 | **Changes** | `audit_log` | 365 days | Deletes audit entries older than the window. |
-| **MCP calls** | `mcp_invocations` | 30 days | Deletes gateway invocation log rows. |
+| **Tool calls** | `mcp_invocations` | 30 days | Deletes gateway invocation log rows. |
 | **Skill working files** | `skill_data` | 30 days | Deletes files anywhere under `~/.coffer/skill-data` whose last-modified time is older than the window, then the folders left empty (never `skill-data` itself). |
 | **Config backups** | `config_backups` | 30 days | Deletes files under `~/.coffer/config-backups` whose last-modified time is older than the window, except the newest backup of each config file, which is always kept so the last write can be undone; folders left empty are removed. |
 | **Attachments** | `attachments` | 30 days | Deletes files in `~/.coffer/content/channel-media` whose last-modified time is older than the window. Shown under **Local content**. |
 | REST only | `sync_runs` | 90 days | Deletes the history of sync rounds. |
 
-Under **MCP calls**, **Record tool call content** decides whether new calls keep their arguments and result, masked and cut at 16 KB (on by default; `record_call_content` in [daemon-config.json](#daemon-config-json)). See [What a call records](/guides/activity#what-a-call-records).
+Under **Tool calls**, **Record tool call content** decides whether new calls keep their arguments and result, masked and cut at 16 KB (on by default; `record_call_content` in [daemon-config.json](#daemon-config-json)). The content stays in the invocation log row and is retained with it; no page or route reads the content back.
 
 Conversations have no retention policy: Coffer keeps no conversation text, and the agent's own sessions follow the agent's own clean-up (see [Conversations](/guides/chat#chat-and-the-agent-s-own-sessions)). A `conversations` or `conversations_archive` entry left in `retention.json` by an older version is dropped when the daemon starts. A policy can be set to **Keep forever** (the value `forever`). The same run also deletes aged shim and upstream logs older than 7 days.
 

@@ -162,6 +162,7 @@ Grouped by area. Every ADR here is `Accepted` and states the live design, except
 | [`project-license-is-agpl-3-0`](project-license-is-agpl-3-0.md) | Coffer Is Licensed Under AGPL-3.0-or-later |
 | [`experimental-features-instead-of-a-release-branch`](experimental-features-instead-of-a-release-branch.md) | Experimental Features Instead of a Release Branch |
 | [`sidebar-grouped-by-what-the-person-comes-to-do`](sidebar-grouped-by-what-the-person-comes-to-do.md) | The Sidebar Is Grouped by What the Person Comes to Do: Agents, Run, Capabilities, Context, System |
+| [`coffer-drops-activity-overview-and-agent-config-tabs`](coffer-drops-activity-overview-and-agent-config-tabs.md) | Coffer Drops Activity, Overview and the Agent Config Tabs |
 
 ### MCP gateway
 
@@ -188,11 +189,10 @@ Grouped by area. Every ADR here is `Accepted` and states the live design, except
 | ADR | Decision |
 | --- | --- |
 | [`agent-descriptor-manifest`](agent-descriptor-manifest.md) | Per-Agent Behaviour Lives in One Descriptor Record per Agent |
-| [`cursor-opencode-and-deepseek-harness-are-supported-agents`](cursor-opencode-and-deepseek-harness-are-supported-agents.md) | Cursor, OpenCode and DeepSeek Harness Are Supported Agents, Each With Every Facet It Offers |
-| [`cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands`](cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands.md) | Cursor, OpenCode and DeepSeek Harness Chat Through Their One-Shot Commands |
-| [`sessions-of-cursor-opencode-and-deepseek-harness-are-read-from-their-stores`](sessions-of-cursor-opencode-and-deepseek-harness-are-read-from-their-stores.md) | Sessions of Cursor, OpenCode and DeepSeek Harness Are Read From Their Stores |
+| [`opencode-is-a-supported-agent`](opencode-is-a-supported-agent.md) | OpenCode Is a Supported Agent |
+| [`opencode-chats-through-its-one-shot-command`](opencode-chats-through-its-one-shot-command.md) | OpenCode Chats Through Its One-Shot Command |
+| [`sessions-are-channel-conversations`](sessions-are-channel-conversations.md) | Sessions Are Channel Conversations; Coffer Lists No Local Sessions |
 | [`the-users-path-is-read-from-an-interactive-login-shell`](the-users-path-is-read-from-an-interactive-login-shell.md) | The User's PATH Is Read From an Interactive Login Shell |
-| [`deepseek-harness-mcp-row-lives-in-a-block-coffer-owns`](deepseek-harness-mcp-row-lives-in-a-block-coffer-owns.md) | DeepSeek Harness's MCP Row Lives in a Block Coffer Owns |
 | [`opencode-gets-its-mcp-entry-in-the-1x-shape`](opencode-gets-its-mcp-entry-in-the-1x-shape.md) | OpenCode Gets Its MCP Entry in the 1.x Shape |
 | [`opencode-reads-its-proxy-token-from-a-file`](opencode-reads-its-proxy-token-from-a-file.md) | OpenCode Reads Its Proxy Token From a File Coffer Keeps |
 | [`agent-mechanisms-are-optional-facets-on-the-descriptor`](agent-mechanisms-are-optional-facets-on-the-descriptor.md) | Agent Mechanisms Are Optional Facets on the Descriptor, and Projection Is One Registry |

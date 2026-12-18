@@ -251,7 +251,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # One boot pass converges every target (MCP, skills, providers) before ready.
     await migrate_saved_connections(kinds.provider.service)
-    # ONE-TIME (remove-memory): retired hook out, memory hub into knowledge.
+    # ONE-TIME cleanup of removed layers: retired records, Cursor leftovers,
+    # the retired hook and the memory hub into knowledge.
     await retire_memory_layer(
         agents=kinds.agent_skill.agent_service,
         resources=resource_svc,

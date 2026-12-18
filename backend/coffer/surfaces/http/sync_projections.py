@@ -22,7 +22,6 @@ from coffer.surfaces.http.sync_schemas import (
     PulledCommitOut,
     RoundOut,
     SyncChangeOut,
-    SyncPluginOut,
     SyncRemoteOut,
     SyncStatusOut,
     WaitingCommitOut,
@@ -242,23 +241,7 @@ def machine_out(v: MachineView) -> MachineOut:
         key_matches=v.key_matches,
         is_self=v.is_self,
         last_round=v.last_round,
-        agents=[
-            AgentInventoryOut(
-                type=a.type,
-                name=a.name,
-                plugins=[
-                    SyncPluginOut(
-                        id=p.id,
-                        name=p.name,
-                        marketplace=p.marketplace,
-                        enabled=p.enabled,
-                        version=p.version,
-                    )
-                    for p in a.plugins
-                ],
-            )
-            for a in d.agents
-        ],
+        agents=[AgentInventoryOut(type=a.type, name=a.name) for a in d.agents],
     )
 
 

@@ -42,19 +42,23 @@ mkdir -p "${COFFER_E2E_HOME}/bin"
 export PATH="${COFFER_E2E_HOME}/bin:${PATH}"
 
 # Agent programs are looked up on the user's LOGIN-SHELL path first (the daemon
-# asks `$SHELL -l -c 'printf %s "$PATH"'`), which on a laptop lists Homebrew and
-# ~/.local/bin ahead of the `bin` above, so a real `codex` would win over the
-# stand-in a spec drops there and the suite would start a real `codex
-# app-server` against a throwaway config directory (and leave it writing into it
-# while the spec removes it). A login shell of our own answers that one question
-# with the isolated `bin` and the system directories only, so the machine
-# running the suite and a CI runner see the same programs: none unless a spec
-# installs one.
+# asks `$SHELL -ilc` / `-lc` for the user's PATH), which on a laptop lists
+# Homebrew and ~/.local/bin ahead of the `bin` above, so a real `codex` would
+# win over the stand-in a spec drops there and the suite would start a real
+# `codex app-server` against a throwaway config directory (and leave it writing
+# into it while the spec removes it). A login shell of our own answers that one
+# question with the isolated `bin` and the system directories only, so the
+# machine running the suite and a CI runner see the same programs: none unless
+# a spec installs one.
 cat > "${COFFER_E2E_HOME}/bin/e2e-login-shell" <<'SHELL_EOF'
 #!/bin/sh
-[ "$1" = "-l" ] && shift
 case "$*" in
-  *'printf %s "$PATH"'*) printf %s "${HOME}/bin:/usr/bin:/bin:/usr/sbin:/sbin" ;;
+  *'__COFFER_PATH__'*)
+    PATH="${HOME}/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    export PATH
+    exec /bin/sh -c "$2" ;;
+  *'printf %s "$PATH"'*)
+    printf %s "${HOME}/bin:/usr/bin:/bin:/usr/sbin:/sbin" ;;
   *) exec /bin/sh "$@" ;;
 esac
 SHELL_EOF

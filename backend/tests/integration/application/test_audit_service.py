@@ -207,6 +207,30 @@ async def test_every_audited_event_is_also_logged(tmp_path, caplog) -> None:
 
 
 @pytest.mark.acceptance(
+    spec="resource-framework", scenario="the audit log keeps secret uses apart from changes"
+)
+@pytest.mark.asyncio
+async def test_secret_uses_are_read_apart_from_changes(tmp_path) -> None:
+    svc, engine = await _service(tmp_path)
+    await svc.record(AuditEventType.SECRET_SET.value, actor="api", details={"ref": "secret/abc"})
+    await svc.record(
+        AuditEventType.SECRET_RESOLVED.value,
+        actor="coffer",
+        details={"ref": "secret/abc", "destination_kind": "mcp_server"},
+    )
+    await svc.record(
+        AuditEventType.SECRET_REVEALED.value, actor="user", details={"ref": "secret/abc"}
+    )
+
+    uses = await svc.query(nature="use")
+    changes = await svc.query(nature="change")
+    assert {e.event_type for e in uses} == {"secret_resolved", "secret_revealed"}
+    assert [e.event_type for e in changes] == ["secret_set"]
+    assert all("value" not in e.details for e in uses + changes)
+    await engine.dispose()
+
+
+@pytest.mark.acceptance(
     spec="resource-framework", scenario="the daemon log line carries the event's details"
 )
 async def test_large_details_are_cut_in_the_log_line(tmp_path, caplog) -> None:

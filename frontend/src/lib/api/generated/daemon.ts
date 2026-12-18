@@ -52,34 +52,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/daemon/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Daemon Logs
-         * @description One page of ``daemon.log``, newest-first — the same record ``coffer log daemon``
-         *     reads, for the human looking at the Activity page.
-         *
-         *     The file interleaves several writers' formats (see ``log_reader``); they
-         *     are normalised there onto the same fields, so every row here carries the
-         *     time, level and logger its line actually stated. A page reads a small
-         *     window of bytes from the end of the file (or from the cursor's offset) and
-         *     parses only that (see ``log_page``); the work follows the page, not the
-         *     file.
-         */
-        get: operations["list_daemon_logs_api_v1_daemon_logs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/daemon/port": {
         parameters: {
             query?: never;
@@ -480,51 +452,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** DaemonLogListOut */
-        DaemonLogListOut: {
-            /** Next Cursor */
-            next_cursor: string | null;
-            /** Path */
-            path: string;
-            /** Records */
-            records: components["schemas"]["DaemonLogRecordOut"][];
-            /** Total */
-            total: number | null;
-            /**
-             * Total Is Floor
-             * @default false
-             */
-            total_is_floor: boolean;
-        };
-        /**
-         * DaemonLogRecordOut
-         * @description One record of ``daemon.log``, parsed where possible.
-         *
-         *     ``daemon.log`` interleaves several writers — Coffer's own JSON (one object
-         *     per line, every field on it), uvicorn and rich — so ``record`` carries
-         *     whatever that line stated, normalised onto ``timestamp`` / ``level`` /
-         *     ``logger`` / ``event``, plus ``continuation`` for the lines (a traceback, a
-         *     wrapped message) that belong to this record rather than to one of their
-         *     own. A line no writer's format fits is kept whole as
-         *     ``{"raw": <line>}``. The three lifted fields are what a timeline renders
-         *     without knowing any of that; they are absent on a raw line, which is why
-         *     they are nullable.
-         */
-        DaemonLogRecordOut: {
-            /** Event */
-            event: string | null;
-            handoff: components["schemas"]["HandoffOut"] | null;
-            /** Level */
-            level: string | null;
-            /** Offset */
-            offset: number;
-            /** Record */
-            record: {
-                [key: string]: unknown;
-            };
-            /** Timestamp */
-            timestamp: string | null;
-        };
         /** DaemonPortIn */
         DaemonPortIn: {
             /** Port */
@@ -1119,59 +1046,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeatureOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_daemon_logs_api_v1_daemon_logs_get: {
-        parameters: {
-            query?: {
-                since?: string | null;
-                errors_only?: boolean;
-                level?: string;
-                limit?: number;
-                /** @description The previous page's next_cursor. Bound to the filters it was issued with; any other value is 400 CURSOR_INVALID. */
-                cursor?: string | null;
-                /** @description Only the records whose message, logger, level or folded lines hold this text. */
-                q?: string | null;
-                /** @description Also count the matching records in the file's recent tail (a bounded read). */
-                with_total?: boolean;
-                /** @description Only the lines written under this correlation id (a request's or a turn's). */
-                trace_id?: string | null;
-            };
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DaemonLogListOut"];
                 };
             };
             /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */

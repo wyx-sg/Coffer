@@ -34,11 +34,11 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | `HOST_NOT_ALLOWED` | 403 | 请求的 `Host` 请求头不是带着守护进程端口的 `127.0.0.1`、`localhost` 或 `[::1]`。用于防御 DNS 重绑定。 | 直接访问 `127.0.0.1:<port>` 或 `localhost:<port>`，不要经过代理或其他主机名。 |
 | `ORIGIN_NOT_ALLOWED` | 403 | 请求带有的 `Origin` 不属于 Coffer 自己：守护进程的 Web 源、桌面应用，或显式开启的开发源。用于防御来自其他网站的请求。 | 从守护进程或桌面应用打开界面。要从开发源提供界面，用 `COFFER_DEV_CORS=1` 启动守护进程，或把该源列入 `COFFER_CORS_ORIGINS`。 |
 | `BAD_REQUEST` | 400 | 某个路由拒绝了请求（例如无效的 `X-Coffer-Actor` 值，或发到 `/mcp` 的 JSON 格式错误）。 | 阅读 `message`；修正请求。 |
-| `CURSOR_INVALID` | 400 | 发给分页列表（审计日志、MCP 调用日志、智能体的原生会话、聊天对话）的 `cursor` 无法解码，或者是为另一个列表或另一组筛选条件签发的。 | 去掉 `cursor` 重新读第一页，或发送同一列表、同样筛选条件返回的 `next_cursor`。 |
+| `CURSOR_INVALID` | 400 | 发给分页列表（一个 MCP 服务器的调用、对话列表、智能体的会话、同步轮次）的 `cursor` 无法解码，或者是为另一个列表或另一组筛选条件签发的。 | 去掉 `cursor` 重新读第一页，或发送同一列表、同样筛选条件返回的 `next_cursor`。 |
 | `NOT_FOUND` | 404 | 没有这个路由或对象，由路由抛出而非领域错误。 | 检查路径；守护进程在 `/api/v1/openapi.json` 向带令牌的调用方提供实时的路由列表。 |
 | `FORBIDDEN` | 403 | 路由拒绝了该操作。 | 阅读 `message`。 |
 | `CONFIG_INVALID` | 422 | 请求体或查询参数未通过校验，或资源的配置无效。提交的值不会被回显。已存密钥被用于没有保存连接持有它的接入地址时，`details.reason` 为 `stored_key_destination`，且不会发出任何请求。 | 对照 `/api/v1/openapi.json`（需带令牌）中该路由的 schema 检查请求体。 |
-| `INTERNAL_ERROR` | 500 | 意外的失败。完整的 traceback 在守护进程日志中，对应响应的 trace id。 | 运行 `grep <trace-id> ~/.coffer/logs/daemon.log`，或 `coffer log daemon --errors`。 |
+| `INTERNAL_ERROR` | 500 | 意外的失败。完整的 traceback 在守护进程日志中，对应响应的 trace id。 | 运行 `grep <trace-id> ~/.coffer/logs/daemon.log`。 |
 | `HTTP_<status>` | 同名状态 | 一个没有具名错误码的普通 HTTP 错误。 | 阅读 `message`。 |
 
 ## 资源与生效范围 {#resources-and-scope}
@@ -46,7 +46,6 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | 错误码 | HTTP | 含义 | 常见修复 |
 | --- | --- | --- | --- |
 | `RESOURCE_NOT_FOUND` | 404 | 你给的 uid 或名字没有对应的资源。 | 在该类型的页面上核对名字；名字只在同一类型内唯一。 |
-| `INVOCATION_NOT_FOUND` | 404 | 日志里没有这个 id 的工具调用：从未存在，或已被保留期清理。 | 从 `coffer log mcp` 或活动页取 id。 |
 | `RESOURCE_ALREADY_EXISTS` | 409 | 该类型已有同名资源。 | 换个名字，或编辑已有的资源。 |
 | `UNKNOWN_KIND` | 400 | 该类型不是本守护进程注册的类型。 | 使用已注册的类型，例如 `mcp_server`、`skill` 或 `agent`。 |
 | `GENERIC_CREATE_NOT_ALLOWED` | 409 | 这个类型不能通过通用的 `/resources` 端点创建或更新。 | 使用该类型自己的端点，或它在 Web 界面里的页面。 |
@@ -113,28 +112,23 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | `AGENT_CONFIG_DIR_MISSING` | 409 | 该智能体的配置目录在本机上不存在。在应用同步过来的智能体时抛出。 | 在本机上安装该智能体，或在这里忽略它。 |
 | `PRIVILEGED_PATH` | 422 | 该路径是 Coffer 拒绝管理的系统位置。 | 选择你主目录下的路径。 |
 | `SKILL_DIR_NOT_WRITABLE` | 422 | 智能体的技能目录不存在、不是目录或不可写。`details.reason` 说明是哪一种。 | 创建该目录或修正它的权限。 |
-| `CONFIG_FILE_NOT_ALLOWED` | 404 | 该配置文件键不是 Coffer 为此类智能体编辑的键。 | 使用智能体详情页列出的键（例如 `settings` 或 `instructions`）；该页面会列出这些文件。 |
-| `CONFIG_FILE_FORMAT_INVALID` | 422 | 新内容是格式错误的 JSON 或 TOML。磁盘上的文件未改动。 | 修正语法后再保存。 |
-| `CONFIG_FILE_STALE` | 409 | 你读取之后，配置文件在磁盘上被改过。 | 重新加载文件，再重新做你的修改。 |
+| `CONFIG_FILE_NOT_ALLOWED` | 404 | 该配置文件键不在 Coffer 对此类智能体的白名单里。 | 使用该智能体白名单允许的键。 |
+| `CONFIG_FILE_FORMAT_INVALID` | 422 | Coffer 读取或准备写入的配置内容是格式错误的 JSON 或 TOML。磁盘上的文件未改动。 | 修正文件语法后重试该操作。 |
+| `CONFIG_FILE_STALE` | 409 | Coffer 读取之后，配置文件在磁盘上被改过。 | 重试该操作；Coffer 会重新读取文件。 |
 | `AGENT_CONFIG_PARSE_ERROR` | 422 | 磁盘上的某个智能体配置文件无法解析。 | 在编辑器中修复该文件。 |
 | `SHIM_NOT_FOUND` | 422 | 在 `PATH` 上和打包位置都找不到 `coffer-mcp-shim` 二进制。 | 重新安装 Coffer，让 `~/.coffer/bin` 中有 shim。见[安装](/zh/start/install)。 |
 | `MCP_INSTALL_UNSUPPORTED` | 422 | 这个类型的智能体没有地方安装 Coffer 的 MCP 条目。 | 手动连接客户端；见[连接客户端](/zh/guides/connect-a-client)。 |
 | `MCP_ENTRY_NOT_FOUND` | 404 | 智能体的配置文件中没有这个名字的 MCP 条目。 | 刷新智能体的 MCP 列表。 |
-| `MCP_ENTRY_NOT_EDITABLE` | 422 | 这个条目所在的文件 Coffer 只列出不改（DeepSeek Harness 的补丁行），所以不能移除或纳入托管。 | 自己编辑智能体的文件。 |
 | `MCP_ENTRY_PROTECTED` | 422 | 该条目是 Coffer 自己的网关条目。 | 用安装和卸载操作，不要直接编辑它。 |
 | `MCP_ENTRY_SOURCE_AMBIGUOUS` | 422 | 该条目存在于多个配置文件中。 | 指明来源文件。 |
 | `ADOPT_SECRET_UNRESOLVED` | 422 | 纳入托管一个 MCP 条目时，发现了没有密钥映射的、疑似密钥的环境变量键。 | 纳入托管时把列出的每个键映射到一个密钥 ref。 |
 | `MCP_SSE_NOT_SUPPORTED` | 422 | 智能体的 MCP 条目用的是旧的 HTTP+SSE 传输，Coffer 不支持，所以不能导入或纳入托管。 | 把条目留在智能体里；或者改用服务器的 Streamable HTTP 地址（通常把 `/sse` 换成 `/mcp`）再导入。 |
 | `ADOPT_SECRET_REF_EXISTS` | 409 | 纳入托管一个 MCP 条目时，把某个密钥键映射到了已有值的 ref，或映射到独立密钥 `secret/<id>`。纳入托管只创建 ref。什么都没写入。 | 把该键映射到一个新的 ref；如果没有任何东西使用已有的密钥，也可以先删除它。 |
-| `PLUGIN_NOT_FOUND` | 404 | 没有已安装的插件使用这个标识符。 | 刷新插件列表。 |
-| `PLUGIN_TOGGLE_UNSUPPORTED` | 422 | 这个类型智能体的插件不能通过 Coffer 启用或禁用。 | 使用智能体自己的工具。 |
-| `PLUGIN_UNINSTALL_UNSUPPORTED` | 422 | 这个类型智能体的插件必须用智能体自己的工具卸载。 | 使用智能体自己的工具。 |
-| `PLUGIN_UNINSTALL_FAILED` | 422 | 智能体自己的卸载命令失败了。 | 阅读 `message`；自己运行卸载。 |
 | `FS_PATH_NOT_BROWSABLE` | 400 | 文件夹选择器的路径不存在、不是目录或不可读。 | 选另一个文件夹。 |
 | `FS_PATH_NOT_OPENABLE` | 400 | 要打开或显示的目标不是绝对路径、不存在，或启动失败；或者要打开的网页链接不是 `http`、`https` 或 `mailto`（reason 为 `not_a_web_link`）。 | 检查路径、链接和首选编辑器设置。 |
-| `FS_TERMINAL_INVALID` | 400 | 在终端里打开智能体会话的请求无法变成命令：智能体未知、会话 id 含字母、数字和连字符以外的字符、目录是相对路径、`resume` 与 `prompt` 同时给出或都没给，或终端模板里没有 `{command}`。没有启动任何东西。 | 修正 `message` 指出的字段；检查首选终端设置。 |
+| `FS_TERMINAL_INVALID` | 400 | 在终端里打开智能体会话的请求无法变成命令：智能体未知、会话 id 含字母、数字、连字符和下划线以外的字符、目录是相对路径、`resume` 与 `prompt` 同时给出或都没给，或终端模板里没有 `{command}`。没有启动任何东西。 | 修正 `message` 指出的字段；检查首选终端设置。 |
 | `FS_TERMINAL_FAILED` | 502 | 终端启动失败：启动器没有安装、无法启动，或这台机器上没有可用的终端。 | 阅读 `message`；在首选终端设置里换一个终端。 |
-| `AGENT_TYPE_UNSUPPORTED` | 400 | 这个类型的智能体没有 Coffer 能列出、重命名或删除的原生会话。 | 无；请在该智能体自己的界面里打开它的会话。 |
+| `AGENT_TYPE_UNSUPPORTED` | 400 | 这个类型的智能体没有原生会话来源，所以 Coffer 不能重命名或删除它的原生会话；它的消息渠道对话仍会列出。 | 它的原生会话无法在 Coffer 中处理；请在该智能体自己的界面里操作。 |
 | `NATIVE_SESSION_NOT_FOUND` | 404 | 该智能体没有列出这个 id 的会话。没有任何改动。 | 刷新「会话」标签页；该会话可能已被删除。 |
 | `NATIVE_SESSION_INVALID` | 400 | 会话 id 的格式不对、新标题为空，或智能体把该操作当作格式错误拒绝了。没有任何改动。 | 阅读 `message`；从列表中选一个会话，并给出非空标题。 |
 | `NATIVE_SESSION_BUSY` | 409 | 另一个进程正以写入方式打开这个会话（Codex App 窗口、终端），智能体拒绝改名或删除它。没有任何改动。 | 在打开它的地方关掉它，再重试。 |
@@ -273,7 +267,9 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 | `empty_prompt` | 没有可发送的用户消息。 |
 | `sdk_connect_error`、`sdk_stream_error`、`sdk_error` | Claude Code 无法启动、它的流失败了，或它报告了错误。消息会说明是哪种。 |
 | `codex_connect_error`、`codex_stream_error`、`codex_error` | Codex 的同类错误。 |
-| `session_in_use` | 智能体的会话正在别处打开（终端里运行着 `claude --resume <id>` 或 `codex resume <id>`），所以轮次被拒绝，而不是分叉出新会话。在那里继续，或开始一个新对话。 |
+| `session_in_use` | 智能体的会话正在别处打开（终端里运行着 `claude --resume <id>` 或 `codex resume <id>`），所以轮次被拒绝，而不是分叉出新会话。在那里继续，或发送 `/thread` 开一个新的。 |
+| `opencode_error` | OpenCode 在其 JSON 事件流里报告了错误，消息带上它的文本。 |
+| `opencode-run_failed` | OpenCode 进程非零退出且没有终结错误事件；消息引用它的 stderr（例如认证失败）。 |
 | `INTERNAL_ERROR` | Coffer 内部的意外失败，包括排队的轮次无法启动。 |
 
 ## MCP 网关错误 {#mcp-gateway-errors}
@@ -349,4 +345,4 @@ description: Coffer 守护进程返回的每个错误码，及其 HTTP 状态、
 ## 相关内容 {#related}
 
 - [故障排查](/zh/guides/troubleshooting)
-- [可观测性](/zh/architecture/observability) — trace id、守护进程日志和 `coffer log`
+- [可观测性](/zh/architecture/observability) — trace id、守护进程日志和 `coffer log mcp`

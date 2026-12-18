@@ -27,10 +27,6 @@
     1638,
     1112
   ],
-  "en/dark/home-activity": [
-    2880,
-    1800
-  ],
   "en/dark/home-agents": [
     2880,
     1800
@@ -56,10 +52,6 @@
     1800
   ],
   "en/dark/home-model-providers": [
-    2880,
-    1800
-  ],
-  "en/dark/home-overview": [
     2880,
     1800
   ],
@@ -127,10 +119,6 @@
     1638,
     1112
   ],
-  "en/light/home-activity": [
-    2880,
-    1800
-  ],
   "en/light/home-agents": [
     2880,
     1800
@@ -156,10 +144,6 @@
     1800
   ],
   "en/light/home-model-providers": [
-    2880,
-    1800
-  ],
-  "en/light/home-overview": [
     2880,
     1800
   ],
@@ -227,10 +211,6 @@
     1638,
     1112
   ],
-  "zh/dark/home-activity": [
-    2880,
-    1800
-  ],
   "zh/dark/home-agents": [
     2880,
     1800
@@ -256,10 +236,6 @@
     1800
   ],
   "zh/dark/home-model-providers": [
-    2880,
-    1800
-  ],
-  "zh/dark/home-overview": [
     2880,
     1800
   ],
@@ -327,10 +303,6 @@
     1638,
     1112
   ],
-  "zh/light/home-activity": [
-    2880,
-    1800
-  ],
   "zh/light/home-agents": [
     2880,
     1800
@@ -356,10 +328,6 @@
     1800
   ],
   "zh/light/home-model-providers": [
-    2880,
-    1800
-  ],
-  "zh/light/home-overview": [
     2880,
     1800
   ],

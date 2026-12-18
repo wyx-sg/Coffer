@@ -2,8 +2,8 @@
 
 The round (``round_ports``) runs in one worker thread and touches only git
 and files. The service around it also answers the Sync page: the secret files a
-remote would carry, this machine's descriptor with its agents' plugin
-inventory, and a remote probed before it is saved. Each is a port here so the
+remote would carry, this machine's descriptor with its agents, and a remote
+probed before it is saved. Each is a port here so the
 application layer names no adapter. The master key's own operations are the
 secret store's (``application.secret.master_key_import``).
 """
@@ -35,7 +35,7 @@ class HostMachinePort(MachinePort, Protocol):
 
 
 class AgentInventoryPort(Protocol):
-    """Each agent registered on this machine and the plugins it has."""
+    """Each agent registered on this machine."""
 
     async def inventory(self) -> list[AgentInventory]: ...
 

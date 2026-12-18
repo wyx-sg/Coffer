@@ -52,7 +52,6 @@ OWNERS: tuple[tuple[str, str], ...] = (
     ("/api/v1/agents", "agent-registry"),
     ("/api/v1/agents/{uid}/unmanaged-skills", "skill-manager"),
     ("/api/v1/attention", "resource-framework"),
-    ("/api/v1/audit", "resource-framework"),
     ("/api/v1/channels", "channels"),
     ("/api/v1/chat", "chat"),
     ("/api/v1/secrets", "secret"),

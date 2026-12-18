@@ -5,7 +5,7 @@ description: How the web UI's frame is organised — the sidebar grouped by inte
 
 # App shell
 
-The app shell is the frame every page of the web UI sits in: the sidebar, the command palette, the Settings window, the title bar and the split views. None of it is a feature of its own, but every feature is reached through it, so its rules decide whether the product feels like one thing or like twelve pages stitched together. This page explains those rules and the reasons behind them. For how to use the shell, see the [Web UI guide](/guides/web-ui).
+The app shell is the frame every page of the web UI sits in: the sidebar, the command palette, the Settings window, the title bar and the split views. None of it is a feature of its own, but every feature is reached through it, so its rules decide whether the product feels like one thing or like ten pages stitched together. This page explains those rules and the reasons behind them. For how to use the shell, see the [Web UI guide](/guides/web-ui).
 
 ## Principles
 
@@ -17,7 +17,7 @@ The app shell is the frame every page of the web UI sits in: the sidebar, the co
 
 ## The sidebar is grouped by what you come to do
 
-The sidebar has twelve entries: **Overview** on top under no heading, then five groups.
+The sidebar has ten entries, in five groups.
 
 | Group | Entries | The question it answers |
 | --- | --- | --- |
@@ -25,13 +25,13 @@ The sidebar has twelve entries: **Overview** on top under no heading, then five 
 | Run | Conversations, Channels | How do I put an agent to work — directly or from IM? |
 | Capabilities | MCP servers, Custom tools, Skills | What can my agents do? |
 | Context | Knowledge | What do my agents know? |
-| System | Secrets, Activity, Sync | How do I look after Coffer and what every part shares? |
+| System | Secrets, Sync | How do I look after Coffer and what every part shares? |
 
 The earlier sidebar grouped by role — agents as consumers, a large Resources group of what they consume, and System. It was accurate, but it was the architecture's view: a person looking for "where do I add a tool" had to know that tools, skills, knowledge and channels are all resources. Grouping by intent puts the answer under the question. It also keeps every group short: none has more than three entries, so each heading is scannable at a glance, and the rule that no group passes five tells the next change where a new entry belongs or when the grouping must be revisited.
 
-One placement follows from intent rather than from type. **Model providers** sits with Agents because a provider is each agent's model configuration, chosen from the agent's own Change model form. What requests through providers cost is its second tab, **Usage**, not a sidebar entry of its own. **Conversations and Channels** stay two entries in one group: Conversations is every conversation Coffer runs, whatever started it, and Channels is only setup and connection status.
+One placement follows from intent rather than from type. **Model providers** sits with Agents because a provider is each agent's model configuration, chosen from the agent's own Change model form. What requests through providers cost is its second tab, **Usage**, not a sidebar entry of its own. **Conversations and Channels** stay two entries in one group: Conversations is every channel conversation Coffer holds, and Channels is only setup and connection status.
 
-**Overview** belongs to no group because it summarises all of them, and it is the landing page at `/`. **Settings** is not an entry at all (see [below](#settings-is-a-modal-with-an-address)).
+**Agents** is the landing page at `/`. **Settings** is not an entry at all (see [below](#settings-is-a-modal-with-an-address)).
 
 The alternatives — keeping the role groups, one big Resources group, a flat list, or fewer entries with more tabs — are argued in the decision record [The Sidebar Is Grouped by What the Person Comes to Do](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md).
 
@@ -55,7 +55,7 @@ A modal that is only state, though, cannot be linked to, reloaded or reached wit
 
 - **Opening** moves the URL to the tab's address and records the page underneath, which keeps rendering at its own route.
 - **Closing** — with **×**, **Escape**, a click outside, or the browser's **Back** — returns to the background page's own address, exactly as it was.
-- **A fresh load** of `/settings/<tab>` has no page underneath to return to, so it opens over Overview, and closing lands on `/`.
+- **A fresh load** of `/settings/<tab>` has no page underneath to return to, so it opens over **Agents** (the landing page), and closing lands on `/`.
 
 The **Settings** row always opens the General tab and is highlighted only while the modal is open. It is labelled with the word, not just a gear, because an icon alone at the foot of a long list is easy to miss; on the collapsed rail, where there is no room for words, the gear carries a tooltip.
 
@@ -85,7 +85,7 @@ A daemon that restarts, or a laptop waking from sleep, drops the connection for 
 
 ## The sidebar carries no attention marks
 
-The sidebar says where you can go, never what is wrong. It carries no count badges, no dots and no tooltip text about problems: everything you must act on is listed once, on **Overview** under **Needs you**, and the desktop app's menu bar shows the same count. A kind that needs you adds its item to the daemon's cross-kind attention list, and that list is the only place the web UI reads it from; the sidebar is never the place a count or an error surfaces.
+The sidebar says where you can go, never what is wrong. It carries no count badges, no dots and no tooltip text about problems. A kind that needs you adds its item to the daemon's cross-kind attention list, and that list surfaces as page banners, the desktop app's menu bar count and `coffer attention`; the sidebar is never the place a count or an error surfaces.
 
 ## Split views are resizable, per browser
 
@@ -107,9 +107,9 @@ Which identifier fills `<id>` depends on whether the kind can be renamed:
 - **Skills and MCP servers** are addressed by their **name**, because the name is fixed once registered and is what you already recognise — `/mcp-servers/github/tools`.
 - **Kinds you can rename** — model providers, channels, knowledge collections — are addressed by their immutable **uid**, so renaming never breaks a link.
 
-An unknown tab segment falls back to the bare address. A knowledge collection's pane is addressed the same way — `/knowledge/<uid>?file=<document>` for a document, `&history=1` added for its history. A list page with no detail to nest under, such as Sync or Activity, carries its tab as `?tab=` instead; the default tab is the bare address.
+An unknown tab segment falls back to the bare address. A knowledge collection's pane is addressed the same way — `/knowledge/<uid>?file=<document>` for a document, `&history=1` added for its history. A list page with no detail to nest under, such as Sync, carries its tab as `?tab=` instead; the default tab is the bare address.
 
-A list's filters are query parameters too, because a filtered list is something you link to. The Conversations list is the one that needs it most: `/conversations?source=local|<channel uid>&agent=codex&q=sentry` narrows it by source (`local` is This Mac, the rest are channels), agent and search text (title and directory), and a channel links to its own conversations as `/conversations?source=<uid>`. The page is only a list: a row opens in the terminal, not at an address of its own.
+A list's filters are query parameters too, because a filtered list is something you link to. The Conversations list is the one that needs it most: `/conversations?source=<channel uid>&agent=codex&q=sentry` narrows it by channel, agent and search text (title and directory), and a channel links to its own conversations as `/conversations?source=<uid>`. `?open=<conversation id>` selects one row. The page is only a list: a row opens in the terminal, not at an address of its own.
 
 ## Related
 

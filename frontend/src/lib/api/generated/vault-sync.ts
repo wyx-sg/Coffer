@@ -663,8 +663,6 @@ export interface components {
         AgentInventoryOut: {
             /** Name */
             name: string;
-            /** Plugins */
-            plugins: components["schemas"]["SyncPluginOut"][];
             /** Type */
             type: string;
         };
@@ -1212,19 +1210,6 @@ export interface components {
              * @enum {string}
              */
             status: "added" | "modified" | "removed";
-        };
-        /** SyncPluginOut */
-        SyncPluginOut: {
-            /** Enabled */
-            enabled: boolean;
-            /** Id */
-            id: string;
-            /** Marketplace */
-            marketplace: string | null;
-            /** Name */
-            name: string;
-            /** Version */
-            version: string | null;
         };
         /** SyncRemoteClearedOut */
         SyncRemoteClearedOut: {

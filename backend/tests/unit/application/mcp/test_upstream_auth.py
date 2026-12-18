@@ -39,7 +39,7 @@ def _monitor(health: FakeHealth) -> tuple[UpstreamAuthMonitor, list[int]]:
 
 
 @pytest.mark.acceptance(
-    spec="mcp-gateway", scenario="a rejected key from a real call reaches the Overview"
+    spec="mcp-gateway", scenario="a rejected key from a real call reaches the attention list"
 )
 async def test_a_rejection_records_the_server_failing_with_auth_rejected() -> None:
     health = FakeHealth()

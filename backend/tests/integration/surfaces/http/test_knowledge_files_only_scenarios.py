@@ -12,6 +12,7 @@ import pytest
 
 from coffer.application.knowledge.sweep import sweep_once
 from coffer.infrastructure.knowledge import fs, paths
+from tests.support.audit_read import audit_get
 
 from .conftest import _create_collection
 
@@ -92,7 +93,7 @@ def test_a_person_deletes_a_document_an_agent_wrote(client, tmp_path) -> None:  
     # Only the collection's README is left: it is listed like any root file.
     assert [f["path"] for f in level["files"]] == ["shopee/README.md"]
     assert not (_root(tmp_path) / first).exists()
-    entries = client.get("/api/v1/audit", params={"limit": 100}).json()["entries"]
+    entries = audit_get(client, params={"limit": 100}).json()["entries"]
     deletions = [e for e in entries if e["event_type"] == "knowledge_deleted"]
     assert len(deletions) == 1
 

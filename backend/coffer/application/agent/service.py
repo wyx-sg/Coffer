@@ -16,7 +16,7 @@ import os
 import pathlib
 from collections.abc import Awaitable, Callable
 
-from coffer.application.agent.config_file_service import ConfigFileStorePort
+from coffer.application.agent.config_store_port import ConfigFileStorePort
 from coffer.application.audit_service import AuditService
 from coffer.application.platform_port import PlatformPort, PrivilegedPaths
 from coffer.application.resource_service import ResourceService

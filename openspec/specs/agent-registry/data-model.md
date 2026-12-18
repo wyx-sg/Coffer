@@ -27,35 +27,38 @@ the agent introduces a genuinely new shape).
 | ------------- | ------------ | -------------------- | ------------------------------------------ |
 | `claude_code` | Claude Code  | `~/.claude`          | `.claude.json` · `mcpServers` · map        |
 | `codex`       | OpenAI Codex | `~/.codex`           | `config.toml` · `mcp_servers` · map        |
+| `antigravity` | Antigravity  | `~/.gemini/config`   | `mcp_config.json` · `mcpServers` · map     |
+| `opencode`    | OpenCode     | `~/.config/opencode` | `opencode.json` · `mcp` · command array    |
 
-Skills are delivered to `<config_dir>/skills`. `claude_desktop` (the separate Claude chat app) remains out
-of scope.
+Skills are delivered to each type's resolved skill directory: `<config_dir>/skills` for Claude Code and Antigravity, and `~/.agents/skills` for Codex and OpenCode (Codex's older `<config_dir>/skills` is only scanned for compatibility, and OpenCode also reads `~/.claude/skills` on its own). `claude_desktop` (the separate Claude chat app) remains out of scope.
 
 `AgentDescriptor` carries the per-type values: `type`, `display_name`,
 `config_subpath`, `config_files` (allowlist builder), `mcp`
-(`McpInjectionSpec | None`), `mcp_source_keys`, `skill_subpath`, `home_env_var`,
-`plugins` (`PluginCapability | None`), `hook_source_keys` (the allowlist keys of
-the files that carry hooks: `settings` and `settings_local` for Claude Code,
-`hooks` for Codex) and `program` (the executable detection looks for: `claude`,
-`codex`), `session_hook` (`SessionHookSpec(config_key, event)`: the allowlisted
-file and the event Coffer's memory session-start hook goes under — `settings` for
-Claude Code, `hooks` for Codex, both `SessionStart`; `None` for an agent with no
-place for one), plus `default_config_dir()`. It also names three optional mechanism
-facets — `projection`, `driver`, `dependency_probe` — which are
-`None` in the pure table and bound to their implementations at the composition
+(`McpInjectionSpec | None`), `mcp_source_keys`, `skill_subpath`,
+`skill_home_subpath` (`~/.agents/skills` for Codex and OpenCode),
+`skill_also_reads` (`~/.claude/skills` for OpenCode), `home_env_var`
+(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`), `hook_source_keys`
+(the allowlist keys of the files used only by the one-time cleanup of Coffer's
+retired memory hook: `settings` and `settings_local` for Claude Code, `hooks`
+for Codex), `program` (`claude`, `codex`, `agy`, `opencode`), `app_bundle`
+(`Antigravity.app`), `install_url`, `curated_list_replaces_builtin` (Codex), plus
+`default_config_dir()`, `default_skill_dir()`, `skill_dirs_read()`,
+`skill_dir_for(config_dir)` and `resolved_mcp_source_keys()`. It also names three
+optional mechanism facets — `projection`, `driver`, `dependency_probe` — which
+are `None` in the pure table and bound to their implementations at the composition
 root into an `AgentCatalog` (`domain/agent/facets.py`; ADR
 agent-mechanisms-are-optional-facets-on-the-descriptor). The projection facet
 is a registry of `ProjectionEntry(asset, landing, config_key | subpath)` rows —
 assets `mcp_server`, `skill`, `provider`; landings `user`,
-`project`, `shared` — and every entry of the two shipped agents lands at `user`.
-There is no per-type `enabled` flag: discovery looks at every `AgentType`, and
-withdrawing a type means removing it from the enum and the manifest. Each enum
-value still exposes:
+`project`, `shared` — and the provider projections of Claude Code, Codex and
+OpenCode all land at `user`; Antigravity has none. There is no per-type `enabled`
+flag: discovery looks at every `AgentType`, and withdrawing a type means removing
+it from the enum and the manifest. Each enum value still exposes:
 
 - `display_name: str`
 - `default_name() -> str` (the name of the type's one agent — underscores become hyphens, e.g. `claude_code` → `claude-code`; there is no other name an agent may carry)
-- `config_dir() -> Path` (the type's standard config directory, computed per host platform — `~/.claude` / `~/.codex`; used when the user registers without an explicit `config_dir`)
-- `default_skill_dir() -> Path` (`<config_dir()>/skills`, the default skills-delivery directory a discovery candidate reports)
+- `config_dir() -> Path` (the type's standard config directory, computed per host platform — `~/.claude`, `~/.codex`, `~/.gemini/config` or `~/.config/opencode`; used when the user registers without an explicit `config_dir`)
+- `default_skill_dir() -> Path` (the type's delivery directory: `<config_dir()>/skills` or `~/.agents/skills`)
 
 ### Detection (`domain/agent/detection.py`)
 
@@ -64,15 +67,7 @@ value still exposes:
 `{path | None, version | None}`, what the dependency probe found. Neither is
 stored: candidates and the agent read model compute them per request.
 
-### Hooks (`domain/agent/hooks.py`)
-
-`HookRow {event, matcher, command, type, timeout, group_index, hook_index}` — the last two are where the hook sits in its file, `hooks.<event>[group_index].hooks[hook_index]` — parsed from the
-`{"hooks": {event: [{matcher, hooks: [{type, command, timeout}]}]}}` shape both
-agents use; `HookSource` is `user` | `plugin`.
-Read only; nothing stored. The module judges nothing: Coffer's one memory hook (memory
-"Hand a session its project's memories at start") is listed like any other, and nothing carries a health.
-
-The config-file allowlist and the skills-delivery target (`<config_dir>/skills`) both resolve against the agent's resolved `config_dir`.
+The config-file allowlist resolves against the agent's resolved `config_dir`; the skills-delivery target does too for Claude Code and Antigravity, and is the shared `~/.agents/skills` for Codex and OpenCode.
 
 ### `AgentConfig` (`domain/agent/config.py`)
 
@@ -92,13 +87,13 @@ binding on the agent record"): they live here because the model is chosen at the
 point of use. Projecting them into an agent's native config is [spec
 provider-switching](../provider-switching/spec.md)'s.
 
-Skills are delivered to `<config_dir>/skills`; the config-file allowlist resolves against `config_dir`. Only one agent may exist per resolved `config_dir`.
+Skills are delivered to the type's resolved skill directory (`<config_dir>/skills`, or `~/.agents/skills` for Codex and OpenCode); the config-file allowlist resolves against `config_dir`. Only one agent may exist per resolved `config_dir`.
 
 The `agent` kind has no on/off switch: it declares `toggleable=False`, so the generic enable/disable routes refuse it (`RESOURCE_NOT_TOGGLEABLE`) and an `enabled: false` left in `local/reach.json` by an earlier build reads as enabled. The agent record carries no skill-delivery policy of its own: which skills reach it is decided entirely by each skill's `enabled` flag and its agent scope (spec skill-manager, [ADR per-agent-resource-scope](../../../docs/decisions/per-agent-resource-scope.md)).
 
 Validators:
 
-- `config_dir` (when set) must be an absolute path; at registration the `<config_dir>/skills` subdirectory is auto-created, then the resolved `config_dir` must be an existing, writable directory.
+- `config_dir` (when set) must be an absolute path; at registration the type's resolved skill delivery directory is auto-created, then the resolved `config_dir` must be an existing, writable directory.
 - `config_dir` must not point inside a privileged location (checked by `assert_skill_dir_usable` in `application/agent/service.py`): `/etc`, `/bin`, `/sbin`, `/usr`, `/var`, `/sys`, `/proc`, `/root`, `/boot`, `/dev`, `/System`, `/Library/Application Support/Apple` (POSIX; matched at a path-component boundary on both the expanded and the resolved path, with macOS's `/private` prefix stripped, and `/var/folders/` carved out as usable) or `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` (Windows).
 - `model_config = ConfigDict(extra="forbid")` so unknown fields are rejected. The one exception is the retired `effort` key: a `mode="before"` validator drops it, so a vault file written before reasoning effort was removed still loads and loses the key on its next write.
 
@@ -106,20 +101,19 @@ Validators:
 
 Pure domain module (no I/O beyond `os.environ`-based path construction, same
 pattern as `types.py`). Defines the curated set of config files each agent type
-exposes. The UI lists them read-only and offers open-in-external-editor /
-reveal on each row (the HTTP `ConfigFileInfo` view carries both the file `path`
-and its containing-folder `folder_path` for those affordances — see "Open config
-files in an external editor or reveal them"). No surface serves a file's content
-or writes one on the person's behalf; Coffer's own writers go through the store
-("Back up and compare-and-swap every write Coffer makes to an agent's config").
+may expose to Coffer's own readers and writers. No surface lists, previews or
+edits these files: the allowlist is the security boundary for the MCP-entry
+handling (`spec_for` addresses a file by its stable key, never a caller-supplied
+path) and for Coffer's own writers, which go through the store ("Back up and
+compare-and-swap every write Coffer makes to an agent's config"). A person reads
+and edits the files with their own tools.
 
 `ConfigFileFormat` — `StrEnum` of `json`, `toml`, `markdown`.
-Drives save-time validation: `json` parses with `json.loads`, `toml` with
-`tomllib.loads`; `markdown` is always valid.
+Parsing helpers validate `json` with `json.loads`, `toml` with `tomllib.loads`.
 
-`ConfigFileKind` — `StrEnum` of `file`, `directory`. A `directory` entry (see
-"List directory config entries") resolves to a directory of files rather than a
-single file; its `format` describes the CHILD files.
+`ConfigFileKind` — `StrEnum` of `file`, `directory`. A `directory` entry names a
+directory of files rather than a single file; its `format` describes the CHILD
+files.
 
 `ConfigFileSpec` — frozen dataclass describing one allowlisted file:
 
@@ -128,7 +122,7 @@ single file; its `format` describes the CHILD files.
 | `key`          | `str`              | stable identifier addressed by API/CLI (e.g. `settings`, `instructions`) |
 | `display_name` | `str`              | human label (e.g. "User settings")                                       |
 | `path`         | `Path`             | resolved absolute path (computed per host)                               |
-| `format`       | `ConfigFileFormat` | governs validation (child-file validation for directory entries)         |
+| `format`       | `ConfigFileFormat` | format of the file (child-file format for directory entries)             |
 | `kind`         | `ConfigFileKind`   | `file` (default) or `directory`                                          |
 
 `config_files_for(agent_type, config_dir=None) -> tuple[ConfigFileSpec, ...]`
@@ -147,8 +141,15 @@ which is spec knowledge's domain):
 | `codex`       | `config`         | `~/.codex/config.toml`             | `toml`     | `file`      |
 | `codex`       | `instructions`   | `~/.codex/AGENTS.md`               | `markdown` | `file`      |
 | `codex`       | `hooks`          | `~/.codex/hooks.json`              | `json`     | `file`      |
+| `antigravity` | `mcp`            | `~/.gemini/config/mcp_config.json` | `json`     | `file`      |
+| `antigravity` | `config`         | `~/.gemini/config/config.json`     | `json`     | `file`      |
+| `antigravity` | `instructions`   | `~/.gemini/config/AGENTS.md`       | `markdown` | `file`      |
+| `antigravity` | `rules`          | `~/.gemini/config/rules/`          | `markdown` | `directory` |
+| `antigravity` | `hooks`          | `~/.gemini/config/hooks.json`      | `json`     | `file`      |
+| `opencode`    | `config`         | `~/.config/opencode/opencode.json` | `json`     | `file`      |
+| `opencode`    | `instructions`   | `~/.config/opencode/AGENTS.md`     | `markdown` | `file`      |
 
-(Paths are shown for the default config dir. `global` is `~/.claude.json` for the default `~/.claude` and `<config_dir>/.claude.json` for any other `config_dir` — Claude Code run with `CLAUDE_CONFIG_DIR` keeps the file inside that directory and never reads the home one; spec agent-registry/claude-code "Allowlist exactly the files Claude Code reads".)
+(Paths are shown for the default config dir. `global` is `~/.claude.json` for the default `~/.claude` and `<config_dir>/.claude.json` for any other `config_dir` — Claude Code run with `CLAUDE_CONFIG_DIR` keeps the file inside that directory and never reads the home one; spec agent-registry/claude-code "Allowlist exactly the files Claude Code reads". OpenCode's `config` entry resolves to `opencode.jsonc` when only that file exists.)
 
 `~/.codex/auth.json` is deliberately excluded (secret/state, not a
 hand-edited config). `~/.claude.json` is included (per product decision) and
@@ -159,24 +160,12 @@ when `key` is not in the type's allowlist.
 
 ### Directory Config Entry
 
-An allowlisted entry with `kind=directory` lists its child files instead of
-carrying content; the directory on disk is the source of truth (derived, never
-stored). The directory entry is Claude Code `subagents` (`~/.claude/agents/`, one
-Markdown file per personal subagent, nested paths allowed).
-
-`DirEntryInfo` — frozen dataclass for one child file:
-
-| Field         | Type       | Notes                                        |
-| ------------- | ---------- | -------------------------------------------- |
-| `relpath`     | `str`      | POSIX path relative to the entry's directory |
-| `size`        | `int`      | byte size                                    |
-| `modified_at` | `datetime` | last-modified time                           |
-
-`validate_child_relpath(root, relpath) -> Path` is the child-path security
-boundary (pure path math; symlink escape is re-checked at I/O time by the
-store): it rejects traversal (`..`), absolute paths, backslashes, hidden
-segments, and any extension other than lowercase `.md` — before any
-filesystem access.
+An allowlisted entry with `kind=directory` names a directory of files (Claude
+Code `subagents` at `~/.claude/agents/`, Antigravity `rules` at
+`~/.gemini/config/rules/`); the directory on disk is the source of truth and is
+never stored. `DirEntryInfo` is the frozen value object for one child file
+(`relpath`, `path`, `size`, `modified_at`); the store retains its directory
+listing helper, and no surface lists or opens config entries through it.
 
 ### MCP injection — orthogonal axes (`domain/agent/mcp_injection.py`, `mcp_install.py`)
 
@@ -184,7 +173,7 @@ MCP configuration varies across agents along **two independent axes**, captured
 by `McpInjectionSpec` (held per agent in the manifest):
 
 - **format** — `json` / `toml` — selects the parser/serializer (`json` stdlib, `toml` `tomlkit`).
-- **shape** — `container_key` (the top-level table: `mcpServers` / `mcp_servers`) + `entry_style` (`McpEntryStyle`): `COMMAND_MAP` (`{"command": shim, "args": ["--agent-uid", uid]}` — Claude Code/Codex; `args` is omitted when no agent uid is given).
+- **shape** — `container_key` (the top-level table: `mcpServers`, `mcp_servers`, or OpenCode's `mcp` with its 2.x `mcp.servers` listing) + `entry_style` (`McpEntryStyle`): `COMMAND_MAP` (`{"command": shim, "args": ["--agent-uid", uid]}` — Claude Code, Codex and Antigravity; `entry_extras` add Antigravity's `timeoutSeconds` and Codex's turn-token/timeout fields) and `COMMAND_ARRAY` (`{"type": "local", "command": [shim, "--agent-uid", uid]}` — OpenCode).
 
 `mcp_install.py` builds / detects / removes the `coffer` entry as pure text
 transforms (no filesystem):
@@ -200,11 +189,11 @@ transforms (no filesystem):
   shim path (the latter handles both command-map and command-array shapes).
 
 The MCP config file for each type is itself an allowlisted config file
-(`global` for Claude Code, `config` for Codex). The Coffer
-connection's `mcp` part writes to it via the atomic-write/backup path
-described under `AgentMcpService`; it can also be edited like any other
-allowlisted config file; its writes go through the store's atomic-write + backup
-machinery with the fingerprint of what was read.
+(`global` for Claude Code, `config` for Codex and OpenCode, `mcp` for
+Antigravity). The Coffer connection's `mcp` part writes to it via the
+atomic-write/backup path described under `AgentMcpService`; its writes go
+through the store's atomic-write + backup machinery with the fingerprint of what
+was read, and no surface edits the file on the person's behalf.
 
 ## Storage
 
@@ -218,13 +207,11 @@ suppression list to persist.
 agent's on-disk config files are the source of truth. Connection status is
 derived by reading the relevant config files on demand.
 
-**The plugin inventory travels in the machine descriptor.** This machine's
-descriptor (`vault/machines/<machine id>.json`, spec vault-sync)
-lists every agent with the plugins `AgentPluginService.list_plugins` reported
-before the last round that moved anything
-(`{type, name, plugins: [{id, name, marketplace, enabled, version}]}`,
-`application/sync/inventory.py`). An inventory, not a replicator: nothing on
-any machine writes an agent's plugin configuration from it.
+**The agent inventory travels in the machine descriptor.** This machine's
+descriptor (`vault/machines/<machine id>.json`, spec vault-sync) lists every
+agent registered here by its type and name (`{type, name}`,
+`AgentInventoryService` in `application/sync/inventory.py`). An inventory, not
+a replicator: nothing on any machine writes an agent's configuration from it.
 
 ### Also written
 
@@ -246,10 +233,8 @@ The workspace amendment adds:
 | --------------------------- | ------------------------------------------------------------------------------- |
 | `agent_mcp_entry_removed`    | A direct MCP entry was removed from the agent's own config                      |
 | `agent_mcp_entry_adopted`    | A direct MCP entry was adopted into a registered `mcp_server` resource          |
-| `agent_plugin_toggled`       | A plugin was enabled or disabled on its documented surface                      |
-| `agent_plugin_uninstalled`   | A plugin was uninstalled, by config edit or by the agent's own CLI               |
 
-The lifecycle steps required by "Audit every agent lifecycle event" — registration, update, and removal — are emitted as the existing kind-agnostic `resource_created`, `resource_updated`, and `resource_deleted` events (each carrying the affected agent's `uid`). No `agent_*` duplicates are added for these; surfaces filter by `kind='agent'` plus the kind-agnostic event type. The enum values `agent_config_file_written` and `agent_config_file_deleted` stay so recorded rows still read, but nothing emits them any more: no surface writes or deletes a config file on the person's behalf. Disabling or re-enabling an agent through the kind-agnostic `POST /api/v1/resources/{uid}/disable|enable` is recorded as the kind-agnostic `resource_disabled` / `resource_enabled`; discovery is read-only and registers nothing, so it emits no audit event.
+The lifecycle steps required by "Audit every agent lifecycle event" — registration, update, and removal — are emitted as the existing kind-agnostic `resource_created`, `resource_updated`, and `resource_deleted` events (each carrying the affected agent's `uid`). No `agent_*` duplicates are added for these; surfaces filter by `kind='agent'` plus the kind-agnostic event type. The enum values `agent_config_file_written`, `agent_config_file_deleted`, `agent_plugin_toggled` and `agent_plugin_uninstalled` stay so recorded historical rows still read, but nothing emits them any more: Coffer no longer exposes config-file editing or plugin management, and no surface writes or deletes a config file on the person's behalf. Disabling or re-enabling an agent through the kind-agnostic `POST /api/v1/resources/{uid}/disable|enable` is recorded as the kind-agnostic `resource_disabled` / `resource_enabled`; discovery is read-only and registers nothing, so it emits no audit event.
 
 ## Application service contracts (`backend/coffer/application/agent/`)
 
@@ -260,12 +245,12 @@ Every method is keyword-only and addresses an agent by its immutable `uid`
 
 | Method | Purpose |
 | ------ | ------- |
-| `register(*, agent_type, config_dir=None, create_config_dir=False, actor) -> Resource` | Build and validate `AgentConfig`; reject a second agent of the type with `AgentTypeRegistered` (→ 409 `AGENT_TYPE_REGISTERED`) and a second agent on the same resolved config dir with `AgentConfigDirRegistered` (→ 409 `AGENT_CONFIG_DIR_REGISTERED`); when `create_config_dir` (the route's finding that the type is `installed_never_run` and the directory is its standard one) create the missing directory after the privileged-path check; auto-create `<config_dir>/skills` and validate it (`assert_skill_dir_usable`); then delegate to `ResourceService.register(kind='agent', name=agent_type.default_name(), ...)`. |
+| `register(*, agent_type, config_dir=None, create_config_dir=False, actor) -> Resource` | Build and validate `AgentConfig`; reject a second agent of the type with `AgentTypeRegistered` (→ 409 `AGENT_TYPE_REGISTERED`) and a second agent on the same resolved config dir with `AgentConfigDirRegistered` (→ 409 `AGENT_CONFIG_DIR_REGISTERED`); when `create_config_dir` (the route's finding that the type is `installed_never_run` and the directory is its standard one) create the missing directory after the privileged-path check; auto-create the type's resolved skill directory and validate it (`assert_skill_dir_usable`); then delegate to `ResourceService.register(kind='agent', name=agent_type.default_name(), ...)`. |
 | `find_by_type(agent_type) -> Resource \| None` | The type's one agent, found by its name. |
 | `resolve(ref) -> Resource` | The agent `ref` names: its type (`claude-code` or `claude_code`) or its uid; `ResourceNotFound` otherwise. The routers' `resolve_agent_path` dependency does the same for the `{uid}` path segment. |
 | `list() -> list[Resource]` | Delegate to `ResourceService.list(kind='agent')`. |
 | `get(uid) -> Resource` | Delegate to `ResourceService.get`. |
-| `update_config_dir(*, uid, new_config_dir, actor) -> Resource` | Re-validate the merged config; only when the effective dir changes, check it is free, auto-create and check its `skills/`. Then `ResourceService.update_config` and, on a dir change, the config-dir-changed hook that re-delivers skills to the new location. |
+| `update_config_dir(*, uid, new_config_dir, actor) -> Resource` | Re-validate the merged config; only when the effective dir changes, check it is free, auto-create and check its resolved skill directory. Then `ResourceService.update_config` and, on a dir change, the config-dir-changed hook that re-delivers skills to the new location. |
 | `set_model_binding(*, uid, model=None, tier_models=None, clear_tiers=False, actor) -> Resource` | The sole writer of the model binding ("Carry the model binding on the agent record"): `None` leaves a field unchanged, `clear_tiers` unbinds; the merged config is re-validated. |
 | `remove(*, uid, actor) -> None` | Delete via `ResourceService.delete`. Removal is not permanent — there is no suppression list, so the agent re-appears as a discovery candidate on the next scan. |
 
@@ -273,7 +258,7 @@ Every method is keyword-only and addresses an agent by its immutable `uid`
 
 | Method | Purpose |
 | --- | --- |
-| `types() -> list[AgentTypeDetection]` | Read-only, one row per type in the bound catalogue: ask its dependency probe for the program and version, and look at its standard config directory plus the directory its environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) names in the daemon's environment. A registered type reports its agent's directory; any other reports the standard one unless only the environment's exists, with the other existing directory as `other_config_dir`. Registers nothing and writes nothing. Served by `GET /api/v1/agents/types`. |
+| `types() -> list[AgentTypeDetection]` | Read-only, one row per type in the bound catalogue: ask its dependency probe for the program and version, and look at its standard config directory plus the directory its environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`) names in the daemon's environment. A registered type reports its agent's directory; any other reports the standard one unless only the environment's exists, with the other existing directory as `other_config_dir`. Registers nothing and writes nothing. Served by `GET /api/v1/agents/types`. |
 | `discover() -> list[AgentTypeDetection]` | The rows of `types()` with no agent registered and either signal present — at most one candidate per type. NOT called on daemon startup; invoked on demand by `GET /api/v1/agents/candidates`. |
 | `detect(agent_type, config_dir) -> AgentDetection` | The detection state and version of one agent at one directory — what the agent read model carries. |
 
@@ -285,12 +270,6 @@ stored): what this machine holds of one supported type. Fields: `type`
 properties `name` (the type's `default_name()`), `addable` (not registered and
 the program installed — `installed_never_run` included, `config_only` not) and
 `is_candidate` (not registered and not `missing`).
-
-### `AgentHooksService`
-
-| Method | Purpose |
-| --- | --- |
-| `list_hooks(uid) -> AgentHooks` | Every hook in the agent's hook-carrying files and its enabled plugins' `hooks/hooks.json`, each a `NativeHook` (the `HookRow` fields plus `source`, the declaring file's `path` and, for a plugin hook, its `plugin` id), and `parse_errors` for the files that did not parse. Coffer's memory hook is listed like any other; none is marked as Coffer's and there is no health or last fire. Writes nothing, records no audit event. |
 
 A removed agent re-appears as a candidate on the next scan — there is no
 suppression list.
@@ -308,16 +287,7 @@ return: validate it per "Validate the config directory at registration" and
 store it as `config_dir`. The `FolderPicker.tsx` frontend component is the
 surface that calls them.
 
-### `AgentConfigFileService` (`application/agent/config_file_service.py`)
-
-Resolves an agent → its `AgentType`, then operates on that type's config-file
-allowlist via a `ConfigFileStorePort`.
-
-| Method                                                                                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_files(uid) -> list[ConfigFileInfo]`                                                        | For each `ConfigFileSpec` of the agent's type, return key, display name, path, containing-folder `folder_path` (backs the read-only UI's open/reveal), format, `kind`, `exists`, and (when present) size + mtime. Directory entries additionally carry `files` (recursive `.md` listing as `DirEntryInfo` rows).                                                                         |
-
-The service only lists. Coffer's own writers (connect, repair, plugin toggle, MCP install and remove, provider projection, the reconciler) call `ConfigFileStorePort.write_text_atomic` directly, passing the fingerprint of the text they read, and each records its own audit event; a mismatch raises `ConfigFileStale` (409 `CONFIG_FILE_STALE`) ("Back up and compare-and-swap every write Coffer makes to an agent's config").
+Coffer's own writers (connect, repair, MCP install and remove, provider projection, the reconciler and the retired-hook cleanup) call `ConfigFileStorePort.write_text_atomic` directly, passing the fingerprint of the text they read where they need the check, and each records its own audit event; a mismatch raises `ConfigFileStale` (409 `CONFIG_FILE_STALE`) ("Back up and compare-and-swap every write Coffer makes to an agent's config"). There is no config-file listing, preview or editing service.
 
 ### `AgentMcpService` (`application/agent/mcp_service.py`)
 
@@ -356,40 +326,42 @@ writes nothing itself and records no audit event of its own.
 | `disconnect(uid, *, actor)`              | Remove every part the type supports. |
 | `connected_agents() -> list[str]`        | The uids of agents carrying the `mcp` entry — the ones Coffer treats as connected. Best-effort: an agent whose config file cannot be read is left out. |
 
-Today the connection has one part, `mcp`. Coffer's memory session-start hook
-is not a connection part: the reconciler keeps it while the memory feature is
-on, whether or not the agent is connected (spec memory). The service still takes a list
-of parts — the `mcp` part first, which the constructor enforces — and
-`surfaces/http/agent_connection_wiring.py` (`wire_agent_connection`) builds it
-over that one part. The HTTP shape is `CofferConnectionOut`
-(`state`, `parts[]` of `CofferConnectionPartOut(key, installed, detail)`).
+Today the connection has one part, `mcp`, and Coffer installs no hook into an
+agent. The service still takes a list of parts — the `mcp` part first, which the
+constructor enforces — and `surfaces/http/agent_connection_wiring.py`
+(`wire_agent_connection`) builds it over that one part. The HTTP shape is
+`CofferConnectionOut` (`state`, `parts[]` of
+`CofferConnectionPartOut(key, installed, detail)`).
 
 ## Workspace amendment — derived entities (never stored)
 
-The workspace facets (MCP entries and plugins) operate on the agent's own config
-files; the files on disk stay the source of truth and Coffer keeps no copy. Both
-entities below are read-time projections, and the only write any of them
-performs is the source-entry removal that adoption ("Adopt a direct MCP entry
-into Coffer") owns.
+The MCP-entry facet operates on the agent's own config files; the files on disk
+stay the source of truth and Coffer keeps no copy. The entity below is a
+read-time projection, and the only writes it performs are the source-entry
+removal and the adoption ("Adopt a direct MCP entry into Coffer") that owns it.
 
 ### Agent MCP Entry (`domain/agent/mcp_entries.py` — `McpEntry`)
 
 One MCP server entry as configured in the agent's own file. Parsed from
-claude_code's `~/.claude.json` + `settings.json` `mcpServers` maps and codex's
-`config.toml` `[mcp_servers.*]` tables (pure text transforms; `tomlkit`
-preserves the user's TOML layout).
+Claude Code's `~/.claude.json` + `settings.json` `mcpServers` maps, Codex's
+`config.toml` `[mcp_servers.*]` tables, Antigravity's `mcp_config.json`
+`mcpServers` map and OpenCode's `opencode.json` `mcp` (1.x) or `mcp.servers`
+(2.x) maps (pure text transforms; `tomlkit` preserves the user's TOML layout).
 
 | Field              | Type             | Notes                                                                                                                                                            |
 | ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`             | `str`            | entry key in the config file                                                                                                                                     |
-| `source`           | `str`            | allowlist key of the file it came from (`global`/`settings`/`config`)                                                                                            |
-| `transport`        | `str`            | `stdio` or `http` (derived: `url` present → `http`)                                                                                                              |
+| `source`           | `str`            | allowlist key of the file it came from (`global`/`settings`/`config`/`mcp`)                                                                                      |
+| `source_path`      | `str`            | absolute path of the source file; filled by `AgentMcpEntryService.list_entries` and exposed as `source_path` on `McpEntryOut`                                    |
+| `transport`        | `str`            | `stdio` or `http` (derived: `url` present or explicit remote type → `http`)                                                                                     |
 | `command` / `args` | `str?` / `tuple` | stdio launch spec                                                                                                                                                |
 | `env` / `headers`  | `dict[str,str]`  | `repr=False` — values may carry secrets; over HTTP only KEY NAMES leave the daemon (`env_keys`, `header_keys`, plus `secret_keys` flagging secret-looking names) |
 | `url`              | `str \| None`    | http transport target                                                                                                                                            |
-| `enabled`          | `bool \| None`   | per-entry flag where the format defines one (codex); `None` for claude_code                                                                                      |
+| `enabled`          | `bool \| None`   | per-entry flag where the format defines one (Codex TOML); `None` for JSON formats (Claude Code, Antigravity, OpenCode)                                         |
 | `is_coffer`        | `bool`           | Coffer's own gateway entry — never adoptable                                                                                                                     |
 | `matches_resource` | `str \| None`    | equivalent registered `mcp_server` resource, filled by the application layer                                                                                     |
+| `legacy_sse`       | `bool`           | `"type": "sse"` — listed but neither adopted nor imported (fails `MCP_SSE_NOT_SUPPORTED`)                                                                       |
+| `cwd`, `extra`, `raw` | values        | working directory, other entry keys, and the raw JSON-shaped entry whose secret values only leave through `redacted_config`                                     |
 
 Companion helpers: `parse_entries`, `remove_entry` (retained solely for the
 removal step of an adoption), `secret_env_keys`
@@ -401,60 +373,14 @@ moved to `secret_refs` for adoption). Malformed files raise
 instead of failing the view (see "Degrade a facet to a parse-error state when
 its config file is unparseable").
 
-### `PluginCapability` / `PluginModel` (`domain/agent/plugin_capability.py`)
-
-The plugin facet of the capability manifest. `PluginModel` is the strategy
-discriminator — `CLAUDE`, `CODEX` — each mapping to a parse strategy in
-`plugin_state.py`. `PluginCapability` (frozen) carries enough for the
-service to dispatch without an `AgentType` switch:
-
-| Field                | Type                | Notes                                                                                          |
-| -------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| `model`              | `PluginModel`       | parse strategy                                                                                 |
-| `config_key`         | `str \| None`       | allowlist key of the file the enabled state is read from and the writes go to (`None` = list-only) |
-| `can_toggle`         | `bool`              | whether the plugin enable/disable toggle is offered (default `True`)                           |
-| `can_uninstall`      | `bool`              | whether in-app plugin uninstall is offered (default `False`)                                   |
-| `uninstall_strategy` | `UninstallStrategy` | `CONFIG_EDIT` (edit the documented surface) or `CLI` (delegate to the agent's own command)      |
-
-`AgentDescriptor.plugins` is `PluginCapability | None`. The per-agent mapping:
-Claude Code `CLAUDE`/`settings`, toggle + uninstall via `CLI` (`claude plugin
-uninstall`, gated at runtime on `claude` being on `PATH`, so the listing can
-report `can_uninstall=false`); Codex `CODEX`/`config`, toggle + uninstall by
-`CONFIG_EDIT`.
-
-### Agent Plugin (`domain/agent/plugin_state.py` — `PluginInfo` / `MarketplaceInfo`)
-
-One installed plugin, id `<name>@<marketplace>`. The *internal inventory* files
-are read-only — Coffer parses them and never writes them; the toggle and
-uninstall writes touch only the documented surfaces (`settings.json`
-`enabledPlugins`, `config.toml` `[plugins."…"]`) or delegate to the agent's own
-CLI. Codex state lives in `config.toml` (`[plugins."…"]` + `[marketplaces.*]`).
-Claude Code splits state across the internal inventory files
-`installed_plugins.json` / `known_marketplaces.json` and the documented surface
-`settings.json` `enabledPlugins`.
-
-| Field         | Type   | Notes                                                               |
-| ------------- | ------ | ------------------------------------------------------------------- |
-| `id`          | `str`  | `<name>@<marketplace>` (split on the last `@`)                      |
-| `name`        | `str`  |                                                                     |
-| `marketplace` | `str`  |                                                                     |
-| `enabled`     | `bool` | defaults to `True` when the config carries no explicit flag         |
-| `installed`   | `bool` | present in the install inventory; settings-only orphans get `False` |
-| `version`     | `str \| None` | resolved install version, when the inventory records one (Claude Code) |
-| `install_path` | `str \| None` | install directory, when the inventory records one; the detail reader enumerates bundled skills/commands/MCP servers from it |
-
-`MarketplaceInfo` carries `name`, `source_type`, `source` (read-only). The HTTP
-view (`PluginView`) replaces `installed` with `cache_present` — whether the
-plugin's cache directory exists on disk (no repair is attempted, per "List an
-agent's installed plugins without writing anything").
-
 ### `AgentMcpEntryService` (`application/agent/mcp_entry_service.py`)
 
 | Method                                                                | Purpose                                                                                                                                                                                                                                                                     |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_entries(uid)`                                                  | Parse all MCP-bearing files of the agent's type; mark `is_coffer` and `matches_resource`; collect per-file `parse_errors`.                                                                                                                                                  |
+| `list_entries(uid)`                                                  | Parse all MCP-bearing files of the agent's type (`resolved_mcp_source_keys`), fill each entry's `source_path`, mark `is_coffer` and `matches_resource`; collect per-file `parse_errors`.                                                                                  |
+| `get_entry(uid, entry, source=None)`                                 | Read one direct entry in full (`McpEntryDetail(entry, path)`), addressed like remove/adopt; Coffer's own entry is refused.                                                                                                                                                 |
 | `remove_entry(uid, entry, source=None, actor)`                       | Removal: edit only the entry's source file (`source` disambiguates when claude_code carries the name in both, else `McpEntrySourceAmbiguous`), atomic write + backup, drop any secret refs it owned, audit `agent_mcp_entry_removed`. Coffer's own entry is refused. |
-| `adopt(uid, entry, source=None, new_name=None, secrets=None, actor)` | Adoption: secret-looking keys MUST map to secret refs (`AdoptSecretUnresolved` lists unresolved keys); register the `mcp_server` resource → verify it reads back → remove the source entry (atomic + backup; `source` disambiguates when claude_code carries the name in both files, else `McpEntrySourceAmbiguous`), with rollback on any later failure; audits `agent_mcp_entry_adopted`. |
+| `adopt(uid, entry, source=None, new_name=None, secrets=None, actor)` | Adoption: secret-looking keys MUST map to secret refs (`AdoptSecretUnresolved` lists unresolved keys); register the `mcp_server` resource → verify it reads back → remove the source entry (atomic + backup; `source` disambiguates when claude_code carries the name in both files, else `McpEntrySourceAmbiguous`), with rollback on any later failure; audits `agent_mcp_entry_adopted`. Native YAML/Cordis rows do not exist: every supported type's entries are JSON or TOML. |
 
 There is no `set_enabled`: a per-entry enable toggle was removed (see the note
 in spec "List the MCP entries in the agent's own config files") because
@@ -464,20 +390,23 @@ reason to make. Both are exposed as `DELETE
 /api/v1/agents/{uid}/mcp-entries/{entry}` and (adoption) `POST
 /api/v1/agents/{uid}/mcp-entries/{entry}/adopt`, and from the agent's page.
 
-### `AgentPluginService` (`application/agent/plugin_service.py`)
+### Sessions (`application/agent/agent_sessions_listing.py`, `application/agent/native_session_service.py`)
 
-| Method                                         | Purpose                                                                                                                                                                                                                                  |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_plugins(uid)`                            | Dispatch on `descriptor.plugins.model`; parse plugin + marketplace state from the documented file(s); compute `cache_present`; read best-effort manifest detail from the plugin's install path; collect `parse_errors`. No capability → empty listing. |
-| `set_enabled(uid, plugin_id, enabled, actor)`   | Toggle: write the enabled flag to the capability's `config_key` file (atomic + backup); `PluginToggleUnsupported` (422) when the capability declares `can_toggle=False`; audit `agent_plugin_toggled`. |
-| `uninstall(uid, plugin_id, actor)`              | Uninstall: by `uninstall_strategy` — `CONFIG_EDIT` removes the `config.toml` entry and its cache dir; `CLI` runs the agent's own uninstall command through a `PluginCliRunner` and never hand-writes the internal inventory. `PluginUninstallUnsupported` (422) when unavailable; audit `agent_plugin_uninstalled`. |
-
-The listing writes nothing; the two writes above are the whole of what this
-service changes, and each goes through a documented surface. `PluginCliRunner`
-and `PluginDetailReader` are application-layer ports (`plugin_views.py`)
-satisfied at the composition root. The surfaces are
-`PATCH`/`DELETE /api/v1/agents/{uid}/plugins/{plugin_id}` and the
-agent's Plugins tab.
+The listing is the channel conversation index: `AgentSessionsListing` delegates
+`GET /api/v1/agent-sessions` and `GET /api/v1/agents/{uid}/sessions` to a
+`ChannelConversationIndex` port (satisfied at the composition root by the chat
+kind's `ChatChannelIndex` over `page_conversations`), returning `ListedSession`
+rows (agent key, nullable `session_id`, title, cwd, created/activity times and a
+`SessionConversation` carrying `conversation_id`, `running` and `SessionChannel`
+binding). There is no local-session source, snapshot, fallback or unavailable
+list. `NativeSessionService` only renames and deletes: it resolves the registered
+agent to its type and config dir and calls the type's `NativeSessionSource`
+(`ClaudeNativeSessions`, `CodexNativeSessions`, `OpenCodeNativeSessions`;
+Antigravity has none and raises `UnsupportedAgentType`) — `rename` / `delete`
+only, never listing. A `SessionConversations` port joins the gesture to the chat
+kind: rename retitles a pointing conversation, delete cancels its turn and
+removes its index row. Nothing here is audited, and nothing deletes
+agent-native session files or stores on disk.
 
 ### `AgentModel` + `AgentModelCatalogueService` (`domain/agent/model_catalogue.py`, `application/agent/model_catalogue.py`)
 
@@ -503,30 +432,29 @@ request, which is the whole point of "Keep one source of truth for an agent's
 models". What a PICKER is offered — the narrowing the agent's connection applies —
 is spec provider-switching's read over this same service, not a second list.
 
-### `ConfigFileStorePort` (Protocol, defined in application)
+### `ConfigFileStorePort` (Protocol, defined in `application/agent/config_store_port.py`)
 
 Application-layer interface; concrete impl lives in
 `infrastructure/agent/config_file_store.py` (Contract 4 — application must not
 import infrastructure directly).
 
 - `read_text(path) -> str | None` — `None` when the file does not exist.
-- `stat(path) -> FileStat | None` — size + mtime, or `None` when absent.
 - `write_text_atomic(path, text) -> None` — temp file + `os.replace`; if the
   target exists, copy it first to a new timestamped file in its own folder under
   `~/.coffer/config-backups/<name>-<hash>/` (`<name>.coffer-backup-<UTC time>`, one per write,
   nothing next to the file; the `config_backups` retention policy keeps each
-  file's newest); create parent dirs as needed.
-- `latest_backup(path) -> Path | None` — the newest backup of `path`, what an
-  undo restores.
-- `list_dir(root) -> list[DirEntryInfo] | None` — recursive listing of regular
-  `.md` files under `root` (symlinked files skipped, sorted by relpath);
-  `None` when `root` is not a directory.
+  file's newest); create parent dirs as needed. The concrete store also accepts
+  an `expected_fingerprint` check, raising `ConfigFileStale` (409
+  `CONFIG_FILE_STALE`) when the file changed since it was read.
 - `delete_with_backup(path) -> bool` — copy content to a timestamped backup (as a
   write does), then remove the file; `False` when
   already absent.
 - `fingerprint(text: str | None) -> str` — sha256 hex digest backing the
   "Back up and compare-and-swap every write Coffer makes to an agent's config"
   check; `""` for a missing file (`None`).
+- The concrete store also keeps `latest_backup(path)` — the newest backup of
+  `path`, what an undo restores — and read-only preview/directory stat helpers
+  that have no public route any more.
 
 ## Kind wiring (`backend/coffer/application/agent/kind.py`)
 
@@ -547,19 +475,20 @@ The agent kind is wired by `surfaces/http/agent_skill_wiring.py`
 the routers are mounted in `surfaces/http/routing.py`. Together they:
 
 1. Build `AgentService` + `AutoDetectService`.
-2. Build `AgentConfigFileService` + `AgentMcpService` + `AgentMcpEntryService` +
-   `AgentPluginService` + the native-session service over a
-   `ConfigFileStore`.
+2. Build `AgentMcpService` + `AgentMcpEntryService` + `McpImportPlanner` +
+   the native-session service over a `ConfigFileStore`, bind the
+   `NativeSessionService` sources (`ClaudeNativeSessions`, `CodexNativeSessions`,
+   `OpenCodeNativeSessions`) and build `AgentSessionsListing` over the chat
+   kind's `ChatChannelIndex` once chat is wired.
 3. Construct the `Kind` via `make_agent_kind(...)` with its `on_delete` hook.
 4. Register it in the per-kind registry the kind-agnostic resource routes read.
-5. Mount `agent_routes` (registry + candidates), `agent_config_routes` (config
-   files), `agent_connection_routes` (the Coffer connection, whose service
-   `agent_connection_wiring` builds over the agent and MCP services once the
-   kinds are wired),
-   `agent_workspace_routes` (MCP entries + plugins),
-   `agent_session_routes`,
-   and `agent_unmanaged_skill_routes`. The `/fs/*` routes the picker and the
-   open/reveal affordances call are mounted by spec daemon, not here.
+5. Mount `agent_routes` (registry + candidates), `agent_connection_routes` (the
+   Coffer connection, whose service `agent_connection_wiring` builds over the
+   agent and MCP services once the kinds are wired), `agent_workspace_routes`
+   (MCP entries), `agent_mcp_import_routes`, `agent_session_routes` (per-agent
+   and all-agent channel conversations) and `agent_unmanaged_skill_routes`. The
+   removed config-file, hooks and plugins routes are not mounted. The `/fs/*`
+   routes the picker calls are mounted by spec daemon, not here.
 
 Discovery is read-only and is **not** run on startup — no agent is ever
 auto-registered. The user runs discovery on demand and confirms which
@@ -569,14 +498,16 @@ The `on_delete` hook is bound to a callable supplied by the skill module (spec s
 
 ## Constraints summary
 
+- At startup the retired-records cleanup deletes local agent resource files whose `config.type` is `cursor` or `deepseek_harness` before any surface lists agents, along with leftover local `scheduled_task` resource records; the runtime keeps no loading tolerance for the retired types. It also removes Coffer's own Cursor MCP entry in `~/.cursor/mcp.json` after a backup (keeping every other entry) and removes directory links under `~/.cursor/skills` that point into Coffer's skill stores, leaving user content untouched.
+
 - All HTTP routes bind `127.0.0.1`, share `X-Coffer-Token` auth (per spec mcp-gateway).
-- No new secret-store entries — `agent` config has no secrets. Config-file
-  reads do not parse or extract secrets (a preview shows the file as written); each type's credential file is excluded
-  from its allowlist (see agent-registry/codex "Never expose Codex's credential file").
-- Config files are read through Coffer, never edited by it on the person's
-  behalf: a preview is addressed **only** by allowlisted `key` (plus, under a
-  directory entry, a child the listing returns), never by a caller-supplied
-  path. Coffer's own writes to an agent's config files — whichever files the
-  type's child spec allowlists — are protected by an atomic write and a backup
-  copy in Coffer's folder. No path outside the resolved allowlist entries is
-  ever read or written.
+- No new secret-store entries — `agent` config has no secrets. Each type's
+  credential file is excluded from its allowlist and never read (see
+  agent-registry/codex "Keep Codex's credential file out of the allowlist and
+  report its MCP entries' enabled flag").
+- There is no config-file listing, preview, editing, hooks or plugins route on
+  any surface. MCP entries are addressed only by allowlisted `key` and entry
+  name, never by a caller-supplied path. Coffer's own writes to an agent's
+  config files — whichever files the type's child spec allowlists — are
+  protected by an atomic write and a backup copy in Coffer's folder. No path
+  outside the resolved allowlist entries is ever read or written.

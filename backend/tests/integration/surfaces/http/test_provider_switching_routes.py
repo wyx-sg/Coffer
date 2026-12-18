@@ -14,10 +14,11 @@ from tests.integration.surfaces.http.test_provider_routes import (
     _new,
     _register_agent,
 )
+from tests.support.audit_read import audit_get
 
 
 def _audit(c, event_type: str) -> list[dict]:
-    r = c.get("/api/v1/audit", params={"event_type": event_type})
+    r = audit_get(c, params={"event_type": event_type})
     assert r.status_code == 200, r.text
     return r.json()["entries"]
 

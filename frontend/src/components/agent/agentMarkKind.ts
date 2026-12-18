@@ -3,18 +3,14 @@
 export type AgentMarkKind =
   | "claude-spark"
   | "openai-blossom"
-  | "cursor"
   | "opencode"
-  | "deepseek"
   | "antigravity"
   | "generic";
 
 const KIND: Record<string, AgentMarkKind> = {
   claude_code: "claude-spark",
   codex: "openai-blossom",
-  cursor: "cursor",
   opencode: "opencode",
-  deepseek_harness: "deepseek",
   antigravity: "antigravity",
 };
 

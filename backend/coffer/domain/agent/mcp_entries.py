@@ -22,14 +22,12 @@ from typing import Any, Literal
 
 import tomlkit
 
-from coffer.domain.agent import mcp_cordis
 from coffer.domain.agent.config_files import ConfigFileFormat
 from coffer.domain.agent.mcp_injection import default_container_key
 from coffer.domain.auth_scheme import split_scheme
 from coffer.domain.errors import ConfigFileFormatInvalid
 from coffer.domain.workspace_errors import (
     AgentConfigParseError,
-    McpEntryNotEditable,
     McpEntryNotFound,
 )
 
@@ -86,6 +84,8 @@ class McpEntry:
     name: str
     source: str  # allowlist key of the file it came from
     transport: Literal["stdio", "http"]
+    #: Absolute path of that file; filled by the application layer.
+    source_path: str = ""
     command: str | None = None
     args: tuple[str, ...] = ()
     # repr=False: env/header values may contain secrets and must never reach logs
@@ -165,8 +165,6 @@ def _servers_map(
     try:
         if fmt is ConfigFileFormat.JSON:
             servers = _json_container(_parse_json(text), ck)
-        elif fmt is ConfigFileFormat.YAML:
-            servers = {mcp_cordis.row_server_name(r): r for r in mcp_cordis.mcp_rows(text)}
         else:  # TOML
             servers = _parse_toml_readonly(text).get(ck)
     except ConfigFileFormatInvalid as e:
@@ -219,7 +217,7 @@ def parse_entries(
     for name, found in _servers_map(fmt, text, container_key).items():
         if not isinstance(found, MutableMapping):
             continue
-        raw = mcp_cordis.plain_entry(found) if fmt is ConfigFileFormat.YAML else found
+        raw = found
         url = raw.get("url")
         headers = raw.get("http_headers") if fmt is ConfigFileFormat.TOML else raw.get("headers")
         # `enabled`: honour an explicit per-entry flag wherever it appears.
@@ -290,17 +288,6 @@ def remove_entry(
             raise McpEntryNotFound(name)
         del servers[name]
         return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-
-    if fmt is ConfigFileFormat.YAML:
-        # A Cordis patch is never re-serialised (mcp_cordis): its rows are the
-        # person's to edit in their own file.
-        try:
-            names = {mcp_cordis.row_server_name(r) for r in mcp_cordis.mcp_rows(text)}
-        except ConfigFileFormatInvalid as e:
-            raise AgentConfigParseError("<config>", str(e)) from e
-        if name not in names:
-            raise McpEntryNotFound(name)
-        raise McpEntryNotEditable(name)
 
     if fmt is ConfigFileFormat.TOML:
         try:

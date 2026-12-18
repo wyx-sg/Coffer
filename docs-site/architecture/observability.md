@@ -20,14 +20,14 @@ Coffer is a background process that other programs talk to. When something goes 
 
 | Decision | Reason |
 | --- | --- |
-| One log file, `daemon.log`, one JSON object per line | Every reader (the Activity page, `coffer log daemon`, an agent or a human with `grep`) parses the same fields. |
+| One log file, `daemon.log`, one JSON object per line | Every reader (an agent or a human with `grep` on the file `coffer path logs` names) parses the same fields. |
 | A trace id on every HTTP request and every turn, echoed as `X-Coffer-Trace` and stored on audit rows and MCP invocations | A failed response can be tied to the exact log lines it produced, and one request's or turn's audit rows, MCP calls and log lines read as one story. |
 | Every background task runs under one supervisor that names it, logs its crash and counts it | A task that raises is reported the moment it dies, instead of never; a channel adapter that crashes is restarted alone. |
 | An event-loop lag probe on the status | One synchronous call blocking the loop stalls everything at once; the lag makes that visible as itself. |
 | A separate, structured audit log in SQLite | "What changed, and who changed it" needs filtering by resource, kind and event type, and has to survive a rename. |
 | An invocation log for proxied MCP calls, with redacted, bounded payloads | Latency and outcome alone do not say what a call did. Arguments and results are kept after secrets are masked, cut at 16 KB, and can be switched off per machine. |
 | One retention mechanism for every log-like table and log file | Bounded growth without a separate cleanup job per feature. |
-| Records are read through the CLI (`coffer log`) and the log file (`coffer path logs`), not through an MCP tool | The realistic reader at the moment of failure is an agent with a shell and its own file tools; finding a record needs no extra tool in every session's tool list. |
+| Records are read through the CLI (`coffer log mcp`) and the log file (`coffer path logs`), not through an MCP tool | The realistic reader at the moment of failure is an agent with a shell and its own file tools; finding a record needs no extra tool in every session's tool list. |
 | Eval capture is a separate, opt-in sink | Curating eval cases needs request text, which the shared database deliberately never stores. |
 
 ## The daemon log
@@ -84,16 +84,7 @@ Upstream MCP servers get their own files because they are far chattier than Coff
 
 ### The tolerant reader
 
-Because `daemon.log` is also the stdio of the daemon's children, it is never guaranteed to be pure JSON. One reader, in the application layer, serves both the Activity page and `coffer log daemon`. It:
-
-- reads only the last 512 KiB of the file, so a 10 MB log is never pulled into memory;
-- strips ANSI colour and cursor sequences;
-- parses Coffer's JSON first, then the other shapes actually seen in the file: uvicorn's `ERROR:    …`, `LEVEL - logger - message`, and rich-formatted `[mm/dd/yy HH:MM:SS] LEVEL …` panels from FastMCP-based upstreams;
-- normalises every level spelling (`WARN`, `WARNING`, `FATAL`, …) onto one vocabulary;
-- folds traceback lines and panel borders into the record above them (`continuation`), so one failure is one row;
-- keeps any line it cannot parse, verbatim, under `raw` — and treats an unreadable level as passing every level filter, because an unparseable line is most often a traceback.
-
-The HTTP route `GET /api/v1/daemon/logs` exposes this reader with `since`, `level` (a severity floor), `errors_only`, `trace_id` (only the lines of one request or turn) and `limit` (1–500, default 100), newest first. It requires the API token; `GET /api/v1/daemon/status` does not, because it doubles as a readiness probe.
+Because `daemon.log` is also the stdio of the daemon's children, it is never guaranteed to be pure JSON. There is no reader page, route or CLI subcommand: read the file directly (`coffer path logs` prints its path). Coffer's own records are one JSON object per line; child output and tracebacks may sit between them, including uvicorn's `ERROR: …`, `LEVEL - logger - message`, and rich-formatted `[mm/dd/yy HH:MM:SS] LEVEL …` panels from FastMCP-based upstreams. `grep` for a trace id, or `tail` around the failure time, and fold traceback lines into the record above. `GET /api/v1/daemon/status` needs no token, because it doubles as a readiness probe.
 
 ## Trace ids
 
@@ -137,7 +128,7 @@ The id is not only for `daemon.log`. `application/runtime/correlation.py` holds 
 
 A turn binds its ids around the spawn of its task: a fresh `turn_id`, the conversation's id, and the trace id of the request that started it — or, for a channel message that arrived over a websocket or a long poll with no request behind it, the turn's own id as its trace id. Because `asyncio` copies the context into every task it creates, the turn's renderer and anything else it starts carry the same ids with no parameter threaded through.
 
-So "what else did this request do?" is one filter on each record: `GET /api/v1/audit?trace_id=…`, `GET /api/v1/mcp/invocations?trace_id=…` and `GET /api/v1/daemon/logs?trace_id=…`, or `--trace <id>` on `coffer log audit`, `coffer log mcp` and `coffer log daemon`. The Activity page's record drawer shows a change's and a call's trace id.
+So "what else did this request do?" joins the records by that id: `coffer log mcp --server <name-or-uid> --trace <id>` (or the server's invocation route) returns the request's MCP calls, and grepping `daemon.log` for the id returns its log lines. Audit rows carry the same id for the daemon's own queries.
 
 ## The audit log
 
@@ -177,7 +168,7 @@ The vocabulary is a closed enumeration, defined in the domain layer.
 | MCP capabilities | `capability_enabled`, `capability_disabled`, `tool_exposure_changed` |
 | Daemon | `token_rotated`, `daemon_residency_updated`, `daemon_restarted`, `retention_updated`, `call_content_recording_updated`, `attention_ignored`, `attention_unignored`, `storage_cache_cleared`, `internal_engine_model_set` |
 | Secrets | `secret_set`, `secret_revealed`, `secret_deleted`, `secret_notes_updated`, `secret_resolved`, `secret_imported`, `secret_plaintext_ignored`, `secret_plaintext_unignored`, `secret_local_access_revoked`, `secret_approval_requested`, `secret_approval_approved`, `secret_approval_rejected`, `secret_protection_enabled`, `master_key_relocated` |
-| Agents | `agent_mcp_installed`, `agent_mcp_uninstalled`, `agent_mcp_entry_removed`, `agent_mcp_entry_adopted`, `agent_plugin_toggled`, `agent_plugin_uninstalled` |
+| Agents | `agent_mcp_installed`, `agent_mcp_uninstalled`, `agent_mcp_entry_removed`, `agent_mcp_entry_adopted` |
 | Skills | `skill_imported`, `skill_updated`, `skill_update_merged`, `skill_bound`, `skill_unbound`, `skill_relinked`, `skill_drift_remediated`, `skill_adopted`, `skill_unmanaged_deleted` |
 | Knowledge | `knowledge_written`, `knowledge_edited`, `knowledge_deleted` |
 | Channels | `channel_pairing_issued`, `channel_paired`, `channel_person_removed`, `channel_reply_withdrawn` |
@@ -185,9 +176,9 @@ The vocabulary is a closed enumeration, defined in the domain layer.
 | Vault sync | `sync_run`, `sync_confirmed`, `sync_rejected`, `sync_rolled_back`, `sync_machine_removed`, `sync_plaintext_pushed`, `master_key_exported`, `master_key_imported` |
 | Providers | `provider_switched`, `provider_transcribe_default_set`, `provider_projection_refused`, `provider_projection_repaired` |
 
-No secret event carries a secret value; each records the ref, the standalone secret's name or the destination only. A row that names a secret also carries `ref_label`, the label the secret had when the row was written, which the audit service files from the secret's notes (the delete route and the new-secret route pass theirs, since the notes are gone or not yet written then). Activity names the secret by its current label, else `ref_label`, else as an unnamed secret; the minted id is never shown.
+No secret event carries a secret value; each records the ref, the standalone secret's name or the destination only. A row that names a secret also carries `ref_label`, the label the secret had when the row was written, which the audit service files from the secret's notes (the delete route and the new-secret route pass theirs, since the notes are gone or not yet written then). A secret event names the secret by the label it had when the row was written (`ref_label`), or as an unnamed secret; the minted id is never shown.
 
-Some events are no longer recorded: `agent_config_file_written` and `agent_config_file_deleted`, because the web UI no longer edits an agent's config file; `knowledge_curated` and `provider_internal_default_set`; the retired CLIs feature's `cli_tool_added`, `cli_tool_edited` and `cli_tool_removed`; and the earlier memory layer's `memory_hook_installed`, `memory_hook_removed`, `memory_synced`, `memory_sync_undone`, `memory_curation_requested`, `memory_curation_enabled`, `memory_sort_requested`, `memory_sorted`, `memory_aggregated`, `memory_distilled`, `memory_delivery_installed`, `memory_delivery_removed`, `memory_delivery_fired`, `memory_note_edited` and `memory_note_deleted`. Rows already in the log keep their labels in the Activity page, so they still read in plain words. `vault_file_restored` is recorded: restoring a version from a History tab or drawer is Coffer's own write. An edit made on disk, or a restore an agent commits itself, is a vault commit naming `Coffer-Writer: disk` or `agent`; the vault's git history answers who changed the file.
+Some events are no longer recorded: `agent_config_file_written`, `agent_config_file_deleted`, `agent_plugin_toggled` and `agent_plugin_uninstalled`, because the web UI no longer edits an agent's config file or reads plugins; `knowledge_curated` and `provider_internal_default_set`; the retired CLIs feature's `cli_tool_added`, `cli_tool_edited` and `cli_tool_removed`; and the earlier memory layer's `memory_hook_installed`, `memory_hook_removed`, `memory_synced`, `memory_sync_undone`, `memory_curation_requested`, `memory_curation_enabled`, `memory_sort_requested`, `memory_sorted`, `memory_aggregated`, `memory_distilled`, `memory_delivery_installed`, `memory_delivery_removed`, `memory_delivery_fired`, `memory_note_edited` and `memory_note_deleted`. `vault_file_restored` is recorded: restoring a version from a History tab or drawer is Coffer's own write. An edit made on disk, or a restore an agent commits itself, is a vault commit naming `Coffer-Writer: disk` or `agent`; the vault's git history answers who changed the file.
 
 - `secret_revealed` — a person revealed or copied a value in the desktop app, behind a presence check. It is the only way a value is shown, since no route, command or tool returns one.
 - `secret_resolved` — a secret's value was handed to where it is used. Coffer writes it (actor `coffer`) when it decrypts a secret for a server, tool or provider it starts, naming the ref, the destination's kind, uid and name, and the slot (the variable or header), at most once a minute per secret, destination and slot. `coffer run` writes it when it resolves a standalone secret into one child process, naming the secret, the program and the working directory, never the value or the rest of the command line.
@@ -195,9 +186,7 @@ Some events are no longer recorded: `agent_config_file_written` and `agent_confi
 - `secret_approval_requested`, `secret_approval_approved`, `secret_approval_rejected` — a secret waited to be sent somewhere new (or a value in use waited to be replaced, or the protection waited to be switched off), and a person answered. See [Secrets](/guides/secrets#approvals).
 - `master_key_exported` — the desktop app wrote a key backup, behind a presence check. No command or route exports the key.
 
-`secret_resolved` and `secret_revealed` are **secret uses**: a value left the vault and nothing changed. They outnumber the changes many times over, so the audit route reads them apart: `nature=use` returns only these two events and `nature=change` everything else, applied before paging and counting and bound into the cursor (`SECRET_USE_EVENTS` in `domain/audit.py`; see [Secret Uses Are Read Apart From Changes](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/secret-uses-are-read-apart-from-changes.md)). A new event of that nature joins the set, or it lands among the changes.
-
-You read the changes from the **Changes** tab of the Activity page and the uses from its **Secret use** tab, with `coffer log audit` (`--kind`, `--name`, `--event-type`, `--nature`, `--since`, `--limit`, `--json`), or through `GET /api/v1/audit`. See [Activity and audit](/guides/activity).
+`secret_resolved` and `secret_revealed` are **secret uses**: a value left the vault and nothing changed. They outnumber the changes many times over, so the audit log marks them apart: `SECRET_USE_EVENTS` in `domain/audit.py` is the set of use events, distinct from changes (see [Secret Uses Are Read Apart From Changes](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/secret-uses-are-read-apart-from-changes.md)); a new event of that nature joins the set, or it lands among the changes. The audit log is written and retained internally and has no page, route or CLI reader; its rows are pruned by the **Changes** retention policy under **Settings › Data** (365 days by default).
 
 ## The MCP invocation log
 
@@ -229,7 +218,7 @@ Rows are keyed by uid rather than name, so a server's history belongs to that re
 
 Writes are buffered: an in-memory queue (up to 5,000 rows) is drained by a writer task that sleeps until a row arrives and then commits it together with whatever else is already waiting, up to 50 rows at a time, so a tool-heavy session does not pay an SQLite commit per call and an idle daemon's writer never wakes. When the queue is full, callers wait rather than drop rows. A read of the log first waits, for up to two seconds, until every row queued before it is committed, so a call followed at once by a look at the log finds that call.
 
-You read it on the **Tool calls** tab of the Activity page, per server on the server's detail page, with `coffer log mcp [--server <name>]`, or through `GET /api/v1/mcp/invocations` and `GET /api/v1/resources/mcp_server/{uid}/invocations`. Both routes page newest first by cursor, take `agent_uid` to show one agent's calls and `trace_id` to show one request's, and answer each row with its `id`. Their answer, like the audit log's, carries `total`: how many rows match the filters across every page, so a filtered view can say how big it is without paging to the end.
+You read it per server: the **Last 24 hours** block of the server's Overview, its **Server log** drawer for a stdio server, `coffer log mcp --server <name-or-uid> [--status ...] [--since ...] [--limit ...] [--cursor ...] [--trace ...] [--agent-uid ...]`, or `GET /api/v1/resources/mcp_server/{uid}/invocations`. The route pages newest first by cursor, filters by `status`, `since`, `agent_uid` and `trace_id`, answers each row with its `id`, `session_id` and capability, and carries `total`: how many rows match the filters across every page.
 
 ### Call content
 
@@ -242,7 +231,7 @@ Redaction runs in two places, both before the row is written:
 
 The vault's other secrets are deliberately not looked for: matching them would mean decrypting every secret on every call, past the approval each secret has for each destination.
 
-Recording is on by default and switched per machine by `record_call_content` in `~/.coffer/daemon-config.json`, through **Settings › Data › History**, `coffer settings call-content`, or `GET`/`PUT /api/v1/settings/call-content`; a switch is audited as `call_content_recording_updated`. With it off, rows are written without `content`. List routes leave `content` out; `GET /api/v1/mcp/invocations/{id}` and `coffer log call <id>` read one call with it (`INVOCATION_NOT_FOUND` when the id is unknown or pruned). Content never goes to `daemon.log`, and the [model proxy](/architecture/model-proxy) still records no prompt or completion.
+Recording is on by default and switched per machine by `record_call_content` in `~/.coffer/daemon-config.json`, through **Settings › Data › History**, `coffer settings call-content`, or `GET`/`PUT /api/v1/settings/call-content`; a switch is audited as `call_content_recording_updated`. With it off, rows are written without `content`. The invocation route leaves `content` out; the redacted, bounded content stays in the row for retention, and no route reads it back. Content never goes to `daemon.log`, and the [model proxy](/architecture/model-proxy) still records no prompt or completion.
 
 ## Retention
 
@@ -283,21 +272,19 @@ flowchart LR
 
 You manage policies from **Settings → Data**, or through `/api/v1/retention/policies` and `POST /api/v1/retention/prune`.
 
-## Reading the records: `coffer log` and `coffer path logs`
+## Reading the records: `coffer log mcp` and `coffer path logs`
 
 The realistic reader of these records is often an agent at the moment something broke, working in a shell. It reads them the way a person does, with the CLI and its own file tools:
 
 | Command | Reads |
 | --- | --- |
-| `coffer log audit [--kind] [--name] [--event-type] [--nature] [--since] [--trace] [--limit] [--json]` | the audit log, newest first |
-| `coffer log mcp [--server] [--status ok\|error] [--since] [--trace] [--limit] [--json]` | the MCP invocation log, newest first |
-| `coffer log daemon [--errors] [--since] [--trace] [--limit] [--json]` | the tail of `daemon.log`, through the same tolerant reader as the Activity page |
+| `coffer log mcp --server <name-or-uid> [--status ...] [--since ...] [--limit ...] [--cursor ...] [--trace ...] [--agent-uid ...] [--json]` | one MCP server's invocation log, newest first |
 | `coffer daemon status [--tasks] [--workers] [--json]` | the event-loop lag and the background task counts (by name with `--tasks`, each worker's last and next run with `--workers`), beside the daemon's version and port |
 | `coffer path logs` | the log directory and the `daemon.log` in it, for `grep` or `tail` |
 
-`--since` takes an ISO 8601 instant or an age such as `30m`, `1h` or `2d`. A filter that cannot be resolved — a name without a kind, or a name that no resource of that kind has — is an error rather than being silently ignored, because an unfiltered answer would look like "nothing happened to this resource". Every command is read-only and prints no secret values: audit details are redacted before storage, and log records carry none by construction.
+`--since` takes an ISO 8601 instant or an age such as `30m`, `1h` or `2d`. Every command is read-only and prints no secret values: audit details are redacted before storage, and log records carry none by construction. The audit log has no CLI route or reader.
 
-An agent that hits a `SECRET_MISSING` error does not know whether it needs "what changed" or "what failed", so it runs `coffer log audit --since 1h` and `coffer log daemon --errors --since 1h`, or greps the file `coffer path logs` names for the response's trace id. Given that id, `coffer log audit --trace <id>`, `coffer log mcp --trace <id>` and `coffer log daemon --trace <id>` return exactly that request's records.
+To find a failed request, an agent greps the file `coffer path logs` names for the response's trace id, and runs `coffer log mcp --server <name-or-uid> --trace <id>` for the request's MCP calls. The audit rows written for that request remain in the daemon's `audit_log` table, keyed by the same id; no reader exposes them.
 
 ## Background tasks and event-loop lag
 
@@ -367,15 +354,15 @@ The invocation log's honest `error` status for in-band tool errors is what makes
 
 ## Trade-offs and alternatives
 
-**Payloads in the invocation log.** Coffer used to keep them out, because arguments and results routinely carry secrets, personal data and file contents, and the log is retained for a month and readable by any agent through `coffer log`. That left a reader unable to tell what a call did. Coffer now keeps them, masked and cut as described in [Call content](#call-content), with a per-machine switch for anyone who would rather not; the [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/record-tool-call-content-redacted-and-bounded.md) weighs the options. Masking every secret in the vault, not only those the call carried, was rejected: it would decrypt every secret on every call, past the per-destination approval each secret has.
+**Payloads in the invocation log.** Coffer used to keep them out, because arguments and results routinely carry secrets, personal data and file contents, and the log is retained for a month and readable by the daemon's own readers. That left a reader unable to tell what a call did. Coffer now keeps them, masked and cut as described in [Call content](#call-content), with a per-machine switch for anyone who would rather not; the [decision record](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/record-tool-call-content-redacted-and-bounded.md) weighs the options. Masking every secret in the vault, not only those the call carried, was rejected: it would decrypt every secret on every call, past the per-destination approval each secret has.
 
-**A log file per writer.** Giving the desktop shell or a detached daemon's stdio their own files would keep `daemon.log` pure JSON. Coffer keeps one file and a tolerant reader instead, because every "check the log" message points at one path and a second file is a place nobody is told to look. Upstream MCP servers are the exception, because their volume would evict Coffer's own records.
+**A log file per writer.** Giving the desktop shell or a detached daemon's stdio their own files would keep `daemon.log` pure JSON. Coffer keeps one file instead, because every "check the log" message points at one path and a second file is a place nobody is told to look; the handful of non-JSON lines from child stdio are tolerated when reading. Upstream MCP servers are the exception, because their volume would evict Coffer's own records.
 
 **Structured logging through structlog's own API.** Converting over a hundred call sites that use the standard logging library buys nothing the stdlib formatter does not already provide. The formatter runs structlog's processors over stdlib records, so the file has one shape with no call-site churn.
 
 **Audit events in the daemon log only.** A log line cannot be filtered by resource id or survive rotation for a year. The table is the record; the log line is a convenience for whoever is tailing the file.
 
-**A metrics or tracing backend.** Coffer runs on one machine for one person. Exporting OpenTelemetry spans or Prometheus metrics would add a dependency and a second process for a question `coffer log` already answers locally. The correlation ids borrow the one idea worth having from tracing — a single id carried across every record of a request — without the backend.
+**A metrics or tracing backend.** Coffer runs on one machine for one person. Exporting OpenTelemetry spans or Prometheus metrics would add a dependency and a second process for a question the local records already answer. The correlation ids borrow the one idea worth having from tracing — a single id carried across every record of a request — without the backend.
 
 ## Where it lives in the code
 
@@ -383,17 +370,17 @@ The invocation log's honest `error` status for in-band tool errors is what makes
 | --- | --- |
 | `infrastructure/logging/` | JSON formatter, rotating file handler, stderr rule, trace id context, log directory, per-upstream stderr files, log-file pruning, eval capture sink |
 | `application/runtime/` | correlation ids of the current unit of work (trace, session, conversation, turn), supervised background tasks, the event-loop lag probe |
-| the application layer | tolerant tail reader shared by the Activity page and `coffer log daemon`; recording and querying audit rows; prunable tables, prune logic and cadence; eval capture emit |
+| the application layer | recording and querying audit rows; prunable tables, prune logic and cadence; eval capture emit |
 | the MCP gateway, in `application/mcp/` | invocation status for proxied calls; invocation rows for builtin tools; eval capture hook |
 | `infrastructure/mcp/` | `mcp_invocations` table and buffered writer |
 | `domain/` | audit entry and event vocabulary |
 | the HTTP surface | trace id middleware, middleware order, and the registered prunable tables (composition root) |
-| the CLI surface | `coffer log` and `coffer path` |
+| the CLI surface | `coffer log mcp` and `coffer path` |
 | `evals/` | eval harness, datasets, baselines, curate CLI |
 
 ## Related
 
-- Guides: [Activity and audit](/guides/activity), [Troubleshooting](/guides/troubleshooting), [Running the daemon](/guides/daemon)
+- Guides: [Troubleshooting](/guides/troubleshooting), [Running the daemon](/guides/daemon)
 - Reference: [MCP tools](/reference/mcp-tools), [Files and directories](/reference/filesystem), [Configuration](/reference/configuration), [Error codes](/reference/error-codes)
 - Architecture: [MCP gateway](/architecture/mcp-gateway), [Security model](/architecture/security), [Persistence](/architecture/persistence)
 - Decision records: [Background Work Runs Supervised, and Every Record Carries One Correlation Id](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/background-work-runs-supervised-and-correlated.md), [Evals: Opt-In Capture, Hand Curation, and a Deterministic Regression Gate](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/eval-capture-and-regression-gate.md), [the agent harness guide](https://github.com/wyx-sg/Coffer/blob/main/.agents/harness.md), [A Resource's Identity Is the `uid` Inside Its File; Path and Name Are Location and Label](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/identity-is-the-uid-inside-the-file.md)

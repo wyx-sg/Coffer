@@ -157,7 +157,7 @@ Rolling back never moves `HEAD` backwards: history only grows, so the other mach
 
 ## Machines
 
-Each machine writes exactly one file, `machines/<machine id>.json`, and never another machine's. The registry is whatever `machines/` holds. A descriptor carries its format version, the machine id, a name, the OS and hostname, the Coffer version, when it last ran a round that moved something, the commit it last converged at, a fingerprint of its master key (so another machine can say its secrets will not decrypt here), and its agents with their plugins. The plugin list is an inventory: it is recorded, never installed into any agent.
+Each machine writes exactly one file, `machines/<machine id>.json`, and never another machine's. The registry is whatever `machines/` holds. A descriptor carries its format version, the machine id, a name, the OS and hostname, the Coffer version, when it last ran a round that moved something, the commit it last converged at, a fingerprint of its master key (so another machine can say its secrets will not decrypt here), and its agents (`type` and `name`). The agent list is an inventory: it is recorded, never installed into any agent.
 
 - **Identity.** The machine id is derived from the host (`IOPlatformUUID` on macOS, `/etc/machine-id` on Linux) and hashed before it is published, so it survives reinstalling Coffer. Only where neither exists is a random id stored in `~/.coffer/machine-id`, which does not survive deleting `~/.coffer`.
 - **Name.** A label. Renaming is free, nothing keys on it, and the new name is committed at once.
@@ -177,7 +177,7 @@ Each machine writes exactly one file, `machines/<machine id>.json`, and never an
 | Layout | `remote_too_new` | The remote was written with a newer vault layout. | Upgrade this machine. |
 | Layout | `older_remote_has_changes` | The remote is at an older layout and another machine pushed to it since this one pulled. | Upgrade the machine named and let it sync first. |
 
-Each problem is shown as a banner on the **Sync** page (with an **×** that ignores it, shared with Overview, which brings it back when the situation changes), and is listed under **Overview › Needs you** and in the desktop app's menu bar count.
+Each problem is shown as a banner on the **Sync** page (with an **×** that ignores it in the attention banners, which brings it back when the situation changes), and counts in the desktop app's menu bar count and `coffer attention`.
 
 ### Remote layout
 
@@ -216,7 +216,7 @@ See ADR [Timeouts and intervals count time the computer slept](https://github.co
 - **A hosted sync service, peer-to-peer sync or an object store.** A hosted service would be a vendor system of record; peer-to-peer tools and object stores have no three-way merge. Git suits an audience that already holds git credentials.
 - **Commit all of `~/.coffer`.** It would carry machine-local state and binary databases. The five storage classes put only the vault under git.
 
-The cost is real: a genuine conflict stops sync on this machine until you answer it. That is surfaced where you already are: Overview's Needs you, the menu bar count and the desktop notification.
+The cost is real: a genuine conflict stops sync on this machine until you answer it. That is surfaced where you already are: the Sync page's problem card, the menu bar count and the desktop notification.
 
 ## Where it lives in the code
 

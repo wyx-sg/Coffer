@@ -11,7 +11,7 @@ Knowledge is a directory of Markdown about your working environment — services
 
 Knowledge holds facts about the world you work in: which team owns a service, how an internal API authenticates, why a migration is ordered the way it is. It arrives because you, or an agent working with you, put it there.
 
-- **One copy for every agent.** Claude Code and Codex read the same files, so what one agent records in the morning another reads in the afternoon.
+- **One copy for every agent.** Every supported agent reads the same files, so what one agent records in the morning another reads in the afternoon.
 - **Plain files.** Every file is Markdown you can open, edit, grep and back up. Coffer keeps no index, no embeddings and no database copy of the content.
 - **Each collection sets its own format.** How a collection is laid out, which frontmatter its files carry and how it is kept up to date are written in its rules file, which you and your agents can change. Coffer gives no folder, page type or frontmatter key a meaning of its own, and checks only that links lead somewhere.
 - **Written together.** You edit files in your own editor; the Knowledge page shows them read-only and opens them there. Agents write with their own file tools, following the collection's rules file. When you press **Tidy**, your agent tidies the collection by those rules and fixes its broken links, and the whole tidy lands as one change you can undo. Coffer itself runs no model over your knowledge.
@@ -245,7 +245,7 @@ Coffer remembers an open tidy only while it runs: if Coffer restarts during a ti
 Knowledge → choose the collection → Change log → the tidy → Undo this tidy…
 ```
 
-**Undo this tidy…** puts every file the tidy touched back as it was just before it: a file it changed gets its earlier text, a file it deleted comes back, and a file it created is removed. Coffer asks first, naming the tidy and how many files go back. The undo is one new change written by you, so the tidy stays in the history after it, and it is recorded in [Activity](/guides/activity).
+**Undo this tidy…** puts every file the tidy touched back as it was just before it: a file it changed gets its earlier text, a file it deleted comes back, and a file it created is removed. Coffer asks first, naming the tidy and how many files go back. The undo is one new change written by you, so the tidy stays in the history after it, and it is recorded in the audit log.
 
 If one of those files was edited after the tidy — by you, by another agent or by sync — the dialog lists it and undoes nothing until you choose **Undo anyway**, which discards those later edits too. They stay in the history, so a file's **History** can still bring them back.
 
@@ -405,7 +405,7 @@ Press **History** in a file's pane bar. The history takes over the whole Knowled
 - **Left: the versions, newest first,** under **Versions** with their count. Each row says what the version did (*Created*, *Edited* or *Deleted*, or *Restored the version of &lt;date&gt;*), who wrote it, when, and how many lines it moved (+N −M). The writer reads **You** (you, through Coffer), **Edited on disk** (your own editor, a shell, or an agent's own file tools), an agent by product name (when it wrote through a Coffer tool), **Coffer** or **Sync**. The newest is marked **Current** and is chosen when the history opens.
 - **Right: the chosen version,** with its short id, writer and time, and the diff of every file it changed. For a version other than the current one, a switch picks what the diff shows: **Changes in this version** (against the version before it) or **Compare with current** (from that version to the file as it is now).
 
-To go back, choose a version and press **Restore this version…**. Coffer asks first: the file goes back to that version **as a new version**, so nothing in the history is lost. The restore is written by you, shows in the history as *Restored the version of &lt;date&gt;*, and is recorded in [Activity](/guides/activity). If the file changed since you opened the history (a later version, or a save in your editor), the restore is refused with `VAULT_FILE_STALE` and the dialog says so; reopen the history and try again. Opening the history also records an edit you made on disk as a version of its own, so the newest version is always the file as it is.
+To go back, choose a version and press **Restore this version…**. Coffer asks first: the file goes back to that version **as a new version**, so nothing in the history is lost. The restore is written by you, shows in the history as *Restored the version of &lt;date&gt;*, and is recorded in the audit log as `vault_file_restored`. If the file changed since you opened the history (a later version, or a save in your editor), the restore is refused with `VAULT_FILE_STALE` and the dialog says so; reopen the history and try again. Opening the history also records an edit you made on disk as a version of its own, so the newest version is always the file as it is.
 
 You can read the same versions with git: `git -C ~/.coffer/vault log -p -- knowledge/<collection>/<path>`.
 

@@ -1,23 +1,23 @@
 ---
 title: Chat and turns
-description: How Coffer runs a turn on Claude Code or Codex for an IM channel, renders it in the channel, keeps only an index of the conversation, and hands a session to your terminal.
+description: How Coffer runs a turn on Claude Code, Codex or OpenCode for an IM channel, renders it in the channel, keeps only an index of the conversation, and hands a session to your terminal.
 ---
 
 # Chat and turns
 
-This page explains Coffer's turn platform: the conversation index, the orchestrator that runs one turn at a time per conversation, the adapters that drive Claude Code and Codex, the in-memory event bus that streams a turn to the channel that asked for it, how IM channels plug in, and how the Conversations and Sessions lists hand a session to your terminal. It is written for engineers who want to understand the mechanism and the reasons behind it. For day-to-day use, see the [Conversations guide](/guides/chat) and the [Channels guide](/guides/channels).
+This page explains Coffer's turn platform: the conversation index, the orchestrator that runs one turn at a time per conversation, the adapters that drive Claude Code, Codex and OpenCode, the in-memory event bus that streams a turn to the channel that asked for it, how IM channels plug in, and how the Conversations and Sessions lists hand a session to your terminal. It is written for engineers who want to understand the mechanism and the reasons behind it. For day-to-day use, see the [Conversations guide](/guides/chat) and the [Channels guide](/guides/channels).
 
 ## The problem
 
 The owner of a vault wants to reach their coding agents from a phone (through Telegram or SeaTalk) while the agents run on the desktop. A turn has to reach an agent the same way whoever asked for it, it has to be interruptible and continuable from the chat, and no turn may end silently, including when the daemon dies halfway through a reply. Coffer also has to stay out of the agents' way: the agents already have their own session records and their own interfaces (the Claude desktop app, the Codex app, a terminal), so Coffer does not rebuild a chat client or keep a second copy of what was said.
 
-There is also a cost constraint. Coffer drives two agents and two IM platforms, and both sets are meant to grow. If each channel had to know about each agent, the integration cost would be N × M. The design keeps it at N + M.
+There is also a cost constraint. Coffer drives several agents and two IM platforms, and both sets are meant to grow. If each channel had to know about each agent, the integration cost would be N × M. The design keeps it at N + M.
 
 ## Design decisions
 
 **One turn platform, channels as its clients.** Conversations, the pending queue, the turn lifecycle and the event stream belong to one platform. Every channel is a client of it. Once a message reaches the orchestrator, nothing downstream knows which channel it came from, and an agent cannot tell a SeaTalk turn from a Telegram turn.
 
-**The agent's own session is the record.** Coffer keeps an index row per conversation (which channel thread, which agent, which directory, which native session id) and nothing that was said. The agent resumes its own session on every turn, so the context lives where the agent keeps it. A person who wants to read or continue a conversation does it in the agent's own interface; Coffer's web UI lists them among every agent's sessions and opens a row's session in the terminal from its Open button.
+**The agent's own session is the record.** Coffer keeps an index row per conversation (which channel thread, which agent, which directory, which native session id) and nothing that was said. The agent resumes its own session on every turn, so the context lives where the agent keeps it. A person who wants to read or continue a conversation does it in the agent's own interface; Coffer's web UI lists the channel conversations Coffer holds and opens a row's session in the terminal from its Open button.
 
 **Send freely; queue, never reject.** A message sent while a turn is running joins a per-conversation FIFO pending queue. Each queued message becomes its own turn. Messages are not merged. A channel accepts up to ten pending messages per conversation; the eleventh is dropped with the reason (see [the inbound pipeline](#the-inbound-pipeline)).
 
@@ -25,7 +25,7 @@ There is also a cost constraint. Coffer drives two agents and two IM platforms, 
 
 **The adapter is self-contained.** The orchestrator gives an adapter the turn's prompt and attachments, and nothing else. The adapter brings its own model, tools and configuration. Adding a third agent means registering one provider and one adapter. The conversation index, the orchestrator and the channels do not change.
 
-**Full permissions, owner pairing as the gate.** Both agents run without per-tool approval (`bypassPermissions` for Claude Code; `never` ask with `danger-full-access` for Codex). The trust boundary is the paired owner driving the conversation, not a tool-by-tool prompt that nobody is present to answer on a phone.
+**Full permissions, owner pairing as the gate.** Claude Code and Codex run without per-tool approval (`bypassPermissions` for Claude Code; `never` ask with `danger-full-access` for Codex), and OpenCode's one-shot turn runs with its full permissions too. The trust boundary is the paired owner driving the conversation, not a tool-by-tool prompt that nobody is present to answer on a phone.
 
 ## Conversation model
 
@@ -34,12 +34,12 @@ A conversation is not a [resource](/architecture/resource-framework). It is a ro
 | Field | Meaning |
 | --- | --- |
 | `id` | Opaque conversation id. |
-| `agent_key` | The agent the conversation belongs to (`claude_code` or `codex`). There is no storage default: every writer names the agent explicitly. |
+| `agent_key` | The agent the conversation belongs to (`claude_code`, `codex` or `opencode`). There is no storage default: every writer names the agent explicitly. |
 | `agent_config` | Provider-owned JSON: `cwd`, `session_id` (the agent's own session, to resume) and `model`. |
-| `title` | Starts as a placeholder. It is replaced by the first user message's text unless the owner has already renamed the conversation. Renaming also renames the native session. |
-| `channel_uid`, `peer_chat_id` | The channel thread that owns the conversation. It stores the channel's immutable uid, so it survives a rename. Every row has one. |
+| `title` | Starts as a placeholder. It is replaced by the first user message's text unless the owner has already renamed the conversation. Renaming asks the agent to rename its session where it can; OpenCode has no rename command, so only Coffer's title changes. |
+| `channel_uid`, `peer_chat_id` | The channel thread that owns the conversation. It stores the channel's immutable uid, so it survives a rename. Every row has one: conversations originate only from channels. |
 
-What a turn streams is the typed event union, which is a wire contract and not storage. The agent's own session holds the messages, tool calls and results, and the Sessions list reads them from the agent. Turns are deliberately **not** written to the [audit log](/architecture/observability) either: a turn is not irreversible, not security-sensitive and not invisible afterwards, since the agent's session shows it.
+What a turn streams is the typed event union, which is a wire contract and not storage. The agent's own session holds the messages, tool calls and results; the Sessions tab lists the channel conversations Coffer holds for the agent and never reads the agent's session store. Turns are deliberately **not** written to the [audit log](/architecture/observability) either: a turn is not irreversible, not security-sensitive and not invisible afterwards, since the agent's session shows it.
 
 ::: warning Old sessions disappear with the agent's clean-up
 Because Coffer keeps no copy, a conversation lasts as long as the agent's session does. Claude Code deletes sessions after `cleanupPeriodDays` (about 30 days by default). A channel conversation whose session was cleaned up continues as a fresh session. See [Conversations](/guides/chat#chat-and-the-agent-s-own-sessions) for how to change the setting.
@@ -49,13 +49,13 @@ Because Coffer keeps no copy, a conversation lasts as long as the agent's sessio
 
 Each turn runs in the conversation's `cwd`. If none was supplied, it runs in the Coffer-managed workspace `~/.coffer/content/workspace`, which is created on first use. An explicitly supplied `cwd` must be an existing directory, or conversation creation fails before anything is written.
 
-The upstream session id is written back to `agent_config.session_id` after each turn, so the next turn resumes the same Claude Code session or Codex thread. The platform passes the agent only the new prompt and its attachments, never a history, because the resumed session already holds it. A fresh session (the first turn, or the retry below) starts without history.
+The upstream session id is written back to `agent_config.session_id` after each turn, so the next turn resumes the same Claude Code session, Codex thread or OpenCode session. The platform passes the agent only the new prompt and its attachments, never a history, because the resumed session already holds it. A fresh session (the first turn, or the retry below) starts without history.
 
 If the agent no longer recognises a stored session id, the turn is retried **once** as a fresh session. Only a second failure becomes a turn error. Without this retry, a stale id would make the conversation permanently unusable instead of merely discontinuous.
 
 ### Which agent configuration a turn runs against
 
-A turn runs against the config directory of the one registered agent of its type. This is the same agent whose models the pickers offer. When that directory is not the type's standard location, the spawned process gets `CLAUDE_CONFIG_DIR=<config_dir>` (Claude Code) or `CODEX_HOME=<config_dir>` (Codex), merged with the daemon's own environment. No provider key rides the environment: a [model provider](/guides/providers) connection that uses an API key is reached through Coffer's model proxy. For the standard location, the environment is left untouched, so the process behaves exactly as when you run the CLI yourself. This matters because Coffer delivers skills and installs its MCP entry into that directory. A turn that read a different directory would not see them.
+A turn runs against the config directory of the one registered agent of its type. This is the same agent whose models the pickers offer. When that directory is not the type's standard location, the spawned process gets `CLAUDE_CONFIG_DIR=<config_dir>` (Claude Code), `CODEX_HOME=<config_dir>` (Codex) or `OPENCODE_CONFIG_DIR=<config_dir>` (OpenCode), merged with the daemon's own environment. No provider key rides the environment: a [model provider](/guides/providers) connection that uses an API key is reached through Coffer's model proxy. For the standard location, the environment is left untouched, so the process behaves exactly as when you run the CLI yourself. This matters because Coffer installs the MCP entry and provider projection into that directory and delivers skills to the folders the agent reads. A turn that read a different directory would not see them.
 
 ## The turn orchestrator
 
@@ -163,13 +163,13 @@ When a subscriber attaches, the buffer and snapshot are enqueued synchronously b
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/v1/agent-sessions` | List every managed agent's sessions by latest activity, merged from each agent's own listing; this is what the Conversations page reads. `q` searches title and directory, `source` takes `local` and channel uids, `agent` narrows the agents asked. A row carries `running`, `needs_you`, `cwd` and the channel when a conversation uses the session. |
+| `GET /api/v1/agent-sessions` | List every channel conversation by latest activity from the channel conversation index; this is what the Conversations page reads. `q` searches title and directory, `source` takes comma-separated channel uids (absent means every channel; local sessions are not a source), `agent` narrows by comma-separated agent keys. A row carries a nullable `session_id` (null before a turn runs), `conversation_id`, `running`, `cwd` and its channel binding; the answer carries `sessions` and `next_cursor` only. |
 | `GET\|PATCH\|DELETE /api/v1/chat/conversations/{id}` | Read one; rename (the agent renames its session first); delete (the agent deletes its session first). |
 | `POST /api/v1/chat/conversations/{id}/interrupt` | Stop the running turn and pause the queue. `204`. |
 | `GET /api/v1/agent-providers` | Registered agents with display name and availability. |
 | `GET /api/v1/agent-providers/{agent_key}/models` | Models offered for an agent; 404 for an unknown key. |
 
-Chat has no route that creates a conversation or sends a message: a message enters through a channel, in-process. The sessions of an agent are listed under `GET /api/v1/agents/{uid}/sessions` (see [Native sessions](#native-sessions)), and the Conversations page lists them for all agents at once (see [One list of every agent's sessions](#all-agent-sessions)). There is no route that lists conversations on their own: the channel-only list was removed once the cross-agent listing covered it.
+Chat has no route that creates a conversation or sends a message: a message enters through a channel, in-process. An agent's channel conversations are listed under `GET /api/v1/agents/{uid}/sessions` (see [Sessions and the terminal](#native-sessions)), and every channel conversation at once under `GET /api/v1/agent-sessions` (see [All channel conversations in one list](#all-agent-sessions)).
 
 ::: info On the command line
 Conversations are driven from channels, so no command starts one or sends a message. What the Conversations page does to a conversation has a command like every other page action: `coffer agent session all` lists every agent's sessions, and `coffer conversation rename`, `interrupt` and `delete` call the same routes as the page ([CLI coverage](/reference/cli-coverage#conversation)).
@@ -203,14 +203,18 @@ Each turn spawns an app-server process, resolving `codex` on `PATH`. The process
 Notifications are mapped to platform events, but only those of the turn's own thread, the one `thread/start` or `thread/resume` returned. The same app-server also runs Codex's background memory consolidation agent and any sub-agent the turn spawns, each on a thread of its own; their text is not the reply, and their `turn/completed` does not end the turn. On cancellation, the adapter sends `turn/interrupt`, persists the thread id and closes the process.
 
 ::: details Why a subprocess per turn rather than a pooled agent
-Both adapters open a fresh session per turn and resume the agent's own stored session. The agent's state lives in the agent's own files, not in a long-lived process Coffer would have to supervise, health-check and recover after a daemon restart. The cost is process start-up per turn. The benefit is that a crashed or wedged agent affects exactly one turn, and a daemon restart loses nothing except the in-flight turn.
+The SDK and app-server adapters open a fresh session per turn and resume the agent's own stored session. The agent's state lives in the agent's own files, not in a long-lived process Coffer would have to supervise, health-check and recover after a daemon restart. The cost is process start-up per turn. The benefit is that a crashed or wedged agent affects exactly one turn, and a daemon restart loses nothing except the in-flight turn.
 :::
+
+### OpenCode: the one-shot command
+
+The OpenCode adapter runs one process per turn through OpenCode's one-shot command: `opencode run --format json --auto` (with `--standalone` on 2.x, so the turn stays in the process Coffer started and can be stopped), `--session <id>` to resume, `--model` for the bound model, and `--` before the prompt. The turn's system context is added as one more `instructions` file through `OPENCODE_CONFIG_CONTENT`, merged over the user's own config, so the user's instructions stay and Coffer's come on top. Each stdout line is one JSON object (`step_start`, `text`, `tool_use`, `step_finish` with token counts, `error`) mapped to the same platform events; the reply arrives as a whole message at a time. A forgotten session id is retried once as a fresh session, an `error` line ends the turn with `opencode_error`, and a process that exits non-zero without one ends with `opencode-run_failed` quoting its stderr. Cancelling stops the process.
 
 ### What the adapter is told
 
-The appends an agent receives on top of its own system prompt are composed in one place, shared by both providers and always in this order:
+The appends an agent receives on top of its own system prompt are composed in one place, shared by every adapter and always in this order:
 
-1. For a channel-driven conversation, the channel's system prompt, in two parts (ADR [channel-prompt-fixed-note-and-editable-style](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/channel-prompt-fixed-note-and-editable-style.md)). The **channel note** names the platform, the chat kind and the channel, says what Markdown renders there, that only the whole answer after the last tool call is sent, long content under `## Details` where the transport collapses it, `MEDIA:` lines for files, and asking in the reply, every question in one message, when the agent needs an answer, and never to quote or name its own skills, instructions or local file paths; where the running transport reads threads, it also names `coffer__channel_read_thread`; in a group where others may ask, it says what a turn marked `asker: not an owner` allows. Then, under the line `Reply style:`, the **reply style** for the conversation's chat kind (direct or group): the owner's rewrite from the channel's config, or Coffer's default (write like a person texting: the answer first in one or two sentences, no process or caveat lists, about 8 lines, a full report only as a file and only on request, diagrams as PNG files, evidence verbatim). Both are composed in `coffer.domain.chat.channel_prompt`, which the channel's Settings tab also renders, so the page shows what the agent gets. Chat does not import the channel kind for this: the channel kind publishes a reader that returns the note's facts, built from the conversation's thread row, the stored config and the capabilities the running transport declares. The reader reads the config on every turn, and both adapters send the composed context with every turn, resumed or not, so an edit applies from the next turn.
+1. For a channel-driven conversation, the channel's system prompt, in two parts (ADR [channel-prompt-fixed-note-and-editable-style](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/channel-prompt-fixed-note-and-editable-style.md)). The **channel note** names the platform, the chat kind and the channel, says what Markdown renders there, that only the whole answer after the last tool call is sent, long content under `## Details` where the transport collapses it, `MEDIA:` lines for files, and asking in the reply, every question in one message, when the agent needs an answer, and never to quote or name its own skills, instructions or local file paths; where the running transport reads threads, it also names `coffer__channel_read_thread`; in a group where others may ask, it says what a turn marked `asker: not an owner` allows. Then, under the line `Reply style:`, the **reply style** for the conversation's chat kind (direct or group): the owner's rewrite from the channel's config, or Coffer's default (write like a person texting: the answer first in one or two sentences, no process or caveat lists, about 8 lines, a full report only as a file and only on request, diagrams as PNG files, evidence verbatim). Both are composed in `coffer.domain.chat.channel_prompt`, which the channel's Settings tab also renders, so the page shows what the agent gets. Chat does not import the channel kind for this: the channel kind publishes a reader that returns the note's facts, built from the conversation's thread row, the stored config and the capabilities the running transport declares. The reader reads the config on every turn, and every adapter sends the composed context with every turn, resumed or not, so an edit applies from the next turn.
 2. On every turn, a model note naming the model Coffer put the agent on, or saying the agent's own default is in use, with a few alternatives. An agent cannot see Coffer's choice and invents one when asked, so the note says it outranks the agent's own guess.
 
 ## Attachments and document extraction
@@ -224,7 +228,7 @@ The attachment is handed to the adapter with the turn rather than re-read from h
 Each adapter then materialises attachments in its own shape, in this order:
 
 1. **Audio** is transcribed and folded into the prompt, when a speech-to-text connection has been designated (see [internal engine](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/internal-engine/spec.md)). This is off by default. It is the one place user content may leave the machine for transcription. With no connection, or on any failure, the audio is handed over as an ordinary file.
-2. **Everything else**, images and documents included, becomes a line of the `[Attachments]` block naming the saved path, for Claude Code and Codex alike. The agent opens the file with its own tools; Coffer inlines nothing and converts nothing, because an agent that can read a file on disk needs no second reader in Coffer.
+2. **Everything else**, images and documents included, becomes a line of the `[Attachments]` block naming the saved path, for every agent alike. The agent opens the file with its own tools; Coffer inlines nothing and converts nothing, because an agent that can read a file on disk needs no second reader in Coffer.
 
 ## Channels as a second surface
 
@@ -302,7 +306,7 @@ The commands a phone can send are a small, closed vocabulary: `/new [agent]`, `/
 
 ### Where a conversation goes after the chat
 
-A conversation a channel opened is listed on the Conversations page among every agent's sessions, but the page never sends into the chat: there is no web reply and no mirror port. What the person does there is open the session (see [Opening a session in a terminal](#opening-a-session-in-a-terminal)) or stop, rename or delete it. A rename or delete goes to the agent's own session first and then to the index row; after a delete the channel's next message opens a fresh conversation.
+A conversation a channel opened is listed on the Conversations page, but the page never sends into the chat: there is no web reply and no mirror port. What the person does there is open the session (see [Opening a session in a terminal](#opening-a-session-in-a-terminal)) or stop, rename or delete it. A rename or delete goes to the agent's own session first where it has one, then to the index row (OpenCode has no rename command, so the Coffer conversation title changes); after a delete the channel's next message opens a fresh conversation.
 
 ### Rendering
 
@@ -318,31 +322,29 @@ A clean success sends no trailing summary, because the reply is the completion s
 
 The channel keeps only its renderer hook and never a buffer of its own. A message sent from the chat behind a running turn queues and runs when that turn ends.
 
-## Native sessions and the terminal {#native-sessions}
+## Sessions and the terminal {#native-sessions}
 
-Coffer reads and changes an agent's own sessions through the agent, never by parsing its files. The hand-written transcript parser, its summary cache and its warm worker are gone.
+Coffer changes an agent's own sessions through the agent, never by parsing its files. The agents' own session stores are not listed or indexed: the channel conversation index is the one listing, and local session files stay on disk untouched.
 
 ### Listing, renaming and deleting
 
-A native-session service in the agent kind talks to a small adapter per agent type: Claude Code through the Agent SDK's session functions (`list_sessions`, `rename_session`, `delete_session`), Codex through a short-lived `codex app-server` (`thread/list` over every source kind, so the sessions Coffer's channels ran are listed too, `thread/name/set`, `thread/delete`). When the registered agent's config directory is not the standard one, the Claude adapter points the SDK at it for the call. The routes are `GET /api/v1/agents/{uid}/sessions` (with `q`, `limit` and a cursor; search matches title and directory), and `PATCH` and `DELETE` on `.../sessions/{session_id}`. A row carries the session id, title, directory and times, and, when a conversation uses the session, its id, `running`, `needs_you` and channel, so both lists share one row and one dialog. Deleting a session that a conversation points at removes the conversation's index row with it. Errors are `AGENT_TYPE_UNSUPPORTED`, `NATIVE_SESSION_NOT_FOUND`, `NATIVE_SESSION_INVALID` and `NATIVE_SESSION_BUSY` (Codex refuses to rename or delete a thread another process has open, such as a Codex App window).
+The channel conversation index is the one listing. `GET /api/v1/agents/{uid}/sessions` lists one agent's channel conversations (with `q`, `limit` and a cursor; search matches title and directory; `total` is `null`), and `GET /api/v1/agent-sessions` lists every channel conversation at once. A row carries a nullable `session_id` (null before a turn runs), its `conversation_id`, title, directory and times, and when a conversation uses the session, its `running` state and channel binding, so both lists share one row and one dialog. `PATCH` and `DELETE` on `.../sessions/{session_id}` rename and delete through the agent: Claude Code through the Agent SDK's session functions (`rename_session`, `delete_session`), Codex through a short-lived `codex app-server` (`thread/name/set`, `thread/delete`), and OpenCode through `opencode session delete` (it has no rename command, so only Coffer's conversation title changes). When the registered agent's config directory is not the standard one, the Claude adapter points the SDK at it for the call and Codex runs under its `CODEX_HOME`. Deleting a session that a conversation points at cancels its turn and removes the conversation's index row with it. Errors are `AGENT_TYPE_UNSUPPORTED` (no native session source, such as Antigravity), `NATIVE_SESSION_NOT_FOUND`, `NATIVE_SESSION_INVALID` and `NATIVE_SESSION_BUSY` (Codex refuses to rename or delete a thread another process has open, such as a Codex App window). A conversation with no session yet is renamed or deleted through the chat conversation route instead.
 
 Chat may not import the agent kind, so the chat routes reach rename and delete through a port published at the composition root.
 
-### One list of every agent's sessions {#all-agent-sessions}
+### All channel conversations in one list {#all-agent-sessions}
 
-The Conversations page reads `GET /api/v1/agent-sessions`. The daemon asks each managed agent's native-session service for its listing concurrently and merges the results by latest activity, so a session started in a terminal, one a channel opened and one made by New conversation sit in one order. The merged page has one opaque cursor, which records, per agent, where that agent's next unread row sits; the answer has no total, because Codex cannot count without reading everything. An agent whose listing fails is left out and named in the answer, and the page shows a line with Retry above the others' sessions. When `source` names only channels, the listing pages the conversation index instead of asking the agents, so a channel conversation that has not run a turn yet (no native session) is still listed, marked Not started with nothing to open.
-
-Asking an agent is the slow part of this read: Codex answers `thread/list` in about a second whatever the page size. The daemon therefore keeps each agent's last answer for a position and search in memory, never on disk. A read within five seconds of it is answered without asking the agent. A read up to five minutes later is answered at once while one refresh runs in the background, and anything older is asked again before the answer goes out. Reads of the same answer that arrive together share one request. Agents are asked in pages of a fixed size, so the pages after the first reuse what the first read kept. Renaming or deleting a session drops that agent's kept answers. The page refreshes every 30 seconds while it is visible, and pointing at Conversations in the sidebar fetches the first page before the click.
+The Conversations page reads `GET /api/v1/agent-sessions`. The channel conversation index is the one source: the daemon lists every channel conversation newest activity first, paged by one opaque cursor bound to its filters. `source` narrows to comma-separated channel uids (absent is every channel conversation; local sessions are not a source), `agent` to comma-separated agent keys, and `q` searches title and working directory. The answer carries `sessions` and `next_cursor`, with no `total`; the per-agent route returns the same rows plus `total: null`. A channel conversation that has not run a turn yet (no native session id) is listed and marked Not started with nothing to open. There is no per-agent failure line and no merged native listing: a failed read is the page's error state with Retry. The page refreshes every 30 seconds while it is visible, and pointing at Conversations in the sidebar fetches the first page before the click.
 
 ### Opening a session in a terminal
 
-`POST /api/v1/fs/terminal` takes the terminal, the agent, the directory and at most one of a session to resume or a prompt for a new session; with neither, it starts a blank session, running the agent with no arguments in the directory (the command behind New conversation). `GET /api/v1/fs/terminals` lists the terminals found on the machine, reading nothing but presence, like `/fs/editors`. The client never sends a command line: the daemon builds `cd '<cwd>' && claude --resume <id>` or `codex resume <id>` itself, after checking that the session id is made only of letters, digits and hyphens. A prompt travels in a `0600` file under `~/.coffer/tmp/handoff/` that the command reads and removes, so its text never appears on a command line or in shell history. One small adapter per terminal starts it, with an argument vector and no shell in the daemon: Terminal and iTerm through `osascript`, Warp through a launch configuration, Orca through its CLI, the Linux terminals through their commands, and a custom template split into arguments with `{cwd}` and `{command}` substituted.
+`POST /api/v1/fs/terminal` takes the terminal, the agent, the directory and **exactly one** of `resume` (an existing session to resume) or `prompt` (the first message of a new session). Neither or both is refused before anything starts (`FsTerminalInvalid`); there is no blank-session launch. `prompt` is what the app's hand-offs use (installing or repairing an agent, tidying knowledge, updating a skill), while a conversation row always sends `resume`. `GET /api/v1/fs/terminals` lists the terminals found on the machine, reading nothing but presence, like `/fs/editors`. The client never sends a command line: the daemon builds `cd '<cwd>' && claude --resume <id>`, `codex resume <id>` or `opencode --session <id>` itself, after checking that the session id is made only of letters, digits, hyphens and underscores. A prompt travels in a `0600` file under `~/.coffer/tmp/handoff/` that the command reads and removes, so its text never appears on a command line or in shell history. One small adapter per terminal starts it, with an argument vector and no shell in the daemon: Terminal and iTerm through `osascript`, Warp through a launch configuration, Orca through its CLI, the Linux terminals through their commands, and a custom template split into arguments with `{cwd}` and `{command}` substituted.
 
 ### One session, one place {#one-session-one-place}
 
 From the web, a row whose turn is running opens a dialog first: continue in the channel, or stop the turn (the ordinary interrupt) and then open the terminal.
 
-In the other direction, a turn takes the session over. Before it resumes a native session, the turn platform ends every process outside the daemon's own tree that carries the session id in its arguments (SIGTERM, then SIGKILL after five seconds); the daemon's own children are never touched. A session opened by picking it inside the agent's own list has no id in its arguments and is not seen here. For Codex the writer lock catches it: when the app-server answers `thread/resume` with `-32600` "already has an active writer", the adapter frees the thread once and resumes it again, never starting a fresh thread in its place.
+In the other direction, a turn takes the session over. Before it resumes a native session, the turn platform ends every process outside the daemon's own tree that carries the session id in its arguments (SIGTERM, then SIGKILL after five seconds); the daemon's own children are never touched. A session opened inside the agent's own interface may not carry the id in its arguments and is not seen here. For Codex the writer lock catches it: when the app-server answers `thread/resume` with `-32600` "already has an active writer", the adapter frees the thread once and resumes it again, never starting a fresh thread in its place.
 
 - **Codex's background app-server** (`codex app-server --managed-daemon`). Recent Codex CLIs attach to this shared server, so a thread stays loaded there, holding the lock, after the terminal closes; with a turn left waiting on an approval it never unloads. The adapter connects to its control socket (`$CODEX_HOME/app-server-control/app-server-control.sock`, JSON-RPC over a WebSocket), checks `thread/loaded/list`, joins the thread with `thread/resume`, interrupts a turn still in progress, sends `thread/unsubscribe`, and polls until the server unloads the thread. Codex does that 60 seconds (`thread_unload_delay_secs`) after the thread has no subscriber and nothing running, so this answer comes about a minute late; the wait is capped at 90 seconds.
 - **A terminal `codex` with its own embedded app-server.** The process holding `$CODEX_HOME/thread-writer-locks/<id>.lock` among its open files is ended like a terminal above.
@@ -368,7 +370,7 @@ In the other direction, a turn takes the session over. Before it resumes a nativ
 
 **Channels as MCP servers.** MCP is outbound, from agent to tool; a channel is inbound, from user to agent. Modelling channels as MCP servers would invert the data flow, so Coffer does not do it.
 
-**No approval seat.** Both agents run with full permissions. An approval prompt sent to a phone would stall every turn on a person who is often not looking. Owner pairing is the gate.
+**No approval seat.** Every chat-capable agent runs with full permissions. An approval prompt sent to a phone would stall every turn on a person who is often not looking. Owner pairing is the gate.
 
 ## Where it lives in the code
 
@@ -376,7 +378,7 @@ In the other direction, a turn takes the session over. Before it resumes a nativ
 | --- | --- |
 | `backend/coffer/domain/chat/` | Conversations, agent config, attachments, event types, errors |
 | `backend/coffer/application/chat/` | The orchestrator, the turn task and its watchdog, per-conversation state, the bus, the adapter contracts and registry |
-| `backend/coffer/infrastructure/chat/` | Claude SDK and Codex app-server adapters, system-context composition, the conversation index, document extraction, transcription |
+| `backend/coffer/infrastructure/chat/` | Claude SDK, Codex app-server and OpenCode one-shot adapters, system-context composition, the conversation index, document extraction, transcription |
 | `backend/coffer/application/agent/`, `infrastructure/agent/` | The native-session service and its per-agent adapters |
 | `backend/coffer/application/fs/` | Opening an agent session in a terminal, the terminal adapters |
 | `backend/coffer/surfaces/http/` | Conversation, interrupt, agent-provider, agent-session and `/fs/terminal` routes, and the composition that wires them |

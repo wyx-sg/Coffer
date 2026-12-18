@@ -39,7 +39,7 @@ flowchart TB
   end
 
   subgraph agents["下游编程智能体"]
-    AG["Claude Code · Codex · Cursor · OpenCode · DeepSeek Harness · Antigravity"]
+    AG["Claude Code · Codex · Antigravity · OpenCode"]
   end
 
   UI -->|"回环 REST"| API
@@ -54,28 +54,25 @@ flowchart TB
   SEC -->|"双向验明后推送内存密钥"| MP
   MP -->|"用量暂存文件 (.jsonl)"| STORE
   REC -->|"coffer-mcp-shim、符号链接技能、提供商投射"| AG
-  TURN -->|"驱动本地轮次与会话"| AG
+  TURN -->|"为消息渠道对话驱动轮次"| AG
   AG -->|"coffer-mcp-shim (stdio 至 /mcp)"| GW
   AG -->|"按智能体隔离的本地代理令牌"| MP
 ```
 
 ## 支持的编程智能体
 
-Coffer 支持注册六种编程智能体类型。同一产品的 CLI 与 IDE/桌面形态共用同一个配置目录，注册一次即可同时覆盖。每项支持范围均由智能体描述符切面（facets）自动推导——智能体不具备的能力会直接在界面中省略，而不是显示置灰控件：
+Coffer 支持注册四种编程智能体类型。同一产品的 CLI 与 IDE/桌面形态共用同一个配置目录，注册一次即可同时覆盖。每项支持范围均由智能体描述符切面（facets）自动推导——智能体不具备的能力会直接在界面中省略，而不是显示置灰控件：
 
-| 智能体 | 默认配置目录 | MCP 网关与技能 | 模型提供商代理 | 对话与消息渠道 | 会话列表 |
+| 智能体 | 默认配置目录 | MCP 网关与技能 | 模型提供商代理 | 对话与消息渠道 | 会话 |
 | --- | --- | --- | --- | --- | --- |
-| **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓（Anthropic 协议 + 分档固定） | ✓（Claude Agent SDK） | ✓（列出、恢复、重命名、删除） |
-| **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓（Responses 协议 + 模型目录） | ✓（`codex app-server` JSON-RPC） | ✓（列出、恢复、重命名、删除） |
-| **Cursor** (`cursor`) | `~/.cursor` | ✓ | 产品不支持 | ✓（`cursor-agent -p`） | ✓（`chats/*/store.db`、恢复） |
-| **OpenCode** (`opencode`) | `~/.config/opencode` | ✓ | ✓（OpenAI 兼容协议） | ✓（`opencode run`） | ✓（`opencode.db` 1.x/2.x、恢复、删除） |
-| **DeepSeek Harness** (`deepseek_harness`) | `~/.dsh` | ✓ | 尚未支持 | ✓（`dsh --profile headless`） | ✓（`sessions/` + `session_projcache`） |
+| **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓（Anthropic 协议 + 分档固定） | ✓（Claude Agent SDK） | ✓（消息渠道对话；恢复、重命名、删除） |
+| **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓（Responses 协议 + 模型目录） | ✓（`codex app-server` JSON-RPC） | ✓（消息渠道对话；恢复、重命名、删除） |
 | **Google Antigravity** (`antigravity`) | `~/.gemini/config` | ✓ | 产品不支持 | 条款不允许¹ | 产品不支持 |
+| **OpenCode** (`opencode`) | `~/.config/opencode` | ✓ | ✓（OpenAI 兼容协议） | ✓（`opencode run`） | ✓（消息渠道对话；恢复、删除） |
 
-- **产品不支持**：产品本身未公开自定义模型接入地址或对话存储格式。
-- **尚未支持**：产品具备机制，Coffer 尚未接入。
+- **产品不支持**：产品没有公开让 Coffer 使用它的方式（例如自定义模型接入地址）。
 - **条款不允许**：¹Google 不支持在个人套餐下将 `agy` 包装进第三方工具运行；Antigravity 仅在共享的 `~/.gemini/config` 配置层接入 Coffer。
-- 全部六种智能体均支持配置文件只读预览（在你的外部编辑器中打开）及自有 MCP 条目查看与纳入托管；Claude Code 与 Codex 支持插件启用开关与卸载；Claude Code、Codex 与 Cursor 支持原生 Hook 查看。详见[智能体指南](https://wyx-sg.github.io/Coffer/zh/guides/agents)。
+- 除上表外，每个智能体页面还会展示它的连接状态、投递给它的技能与 MCP 服务器（包括将智能体自有配置中的条目纳入托管或移除）、支持的模型绑定，以及“会话”标签页中的消息渠道对话。详见[智能体指南](https://wyx-sg.github.io/Coffer/zh/guides/agents)。
 
 ## 核心能力与工程亮点
 
@@ -95,7 +92,7 @@ Coffer 支持注册六种编程智能体类型。同一产品的 CLI 与 IDE/桌
 
 ## 安装
 
-**系统要求：** git 2.40 或更高版本；一个要连接的编程智能体（Claude Code、Codex、Cursor、OpenCode、DeepSeek Harness 或 Antigravity）。预编译构建只面向 Apple 芯片的 macOS；其他机器请从源码安装（Python 3.12+、Node.js 20）。ripgrep 可选。见[系统要求](https://wyx-sg.github.io/Coffer/zh/start/install#requirements)。
+**系统要求：** git 2.40 或更高版本；一个要连接的编程智能体（Claude Code、Codex、Antigravity 或 OpenCode）。预编译构建只面向 Apple 芯片的 macOS；其他机器请从源码安装（Python 3.12+、Node.js 20）。ripgrep 可选。见[系统要求](https://wyx-sg.github.io/Coffer/zh/start/install#requirements)。
 
 把下面这段粘贴给一个能在你机器上执行命令的编程智能体：
 

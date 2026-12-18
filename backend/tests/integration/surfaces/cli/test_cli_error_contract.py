@@ -177,9 +177,6 @@ def test_a_name_that_resolves_to_nothing_reads_as_text_without_json(
 @pytest.mark.parametrize(
     "argv",
     [
-        ["log", "audit", "--cursor", "qa-cli-invalid-cursor"],
-        ["log", "mcp", "--cursor", "qa-cli-invalid-cursor"],
-        ["log", "daemon"],
         ["secret", "list"],
         ["vault", "problems"],
     ],
@@ -268,9 +265,7 @@ def test_an_approval_id_beside_a_settled_state_is_not_pending() -> None:
 
 
 @pytest.mark.parametrize("as_json", [True, False], ids=["json", "text"])
-@pytest.mark.parametrize(
-    "argv", [["knowledge", "list"], ["log", "audit"]], ids=["route-command", "older-reader"]
-)
+@pytest.mark.parametrize("argv", [["knowledge", "list"]], ids=["route-command"])
 def test_a_switched_off_feature_exits_1_and_names_no_removed_command(
     daemon: Callable[[Handler], _Daemon], argv: list[str], as_json: bool
 ) -> None:

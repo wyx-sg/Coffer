@@ -1,6 +1,6 @@
 ---
 title: 连接客户端
-description: 通过 stdio shim 或 HTTP 端点，把 Claude Code、Codex 或任何其他 MCP 客户端指向 Coffer 的网关，并验证连接。
+description: 通过 stdio shim 或 HTTP 端点，把 Claude Code、Codex、Antigravity、OpenCode 或任何其他 MCP 客户端指向 Coffer 的网关，并验证连接。
 ---
 
 # 连接客户端 {#connect-a-client}
@@ -20,7 +20,7 @@ description: 通过 stdio shim 或 HTTP 端点，把 Claude Code、Codex 或任�
 
 两者都落到同一个网关：每个客户端会话都有自己的一组上游服务器进程，看到相同的带命名空间的工具（`<server>__<tool>`），并记录在同一份调用日志里。
 
-## Claude Code 和 Codex：让 Coffer 写条目 {#claude-code-and-codex-let-coffer-write-the-entry}
+## 已注册的智能体：让 Coffer 写条目 {#registered-agents-let-coffer-write-the-entry}
 
 对已注册的[智能体](/zh/guides/agents)，把它接入 Coffer，而不是手写条目：
 
@@ -47,6 +47,31 @@ Coffer 会写入 shim 的绝对路径和智能体的 uid：
 [mcp_servers.coffer]
 command = "/Users/you/.coffer/bin/coffer-mcp-shim"
 args = ["--agent-uid", "bc0eff325c015d279faab81ce63e50b2"]
+env_vars = ["COFFER_TURN_TOKEN"]
+tool_timeout_sec = 86400
+```
+
+```json [Antigravity: ~/.gemini/config/mcp_config.json]
+{
+  "mcpServers": {
+    "coffer": {
+      "command": "/Users/you/.coffer/bin/coffer-mcp-shim",
+      "args": ["--agent-uid", "4c9f8a2e7b1d4e3fa6c5b2d1e0f9a8b7"],
+      "timeoutSeconds": 86400
+    }
+  }
+}
+```
+
+```json [OpenCode: ~/.config/opencode/opencode.json]
+{
+  "mcp": {
+    "coffer": {
+      "type": "local",
+      "command": ["/Users/you/.coffer/bin/coffer-mcp-shim", "--agent-uid", "7d2a1c3e4f5b6a7c8d9e0f1a2b3c4d5e"]
+    }
+  }
+}
 ```
 
 :::
@@ -160,7 +185,7 @@ Coffer 自己的工具从网关获得会话身份。客户端在调用它时放�
 
 3. **在客户端里列出工具。** 在 Claude Code 里，`/mcp` 命令会显示 `coffer` 服务器及其工具。你应该能看到 Coffer 自己的 `coffer__…` 工具，以及以 `<server>__<tool>` 形式出现的上游工具。上游工具很多时，只列出预算内的一部分；其余仍可调用，`coffer__search_tools` 能找到它们（见 [MCP 服务器](/zh/guides/mcp-servers#many-tools-tiering-and-tool-search)）。
 
-4. **发起一次调用，并在日志里找到它。** 打开 **活动 → 工具调用**：调用会带着服务器、工具、耗时和状态出现。`coffer log mcp --limit 5` 打印同样的行。
+4. **发起一次调用，并在日志里找到它。** 打开服务器的**概览**：**最近 24 小时**区块会显示调用和错误。`coffer log mcp --server <name-or-uid> --limit 5` 打印最近的记录，带工具、时间、耗时和结果。
 
 ## 故障排查 {#troubleshooting}
 

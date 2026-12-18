@@ -1,11 +1,11 @@
 // src/lib/hooks/useAttentionIgnore.ts — ignore a "needs you" item on this machine.
 //
-// The daemon keeps the choice (PUT /attention/ignored/{key}), so the Overview
-// and the menu bar both read the same list: an ignored
-// item leaves `items` and `counts_by_kind` and is listed under `ignored` (spec
-// web-ui "Let the user ignore any item on Overview"). It refetches the
-// attention list; a failure is a toast. `useUnignoreAttention` puts one back
-// (DELETE), from the item's own page.
+// The daemon keeps the choice (PUT /attention/ignored/{key}), so the page
+// banners and the menu bar both read the same list: an ignored item leaves
+// `items` and `counts_by_kind` and is listed under `ignored` (spec web-ui "Let
+// the user ignore any attention item"). It refetches the attention list; a
+// failure is a toast. `useUnignoreAttention` puts one back (DELETE), from the
+// item's own page.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 

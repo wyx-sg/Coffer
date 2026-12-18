@@ -24,8 +24,10 @@ With the proxy in the path, the agent holds only a **local token** that unlocks 
 Claude Code ──► http://127.0.0.1:38471/anthropic/v1/messages ──┐
                  (apiKeyHelper: coffer proxy token …)          │   same wire,
                                                                ├─► same bytes ──► the connection's endpoint
-Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────────┘   + the real key
-           (auth: coffer proxy token …)
+Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────────┤   + the real key
+           (auth: coffer proxy token …)                        │
+OpenCode ──► http://127.0.0.1:38471/openai/v1/responses ────────┘
+             (provider.coffer: token file)
 ```
 
 - **A separate process, from the daemon's binary.** A frozen build runs the proxy as `coffer-daemon proxy`, so the proxy needs no binary of its own to build and sign; from source it is `python -m coffer.infrastructure.model_proxy.entry`. It is its own process because the daemon restarts on every upgrade and runs migrations at start. A proxy inside the daemon would cut every in-flight model stream at each restart, including sessions in the user's own terminal.
@@ -46,19 +48,24 @@ Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────
 - `[model_providers.coffer]` has `base_url = "http://127.0.0.1:<port>/openai/v1"`, `wire_api = "responses"`, `supports_websockets = false` and `requires_openai_auth = false`.
 - `auth = { command = "<coffer>", args = ["proxy", "token", "--agent-uid", "<uid>"], timeout_ms = 30000 }`, so a Codex started in any terminal fetches its own token and nothing has to be exported. `timeout_ms` is there because Codex gives the command 5 seconds by default and a cold start (the CLI unpacking itself, the daemon still starting) can take longer. The command-backed `auth` table needs Codex 0.155.1 or later.
 
-Neither file names the connection. Switching an agent from one API-key connection to another changes the proxy's **route** and leaves the agent's file alone. Switching between a connection and the agent's own login is still a file write.
+**OpenCode** (`opencode.json`):
+
+- `provider.coffer` uses `npm = "@ai-sdk/openai"`, sets `options.baseURL` to `http://127.0.0.1:<port>/openai/v1`, and lists the connection's selected models. OpenCode runs no command for a key, so `options.apiKey` is a `{file:…}` reference to `~/.coffer/local/proxy-tokens/opencode` (mode `0600`), a copy of the token Coffer rewrites when the token is issued or rotated.
+- The top-level `model` is `coffer/<id>` for the agent's bound model (`opencode.json` is also where OpenCode writes its own provider blocks; Coffer writes only its `coffer` provider).
+
+None of these files names the connection. Switching an agent from one API-key connection to another changes the proxy's **route** and leaves the agent's file alone. Switching between a connection and the agent's own login is still a file write.
 
 An agent on its own subscription login is never pointed at the proxy. The proxy would refuse its credential anyway (below).
 
 ## Tokens
 
-Each managed agent has its own random 256-bit token, minted on first use. It is kept as Fernet ciphertext in the secret store under `proxy-token/<agent name>` (`proxy-token/claude-code`, `proxy-token/codex`; an agent's name is fixed), a machine-local ref that vault sync never carries. A token whose agent is gone is deleted the next time the proxy's state is built.
+Each managed agent has its own random 256-bit token, minted on first use. It is kept as Fernet ciphertext in the secret store under `proxy-token/<agent name>` (`proxy-token/claude-code`, `proxy-token/codex`, `proxy-token/opencode`; an agent's name is fixed), a machine-local ref that vault sync never carries. A token whose agent is gone is deleted the next time the proxy's state is built.
 
-- `coffer proxy token --agent-uid <uid>` prints the token. It is the command both agents run.
+- `coffer proxy token --agent-uid <uid>` prints the token. It is the command Claude Code and Codex run; OpenCode reads the mirrored token file instead.
 
 The proxy is never given the tokens themselves, only their SHA-256 digests, and it compares the digest of what a request presents in constant time.
 
-The token is not a security boundary against a process of the same user: anything that can read the agent's config can run the command. It exists to keep browser pages and other users' processes off the proxy, to say which agent made a request, and to fill the key field both agents insist on.
+The token is not a security boundary against a process of the same user: anything that can read the agent's config can run the command. It exists to keep browser pages and other users' processes off the proxy, to say which agent made a request, and to fill the key field the agents insist on.
 
 ## The relay
 
@@ -68,8 +75,8 @@ The rules come from the agents' own gateway contracts. Claude Code's are the str
 - **The body is forwarded byte for byte.** The proxy parses a *copy* only to read `model` and `stream`. Nothing is allow-listed, reordered or re-serialised, so `anthropic-beta` values and body fields Coffer has never heard of arrive untouched, and prompt caching and thinking signatures keep working.
 - **One exception: a model the connection does not serve.** Some clients ignore the model Coffer wrote into their config. The Codex desktop app under a ChatGPT workspace model policy starts every new thread on the policy's model, which a DeepSeek endpoint rejects. When the connection curates a model set and the request's `model` is not in it, the proxy replaces that one value with the agent's projected default (its bound model, else the connection's first curated text model) and changes no other byte. For Claude Code, a request naming a tier (`haiku`, `sonnet`, `opus`, `fable`) gets the model Coffer projected for that tier, when the connection serves it. A served model, a connection with no curated set, and a body without a `model` are never touched. Each swap writes one daemon log line (`model_proxy.model_replaced`, requested and used model, no body), and usage is recorded under the model sent.
 - **Headers pass except for a short list.** Everything is forwarded except hop-by-hop headers, `host`, `content-length`, the client's credentials (`authorization`, `x-api-key`, cookies) and `accept-encoding`. The proxy asks for an uncompressed stream so its usage reader sees plain SSE. The connection's key is then injected: `x-api-key` plus `Authorization: Bearer` on the Anthropic wire, `Authorization: Bearer` on the Responses wire, and nothing for a keyless local runtime.
-- **Responses come back as received.** Status, headers and body chunks are relayed unbuffered, including pings and SSE comments. Claude Code aborts a stream that is silent for 300 seconds, counting relayed bytes. Error bodies are relayed verbatim, because both agents' recovery logic matches the upstream's wording.
-- **Timeouts.** 10 seconds to connect, no total timeout, and at least 300 seconds of read idleness, matching both agents' own watchdogs.
+- **Responses come back as received.** Status, headers and body chunks are relayed unbuffered, including pings and SSE comments. Claude Code aborts a stream that is silent for 300 seconds, counting relayed bytes. Error bodies are relayed verbatim, because the agents' recovery logic matches the upstream's wording.
+- **Timeouts.** 10 seconds to connect, no total timeout, and at least 300 seconds of read idleness, matching Claude Code's and Codex's own watchdogs.
 
 Besides the model routes, the proxy answers `/api/hello` and `/anthropic/api/hello` (Claude Code's warm-up probe, without auth) and the daemon's control routes `/_coffer/health`, `/_coffer/state` and `/_coffer/drain` (behind the control token). Everything else the proxy is asked for is 404. The endpoint of a connection is its `base_url` with one trailing `/v1` dropped, so `https://api.anthropic.com`, `https://api.openai.com/v1` and a local `http://127.0.0.1:11434/v1` all resolve the way each wire's clients expect.
 
@@ -85,7 +92,7 @@ Before anything is forwarded, the proxy refuses:
 
 An agent's requests go to exactly one connection: the one the agent is switched onto. The proxy never moves a request to another connection, and it never changes the model the agent asked for.
 
-- **Errors reach the agent as sent.** Whatever the upstream answers — a 429, a 5xx, a rejected key — is relayed with its status, headers and body, so the agent sees what its vendor said and its own recovery logic acts on it. Both agents already retry transient errors on their own.
+- **Errors reach the agent as sent.** Whatever the upstream answers — a 429, a 5xx, a rejected key — is relayed with its status, headers and body, so the agent sees what its vendor said and its own recovery logic acts on it. Agents already retry transient errors on their own.
 - **When nothing answers.** If the upstream cannot be reached at all (a connect, TLS or DNS error, or a first-byte timeout), the agent gets a 502 in its wire's own error shape.
 - **Where a route points.** An agent's requests go to the provider it is on. The agent's Overview › Model shows only that the route is through Coffer's proxy, with a **Test** button.
 
@@ -100,7 +107,7 @@ A usage reader consumes a copy of the bytes beside the relay. If the reader fail
 
 A stream cut before its terminal event is recorded with usage **unknown**. It is never dropped and never guessed.
 
-The proxy opens no database. It appends records to spool files under `~/.coffer/proxy-usage/`, and a file is renamed from `.jsonl.part` to `.jsonl` once complete. The daemon, the only database writer, ingests completed files, deletes each only after its rows are committed, and de-duplicates by the upstream's request id, so a repeated ingest writes nothing twice. The same records tell the daemon a provider's health: a request refused with 401/403 or one that never reached the endpoint marks that provider in the list and on Overview (see [Health](/guides/providers#health)). How the records become the usage report is in [Usage and quota](/guides/usage).
+The proxy opens no database. It appends records to spool files under `~/.coffer/proxy-usage/`, and a file is renamed from `.jsonl.part` to `.jsonl` once complete. The daemon, the only database writer, ingests completed files, deletes each only after its rows are committed, and de-duplicates by the upstream's request id, so a repeated ingest writes nothing twice. The same records tell the daemon a provider's health: a request refused with 401/403 or one that never reached the endpoint marks that provider in the list and on the open provider's header and Endpoint section (see [Health](/guides/providers#health)). How the records become the usage report is in [Usage and quota](/guides/usage).
 
 ## What it records, and what it never does
 

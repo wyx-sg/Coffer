@@ -293,7 +293,7 @@ ACCEPTANCE = {
     "secret reveal": "test_approval_cli.py",
     "secret backup-key": "test_approval_cli.py",
     "app update": "test_approval_cli.py",
-    "log": "test_log_cmd.py",
+    "log": "test_mcp_gateway_scenarios.py",
     "mcp test": "test_mcp_cmd.py",
     "secret list": "test_secret_cmd.py",
     "secret set": "test_secret_cmd.py",

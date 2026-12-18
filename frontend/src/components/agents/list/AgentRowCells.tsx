@@ -104,23 +104,17 @@ export function ModelCell({ uid, type }: { uid: string | null; type: AgentTypeOu
   );
 }
 
-type CountKind = "skills" | "mcp" | "plugins";
+type CountKind = "skills" | "mcp";
 
 /** The detail tab each count links to. */
 const COUNT_TAB: Record<CountKind, AgentTab> = {
   skills: "skills",
   mcp: "mcp-servers",
-  plugins: "plugins",
 };
 
 function RegisteredCount({ row, uid, kind }: { row: AgentTypeOut; uid: string; kind: CountKind }) {
   const counts = useAgentCounts(uid);
-  const value =
-    kind === "plugins"
-      ? counts.plugins?.total
-      : counts[kind]
-        ? counts[kind].coffer + counts[kind].own
-        : undefined;
+  const value = counts[kind] ? counts[kind].coffer + counts[kind].own : undefined;
   if (value === undefined) return <span className="text-sm tabular-nums text-text">{DASH}</span>;
   // The row itself opens the agent; a count opens that tab instead.
   return (

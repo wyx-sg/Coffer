@@ -36,9 +36,9 @@ Deliberately out of scope:
 
 - **Externally-hosted channels.** An agent-native gateway (OpenClaw, Hermes run
   standalone) or an official vendor integration (Claude-in-Slack,
-  Codex-in-Slack, Cursor-in-Slack, Claude Code's official
-  Telegram/Discord/iMessage plugin) owns its own transport and drives only its
-  own agent. Coffer neither proxies nor manages these: stacking Coffer's channel
+  Codex-in-Slack, Claude Code's official Telegram/Discord/iMessage integration)
+  owns its own transport and drives only its own agent. Coffer neither proxies
+  nor manages these: stacking Coffer's channel
   in front would collide with their runtime, holding a token that is then
   written into an external process's config defeats the vault, and the official
   cloud integrations have no local secret to hold at all. A native or
@@ -145,8 +145,8 @@ owner declined; it stays refused until the channel's destination changes) and th
 runs, when the failure has any other cause, and when the channel is disabled or
 not bound here. The lifecycle MUST retry on its normal failure interval, so an
 approval given meanwhile starts the adapter with no restart; a pairing and the
-channel's settings are untouched throughout. The Channels page and the Overview
-attention item MUST name the approval (and, for `refused`, that it was refused)
+channel's settings are untouched throughout. The Channels page and the attention
+item MUST name the approval (and, for `refused`, that it was refused)
 instead of "not running" or a suggestion to replace the key. For `refused`,
 the Channels page's banner MUST offer Ask again, which asks again on each refused
 request for this channel's secret (see [secret](../secret/spec.md)); in the
@@ -512,7 +512,7 @@ default, at the bare `/channels/<uid>` — a single column of sections — who c
 list, each with Remove, and Add owner below it), the default agent, the agents the
 channel may drive (its reach) and one link, **Conversations from this channel →**, to the
 Conversations page filtered by `?source=<uid>` — the conversations themselves are listed there
-only ([chat](../chat/spec.md) "Show every agent's sessions on the Conversations page"); it lists no commands — and **Settings**, at `/channels/<uid>/settings` — the
+only ([chat](../chat/spec.md) "Show every channel conversation on the Conversations page"); it lists no commands — and **Settings**, at `/channels/<uid>/settings` — the
 settings below, its secrets, and the channel's deletion. Choosing a tab
 changes the address and nothing else.
 
@@ -1149,7 +1149,7 @@ Coffer-hosted channels MUST have a unified management surface. A management
 view lists every Coffer-hosted channel with its status, paired owner, agent, and
 health, mirroring the MCP-server and skill management surfaces; each
 channel's secrets (bot tokens, app secrets) are held in the Coffer vault.
-The Channels page holds each channel's setup, connection status and settings only: it shows no conversation history, and each channel links to the Conversations page filtered to that channel (spec [chat](../chat/spec.md) "Show every agent's sessions on the Conversations page"). Externally-hosted channels are out of scope (a non-goal).
+The Channels page holds each channel's setup, connection status and settings only: it shows no conversation history, and each channel links to the Conversations page filtered to that channel (spec [chat](../chat/spec.md) "Show every channel conversation on the Conversations page"). Externally-hosted channels are out of scope (a non-goal).
 
 #### Scenario: the management surface lists each Coffer-hosted channel with status, owner, agent, and health
 - **GIVEN** a registered and running Coffer-hosted channel with a paired owner
@@ -2508,7 +2508,7 @@ MUST forget its last start failure, so switching it back on starts a new run on
 the next pass and does not report the previous run's failure. The Channels page
 MUST show a starting channel as connecting — never as stopped or as a rejected
 token or secret — including while the status it holds was read before the
-switch; the Overview MUST NOT raise a "not running" item for it.
+switch; the attention list MUST NOT raise a "not running" item for it.
 
 #### Scenario: a channel switched on reports starting until its first start attempt
 - **GIVEN** a disabled channel

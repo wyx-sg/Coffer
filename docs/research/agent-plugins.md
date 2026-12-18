@@ -1,6 +1,6 @@
 # Agent plugin management: how other products do it
 
-**Feature**: seeing, and managing (enable / disable / uninstall, not installing), the plugins and extensions installed in a coding agent from outside that agent · **Coffer spec**: [agent-registry](../../openspec/specs/agent-registry/spec.md) (plugin facet) · **Related ADRs**: [writing-agent-native-config-safely](../decisions/writing-agent-native-config-safely.md), [agent-descriptor-manifest](../decisions/agent-descriptor-manifest.md)
+**Feature**: seeing, and managing (enable / disable / uninstall, not installing), the plugins and extensions installed in a coding agent from outside that agent · **Coffer spec**: none — plugin management was removed from Coffer · **Related ADRs**: [writing-agent-native-config-safely](../decisions/writing-agent-native-config-safely.md), [agent-descriptor-manifest](../decisions/agent-descriptor-manifest.md)
 **Researched**: 2026-09 · **Method**: web research, primary sources (official docs, source repos, issue trackers), plus direct inspection of a real install of Claude Code 2.1.281 and Codex CLI 0.155.1 on macOS
 
 ---

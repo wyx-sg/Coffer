@@ -6,21 +6,8 @@
 // never a zero: an unread count is shown as nothing, not as "none".
 import { useMemo } from "react";
 
-import {
-  hookCounts,
-  mcpCounts,
-  pluginCounts,
-  reachesAgent,
-  skillCounts,
-  type AgentCounts,
-} from "@/lib/agents/counts";
-import {
-  useAgentConfigFiles,
-  useAgentHooks,
-  useAgentMcpEntries,
-  useAgentPlugins,
-  useUnmanagedSkills,
-} from "@/lib/hooks/useAgents";
+import { mcpCounts, reachesAgent, skillCounts, type AgentCounts } from "@/lib/agents/counts";
+import { useAgentMcpEntries, useUnmanagedSkills } from "@/lib/hooks/useAgents";
 import { useResources } from "@/lib/hooks/useResources";
 import { useSkills } from "@/lib/hooks/useSkills";
 
@@ -30,9 +17,6 @@ export function useAgentCounts(uid: string): AgentCounts {
   const unmanaged = useUnmanagedSkills(uid);
   const servers = useResources("mcp_server");
   const entries = useAgentMcpEntries(uid);
-  const plugins = useAgentPlugins(uid);
-  const hooks = useAgentHooks(uid);
-  const configFiles = useAgentConfigFiles(uid);
 
   return useMemo<AgentCounts>(() => {
     if (!uid) return {};
@@ -45,18 +29,6 @@ export function useAgentCounts(uid: string): AgentCounts {
     return {
       skills: skills.data ? skillCounts(delivered, unmanaged.data?.items) : undefined,
       mcp: servers.data ? mcpCounts(cofferServers, entries.data?.items) : undefined,
-      plugins: pluginCounts(plugins.data?.items),
-      hooks: hookCounts(hooks.data),
-      configFiles: configFiles.data?.filter((f) => f.exists).length,
     };
-  }, [
-    uid,
-    skills.data,
-    unmanaged.data,
-    servers.data,
-    entries.data,
-    plugins.data,
-    hooks.data,
-    configFiles.data,
-  ]);
+  }, [uid, skills.data, unmanaged.data, servers.data, entries.data]);
 }

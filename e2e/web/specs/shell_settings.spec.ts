@@ -48,12 +48,13 @@ acceptance(
     await expect(page).toHaveURL(/\/mcp-servers$/);
     await expect(modal).toHaveCount(0);
 
-    // A fresh load of a Settings tab opens it over Overview; closing lands on /.
+    // A fresh load of a Settings tab opens it over the landing page (Agents);
+    // closing lands on /agents.
     await page.goto("/settings/daemon");
     await expect(page.getByTestId("settings-modal")).toBeVisible();
     await expect(page.getByTestId("settings-daemon-status")).toBeVisible();
     await page.getByRole("button", { name: "Close settings" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/agents$/);
   },
 );
 

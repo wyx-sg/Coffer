@@ -1,4 +1,4 @@
-"""Daemon schemas — status, features, residency, token rotation, log records.
+"""Daemon schemas — status, features, residency, token rotation.
 
 Split out of ``schemas.py`` to keep every file under the project's size cap
 (see ``.agents/stack.md``). They travel together: everything here is part of
@@ -8,7 +8,7 @@ the wire shape of ``/api/v1/daemon/*``.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -265,51 +265,6 @@ class DaemonResidencyIn(BaseModel):
 
 class TokenRotationOut(BaseModel):
     token: str = Field(description="New token; clients must re-read daemon.json")
-
-
-class DaemonLogRecordOut(BaseModel):
-    """One record of ``daemon.log``, parsed where possible.
-
-    ``daemon.log`` interleaves several writers — Coffer's own JSON (one object
-    per line, every field on it), uvicorn and rich — so ``record`` carries
-    whatever that line stated, normalised onto ``timestamp`` / ``level`` /
-    ``logger`` / ``event``, plus ``continuation`` for the lines (a traceback, a
-    wrapped message) that belong to this record rather than to one of their
-    own. A line no writer's format fits is kept whole as
-    ``{"raw": <line>}``. The three lifted fields are what a timeline renders
-    without knowing any of that; they are absent on a raw line, which is why
-    they are nullable.
-    """
-
-    timestamp: str | None = None
-    level: str | None = None
-    #: The message — the ``event`` field of one of Coffer's own lines, or the
-    #: text another writer put after its level.
-    event: str | None = None
-    #: Where the record starts in the file, in bytes: the line's identity. The
-    #: file only grows at its end, so it names the same record on every read.
-    offset: int
-    record: dict[str, Any]
-    #: For an ERROR about something outside Coffer (a refused connection, a
-    #: name that will not resolve, a file it may not read): the chore of finding
-    #: out why, for the person's agent. Null for every other record, a Coffer
-    #: internal error included.
-    handoff: HandoffOut | None = None
-
-
-class DaemonLogListOut(BaseModel):
-    records: list[DaemonLogRecordOut]
-    #: Where the next, older page begins; ``null`` when no older record is left.
-    #: Opaque, and bound to the filters it was issued with.
-    next_cursor: str | None = None
-    #: With ``with_total``: how many records match in the file's recent tail
-    #: (the last 512 KB, a bounded read). ``null`` when not asked for.
-    total: int | None = None
-    #: The tail held more than the count covers, so ``total`` is a floor.
-    total_is_floor: bool = False
-    #: The absolute path of the file the tail was read from, so the Activity
-    #: page can name it and open it with ``POST /fs/open``.
-    path: str
 
 
 class DaemonPortOut(BaseModel):

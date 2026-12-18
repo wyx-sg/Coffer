@@ -68,7 +68,7 @@ State is kept in five [storage classes](/architecture/persistence), one director
 
 | `skills/<name>/` | The master copy of a managed skill: `SKILL.md`, its other files, and `.coffer.meta.json` (Coffer's metadata). Agents receive a symlink to this folder. | you, daemon | Yes | **No.** Deleting a folder breaks the links delivered to agents. |
 | `secret/<ref>.enc` | One secret's Fernet ciphertext, mode `0600`. Never the key. Excluded from the repository unless the sync remote carries secrets. | daemon | Only with `--with-secret` | **No.** The secret is gone. |
-| `machines/<machine id>.json` | One descriptor per machine that syncs: name, OS, hostname, Coffer version, last round, last converged commit, key fingerprint, agents and their plugins. | sync (each machine writes only its own) | Yes | Retire another machine with **Retire** in the **Sync** page's machine list. |
+| `machines/<machine id>.json` | One descriptor per machine that syncs: name, OS, hostname, Coffer version, last round, last converged commit, key fingerprint, and agents (`type` and `name`). | sync (each machine writes only its own) | Yes | Retire another machine with **Retire** in the **Sync** page's machine list. |
 | `.git/` | The history of every file above. Snapshots before sync rounds are tags under `refs/tags/coffer/pre-apply/`. `.git/info/exclude` lists what the repository ignores. | daemon | The commits are what syncs | **No.** Every version and every rollback is lost. |
 
 ### Local
@@ -164,7 +164,7 @@ To undo an upgrade by hand, point the symlinks back at the previous version dire
 
 | Path | Purpose | Owner | Syncs | Safe to delete |
 | --- | --- | --- | --- | --- |
-| `logs/daemon.log`, `daemon.log.1`…`.3` | The daemon's log, one JSON object per line, rotated at 10 MB with three backups. The desktop app and the login service write their own records into the same file. Shown on the **Activity** page, read by `coffer log daemon`, and located by `coffer path logs`. | daemon, desktop app | No | Rotated files, yes. Leave the live file while the daemon runs. |
+| `logs/daemon.log`, `daemon.log.1`…`.3` | The daemon's log, one JSON object per line, rotated at 10 MB with three backups. The desktop app and the login service write their own records into the same file. Located by `coffer path logs` and read directly. | daemon, desktop app | No | Rotated files, yes. Leave the live file while the daemon runs. |
 | `logs/proxy.log` | Standard error of the model proxy: metadata-only lines, never a body, prompt or secret. | daemon (supervisor), model proxy | No | Yes. |
 | `logs/shim-<pid>-<epoch>.log` | One file per MCP shim process, created only when the shim has something to log. Pruned after 7 days. | shim | No | Yes. |
 | `logs/upstream/<server>.log`, `.log.1` | Standard error of each stdio upstream MCP server. Rolled aside at 2 MB; the `.1` copy is pruned after 7 days, and both go once the server is deleted. | daemon | No | Yes. |
@@ -189,9 +189,9 @@ To undo an upgrade by hand, point the symlinks back at the previous version dire
 
 ## Inside an agent's config directory
 
-Coffer writes into a registered agent's own config directory only for things you asked for: connecting it to Coffer, delivering a skill, switching a model provider, installing or removing an MCP entry, or switching a plugin. Every write is atomic, refused if the file changed since Coffer read it, and the previous version of the file is first copied to `~/.coffer/config-backups`, never next to the file (see [Config backups](#config-backups)).
+Coffer writes into a registered agent's own config directory only for things you asked for: connecting it to Coffer, delivering a skill, switching a model provider, or installing, removing or adopting an MCP entry. Every write is atomic, refused if the file changed since Coffer read it, and the previous version of the file is first copied to `~/.coffer/config-backups`, never next to the file (see [Config backups](#config-backups)).
 
-The config directory is `~/.claude` for Claude Code and `~/.codex` for Codex by default. An agent registered with another directory gets `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set on every process Coffer starts for it.
+The config directory is `~/.claude` for Claude Code, `~/.codex` for Codex, `~/.gemini/config` for Antigravity and `~/.config/opencode` for OpenCode by default. An agent registered with another directory gets `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `OPENCODE_CONFIG_DIR` set on every process Coffer starts for it.
 
 ### Claude Code
 
@@ -205,10 +205,29 @@ The config directory is `~/.claude` for Claude Code and `~/.codex` for Codex by 
 
 | File | What Coffer writes | When |
 | --- | --- | --- |
-| `config.toml` | `[mcp_servers.coffer]` with `command` set to the shim and `args = ["--agent-uid", "<uid>"]`. | Connecting the agent to Coffer. |
+| `config.toml` | `[mcp_servers.coffer]` with `command` set to the shim, `args = ["--agent-uid", "<uid>"]`, `env_vars = ["COFFER_TURN_TOKEN"]` and `tool_timeout_sec = 86400`. | Connecting the agent to Coffer. |
 | `config.toml` | `model_provider = "coffer"`, a `[model_providers.coffer]` table with `base_url` set to the model proxy's `http://127.0.0.1:<proxy port>/openai/v1`, `supports_websockets = false`, `requires_openai_auth = false` and an `auth` command (`coffer` by absolute path, `args = ["proxy", "token", "--agent-uid", "<agent uid>"]`), and `model_catalog_json` pointing at the catalogue below. No provider key is ever written. | Switching the agent to a model provider. |
 | `coffer-model-catalog.json` | The provider's curated model list, so Codex's own model picker shows it. Removed when the provider is switched off. | Switching the agent to a model provider. |
-| `skills/<name>` | A symlink to `~/.coffer/vault/skills/<name>`. | Delivering a skill to the agent. |
+| `~/.agents/skills/<name>` | A symlink to `~/.coffer/vault/skills/<name>`. Its older `<config_dir>/skills` folder is also scanned for skills the agent already holds. | Delivering a skill to the agent. |
+
+### Antigravity
+
+| File | What Coffer writes | When |
+| --- | --- | --- |
+| `mcp_config.json` | `mcpServers.coffer`: the shim command and `--agent-uid` argument, with `"timeoutSeconds": 86400`. | Connecting the agent to Coffer. |
+| `skills/<name>` | A symlink to `~/.coffer/vault/skills/<name>` (a copy where symlinks are unavailable). | Delivering a skill to the agent. |
+
+Antigravity has no provider projection and no chat turns; Coffer never reads its own data folders (`~/.gemini/antigravity*`).
+
+### OpenCode
+
+| File | What Coffer writes | When |
+| --- | --- | --- |
+| `opencode.json` (or `opencode.jsonc`) | `mcp.coffer`: a `local` entry whose `command` array is the shim and `--agent-uid`. | Connecting the agent to Coffer. |
+| `opencode.json` | `provider.coffer` with the proxy address, the model list and an API key read from `~/.coffer/local/proxy-tokens/opencode`, and the top-level `model` (`coffer/<model>`). No provider key is ever written. | Switching the agent to a model provider. |
+| `~/.agents/skills/<name>` | A symlink to `~/.coffer/vault/skills/<name>`. | Delivering a skill to the agent. |
+
+OpenCode shares `~/.agents/skills` with Codex and also reads `~/.claude/skills`; Coffer delivers only to the shared folder.
 
 Coffer recognises its own entries by the `coffer` server key and an `apiKeyHelper` that runs the `coffer` CLI (bare or by any path) with `proxy token`, and removes only those. Every other entry — your own MCP servers, your hooks, your `env` — is left as it was. Coffer never reads or writes an agent's own memory.
 

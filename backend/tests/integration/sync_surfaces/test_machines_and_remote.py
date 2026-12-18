@@ -82,14 +82,11 @@ def test_machines_are_listed_renamed_and_retired(tmp_path: Path) -> None:
 @pytest.mark.acceptance(
     spec="vault-sync", scenario="a descriptor carries what the machines table shows"
 )
-@pytest.mark.acceptance(
-    spec="vault-sync", scenario="an arriving plugin inventory writes nothing into an agent"
-)
-def test_a_descriptor_carries_the_fields_and_the_plugin_inventory(tmp_path: Path) -> None:
-    from coffer.domain.sync.machine import AgentInventory, Plugin
+def test_a_descriptor_carries_the_fields_and_the_agent_inventory(tmp_path: Path) -> None:
+    from coffer.domain.sync.machine import AgentInventory
 
     (mac,) = joined(tmp_path, "Mac")
-    mac.host.set_agents([AgentInventory("codex", "codex", (Plugin("linear", "Linear"),))])
+    mac.host.set_agents([AgentInventory("codex", "codex")])
     mac.put("knowledge/x.md", "x\n")
     mac.round()
     doc = json.loads(mac.repo.read("HEAD", "machines/mac.json") or b"{}")
@@ -97,7 +94,7 @@ def test_a_descriptor_carries_the_fields_and_the_plugin_inventory(tmp_path: Path
     assert doc["name"] == "Mac" and doc["os"] and doc["hostname"] == "mac.local"
     assert doc["last_round_at"] and doc["last_converged_commit"]
     assert doc["agents"][0]["type"] == "codex"
-    assert doc["agents"][0]["plugins"][0]["id"] == "linear"
+    assert doc["agents"][0]["type"] == "codex"
 
 
 @pytest.mark.acceptance(

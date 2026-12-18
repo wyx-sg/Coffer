@@ -23,7 +23,7 @@ _ERROR_MAX = 300
 _CHECKS = (
     "Find out why from this machine: check that the host resolves and is reachable (VPN, proxy, "
     "DNS, firewall), that the API is up and not slow, and what the recent calls returned "
-    "(`coffer log mcp`). Tell me what you find before changing anything."
+    "(`coffer log mcp --server <server>`). Tell me what you find before changing anything."
 )
 
 

@@ -61,10 +61,6 @@ EXEMPT: dict[tuple[str, str], tuple[Category, str]] = {
     ("DELETE", "/knowledge/file"): ("file-content", "a knowledge document is a plain file"),
     ("GET", "/knowledge/asset"): ("file-content", "a knowledge picture is a plain file"),
     ("GET", "/skills/{uid}/files/content"): ("file-content", "a skill's files are plain files"),
-    ("GET", "/agents/{uid}/config-files/{key}/content"): (
-        "file-content",
-        "an agent's config file is its own plain file",
-    ),
     # Acts whose whole meaning is the window a person sits at.
     ("GET", "/fs/browse"): ("window", "the folder picker's own listing"),
     ("GET", "/fs/editors"): ("window", "which editors the Open in… menu offers"),
@@ -88,8 +84,7 @@ EXEMPT: dict[tuple[str, str], tuple[Category, str]] = {
 SHELL_COMMANDS: dict[str, str | tuple[Category, str]] = {
     "restart_daemon": "daemon restart",
     # The offline screen opens the file with no daemon; `path logs` names that
-    # file without one. `log daemon` reads through the daemon (and starts it),
-    # so it is the Activity page's counterpart, not this one's.
+    # file without one.
     "show_daemon_log": "path logs",
     "get_daemon_info": ("internal", "the page's handshake with the shell"),
     "daemon_version_matches": ("internal", "the page's handshake with the shell"),

@@ -3,7 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-11-23
 **Deciders**: Yuxing Wu
-**Related**: [Sessions of Cursor, OpenCode and DeepSeek Harness Are Read From Their Stores](sessions-of-cursor-opencode-and-deepseek-harness-are-read-from-their-stores.md), [The Daemon Is a Resident Login Service](daemon-is-a-resident-login-service.md), spec agent-registry "Detect an agent by its program and its config directory"
+**Related**: [Sessions Are Channel Conversations; Coffer Lists No Local Sessions](sessions-are-channel-conversations.md), [The Daemon Is a Resident Login Service](daemon-is-a-resident-login-service.md), spec agent-registry "Detect an agent by its program and its config directory"
 
 ## Context
 
@@ -12,9 +12,8 @@ truncated `PATH`, so Coffer asks the user's shell for the real one. Until now
 it ran `$SHELL -l -c` (the daemon) and `$SHELL -lc` (the desktop app). A login
 shell that is not interactive reads `~/.zprofile` but not `~/.zshrc`, and nvm,
 fnm, pyenv and most install scripts add their `PATH` lines to `~/.zshrc`. On
-the owner's Mac (2026-11-23) OpenCode and DeepSeek Harness, installed with
-`npm -g` under nvm, read "Config left behind · not on PATH" although both run
-in any terminal.
+the owner's Mac (2026-11-23) OpenCode, installed with `npm -g` under nvm, read
+"Config left behind · not on PATH" although it runs in any terminal.
 
 How comparable tools do it: VS Code resolves the environment of a GUI launch
 by running the user's shell as an interactive login shell (`-i -l -c`) with

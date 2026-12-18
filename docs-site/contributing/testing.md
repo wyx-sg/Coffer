@@ -124,7 +124,7 @@ acceptance("chat", "chat runs on the built-in model when no connection", () => {
 ```ts [Playwright]
 import { acceptance } from "./_acceptance";
 
-acceptance("web-ui", "activity gives each record its own tab", async ({ page }) => {
+acceptance("web-ui", "the agent detail page carries four tabs", async ({ page }) => {
   // ...
 });
 ```
@@ -253,7 +253,7 @@ Only one integration run happens on a machine at a time. `make verify-integratio
 | `ruff check`, `ruff format --check` | Lint and formatting over `backend/`, `evals/` and `e2e/installed/`, under the rules in `backend/pyproject.toml` |
 | `mypy` | Type-checks the whole `coffer` package under `backend/pyproject.toml`, which sets `strict = true` |
 | `lint-imports` | Import-linter contracts: the layer direction (`surfaces` → `application` → `domain`), a pure `domain`, `keyring` confined to the secrets code, no cross-kind imports between kinds, and specific libraries confined to their adapters |
-| `scripts/dump_i18n_backend_keys.py --check` | Every backend error code and audit event type has an entry in the fixture that the frontend's locale-coverage test reads, so none ships untranslated |
+| `scripts/dump_i18n_backend_keys.py --check` | Every backend error code has an entry in the fixture that the frontend's locale-coverage test reads, so none ships untranslated |
 | `npm run lint` | `codegen:check` (generated API types match the contracts, and no wire type in the API modules is written by hand), then ESLint |
 | `npm run typecheck` | `tsc` over the frontend |
 | `npm run knip` | Dead frontend code: unused files, exports and dependencies |

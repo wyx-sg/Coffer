@@ -1,11 +1,10 @@
-"""OpenCode, Cursor and DeepSeek Harness turns over their one-shot commands
-(spec chat "Run a turn through the agent's one-shot command").
+"""OpenCode turns over its one-shot command (spec chat "Run a turn through the
+agent's one-shot command").
 
-A Python script stands in for each CLI: it records the command line, the
+A Python script stands in for the CLI: it records the command line, the
 environment Coffer added and its stdin, then prints the lines the real CLI
-printed in a recorded run (OpenCode 1.19 / 2.3 and dsh 0.2.2 against a stand-in
-model server; Cursor from its documented stream-json). The real CLIs are
-exercised by the agent-cli smoke tests.
+printed in a recorded run (OpenCode 1.19 / 2.3 against a stand-in model
+server). The real CLI is exercised by the agent-cli smoke tests.
 """
 
 from __future__ import annotations
@@ -29,8 +28,6 @@ from coffer.domain.chat.events import (
     TurnStarted,
 )
 from coffer.infrastructure.chat.cli_turn import CliAgent, CliTurnAdapter
-from coffer.infrastructure.chat.cursor_print import CONTEXT_OPEN, CursorPrint
-from coffer.infrastructure.chat.dsh_headless import DshHeadless
 from coffer.infrastructure.chat.opencode_run import OpenCodeRun, _majors
 
 _FAKE = """#!{python}
@@ -87,74 +84,6 @@ OPENCODE_LINES = [
         "type": "step_finish",
         "sessionID": "ses_1",
         "part": {"reason": "stop", "tokens": {"input": 5, "output": 3}},
-    },
-]
-
-DSH_LINES = [
-    {"type": "session", "sessionId": "session-1", "cwd": "/x"},
-    {"type": "status", "phase": "turn_start", "turn": 1},
-    {"type": "tool_call", "callId": "call_1|fc_1", "tool": "bash", "input": {"command": "echo hi"}},
-    {"type": "tool_result", "callId": "call_1|fc_1", "status": "completed", "result": "hi\n"},
-    {
-        "type": "status",
-        "phase": "step_end",
-        "turn": 1,
-        "step": 1,
-        "usage": {"inputTokens": 11, "outputTokens": 7},
-    },
-    {"type": "text", "text": "Hello from mock."},
-    {"type": "status", "phase": "turn_end", "turn": 1, "reason": {"kind": "completed"}},
-    {
-        "type": "final",
-        "sessionId": "session-1",
-        "reason": {"kind": "completed"},
-        "text": "Hello from mock.",
-    },
-]
-
-CURSOR_LINES = [
-    {
-        "type": "system",
-        "subtype": "init",
-        "session_id": "c-1",
-        "model": "Claude 4 Sonnet",
-        "cwd": "/x",
-    },
-    {
-        "type": "user",
-        "session_id": "c-1",
-        "message": {"role": "user", "content": [{"type": "text", "text": "hi"}]},
-    },
-    {
-        "type": "tool_call",
-        "subtype": "started",
-        "call_id": "t1",
-        "session_id": "c-1",
-        "tool_call": {"readToolCall": {"args": {"path": "README.md"}}},
-    },
-    {
-        "type": "tool_call",
-        "subtype": "completed",
-        "call_id": "t1",
-        "session_id": "c-1",
-        "tool_call": {
-            "readToolCall": {
-                "args": {"path": "README.md"},
-                "result": {"success": {"content": "# hi", "totalLines": 1}},
-            }
-        },
-    },
-    {
-        "type": "assistant",
-        "session_id": "c-1",
-        "message": {"role": "assistant", "content": [{"type": "text", "text": "Read it."}]},
-    },
-    {
-        "type": "result",
-        "subtype": "success",
-        "is_error": False,
-        "result": "Read it.",
-        "session_id": "c-1",
     },
 ]
 
@@ -281,112 +210,27 @@ async def test_opencode_error_line_ends_the_turn(
     assert events[-1] == TurnError(code="opencode_error", message="model not allowed here")
 
 
-@pytest.mark.acceptance(
-    spec="chat",
-    scenario=(
-        "a DeepSeek Harness turn takes its message on stdin and its model and context from a patch"
-    ),
-)
-async def test_dsh_turn(
-    fake: pathlib.Path, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _lines(tmp_path, monkeypatch, DSH_LINES)
-    saved = _Saved()
-    adapter = _adapter(
-        DshHeadless(), fake, tmp_path, saved, model="m-1", context="NOTE {{model}} here"
-    )
-    events = _shown(await _run(adapter, "say hi"))
-    kinds = [type(e).__name__ for e in events]
-    assert kinds == [
-        "TurnStarted",
-        "ToolCall",
-        "ToolResult",
-        "TextDelta",
-        "MessageEnd",
-        "TurnDone",
-    ]
-    assert events[-1] == TurnDone(prompt_tokens=11, completion_tokens=7, stop_reason="end_turn")
-    assert saved.ids == ["session-1"]
-
-    rec = _records(tmp_path)[0]
-    assert rec["argv"][:2] == ["--profile", "headless"]
-    for flag in ("--json", "--permission-mode", "--approval-policy"):
-        assert flag in rec["argv"]
-    assert rec["argv"][rec["argv"].index("--permission-mode") + 1] == "danger-full-access"
-    assert rec["argv"][rec["argv"].index("--approval-policy") + 1] == "never"
-    assert rec["argv"][-1] == "-"
-    assert rec["stdin"] == "say hi"
-    assert rec["patch"] == [
-        {"id": "system-prompt", "config": {"personaSuffix": "NOTE { {model} } here"}},
-        {"id": "agent-default-model", "config": {"provider": "coffer", "model": "m-1"}},
-    ]
-
-
-async def test_dsh_error_reason_is_the_turn_error(
-    fake: pathlib.Path, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    reason = {"kind": "error", "error": {"code": "INVALID_REQUEST", "message": "coffer API error"}}
-    _lines(
-        tmp_path,
-        monkeypatch,
-        [
-            {"type": "session", "sessionId": "session-1"},
-            {"type": "final", "sessionId": "session-1", "reason": reason, "text": ""},
-        ],
-    )
-    monkeypatch.setenv("FAKE_RC", "1")
-    events = _shown(await _run(_adapter(DshHeadless(), fake, tmp_path, _Saved())))
-    assert events[-1] == TurnError(code="INVALID_REQUEST", message="coffer API error")
-
-
-@pytest.mark.acceptance(
-    spec="chat", scenario="a Cursor turn reads Coffer's note ahead of the message"
-)
-async def test_cursor_turn(
-    fake: pathlib.Path, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _lines(tmp_path, monkeypatch, CURSOR_LINES)
-    saved = _Saved()
-    adapter = _adapter(CursorPrint(), fake, tmp_path, saved, model="gpt-5", context="NOTE")
-    events = _shown(await _run(adapter, "hi"))
-    assert events[1] == ToolCall(
-        tool_use_id="t1", tool_name="read", tool_input={"path": "README.md"}
-    )
-    assert isinstance(events[2], ToolResult) and events[2].output == {
-        "content": "# hi",
-        "totalLines": 1,
-    }
-    assert events[3:5] == [TextDelta(text="Read it."), MessageEnd()]
-    assert isinstance(events[5], TurnDone)
-    assert adapter.model_id == "Claude 4 Sonnet"
-    assert saved.ids == ["c-1"]
-
-    argv = _records(tmp_path)[0]["argv"]
-    assert argv[:6] == ["-p", "--output-format", "stream-json", "--force", "--trust", "--model"]
-    assert argv[-1].startswith(CONTEXT_OPEN + "\nNOTE\n") and argv[-1].endswith("\n\nhi")
-
-
 @pytest.mark.acceptance(spec="chat", scenario="a one-shot agent that fails says why")
 async def test_failure_quotes_stderr(
     fake: pathlib.Path, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lines(tmp_path, monkeypatch, [CURSOR_LINES[0]])
+    _lines(tmp_path, monkeypatch, [])
     monkeypatch.setenv("FAKE_RC", "1")
-    monkeypatch.setenv("FAKE_STDERR", "Authentication required. Run cursor-agent login.\n")
-    events = _shown(await _run(_adapter(CursorPrint(), fake, tmp_path, _Saved())))
+    monkeypatch.setenv("FAKE_STDERR", "Authentication required. Run opencode auth login.\n")
+    events = _shown(await _run(_adapter(OpenCodeRun(), fake, tmp_path, _Saved())))
     assert events[-1] == TurnError(
-        code="cursor-agent_failed", message="Authentication required. Run cursor-agent login."
+        code="opencode-run_failed", message="Authentication required. Run opencode auth login."
     )
 
 
 @pytest.mark.acceptance(
     spec="chat", scenario="a one-shot agent's forgotten session is retried once as a fresh one"
 )
-@pytest.mark.parametrize("agent", [OpenCodeRun(), CursorPrint(), DshHeadless()])
+@pytest.mark.parametrize("agent", [OpenCodeRun()])
 async def test_forgotten_session_retried_fresh(
     fake: pathlib.Path, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, agent: CliAgent
 ) -> None:
-    lines = {"opencode": OPENCODE_LINES, "cursor": CURSOR_LINES}.get(agent.agent_key, DSH_LINES)
+    lines = OPENCODE_LINES
     _lines(tmp_path, monkeypatch, lines)
     monkeypatch.setenv("FAKE_FORGET", "1")
     saved = _Saved()
@@ -403,10 +247,10 @@ async def test_forgotten_session_retried_fresh(
 async def test_cancel_ends_the_process(
     fake: pathlib.Path, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lines(tmp_path, monkeypatch, DSH_LINES[:2])
+    _lines(tmp_path, monkeypatch, OPENCODE_LINES[:2])
     monkeypatch.setenv("FAKE_SLEEP", "1")
     saved = _Saved()
-    adapter = _adapter(DshHeadless(), fake, tmp_path, saved)
+    adapter = _adapter(OpenCodeRun(), fake, tmp_path, saved)
     seen: list[Any] = []
 
     async def consume() -> None:
@@ -421,6 +265,6 @@ async def test_cancel_ends_the_process(
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert saved.ids == ["session-1"]
-    pids = list((tmp_path / ".coffer" / "upstream-pids").glob("dsh-headless-*.json"))
+    assert saved.ids == ["ses_1"]
+    pids = list((tmp_path / ".coffer" / "upstream-pids").glob("opencode-run-*.json"))
     assert pids == [], "the process was reaped and its record dropped"

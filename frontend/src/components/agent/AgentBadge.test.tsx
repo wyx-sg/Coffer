@@ -42,10 +42,8 @@ describe("AgentBadge", () => {
 
   acceptance("web-ui", "a supported agent is shown by its official mark", () => {
     const marks: [string, string, RegExp][] = [
-      ["cursor", "cursor", /agents\/cursor/],
       ["opencode", "opencode", /agents\/opencode/],
       ["antigravity", "antigravity", /agents\/antigravity/],
-      ["deepseek_harness", "deepseek", /providers\/deepseek/],
     ];
     for (const [type, kind, file] of marks) {
       const { container, unmount } = render(<AgentBadge type={type} />);

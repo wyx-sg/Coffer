@@ -22,6 +22,7 @@ from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.secret_boundary_wiring import get_secret_boundary
 from coffer.surfaces.http.secret_composition import get_secret_store
 from tests.fixtures.keyring import install_in_memory_keyring
+from tests.support.audit_read import audit_get
 
 TOKEN = "test-token-provider-requirements"
 
@@ -73,7 +74,7 @@ def _register_agent(c: TestClient, agent_type: str, name: str, config_dir: pathl
 
 
 def _audit(c: TestClient, event_type: str) -> list[dict]:
-    r = c.get("/api/v1/audit", params={"event_type": event_type, "limit": 500})
+    r = audit_get(c, params={"event_type": event_type, "limit": 500})
     assert r.status_code == 200, r.text
     return list(r.json()["entries"])
 

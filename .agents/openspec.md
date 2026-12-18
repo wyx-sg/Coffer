@@ -185,10 +185,10 @@ the draft was withdrawn.
 restructure moved the audit log and per-table retention into it, and
 `audit_log` and `retention_policies` are durable state this spec seeds, reads,
 configures and prunes rather than another spec's state it displays. With them it
-is also independently operable — each kind's lifecycle routes, the audit
-read (`GET /api/v1/audit`, `coffer log audit`) and the retention routes with
-the Data settings section over them, against a running daemon, with
-acceptance scenarios that exercise each. The move was forced rather than convenient: the
+is also independently operable — the resource lifecycle routes and the
+retention routes (`coffer settings retention`) with the Data settings section
+over them, against a running daemon, with acceptance scenarios that exercise
+each. The move was forced rather than convenient: the
 three framework obligations the first audit would have parked in the
 principles could not live there, because the principles hold rules and not
 routes, tables, entities or scenarios, so parking them would have deleted them
@@ -235,8 +235,8 @@ What follows is the procedure, recovered from that audit.
 - **Q4 — one behaviour or several?** Several → split before writing, not after.
 - **Q5 — does it vary by type?** Yes → the parent holds the common contract and
   children hold the per-type mechanics. **Cut the type axis only.** Cutting a
-  second axis as well — the facet axis, say config files / MCP injection /
-  plugins / native memory — produces a cartesian product of children, each too
+  second axis as well — the facet axis, say provider projection / MCP injection /
+  native memory — produces a cartesian product of children, each too
   thin to own anything.
 
 ### Evidence, strongest first
@@ -295,7 +295,7 @@ web UI page or in the desktop app, an agent can do with a `coffer` command:
 creating, reading, changing and deleting resources, switching them on and off,
 reach, connecting agents, providers, MCP servers, custom tools, channels,
 skills, knowledge management, secrets and approvals,
-activity, sync and settings. A spec that adds a UI operation ships its command
+attention, sync and settings. A spec that adds a UI operation ships its command
 in the same change. The command calls the same REST route the page calls, so
 validation, audit and lifecycle are the daemon's whoever acts; it never
 reimplements a route or reaches the vault's internal YAML, `runs.db` or secret

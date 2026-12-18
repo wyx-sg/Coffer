@@ -107,12 +107,12 @@ A daemon on a real vault can take several seconds to unpack, migrate and bring i
 
 ## The menu bar
 
-Coffer's item in the menu bar is the Coffer mark, drawn in the menu bar's own colour so it suits a light or a dark menu bar. When something on Overview needs you, it shows the count beside the icon (**9+** above nine); an item you ignored is not counted. The count follows what you do: resolve or ignore something and it drops within seconds while the window is open (within about 20 seconds otherwise), and it disappears once nothing is left. It is **dimmed and struck through** when no daemon is running. Click it for the menu:
+Coffer's item in the menu bar is the Coffer mark, drawn in the menu bar's own colour so it suits a light or a dark menu bar. When anything needs you — anything on the daemon's attention list — it shows the count beside the icon (**9+** above nine); an item you ignored is not counted. The count follows what you do: resolve or ignore something and it drops within seconds while the window is open (within about 20 seconds otherwise), and it disappears once nothing is left. It is **dimmed and struck through** when no daemon is running. Click it for the menu:
 
 | Item | What it does |
 | --- | --- |
 | **Daemon running · port 38470 · 1.0.0** | Status only: the daemon's port and version, or **Daemon offline**. |
-| **N things need you** | Shown only when Overview lists something that needs you; opens Overview. |
+| **N things need you** | Shown only when the daemon's attention list has something that needs you; opens Coffer. |
 | **Open Coffer** | Shows and focuses the window. |
 | **Restart daemon** | Stops the running daemon and starts a fresh one. Reads **Start daemon** while none is running. |
 | **Quit Coffer** ⌘Q | Quits the app. The daemon keeps running. |
@@ -180,7 +180,7 @@ Turn on **Settings → Daemon → Start at login** to start the daemon when you 
 
 ## Logs
 
-The app writes its own records — which daemon binary it chose, whether a handshake reused, started or failed, a menu bar restart that failed, an update check or install that failed — as one-line JSON with the logger name `coffer.desktop` into `~/.coffer/logs/daemon.log`, beside the daemon's own lines. Read them on **Activity → Daemon log**, or:
+The app writes its own records — which daemon binary it chose, whether a handshake reused, started or failed, a menu bar restart that failed, an update check or install that failed — as one-line JSON with the logger name `coffer.desktop` into `~/.coffer/logs/daemon.log`, beside the daemon's own lines. Read them with:
 
 ```sh
 grep coffer.desktop ~/.coffer/logs/daemon.log | tail

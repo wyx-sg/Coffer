@@ -1,6 +1,6 @@
 # Activity, audit and retention: how other products do it
 
-**Feature**: letting a user see what happened on their machine's agent vault — an audit log of configuration changes with an actor, a log of tool invocations without payloads, daemon/app logs, retention, and a UI to browse, filter and correlate them · **Coffer spec**: [resource-framework](../../openspec/specs/resource-framework/spec.md) (audit, retention), [web-ui](../../openspec/specs/web-ui/spec.md) (Activity page), [daemon](../../openspec/specs/daemon/spec.md) (daemon log) · **Related ADRs**: [audit-and-retention](../decisions/audit-and-retention.md)
+**Feature**: letting a user see what happened on their machine's agent vault — an audit log of configuration changes with an actor, a log of tool invocations without payloads, daemon/app logs, retention, and a UI to browse, filter and correlate them · **Coffer spec**: [resource-framework](../../openspec/specs/resource-framework/spec.md) (audit, retention), [daemon](../../openspec/specs/daemon/spec.md) (daemon log) — the Activity page was removed from Coffer · **Related ADRs**: [audit-and-retention](../decisions/audit-and-retention.md)
 **Researched**: 2026-09 · **Method**: web research, primary sources
 
 The field splits into three families that each solve one slice of this feature:

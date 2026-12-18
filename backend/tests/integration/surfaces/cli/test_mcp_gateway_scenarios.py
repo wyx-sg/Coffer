@@ -1,11 +1,9 @@
 """mcp-gateway scenarios over REST and the commands the CLI keeps (`coffer mcp test`,
-`coffer log mcp`): daemon-unreachable exit, JSON output, capability toggles by typed
-ref, a server shown by its name."""
+capability toggles by typed ref, a server shown by its name)."""
 
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,7 +13,6 @@ from typer.testing import CliRunner
 from coffer.infrastructure.mcp.persistence import MCPCapabilityPreferenceStore
 from coffer.surfaces.cli import _client as _cli_client
 from coffer.surfaces.cli.main import app
-from tests.integration.surfaces.cli.test_activity_cli_readers import _seed_rows
 from tests.integration.surfaces.cli.test_mcp_cmd import (  # noqa: F401  (fixture import)
     STUB,
     _register_server,
@@ -45,21 +42,6 @@ def test_mcp_test_exits_3_when_no_daemon_is_reachable(
 
     assert result.exit_code == 3, result.output
     assert "daemon" in (result.output + (result.stderr or "")).lower()
-
-
-@pytest.mark.acceptance(
-    spec="mcp-gateway", scenario="coffer log mcp --json prints a parseable document"
-)
-def test_log_mcp_json_is_machine_readable(mcp_daemon: Any) -> None:  # noqa: F811
-    uid = _register_server()
-    _seed_rows([(uid, "read_file", "ok")])
-
-    result = _runner.invoke(app, ["log", "mcp", "--json"])
-
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
-    assert payload.get("invocations")
-    assert "\x1b[" not in result.output
 
 
 def _seed_pref(uid: str, capability_type: str, key: str) -> None:

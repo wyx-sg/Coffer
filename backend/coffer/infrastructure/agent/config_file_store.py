@@ -1,6 +1,6 @@
 """ConfigFileStore — filesystem adapter for agent config files.
 
-Implements `coffer.application.agent.config_file_service.ConfigFileStorePort`.
+Implements `coffer.application.agent.config_store_port.ConfigFileStorePort`.
 All writes are atomic (temp file + ``os.replace``) and first copy the prior
 content to Coffer's own folder,
 ``~/.coffer/config-backups/<file-key>/<name>.coffer-backup-<UTC time>`` — the

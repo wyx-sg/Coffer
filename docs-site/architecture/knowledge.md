@@ -435,7 +435,7 @@ Coffer embeds nothing. It has no vector store, no embedding model and no FTS ind
 - **The history grows with every write.** Nothing prunes it. It sits beside the files and holds text that was later folded away or deleted.
 - **User content can leave the machine only through the agent the person chose.** Coffer sends no knowledge to any model. Tidy sends it to the agent's own provider, as every conversation does.
 - **Nothing here is access control.** An agent with shell tools can read any file under the knowledge root. Every collection is named to every agent; the only way to keep a collection from agents is to delete it.
-- **Agents' own file tools leave no read telemetry.** Coffer sees neither the reads nor the writes an agent makes with its own tools. The agents' own transcripts are the retroactive measure of reads, and the vault history names what changed on disk.
+- **Agents' own file tools leave no read telemetry.** Coffer sees neither the reads nor the writes an agent makes with its own tools. A transcript in an agent's own interface is the retroactive measure of reads, and the vault history names what changed on disk.
 - **A linked folder gets none of this machinery.** No history, check, tidy or sync through Coffer: its own tools keep it, and on a second Mac the person links that Mac's copy.
 - **A filed item's actor is self-reported.** The sweep keeps the `actor` an agent wrote; nothing verifies it. Frontmatter is the collection's: Coffer requires no key of any file.
 - **Collections made before keep keys Coffer no longer reads.** Their `type`, `sources` and `verified` stay as written, and their own rules must say what to do with them; until a README names `rules`, the README itself is their rules file.

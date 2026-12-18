@@ -1,10 +1,9 @@
 // components/agents/sessions/AgentSessionsTab.test.tsx — the agent's Sessions
-// tab: the agent's own sessions as the same rows the Conversations page uses,
-// asked of the agent through /agents/{uid}/sessions; the fake daemon answers at
-// the network boundary so the request functions, hooks and cache are real.
-// The row's Open in <terminal> button opens its session in the preferred terminal
-// (asking first while a channel turn is running on it); pressing the row itself
-// opens nothing.
+// tab: the agent's channel conversations as the same rows the Conversations
+// page uses, asked of the agent through /agents/{uid}/sessions; the fake daemon
+// answers at the network boundary so the request functions, hooks and cache are
+// real. The row's Open in <terminal> button opens its session in the preferred
+// terminal (asking first while a channel turn is running on it).
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,15 +18,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AgentSession } from "@/lib/api/agentSessions";
 import { AgentSessionsTab } from "./AgentSessionsTab";
 
-// New conversation has its own test; here it is only a button.
-vi.mock("@/components/conversations/NewConversationButton", () => ({
-  NewConversationButton: ({ agentKey }: { agentKey?: string }) => (
-    <button type="button" data-agent={agentKey}>
-      New conversation
-    </button>
-  ),
-}));
-
 const call = fakeApi();
 const agent = makeAgent({ uid: "ag-cc" });
 
@@ -35,7 +25,7 @@ let sessions: AgentSession[] = [];
 const page = (rows: AgentSession[], next: string | null = null) => ({
   sessions: rows,
   next_cursor: next,
-  total: next ? null : rows.length,
+  total: null,
 });
 
 function renderTab(shown = agent) {
@@ -64,16 +54,30 @@ const sessionCalls = (method: string) =>
 beforeEach(() => {
   call.mockReset();
   sessions = [
-    makeSession({ session_id: "abc-123", title: "Alpha rollout", cwd: "/work/api" }),
+    makeSession({
+      session_id: "abc-123",
+      conversation_id: "c-abc",
+      title: "Alpha rollout",
+      cwd: "/work/api",
+      channel_binding: makeBinding(),
+    }),
     makeSession({
       session_id: "def-456",
+      conversation_id: "c-def",
       title: "Gamma",
       cwd: "/work/alpha-api",
       last_activity_at: "2026-01-02T00:00:00Z",
+      channel_binding: makeBinding({
+        channel_uid: "ch-2",
+        channel: "Personal",
+        platform: "telegram",
+        place: null,
+      }),
     }),
   ];
   call.mockImplementation(async (path, opts) => {
     if (path === "/fs/terminals") return { terminals: [] };
+    if (path === "/agents") return { items: [agent] };
     if (opts.method === "GET" && path.startsWith("/agents/ag-cc/sessions")) {
       const q = new URL(`http://x${path}`).searchParams.get("q")?.toLowerCase() ?? "";
       return page(
@@ -87,22 +91,19 @@ beforeEach(() => {
 });
 
 describe("AgentSessionsTab", () => {
-  test("lists the agent's sessions with title, directory and no agent column", async () => {
+  test("lists the agent's channel conversations with title, channel, directory and no agent column", async () => {
     renderTab();
     await screen.findByText("Alpha rollout");
     expect(row("Alpha rollout")).toHaveTextContent("/work/api");
     expect(row("Gamma")).toHaveTextContent("/work/alpha-api");
     expect(row("Alpha rollout")).not.toHaveTextContent("Claude Code");
+    expect(row("Alpha rollout")).toHaveTextContent("SeaTalk · DM");
     expect(sessionCalls("GET")[0].path).toContain("/agents/ag-cc/sessions?limit=30");
     expect(screen.queryByRole("heading")).toBeNull();
-    // The header row names the columns it shows: no Agent, and no Source while no row has one.
     const header = document.querySelector("li[data-header]") as HTMLElement;
-    expect(header.textContent).toBe("TitleDirectoryLast active");
-    // New conversation sits beside the search, for this agent.
-    expect(screen.getByRole("button", { name: "New conversation" })).toHaveAttribute(
-      "data-agent",
-      "claude_code",
-    );
+    expect(header.textContent).toBe("TitleSourceDirectoryLast active");
+    // There is no New conversation action: conversations start from a channel.
+    expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull();
   });
 
   acceptance(
@@ -112,12 +113,22 @@ describe("AgentSessionsTab", () => {
       sessions = [
         makeSession({
           session_id: "s-chan",
-          title: "From SeaTalk",
           conversation_id: "conv-1",
+          title: "From SeaTalk",
           running: true,
           channel_binding: makeBinding(),
         }),
-        makeSession({ session_id: "s-plain", title: "Plain one" }),
+        makeSession({
+          session_id: "s-plain",
+          conversation_id: "conv-2",
+          title: "From Telegram",
+          channel_binding: makeBinding({
+            channel_uid: "ch-2",
+            channel: "Personal",
+            platform: "telegram",
+            place: null,
+          }),
+        }),
       ];
       call.mockImplementation(async (_path, opts) =>
         opts.method === "GET" ? page(sessions) : undefined,
@@ -127,9 +138,9 @@ describe("AgentSessionsTab", () => {
       expect(row("From SeaTalk")).toHaveTextContent("SeaTalk · DM");
       expect(row("From SeaTalk")).toHaveTextContent("Running");
       expect(within(row("From SeaTalk")).getByRole("button", { name: /^Stop/ })).toBeVisible();
-      expect(row("Plain one")).not.toHaveTextContent("SeaTalk");
-      expect(row("Plain one")).not.toHaveTextContent("Running");
-      expect(within(row("Plain one")).queryByRole("button", { name: /^Stop/ })).toBeNull();
+      expect(row("From Telegram")).toHaveTextContent("Telegram · Personal");
+      expect(row("From Telegram")).not.toHaveTextContent("Running");
+      expect(within(row("From Telegram")).queryByRole("button", { name: /^Stop/ })).toBeNull();
     },
   );
 
@@ -140,14 +151,12 @@ describe("AgentSessionsTab", () => {
     expect(sessionCalls("POST")).toHaveLength(0);
     fireEvent.click(within(row("Alpha rollout")).getByRole("button", { name: /^Open in / }));
     await waitFor(() => expect(sessionCalls("POST")).toHaveLength(1));
-    // The daemon is asked to resume that session in its directory, for this agent.
     expect(sessionCalls("POST")[0]).toMatchObject({
       path: "/fs/terminal",
       body: { agent: "claude_code", cwd: "/work/api", resume: "abc-123", terminal: null },
     });
     expect(await screen.findByText("Opened in System terminal")).toBeInTheDocument();
 
-    // The split button's main part and its Copy command item work on this list too.
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     fireEvent.click(within(row("Gamma")).getByRole("button", { name: "Open options for Gamma" }));
@@ -160,9 +169,9 @@ describe("AgentSessionsTab", () => {
     sessions = [
       makeSession({
         session_id: "s-run",
+        conversation_id: "conv-1",
         title: "From SeaTalk",
         cwd: "/work/api",
-        conversation_id: "conv-1",
         running: true,
         channel_binding: makeBinding(),
       }),
@@ -194,7 +203,6 @@ describe("AgentSessionsTab", () => {
       target: { value: "alpha" },
     });
     await waitFor(() => expect(sessionCalls("GET").at(-1)?.path).toContain("q=alpha"));
-    // "Alpha rollout" matches by title, "Gamma" by its directory.
     expect(await screen.findByText("Gamma")).toBeInTheDocument();
     expect(screen.getByText("Alpha rollout")).toBeInTheDocument();
   });
@@ -211,11 +219,11 @@ describe("AgentSessionsTab", () => {
     );
   });
 
-  test("an agent with no sessions says where it keeps them", async () => {
+  test("an agent with no conversations says nothing has come through a channel", async () => {
     sessions = [];
     renderTab();
-    expect(await screen.findByText("No sessions yet")).toBeInTheDocument();
-    expect(screen.getByText(/Run claude in a project/)).toBeInTheDocument();
+    expect(await screen.findByText("No conversations yet")).toBeInTheDocument();
+    expect(screen.getByText(/Claude Code/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
@@ -223,8 +231,11 @@ describe("AgentSessionsTab", () => {
     call.mockImplementation(async (path, opts) => {
       if (opts.method !== "GET") return undefined;
       return new URL(`http://x${path}`).searchParams.get("cursor") === "c1"
-        ? page([makeSession({ session_id: "s2", title: "Second page" })])
-        : page([makeSession({ session_id: "s1", title: "First page" })], "c1");
+        ? page([makeSession({ session_id: "s2", conversation_id: "c2", title: "Second page" })])
+        : page(
+            [makeSession({ session_id: "s1", conversation_id: "c1", title: "First page" })],
+            "c1",
+          );
     });
     renderTab();
     await screen.findByText("First page");
@@ -252,7 +263,7 @@ describe("AgentSessionsTab", () => {
     );
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete…" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("deleted from the agent and cannot be recovered");
+    expect(dialog).toHaveTextContent("cannot be recovered");
     expect(sessionCalls("DELETE")).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -262,7 +273,6 @@ describe("AgentSessionsTab", () => {
   acceptance("agent-registry", "the Sessions tab calls the session routes", async () => {
     renderTab();
     await screen.findByText("Alpha rollout");
-    // Rename from the row's ⋯ menu, in place.
     fireEvent.click(
       within(row("Alpha rollout")).getByRole("button", { name: "More actions for Alpha rollout" }),
     );
@@ -277,47 +287,18 @@ describe("AgentSessionsTab", () => {
       body: { title: "Beta rollout" },
     });
     await screen.findByText("Beta rollout");
-    // Then delete it.
     fireEvent.click(
       within(row("Beta rollout")).getByRole("button", { name: "More actions for Beta rollout" }),
     );
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete…" }));
     sessions = [sessions[1]];
     fireEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete session" }),
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Delete conversation",
+      }),
     );
     await waitFor(() => expect(sessionCalls("DELETE")).toHaveLength(1));
     expect(sessionCalls("DELETE")[0].path).toBe("/agents/ag-cc/sessions/abc-123");
     await waitFor(() => expect(screen.queryByText("Beta rollout")).toBeNull());
   });
-
-  acceptance(
-    "agent-registry",
-    "an agent without the command offers no rename or delete",
-    async () => {
-      const { unmount } = renderTab(makeAgent({ uid: "ag-cc", type: "opencode" }));
-      await screen.findByText("Alpha rollout");
-      fireEvent.click(
-        within(row("Alpha rollout")).getByRole("button", {
-          name: "More actions for Alpha rollout",
-        }),
-      );
-      expect(await screen.findByRole("menuitem", { name: "Delete…" })).toBeInTheDocument();
-      expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
-      unmount();
-
-      for (const type of ["deepseek_harness", "cursor"] as const) {
-        const view = renderTab(makeAgent({ uid: "ag-cc", type }));
-        await screen.findByText("Alpha rollout");
-        expect(
-          within(row("Alpha rollout")).queryByRole("button", {
-            name: "More actions for Alpha rollout",
-          }),
-        ).toBeNull();
-        // The menu's place is kept, so the row's buttons line up with the others.
-        expect(within(row("Alpha rollout")).getByTestId("session-menu-spacer")).toBeInTheDocument();
-        view.unmount();
-      }
-    },
-  );
 });

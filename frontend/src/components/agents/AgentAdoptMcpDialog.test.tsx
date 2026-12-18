@@ -22,6 +22,7 @@ const adoptMock = vi.mocked(agentsApi.adoptMcpEntry);
 const ENTRY: McpEntryOut = {
   name: "postgres-local",
   source: "global",
+  source_path: "/Users/me/.claude.json",
   transport: "stdio",
   command: "uvx",
   args: ["mcp-server-postgres"],

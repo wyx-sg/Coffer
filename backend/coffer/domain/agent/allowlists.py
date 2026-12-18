@@ -1,8 +1,7 @@
 """Config-file allowlist builders — one per agent type (spec agent-registry
 "Define a curated config-file allowlist per type").
 
-Split out of ``descriptor.py`` for the file-size limit, exactly as
-``plugin_capability.py`` carries its facet's value objects. Each builder returns
+Split out of ``descriptor.py`` for the file-size limit. Each builder returns
 the curated :class:`ConfigFileSpec` tuple for one agent, resolved against that
 agent's effective config dir; the descriptor table references these by name.
 """
@@ -89,21 +88,6 @@ def _codex_files(cfg: pathlib.Path) -> tuple[ConfigFileSpec, ...]:
     )
 
 
-def _cursor_files(cfg: pathlib.Path) -> tuple[ConfigFileSpec, ...]:
-    # Cursor keeps no global instructions file: its User Rules live in the
-    # app's settings, not on disk (spec agent-registry/cursor).
-    return (
-        ConfigFileSpec("mcp", "MCP servers (mcp.json)", cfg / "mcp.json", ConfigFileFormat.JSON),
-        ConfigFileSpec(
-            "cli_config",
-            "CLI config (cli-config.json)",
-            cfg / "cli-config.json",
-            ConfigFileFormat.JSON,
-        ),
-        ConfigFileSpec("hooks", "Hooks (hooks.json)", cfg / "hooks.json", ConfigFileFormat.JSON),
-    )
-
-
 def opencode_config_file(cfg: pathlib.Path) -> pathlib.Path:
     """``opencode.json``, or ``opencode.jsonc`` when only that one exists —
     OpenCode reads either name."""
@@ -122,31 +106,6 @@ def _opencode_files(cfg: pathlib.Path) -> tuple[ConfigFileSpec, ...]:
             "instructions",
             "Global instructions (AGENTS.md)",
             cfg / "AGENTS.md",
-            ConfigFileFormat.MARKDOWN,
-        ),
-    )
-
-
-def _deepseek_harness_files(cfg: pathlib.Path) -> tuple[ConfigFileSpec, ...]:
-    # The home-level patch layer applies to every profile; the shared
-    # ``~/.agents`` root holds the user-global AGENTS.md DeepSeek Harness reads.
-    return (
-        ConfigFileSpec(
-            "patch",
-            "Patch for every profile (cordis.patch.yml)",
-            cfg / "cordis.patch.yml",
-            ConfigFileFormat.YAML,
-        ),
-        ConfigFileSpec(
-            "web_patch",
-            "Web profile patch (profiles/web/cordis.patch.yml)",
-            cfg / "profiles" / "web" / "cordis.patch.yml",
-            ConfigFileFormat.YAML,
-        ),
-        ConfigFileSpec(
-            "instructions",
-            "Global instructions (~/.agents/AGENTS.md)",
-            _home() / ".agents" / "AGENTS.md",
             ConfigFileFormat.MARKDOWN,
         ),
     )

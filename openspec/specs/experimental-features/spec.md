@@ -21,13 +21,15 @@ surface MUST take the list from it. The registry names exactly one feature:
 | --- | --- | --- | --- |
 | `knowledge` | Knowledge | `/api/v1/knowledge` | `knowledge` |
 
-Everything else is always on: the shell, the Overview, Agents, the MCP gateway
-and its custom tools, Skills, Secrets, Activity, Settings, Conversations,
-Channels, vault sync, Model providers (with its Usage tab) and the local model
-proxy, the agent list and model catalogue routes (`/api/v1/agent-providers`),
-the internal engine's settings, the vault's own routes and an agent's own
-transcripts. A capability outside the registry is
-always on.
+Everything else is always on: the shell, Agents, the MCP gateway and its custom
+tools, Skills, Secrets, Settings, Conversations, Channels, vault sync, Model
+providers (with its Usage tab) and the local model proxy, the agent list and
+model catalogue routes (`/api/v1/agent-providers`), the internal engine's
+settings, the vault's own routes and an agent's own transcripts. The app opens
+on the Agents page and its sidebar carries ten entries — Agents, Model
+providers, Conversations, Channels, MCP servers, Custom tools, Skills,
+Knowledge, Secrets and Sync — when every feature is on. A capability outside
+the registry is always on.
 
 A feature MUST join the registry by adding one entry that names its route
 prefixes and the kinds it owns, and by tagging its other surfaces — built-in
@@ -181,11 +183,11 @@ leave those resources out.
 ### Requirement: Make a switched-off feature look absent in the UI
 While a feature is off, the web UI MUST show nothing that belongs to it: its
 sidebar entries, and any sidebar group heading left empty, its pages and
-objects in the command palette, its Overview tiles and first-run cards, its
-kind in object-kind lists, and every section of another page that exists only
-for it. A link to one of its pages MUST show the standard not-found page. The UI
-MUST NOT show a notice that a feature is switched off or needs another, and MUST
-NOT offer a switch-on button outside Settings → Features.
+objects in the command palette, its kind in object-kind lists, and every
+section of another page that exists only for it. A link to one of its pages MUST
+show the standard not-found page. The UI MUST NOT show a notice that a feature is
+switched off or needs another, and MUST NOT offer a switch-on button outside
+Settings → Features.
 
 #### Scenario: a switched-off feature's page is not found
 - **GIVEN** a registered feature `f` whose sidebar entry opens a page, and `f` off
@@ -193,9 +195,9 @@ NOT offer a switch-on button outside Settings → Features.
 - **THEN** the standard not-found page shows, with no notice that `f` is switched off and no switch-on button
 
 #### Scenario: a switched-off feature is absent from the navigation
-- **GIVEN** a registered feature `f` that owns a sidebar entry, a palette page and an Overview tile, and `f` off
-- **WHEN** the sidebar, the command palette and the Overview render
-- **THEN** none of them shows anything of `f`, and a sidebar group left with no entry shows no heading
+- **GIVEN** a registered feature `f` that owns a sidebar entry and a palette page, and `f` off
+- **WHEN** the sidebar and the command palette render
+- **THEN** neither shows anything of `f`, and a sidebar group left with no entry shows no heading
 
 ### Requirement: Keep what a switched-off feature holds
 Switching a feature off MUST NOT delete, move or rewrite anything it holds —
@@ -209,7 +211,7 @@ from that state.
 
 ### Requirement: Withdraw what a switched-off feature put in front of agents
 Anything a feature puts in front of agents or the user outside its own routes —
-a hook it installs in an agent, a section of the `coffer-guide` skill, a channel
+a section of the `coffer-guide` skill, a channel
 command, an attention mark on the web sidebar or the desktop shell — MUST leave
 while the feature is off and come back when it is switched on. An attention
 source tagged with the feature MUST NOT be asked while the feature is off. The

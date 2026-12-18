@@ -8,7 +8,7 @@ description: Symptoms, causes and fixes for common Coffer problems — the daemo
 This page lists problems you can meet running Coffer, organised by area, each as symptom, cause and fix. Every message quoted here is one Coffer actually prints. If your problem is not listed, start with [Collect information for a bug report](#collect-information-for-a-bug-report).
 
 ::: tip Ask your agent first
-An agent with a shell can read Coffer's own records: `coffer log daemon --errors --since 1h` for the daemon log, `coffer log audit --since 1h` for the audit log, and `coffer path logs` for where `daemon.log` is, so it can grep the file directly. Asking "check Coffer's logs for what just failed" is often the fastest first step. See [Activity and audit](/guides/activity).
+An agent with a shell can read Coffer's own records: `coffer path logs` prints where `daemon.log` is, so it can grep the file directly; search for a failed request's `X-Coffer-Trace` id to find its lines. Asking "check Coffer's logs for what just failed" is often the fastest first step. See [Observability](/architecture/observability).
 :::
 
 ## The daemon
@@ -125,7 +125,7 @@ See [MCP servers](/guides/mcp-servers) and [Connect a client](/guides/connect-a-
 
 **Cause.** The page cannot reach the daemon. For the first seconds the page stays, dimmed, under a **Reconnecting to the daemon…** bar that tries again after 1, 2, 4 and 8 seconds (**Retry now** tries at once); if the daemon still does not answer, the page makes way for **Coffer's daemon isn't running**. A daemon that answers but has no token for the page yet is still starting, which happens briefly while it starts or after it restarted with a new token.
 
-**Fix.** In the desktop app, press **Start daemon**. In a browser, run `coffer daemon start` in a terminal (the screen shows the command to copy); the page checks again every 30 seconds, or at once with **Retry**, and clears itself when the daemon answers. **Open daemon log** in the desktop app, or `coffer log daemon` in a terminal, shows why it stopped. If the screen stays, reload the page: the daemon hands the page its current token on every load.
+**Fix.** In the desktop app, press **Start daemon**. In a browser, run `coffer daemon start` in a terminal (the screen shows the command to copy); the page checks again every 30 seconds, or at once with **Retry**, and clears itself when the daemon answers. **Open daemon log** in the desktop app, or `coffer path logs` in a terminal to find the log file, shows why it stopped. If the screen stays, reload the page: the daemon hands the page its current token on every load.
 
 ### Coffer needs git
 
@@ -225,11 +225,11 @@ Messages are accepted only from the paired owner. In a group, the bot acts only 
 
 | File | Written by |
 | --- | --- |
-| `~/.coffer/logs/daemon.log` (+ `.1`–`.3`) | The daemon and everything acting for it. Readable on **Activity → Daemon log**. |
+| `~/.coffer/logs/daemon.log` (+ `.1`–`.3`) | The daemon and everything acting for it. `coffer path logs` prints its path. |
 | `~/.coffer/logs/shim-<pid>-<time>.log` | Each `coffer-mcp-shim` process an agent launched. Kept seven days. |
 | `~/.coffer/logs/upstream/<server>.log` | Each stdio MCP server's stderr. |
 
-`COFFER_LOG_DIR` moves the directory. To match a failed REST call to its log lines, take the `X-Coffer-Trace` header from the response and search `daemon.log` for it; see [Correlate a failed request](/guides/activity#correlate-a-failed-request-with-the-log-x-coffer-trace).
+`COFFER_LOG_DIR` moves the directory. To match a failed REST call to its log lines, take the `X-Coffer-Trace` header from the response and search `daemon.log` for it.
 
 ## Collect information for a bug report
 
@@ -247,6 +247,5 @@ File the report on [GitHub Issues](https://github.com/wyx-sg/Coffer/issues). For
 ## Related
 
 - [Running the daemon](/guides/daemon)
-- [Activity and audit](/guides/activity)
 - [FAQ](/guides/faq)
 - [Error codes](/reference/error-codes)

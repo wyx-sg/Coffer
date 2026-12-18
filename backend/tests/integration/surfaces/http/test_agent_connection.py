@@ -23,6 +23,7 @@ from coffer.infrastructure.daemon import config as daemon_config
 from coffer.surfaces.http import feature_dependencies
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
+from tests.support.audit_read import audit_get
 from tests.support.features import enable_all_in_config
 
 _TOKEN = "test-token-agent-connection"
@@ -65,7 +66,7 @@ def _claude_json(home: pathlib.Path) -> dict[str, Any]:
 
 
 def _audit_types(c: TestClient, uid: str) -> list[str]:
-    r = c.get("/api/v1/audit", params={"resource_uid": uid, "limit": 200})
+    r = audit_get(c, params={"resource_uid": uid, "limit": 200})
     assert r.status_code == 200, r.text
     return [e["event_type"] for e in r.json()["entries"]]
 
@@ -103,7 +104,7 @@ def test_connect_installs_the_gateway_entry(home: pathlib.Path) -> None:
 
         events = _audit_types(c, uid)
         assert events.count("agent_mcp_installed") == 1
-        entries = c.get("/api/v1/audit", params={"resource_uid": uid, "limit": 200}).json()
+        entries = audit_get(c, params={"resource_uid": uid, "limit": 200}).json()
         actors = {
             e["actor"] for e in entries["entries"] if e["event_type"] == "agent_mcp_installed"
         }

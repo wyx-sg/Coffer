@@ -19,6 +19,7 @@ from httpx import ASGITransport, AsyncClient
 from coffer.infrastructure.vault.instance import vault_writer
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
+from tests.support.audit_read import audit_get_async
 
 _TOKEN = "test-token-internal-engine"
 
@@ -86,7 +87,7 @@ async def test_every_write_is_audited_with_its_actor_and_the_value_after_it(
         await api.put("/internal-engine-config/transcribe-model", json={"model": "hears"})
     ).status_code == 200
 
-    r = await api.get("/audit", params={"event_type": "internal_engine_model_set", "limit": 50})
+    r = await audit_get_async(api, params={"event_type": "internal_engine_model_set", "limit": 50})
     assert r.status_code == 200, r.text
     entries = r.json()["entries"]
     assert len(entries) == 1
@@ -156,7 +157,7 @@ async def test_the_transcribe_model_leaves_the_rest_of_the_row_alone(
     assert r.json()["transcribe_model"] == "hears"
     assert _doc()["written_by_a_newer_build"] == {"kept": True}
     entries = (
-        await api.get("/audit", params={"event_type": "internal_engine_model_set", "limit": 50})
+        await audit_get_async(api, params={"event_type": "internal_engine_model_set", "limit": 50})
     ).json()["entries"]
     assert [e["details"]["transcribe_model"] for e in entries][:1] == ["hears"]
     assert len(entries) == 2

@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from coffer.application.agent.config_file_service import ConfigFileStorePort
+from coffer.application.agent.config_store_port import ConfigFileStorePort
 from coffer.application.agent.shim_handoff import shim_handoff
 from coffer.application.audit_service import AuditService
 from coffer.application.binary_deploy import user_bin_dir

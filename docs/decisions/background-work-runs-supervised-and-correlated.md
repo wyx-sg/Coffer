@@ -11,7 +11,7 @@ The daemon is one Python process on one `asyncio` event loop. Everything
 long-lived in it is a task on that loop: each channel adapter's inbound loop (a
 Telegram long poll, the loop that supervises a SeaTalk websocket), each chat or
 channel turn and its renderer, the reconciler, and the periodic workers
-(retention, the knowledge sweep, memory, sync, price refresh, usage). The 1.0 audit
+(retention, the knowledge sweep, sync, price refresh, usage). The 1.0 audit
 counted about fifty `asyncio.create_task` / `ensure_future` calls starting them,
 each owner keeping — or not keeping — its own reference.
 
@@ -79,9 +79,11 @@ person, so a tracing or metrics backend is a dependency with no second reader.
   audit service on every row, the gateway on every invocation. `asyncio`
   copies the context into each task it creates, so a turn bound around its
   spawn hands its ids to its renderer with no parameter threaded through. Each
-  of the three records filters by `trace_id` over REST and with `--trace` on
-  `coffer log`, and the Activity drawer shows it. Migration 0137 adds the
-  columns; older rows stay NULL rather than receive an invented id.
+  of the three records carries the trace id: the per-server invocation route
+  and `coffer log mcp --server <name> --trace <id>` filter by it, the audit
+  query does too, and the daemon log lines carry it. The global log readers
+  and the Activity drawer are gone. Migration 0137 adds the columns; older
+  rows stay NULL rather than receive an invented id.
 
 It costs one small package and one import at each task site, plus a list to
 keep honest. It wins because each piece answers one of the three incidents
@@ -129,8 +131,8 @@ that only needed running again. The runtime keeps the job it does well
 
 Spans would carry the correlation, and a histogram the loop lag. It is the
 industry answer for a fleet. It loses here because it needs an exporter and a
-backend for a single-user local process whose readers are `coffer log`, the
-Activity page and an agent with `grep`; the one idea worth taking from it — one
+backend for a single-user local process whose readers are `coffer log mcp
+--server`, the daemon log file and an agent with `grep`; the one idea worth taking from it — one
 id carried across every record of a request — is what Option A keeps.
 
 ### Option G — pass correlation ids as parameters
@@ -174,9 +176,9 @@ Rules a future change must respect:
   back by itself without touching the other channels.
 - A blocked loop shows up as a p99 in the hundreds of milliseconds instead of
   as vague slowness.
-- `coffer log audit|mcp|daemon --trace <id>` answers "what else did this
-  request or turn do?" in three commands, and the Activity drawer names the id
-  to ask with.
+- `coffer log mcp --server <name> --trace <id>` and grepping `daemon.log`
+  for the id (from an `X-Coffer-Trace` header or the audit row) answer "what
+  else did this request or turn do?".
 - Every background task site imports the supervisor, and the allow-list is one
   more file to keep level with the code — the gate fails a stale entry so it
   cannot drift silently.

@@ -22,6 +22,7 @@ from coffer.infrastructure.agent.config_file_store import ConfigFileStore
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.proxy_dependencies import get_proxy_facade
+from tests.support.audit_read import audit_get
 
 
 def _assert_proxy_form(settings: dict) -> None:
@@ -567,7 +568,7 @@ def test_switch_is_audited(tmp_path, monkeypatch):
         _register_agent(c, agent_type="claude_code", config_dir=_agent_dir(tmp_path))
         uid = _new(c, _anthropic_body())
         _activate(c, uid)
-        r = c.get("/api/v1/audit", params={"event_type": "provider_switched"})
+        r = audit_get(c, params={"event_type": "provider_switched"})
         assert r.status_code == 200
         assert "provider_switched" in r.text
         # The entry names the connection by the LABEL it carried at the time —
@@ -814,8 +815,8 @@ def test_curated_models_round_trip(tmp_path, monkeypatch):
         # The change rides the resource_updated event a provider update already
         # emits — no event of its own. Asked for by uid, which is what keeps the
         # question "this connection's history" answerable at all.
-        events = c.get(
-            "/api/v1/audit", params={"resource_uid": uid, "event_type": "resource_updated"}
+        events = audit_get(
+            c, params={"resource_uid": uid, "event_type": "resource_updated"}
         ).json()["entries"]
         assert events and events[0]["details"]["after"]["models"] == [
             {"id": "haiku", "modality": "text"}
@@ -928,7 +929,7 @@ def test_rename_keeps_the_uid_secret_and_projection(tmp_path, monkeypatch):
 
         # The trail follows the resource — asking by uid returns the whole
         # history, including the events from before the rename.
-        moved = c.get("/api/v1/audit", params={"resource_uid": uid})
+        moved = audit_get(c, params={"resource_uid": uid})
         assert moved.status_code == 200, moved.text
         entries = moved.json()["entries"]
         types = {e["event_type"] for e in entries}
@@ -1002,9 +1003,7 @@ def test_rename_to_the_same_name_is_a_noop(tmp_path, monkeypatch):
         # ...and nothing was recorded either. A client that PATCHes a whole
         # form back sends the label it already has; a trail littered with
         # renames that renamed nothing is worse than no trail.
-        silent = c.get(
-            "/api/v1/audit", params={"resource_uid": uid, "event_type": "resource_renamed"}
-        )
+        silent = audit_get(c, params={"resource_uid": uid, "event_type": "resource_renamed"})
         assert silent.json()["entries"] == []
 
 
@@ -1124,8 +1123,8 @@ def test_a_connection_is_renamed_to_free_text(tmp_path, monkeypatch):
             assert path.is_file()  # a rename does not move the file
         # Only the case differs on the second step, and it is still accepted.
 
-        entries = c.get(
-            "/api/v1/audit", params={"resource_uid": uid, "event_type": "resource_renamed"}
+        entries = audit_get(
+            c, params={"resource_uid": uid, "event_type": "resource_renamed"}
         ).json()["entries"]
         assert sorted((e["details"]["from"], e["details"]["to"]) for e in entries) == [
             ("Acme (EU) 生产", "acme (eu) 生产"),

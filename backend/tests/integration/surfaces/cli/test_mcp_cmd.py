@@ -61,9 +61,6 @@ from coffer.surfaces.http.mcp.dependencies import (
     get_invocation_repo,
     get_preferences_repo,
 )
-from coffer.surfaces.http.mcp.invocation_routes import (
-    aggregate_router as invocation_aggregate_router,
-)
 from coffer.surfaces.http.mcp.invocation_routes import router as invocation_router
 from coffer.surfaces.http.mcp.page_routes import router as page_router
 from coffer.surfaces.http.mcp.server_test_routes import router as server_test_router
@@ -226,7 +223,6 @@ def _build_mcp_app(tmp_path: Any) -> tuple[FastAPI, Any]:
     fapp.include_router(retention_router)
     fapp.include_router(capability_router)
     fapp.include_router(invocation_router)
-    fapp.include_router(invocation_aggregate_router)
     fapp.include_router(server_test_router)
     fapp.include_router(page_router)
 

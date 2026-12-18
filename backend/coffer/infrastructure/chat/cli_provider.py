@@ -1,6 +1,5 @@
 """``AgentProvider`` for an agent driven through its one-shot command line
-(:mod:`coffer.infrastructure.chat.cli_turn`): OpenCode, Cursor and DeepSeek
-Harness.
+(:mod:`coffer.infrastructure.chat.cli_turn`): OpenCode.
 
 The same contract as the Claude Code and Codex providers: the working directory
 is checked and stored when a conversation starts, and each turn is built on the

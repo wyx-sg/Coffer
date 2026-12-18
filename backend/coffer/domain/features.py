@@ -50,8 +50,8 @@ class ExperimentalFeature:
 
 #: The one experimental feature (spec experimental-features "Declare the
 #: experimental features in one registry"). Everything else — the shell, the
-#: overview, Agents, the MCP gateway and its custom tools, Skills, Secrets,
-#: Activity, Settings, Conversations, Channels, vault sync and Model providers
+#: Agents, the MCP gateway and its custom tools, Skills, Secrets, Settings,
+#: Conversations, Channels, vault sync and Model providers
 #: — is always on and owns no entry.
 #:
 #: ``knowledge`` — the knowledge collections. It is off until the person

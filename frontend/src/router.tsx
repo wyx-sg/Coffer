@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router-dom";
 import { Layout } from "./components/Layout";
-import { SettingsIndexRedirect } from "./components/shell/redirects";
+import { LandingRedirect, SettingsIndexRedirect } from "./components/shell/redirects";
 import { FeatureGate } from "./components/FeatureGate";
 import { PageFallback } from "./components/PageFallback";
 import type { FeatureKey } from "./lib/hooks/useFeatures";
@@ -12,12 +12,11 @@ import { SkillsPage } from "./pages/SkillsPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { ModelProvidersPage } from "./pages/ModelProvidersPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
-import { OverviewPage } from "./pages/OverviewPage";
 
 // Page-level code splitting. The list pages a user lands on stay in the main
 // bundle so the first paint needs one request; every detail page and every
 // surface that pulls in the editor, the highlighter or the markdown pipeline
-// (chat, activity, settings, sync, knowledge) is loaded on first
+// (chat, settings, sync, knowledge) is loaded on first
 // visit. `lazy()` wants a default export and §6 forbids them, so the loader
 // picks the named export out of the module.
 function lazyPage<K extends string>(
@@ -84,7 +83,7 @@ const settingsModal = lazyPage(() => import("./pages/settings/SettingsModal"), "
 // name where a kind's name is fixed — skills and MCP servers — and the immutable
 // uid where a name can be renamed (ADR identity-is-the-uid-inside-the-file).
 const pageRoutes: RouteObject[] = gateRoutes([
-  { index: true, element: <OverviewPage /> },
+  { index: true, element: <LandingRedirect /> },
   { path: "conversations", element: conversationsPage },
   { path: "mcp-servers", element: <ResourcesPage /> },
   { path: "mcp-servers/:name", element: <ResourcesPage /> },
@@ -158,10 +157,6 @@ const pageRoutes: RouteObject[] = gateRoutes([
   { path: "model-providers/:uid", element: <ModelProvidersPage /> },
   { path: "secrets", element: lazyPage(() => import("./pages/SecretsPage"), "SecretsPage") },
   { path: "secrets/:id", element: lazyPage(() => import("./pages/SecretsPage"), "SecretsPage") },
-  {
-    path: "activity",
-    element: lazyPage(() => import("./pages/activity/ActivityPage"), "ActivityPage"),
-  },
   { path: "*", element: <NotFoundPage /> },
 ]);
 

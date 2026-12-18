@@ -22,6 +22,7 @@ from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.secret_composition import get_secret_store
 from coffer.surfaces.http.skill_dependencies import get_skill_source_service
+from tests.support.audit_read import audit_get
 from tests.support.skill_sources import Upstream, make_upstream, skill_md, stage_dirs
 
 TOKEN = "test-token-skill-git"
@@ -242,7 +243,7 @@ def test_merged_moves_the_pin_and_keeps_the_files(c: TestClient, up: Upstream) -
     assert r.json()["source"]["commit"] == new
     assert r.json()["source_status"]["update_available"] is False
     assert "mine" in (_master() / "SKILL.md").read_text()
-    audit = c.get("/api/v1/audit", params={"event_type": "skill_update_merged"}).json()
+    audit = audit_get(c, params={"event_type": "skill_update_merged"}).json()
     [event] = [e for e in audit["entries"] if e["resource_name"] == "review"]
     assert (event["details"]["from_commit"], event["details"]["to_commit"]) == (first, new)
     assert stage_dirs(get_skill_source_service()) == []

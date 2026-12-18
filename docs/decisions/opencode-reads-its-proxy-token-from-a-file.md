@@ -3,7 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-11-22
 **Deciders**: Yuxing Wu
-**Related**: [Cursor, OpenCode and DeepSeek Harness Are Supported Agents](cursor-opencode-and-deepseek-harness-are-supported-agents.md), [API-Key Providers Are Reached Through a Separate Local Model Proxy That Relays Bytes Unchanged](api-key-providers-are-reached-through-a-separate-local-model-proxy.md), [Only a Present Human Sees a Secret or Sends It Somewhere New](only-a-present-human-sees-a-secret-or-sends-it-somewhere-new.md), [Provider Connections Are Projected Into Agent Config](provider-connections-projected-into-agent-config.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), spec provider-switching "Project into OpenCode config without overwriting it", spec provider-switching "Authenticate each agent to the proxy with its own local token"
+**Related**: [OpenCode Is a Supported Agent](opencode-is-a-supported-agent.md), [API-Key Providers Are Reached Through a Separate Local Model Proxy That Relays Bytes Unchanged](api-key-providers-are-reached-through-a-separate-local-model-proxy.md), [Only a Present Human Sees a Secret or Sends It Somewhere New](only-a-present-human-sees-a-secret-or-sends-it-somewhere-new.md), [Provider Connections Are Projected Into Agent Config](provider-connections-projected-into-agent-config.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), spec provider-switching "Project into OpenCode config without overwriting it", spec provider-switching "Authenticate each agent to the proxy with its own local token"
 
 ## Context
 
@@ -45,8 +45,6 @@ the proxy needs no new route.
   with `{env:…}`, or to paste it with `/connect`.
 - **OpenCode's own Poolside example.** It uses `"apiKey":
   "{file:~/.secrets/poolside-key}"`, a key file kept outside the config.
-- **DeepSeek Harness.** Its `apiKeyEnv` is a credential reference that the
-  harness resolves per request, "so no secret enters the configuration file".
 - **Claude Code and Codex in Coffer.** Each runs a command, which OpenCode
   cannot do.
 
@@ -109,21 +107,10 @@ proxy's OpenAI route and reads its key from the token file.
 
 ## Which agents get a model connection
 
-- **OpenCode**: yes, by this decision.
-- **Cursor**: no. `cursor-agent` runs only the models of the user's Cursor
-  account and documents no custom endpoint. The editor's OpenAI base-URL
-  override is kept in Cursor's own app state, not in a config file Coffer
-  could project into.
+- **Claude Code, Codex and OpenCode**: yes. Claude Code and Codex keep their
+  own projections; OpenCode gets its provider block by this decision.
 - **Antigravity**: no. It runs only Google's hosted models (ADR
   antigravity-joins-at-its-config-layer-only).
-- **DeepSeek Harness**: not yet. Its `@deepseek-ai/dsh-llm-pi-ai` adapter
-  takes custom routes (`api: openai-responses`, a `baseURL`, and an
-  `apiKeyEnv` credential reference). Coffer could add such a route in the
-  block it already owns in `cordis.patch.yml`. Two questions are still open.
-  First, how the credential reference resolves to the token without writing
-  into dsh's `.credentials.yaml`, which holds the user's other keys. Second,
-  how dsh selects a route's model as its default. These questions get their
-  own investigation with a CI smoke test, as OpenCode's did.
 
 ## Consequences
 

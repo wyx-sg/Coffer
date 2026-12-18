@@ -142,8 +142,12 @@ are the only mutations.
 
 `scan_locations(agent_type, config_dir)` lives in `domain/agent/scan.py`
 (it depends on `AgentType`, which `domain/skill` must not import — Contract
-5c) and returns the ordered directories to scan: `<config_dir>/skills` for
-both types, plus `~/.agents/skills` for `codex`. The infrastructure layer
+5c) and returns the ordered directories to scan: the agent's delivery skill
+directory first, then `<config_dir>/skills` when the delivery directory is
+elsewhere. Claude Code and Antigravity return `[<config_dir>/skills]`; Codex
+and OpenCode (whose `skill_home_subpath` is `.agents/skills`) return
+`[~/.agents/skills, <config_dir>/skills]`, the second being the older location
+those agents also read for compatibility. The infrastructure layer
 (`infrastructure/skill/workspace_scan.py`) walks them into `ScanEntry` values
 (name, path, `is_dir`, `link_target`), and the pure `classify` in
 `domain/skill/scan.py` turns those into `UnmanagedSkill` results:
@@ -364,29 +368,37 @@ Keys persisted:
 
 The builtin seed writes only `name` and `source`.
 
-Per-agent symlink targets land at:
+Per-agent symlink targets land at the agent's skill directory:
 
 ```
-<config_dir>/skills/<skill-name>  → symlink/junction to  ~/.coffer/vault/skills/<skill-name>
-                                    (coffer-guide: ~/.coffer/derived/skills/coffer-guide)
+<skill dir>/<skill-name>  → symlink/junction to  ~/.coffer/vault/skills/<skill-name>
+                                               (coffer-guide: ~/.coffer/derived/skills/coffer-guide)
 ```
+
+`<skill dir>` is `~/.agents/skills` for Codex and OpenCode, and
+`<config_dir>/skills` for Claude Code and Antigravity.
 
 ### Per-agent delivery targets
 
 Skill delivery has exactly one model: Coffer symlinks (copy fallback) the master
 skill folder into the agent's skills directory. Each agent declares _where_ that
-directory is via the capability manifest (`domain/agent/descriptor.py`) — a
-`skill_subpath` under the agent's config dir. The skill service resolves the
-target dir through a composition-root resolver (Contract 5: the service never
-imports the descriptor).
+directory is via the capability manifest (`domain/agent/descriptor.py`): a
+`skill_subpath` under the agent's config dir, or a shared `skill_home_subpath`
+under the home directory (`~/.agents/skills` for Codex and OpenCode) plus
+`skill_also_reads` for folders the agent reads but Coffer never delivers to
+(OpenCode's `~/.claude/skills`). The skill service resolves the target dir
+through `AgentConfig.resolved_skill_dir()` at the composition root (Contract 5:
+the service never imports the descriptor).
 
-| Agent       | Folder target                | Status    |
-| ----------- | ---------------------------- | --------- |
-| Claude Code | `<config_dir>/skills/<name>` | Delivered |
-| Codex       | `<config_dir>/skills/<name>` | Delivered |
+| Agent       | Folder target                | Also reads / scans                                      | Status    |
+| ----------- | ---------------------------- | ------------------------------------------------------- | --------- |
+| Claude Code | `<config_dir>/skills/<name>` | —                                                       | Delivered |
+| Codex       | `~/.agents/skills/<name>`    | `<config_dir>/skills` (older location, scanned)         | Delivered |
+| Antigravity | `<config_dir>/skills/<name>` | —                                                       | Delivered |
+| OpenCode    | `~/.agents/skills/<name>`    | `~/.claude/skills` (reads, not delivered) and `<config_dir>/skills` (scanned) | Delivered |
 
 The link points at the master folder, so the agent reads the canonical
-`SKILL.md` at `<config_dir>/skills/<name>/SKILL.md`.
+`SKILL.md` at `<skill dir>/<name>/SKILL.md`.
 
 ## Application service contracts (`backend/coffer/application/skill/`)
 
@@ -412,7 +424,7 @@ skill subpackage, same style as `lifecycle_ops.py`):
 | Method                                                                 | Purpose                                                                                                                                                                          |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_unmanaged(agent_uid) -> list[UnmanagedView]`                     | Read-only scan ("List unmanaged skills in an agent's skill locations") over the agent's skill locations (see Unmanaged Skill above).                                                                                              |
-| `adopt_unmanaged(agent_uid, skill_name, location, actor) -> Resource`  | "Adopt an unmanaged skill into the master store": validate → move to `~/.coffer/vault/skills/<name>/` → register → deliver the managed link to `<config_dir>/skills/<name>` → record an enabled binding; audits `skill_adopted`. |
+| `adopt_unmanaged(agent_uid, skill_name, location, actor) -> Resource`  | "Adopt an unmanaged skill into the master store": validate → move to `~/.coffer/vault/skills/<name>/` → register → deliver the managed link to the agent's resolved skill directory (`~/.agents/skills/<name>` for Codex and OpenCode, `<config_dir>/skills/<name>` for Claude Code and Antigravity) → record an enabled binding; audits `skill_adopted`. |
 | `delete_unmanaged(agent_uid, skill_name, location, actor) -> None`     | "Delete an unmanaged skill on explicit request": delete only that folder from disk; audits `skill_unmanaged_deleted`.                                                                                                     |
 | skill-link target (`link_reconcile.py`) and drift view (`drift_view.py`) | "Reconcile deliveries from state on every pass": recompute every enabled agent's wanted set from `skill.enabled AND is_active(skill.scope, agent)`, deliver what is missing, reclaim what is no longer wanted, relink what moved, repair broken links; `verify` / `repair` are read from the reconciler's plan and apply. |
 

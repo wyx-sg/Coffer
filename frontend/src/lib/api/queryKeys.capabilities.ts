@@ -31,9 +31,6 @@ export const mcpStatusesKey = ["mcp", "status"] as const;
 export const mcpStatusKey = (serverUid: string) => [...mcpStatusesKey, serverUid] as const;
 export const mcpInvocationsKey = (serverUid: string, filters: Record<string, unknown>) =>
   ["mcp", "invocations", serverUid, filters] as const;
-/** The gateway-wide invocation log (every server) — the Activity page. */
-export const mcpAllInvocationsKey = (filters: Record<string, unknown>) =>
-  ["mcp", "invocations", "all", filters] as const;
 /** The server page's reads: the last 24 hours, its own log, the tiering split. */
 export const mcpSummaryKey = (serverUid: string) => ["mcp", "summary", serverUid] as const;
 export const mcpLogKey = (serverUid: string) => ["mcp", "log", serverUid] as const;

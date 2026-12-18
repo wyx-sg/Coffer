@@ -1,6 +1,6 @@
 // e2e/visual/specs/routes.visual.spec.ts
 //
-// Visual baseline: each sidebar route, the Settings modal and its tabs, every agent detail tab, one MCP server open and the Knowledge page with a collection, in light and dark, on a fresh
+// Visual baseline: each sidebar route, the Settings modal and its tabs, every agent detail tab (four), one MCP server open and the Knowledge page with a collection, in light and dark, on a fresh
 // daemon, compared against the committed screenshot for this platform.
 // The visual daemon pins the experimental feature on (`COFFER_FEATURES`), so its page is a baseline.
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -26,7 +26,6 @@ interface RouteCase {
 }
 
 const ROUTES: RouteCase[] = [
-  { name: "overview", path: "/", finalPath: /\/$/ },
   { name: "agents", path: "/agents" },
   { name: "model-providers", path: "/model-providers" },
   { name: "conversations", path: "/conversations" },
@@ -36,14 +35,13 @@ const ROUTES: RouteCase[] = [
   { name: "skills", path: "/skills" },
   { name: "knowledge", path: "/knowledge" },
   { name: "secrets", path: "/secrets" },
-  { name: "activity", path: "/activity" },
   {
     name: "usage",
     path: "/model-providers?tab=usage",
     finalPath: /\/model-providers\?tab=usage$/,
   },
   { name: "sync", path: "/sync" },
-  // Settings is a modal over the page underneath (Overview on a fresh load).
+  // Settings is a modal over the page underneath (Agents on a fresh load).
   { name: "settings", path: "/settings", finalPath: /\/settings\/general$/ },
   { name: "settings-data", path: "/settings/data" },
   { name: "settings-daemon", path: "/settings/daemon" },
@@ -205,9 +203,6 @@ const AGENT_TABS = [
   ["overview", ""],
   ["skills", "/skills"],
   ["mcp-servers", "/mcp-servers"],
-  ["plugins", "/plugins"],
-  ["hooks", "/hooks"],
-  ["config", "/config"],
   ["sessions", "/sessions"],
 ] as const;
 
@@ -249,7 +244,7 @@ test.describe("agent detail", () => {
           new RegExp(`/agents/claude_code${suffix}$`),
         );
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        await expect(page.getByRole("tab")).toHaveCount(6);
+        await expect(page.getByRole("tab")).toHaveCount(4);
         await settle(page);
         await expect(page).toHaveScreenshot(`agent-${tab}-${theme}.png`, {
           fullPage: false,

@@ -2,10 +2,10 @@
 //
 // A skill reaches an agent as a link in the folder the agent reads, and some
 // folders are read by several agents (ADR
-// a-shared-skills-directory-holds-one-link-for-every-reader): Codex, Cursor,
-// OpenCode and DeepSeek Harness all read ~/.agents/skills, and Cursor and
-// OpenCode also read Claude Code's ~/.claude/skills. So a scope that names one
-// of them cannot keep the skill from the others. The skill reach panel says so
+// a-shared-skills-directory-holds-one-link-for-every-reader): Codex and
+// OpenCode read ~/.agents/skills, and OpenCode also reads Claude Code's
+// ~/.claude/skills. So a scope that names one of them cannot keep the skill
+// from the others. The skill reach panel says so
 // in one line instead of offering a choice it cannot honour. Everything here
 // comes from each type's `skill_dirs_read` (the folder Coffer delivers to,
 // first, then the ones it also reads), never from an agent's name.

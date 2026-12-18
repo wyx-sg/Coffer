@@ -155,7 +155,7 @@ describe("the Settings modal", () => {
   });
 
   acceptance("web-ui", "closing Settings returns to the page underneath", async () => {
-    renderAt("/activity");
+    renderAt("/agents");
     await openFromRow();
     fireEvent.click(
       within(screen.getByTestId("settings-modal")).getByRole("link", { name: "Data" }),
@@ -163,12 +163,12 @@ describe("the Settings modal", () => {
     await waitFor(() => expect(where.pathname).toBe("/settings/data"));
 
     pressEscape(screen.getByTestId("settings-modal"));
-    await waitFor(() => expect(where.pathname).toBe("/activity"));
+    await waitFor(() => expect(where.pathname).toBe("/agents"));
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
 
     await openFromRow();
     goBack();
-    await waitFor(() => expect(where.pathname).toBe("/activity"));
+    await waitFor(() => expect(where.pathname).toBe("/agents"));
     await waitFor(() => expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument());
   });
 
@@ -183,11 +183,11 @@ describe("the Settings modal", () => {
       await screen.findByTestId("settings-daemon-status", {}, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Overview", hidden: true }),
+      screen.getByRole("heading", { level: 1, name: "Agents", hidden: true }),
     ).toBeInTheDocument();
 
     fireEvent.click(within(modal).getByRole("button", { name: "Close settings" }));
-    await waitFor(() => expect(where.pathname).toBe("/"));
+    await waitFor(() => expect(where.pathname).toBe("/agents"));
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
   });
 

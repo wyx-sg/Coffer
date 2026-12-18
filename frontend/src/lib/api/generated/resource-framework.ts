@@ -51,23 +51,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/audit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Audit */
-        get: operations["list_audit_api_v1_audit_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -380,49 +363,6 @@ export interface components {
             error: string;
             /** Source */
             source: string;
-        };
-        /** AuditEntryOut */
-        AuditEntryOut: {
-            /** Actor */
-            actor: string;
-            /** Conversation Id */
-            conversation_id: string | null;
-            /** Details */
-            details: {
-                [key: string]: unknown;
-            } | null;
-            /** Event Type */
-            event_type: string;
-            /** Id */
-            id: number;
-            /** Resource Kind */
-            resource_kind: string | null;
-            /** Resource Name */
-            resource_name: string | null;
-            /**
-             * Timestamp
-             * Format: date-time
-             */
-            timestamp: string;
-            /** Trace Id */
-            trace_id: string | null;
-            /** Turn Id */
-            turn_id: string | null;
-        };
-        /**
-         * AuditListOut
-         * @description One page of the audit log, newest first.
-         */
-        AuditListOut: {
-            /** Entries */
-            entries: components["schemas"]["AuditEntryOut"][];
-            /** Next Cursor */
-            next_cursor: string | null;
-            /**
-             * Total
-             * @description How many rows match the filters, across every page; the cursor does not change it.
-             */
-            total: number;
         };
         /**
          * ChangeEventOut
@@ -966,64 +906,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_audit_api_v1_audit_get: {
-        parameters: {
-            query?: {
-                kind?: string | null;
-                /** @description One resource's whole trail, including the rows written while it carried a different name. Filtering by name was removed with the identity change: it could not tell a renamed resource from a deleted one whose name was later reused, and rendered two objects' histories as one. */
-                resource_uid?: string | null;
-                event_type?: string | null;
-                event_prefix?: string | null;
-                /** @description ``change`` for changes only, ``use`` for a secret's uses only (its value handed to a server, a tool, a connection or a program, or revealed). */
-                nature?: ("change" | "use") | null;
-                since?: string | null;
-                limit?: number;
-                /** @description The previous page's next_cursor. Bound to the filters it was issued with; any other value is 400 CURSOR_INVALID. */
-                cursor?: string | null;
-                /** @description Only the rows written under this correlation id: one HTTP request's or one chat/channel turn's, the same id its MCP invocations and daemon log lines carry. */
-                trace_id?: string | null;
-                /** @description Free text, matched in any case against the event code, the resource name, the actor and the details of each row, and against the events named by ``q_type``. */
-                q?: string | null;
-                /** @description With ``q``: event types that also match, because the caller found ``q`` in their localized wording (the sentence a reader sees is composed in the client, not stored). */
-                q_type?: string[] | null;
-            };
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuditListOut"];
-                };
             };
             /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
             422: {

@@ -6,8 +6,8 @@
 //   - ListLoadingRows: seven two-line, 52px skeleton rows (title bar, subtitle
 //     bar, a pill) so the list keeps the shape of the rows it is about to show.
 //   - ListLoadError: inside the list pane, under the page header and the
-//     filter, a compact danger block — what failed, that nothing changed, Retry,
-//     Open daemon log (Activity › Daemon log) and the failed request in mono.
+//     filter, a compact danger block — what failed, that nothing changed, Retry
+//     and the failed request in mono.
 //   - ListNoMatch: a filter that hid every row, centred in the list pane with
 //     a Clear filter button; what the filter searches is the help line.
 //   - NothingSelected: the right pane while no row is open, with the page's
@@ -16,15 +16,11 @@
 import { RotateCcw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
 
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requestLine, translateApiError } from "@/lib/api/errors";
-
-/** Where "Open daemon log" leads: Activity's Daemon log tab. */
-const DAEMON_LOG_PATH = "/activity?tab=daemon";
 
 /** The kinds a list page names (keys of `listStates.kinds`). */
 export type ListKind =
@@ -71,7 +67,6 @@ interface LoadErrorProps {
 
 export function ListLoadError({ kind, error, onRetry }: LoadErrorProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const reason = translateApiError(t, error).replace(/[.。]$/, "");
   return (
     <EmptyState
@@ -83,16 +78,6 @@ export function ListLoadError({ kind, error, onRetry }: LoadErrorProps) {
       action={
         <Button size="sm" variant="outline" onClick={onRetry}>
           <RotateCcw aria-hidden /> {t("common.retry")}
-        </Button>
-      }
-      secondaryAction={
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-accent-text"
-          onClick={() => navigate(DAEMON_LOG_PATH)}
-        >
-          {t("listStates.openDaemonLog")}
         </Button>
       }
       detail={requestLine(error) || undefined}

@@ -42,9 +42,7 @@ function join(dir: string, name: string): string {
 const MCP_FILE_IN_CONFIG_DIR: Partial<Record<string, string>> = {
   codex: "config.toml",
   antigravity: "mcp_config.json",
-  cursor: "mcp.json",
   opencode: "opencode.json",
-  deepseek_harness: "cordis.patch.yml",
 };
 
 /** The absolute file each part of an agent's connection is written to. */
@@ -97,22 +95,6 @@ function entryLines(agent: PlanAgent, opts: PlanOptions): { hunk: string; lines:
         `  "type": "local",`,
         `  "command": ["${shim}", "--agent-uid", "${uid}"]`,
         `},`,
-      ],
-    };
-  }
-  if (agent.row.type === "deepseek_harness") {
-    // Coffer's own marked block at the end of the home patch layer.
-    return {
-      hunk: "insert",
-      lines: [
-        "- insert:",
-        "    - id: coffer-mcp",
-        "      name: '@deepseek-ai/dsh-mcp-client'",
-        "      config:",
-        "        serverName: coffer",
-        "        transport: stdio",
-        `        command: '${shim}'`,
-        `        args: ['--agent-uid', '${uid}']`,
       ],
     };
   }

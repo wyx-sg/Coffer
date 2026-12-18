@@ -35,6 +35,7 @@ from coffer.surfaces.http.secret_composition import (
     get_secret_store,
 )
 from tests.fixtures.keyring import install_in_memory_keyring
+from tests.support.audit_read import audit_get
 
 TOKEN = "test-token-secret-boundary"
 
@@ -109,13 +110,13 @@ class BoundaryDaemon:
         return list(r.json()["approvals"])
 
     def audit(self, event_type: str) -> list[dict[str, Any]]:
-        r = self.client.get("/api/v1/audit", params={"event_type": event_type, "limit": 500})
+        r = audit_get(self.client, params={"event_type": event_type, "limit": 500})
         assert r.status_code == 200, r.text
         return list(r.json()["entries"])
 
     def audit_all(self) -> list[dict[str, Any]]:
         """Every audit entry, whatever its type."""
-        r = self.client.get("/api/v1/audit", params={"limit": 500})
+        r = audit_get(self.client, params={"limit": 500})
         assert r.status_code == 200, r.text
         return list(r.json()["entries"])
 

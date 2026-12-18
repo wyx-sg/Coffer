@@ -82,8 +82,8 @@ Forces on the choice:
   migration step runs exactly when new code first meets old data, with a copy
   to fall back on. One lineage means one ordering of every schema change and
   one version number to compare. Indexed queries and `DELETE … WHERE
-  timestamp < …` serve the Activity pages and the retention worker without a
-  query engine of our own.
+  timestamp < …` serve per-resource history, the per-server invocation view
+  and the retention worker without a query engine of our own.
 - **Cons.** One writer process is a hard constraint on every surface (nothing
   may open the file directly). JSON-in-TEXT moves shape enforcement out of the
   database. SQLite's limited `ALTER TABLE` makes some changes a table rebuild.
@@ -163,8 +163,8 @@ logs and the conversations.
 - **Cons.** No indexed queries over the audit and invocation logs, no
   transactions between a conversation and its messages, and every concurrent
   writer inside the daemon would need its own locking. The retention worker,
-  the activity pages and the gateway's tiering queries would each reimplement a
-  query engine.
+  the per-server call views and the gateway's tiering queries would each
+  reimplement a query engine.
 - **Why it loses.** History is relational, large and queried by time and kind.
   Files are kept for what is genuinely document-shaped: configuration,
   knowledge, skills and memory.

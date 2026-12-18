@@ -89,9 +89,11 @@ the email need not exist):
 | Claude (Anthropic) | `Co-Authored-By: Claude <model> <noreply@anthropic.com>` |
 | Codex (OpenAI) | `Co-Authored-By: Codex <model> <noreply@openai.com>` |
 
-The table mirrors the agents Coffer supports — `claude_code` and `codex`
-(`backend/coffer/domain/agent/types.py`). If Coffer ever supports another, add
-its row here with the agent's documented address, otherwise the vendor's.
+The table lists the agents that author commits here — `claude_code` and `codex`,
+two of the four agent types Coffer supports (`backend/coffer/domain/agent/types.py`;
+Coffer also supports `antigravity` and `opencode`). Add a row here only when
+another agent begins authoring commits, with the agent's documented address,
+otherwise the vendor's.
 
 If multiple AIs collaborated on a single commit, list each `Co-Authored-By:` line.
 

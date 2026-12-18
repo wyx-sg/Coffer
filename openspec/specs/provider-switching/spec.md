@@ -1740,7 +1740,7 @@ OpenAI address when there is one, else the Anthropic address.
 A connection MUST serve exactly the agents whose wire it has an address for (ADR
 provider-reach-is-what-its-addresses-serve): Claude Code needs an Anthropic address (an `anthropic`
 connection's base URL, or an `openai` connection's `anthropic_base_url`), Codex and OpenCode an
-OpenAI one. An agent type without a provider projection (Antigravity, Cursor, DeepSeek Harness) is
+OpenAI one. An agent type without a provider projection (Antigravity) is
 served by no connection. A
 local runtime serves the wires detection found; an `unknown` connection serves both, since the probe
 could not tell and the switch test decides; a stored `ollama` connection serves none. Every read

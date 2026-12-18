@@ -148,7 +148,8 @@ before**.
    standalone secret or a replacement of one in use (rule 1: writing stays
    open). Rejecting needs no grant. A command whose change leaves a binding
    waiting prints "waiting for approval in the Coffer app" and exits `9`.
-   Pending bindings are attention items on the Overview.
+   Pending bindings are attention items, shown in banners, the menu bar and
+   `coffer attention`.
 3. **Turning these protections off takes the human.** Any setting that would
    weaken rule 1 or rule 2 (`secrets.require_approval`) switches off only
    through an approval applied in the desktop app, signed the same way. No

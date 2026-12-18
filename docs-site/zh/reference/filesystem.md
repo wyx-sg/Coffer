@@ -68,7 +68,7 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 
 | `skills/<name>/` | 托管技能的主副本：`SKILL.md`、其他文件，以及 `.coffer.meta.json`（Coffer 的元数据）。智能体拿到的是指向这个目录的符号链接。 | 你、守护进程 | 是 | **不能。** 删掉目录会让投递给智能体的链接失效。 |
 | `secret/<ref>.enc` | 一个密钥的 Fernet 密文，权限 `0600`。从不包含主密钥本身。除非同步远端允许携带密钥，否则不进仓库。 | 守护进程 | 仅在 `--with-secret` 时 | **不能。** 密钥就没了。 |
-| `machines/<machine id>.json` | 每台参与同步的机器一个描述文件：名称、操作系统、主机名、Coffer 版本、上一轮同步、上次收敛的提交、密钥指纹、智能体及其插件。 | 同步（每台机器只写自己的） | 是 | 在**同步**页面的机器列表里用**退役**移除另一台机器。 |
+| `machines/<machine id>.json` | 每台参与同步的机器一个描述文件：名称、操作系统、主机名、Coffer 版本、上一轮同步、上次收敛的提交、密钥指纹和智能体（`type` 和 `name`）。 | 同步（每台机器只写自己的） | 是 | 在**同步**页面的机器列表里用**退役**移除另一台机器。 |
 | `.git/` | 上面所有文件的历史。每轮同步前的快照是 `refs/tags/coffer/pre-apply/` 下的标签。`.git/info/exclude` 列出仓库忽略的内容。 | 守护进程 | 同步的就是这些提交 | **不能。** 所有版本和回滚能力都会丢失。 |
 
 ### 本机 {#local}
@@ -164,7 +164,7 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 
 | 路径 | 用途 | 所有者 | 是否同步 | 能否安全删除 |
 | --- | --- | --- | --- | --- |
-| `logs/daemon.log`、`daemon.log.1`…`.3` | 守护进程日志，每行一个 JSON 对象，达到 10 MB 时轮转，保留三份备份。桌面应用和登录服务也把自己的记录写进同一个文件。显示在**活动**页面，可用 `coffer log daemon` 读取、用 `coffer path logs` 定位。 | 守护进程、桌面应用 | 否 | 轮转出来的文件可以删。守护进程运行时别动当前文件。 |
+| `logs/daemon.log`、`daemon.log.1`…`.3` | 守护进程日志，每行一个 JSON 对象，达到 10 MB 时轮转，保留三份备份。桌面应用和登录服务也把自己的记录写进同一个文件。用 `coffer path logs` 定位后直接读取。 | 守护进程、桌面应用 | 否 | 轮转出来的文件可以删。守护进程运行时别动当前文件。 |
 | `logs/proxy.log` | 模型代理的标准错误输出：只有元数据，从不包含请求体、提示词或密钥。 | 守护进程（监管者）、模型代理 | 否 | 可以。 |
 | `logs/shim-<pid>-<epoch>.log` | 每个 MCP shim 进程一个文件，只在 shim 有东西要记录时才创建。7 天后清理。 | shim | 否 | 可以。 |
 | `logs/upstream/<server>.log`、`.log.1` | 每个 stdio 上游 MCP 服务器的标准错误输出。达到 2 MB 时挪到一边；`.1` 副本 7 天后清理，服务器删除后两个文件都会清理。 | 守护进程 | 否 | 可以。 |
@@ -189,9 +189,9 @@ description: Coffer 在 ~/.coffer 下保存的每个文件和目录，以及它�
 
 ## 智能体配置目录里的内容 {#inside-an-agent-s-config-directory}
 
-Coffer 只会为你要求的事写入已注册智能体自己的配置目录：把它连接到 Coffer、投递技能、切换模型提供商、安装或移除 MCP 条目，或切换插件。每次写入都是原子的，如果文件在 Coffer 读取之后变了就会被拒绝，文件的上一版会先复制到 `~/.coffer/config-backups`，从不放在文件旁边（见[配置备份](#config-backups)）。
+Coffer 只会为你要求的事写入已注册智能体自己的配置目录：把它连接到 Coffer、投递技能、切换模型提供商，或安装、移除、纳入托管 MCP 条目。每次写入都是原子的，如果文件在 Coffer 读取之后变了就会被拒绝，文件的上一版会先复制到 `~/.coffer/config-backups`，从不放在文件旁边（见[配置备份](#config-backups)）。
 
-配置目录默认是 Claude Code 的 `~/.claude` 和 Codex 的 `~/.codex`。如果智能体注册在别的目录，Coffer 为它启动的每个进程都会设置 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`。
+配置目录默认是 Claude Code 的 `~/.claude`、Codex 的 `~/.codex`、Antigravity 的 `~/.gemini/config` 和 OpenCode 的 `~/.config/opencode`。如果智能体注册在别的目录，Coffer 为它启动的每个进程都会设置 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 或 `OPENCODE_CONFIG_DIR`。
 
 ### Claude Code {#claude-code}
 
@@ -205,10 +205,29 @@ Coffer 只会为你要求的事写入已注册智能体自己的配置目录：�
 
 | 文件 | Coffer 写入什么 | 何时写入 |
 | --- | --- | --- |
-| `config.toml` | `[mcp_servers.coffer]`，`command` 设为 shim，`args = ["--agent-uid", "<uid>"]`。 | 把智能体连接到 Coffer 时。 |
+| `config.toml` | `[mcp_servers.coffer]`，`command` 设为 shim，`args = ["--agent-uid", "<uid>"]`，`env_vars = ["COFFER_TURN_TOKEN"]`，`tool_timeout_sec = 86400`。 | 把智能体连接到 Coffer 时。 |
 | `config.toml` | `model_provider = "coffer"`；一个 `[model_providers.coffer]` 表，其中 `base_url` 设为模型代理的 `http://127.0.0.1:<proxy port>/openai/v1`，`supports_websockets = false`，`requires_openai_auth = false`，以及一条 `auth` 命令（以绝对路径调用 `coffer`，`args = ["proxy", "token", "--agent-uid", "<agent uid>"]`）；还有指向下面模型目录的 `model_catalog_json`。从不写入提供商的 API 密钥。 | 把智能体切换到某个模型提供商时。 |
 | `coffer-model-catalog.json` | 提供商精选的模型列表，让 Codex 自己的模型选择器能显示它。关闭提供商时删除。 | 把智能体切换到某个模型提供商时。 |
-| `skills/<name>` | 指向 `~/.coffer/vault/skills/<name>` 的符号链接。 | 向智能体投递技能时。 |
+| `~/.agents/skills/<name>` | 指向 `~/.coffer/vault/skills/<name>` 的符号链接。它旧的 `<config_dir>/skills` 文件夹也会被扫描，找智能体已有的技能。 | 向智能体投递技能时。 |
+
+### Antigravity {#antigravity}
+
+| 文件 | Coffer 写入什么 | 何时写入 |
+| --- | --- | --- |
+| `mcp_config.json` | `mcpServers.coffer`：shim 命令和 `--agent-uid` 参数，带 `"timeoutSeconds": 86400`。 | 把智能体连接到 Coffer 时。 |
+| `skills/<name>` | 指向 `~/.coffer/vault/skills/<name>` 的符号链接（不支持符号链接时为副本）。 | 向智能体投递技能时。 |
+
+Antigravity 没有提供商投射，也没有对话轮次；Coffer 从不读取它自己的数据文件夹（`~/.gemini/antigravity*`）。
+
+### OpenCode {#opencode}
+
+| 文件 | Coffer 写入什么 | 何时写入 |
+| --- | --- | --- |
+| `opencode.json`（或 `opencode.jsonc`） | `mcp.coffer`：一个 `local` 条目，`command` 数组是 shim 和 `--agent-uid`。 | 把智能体连接到 Coffer 时。 |
+| `opencode.json` | `provider.coffer`，带代理地址、模型列表和从 `~/.coffer/local/proxy-tokens/opencode` 读取的 API key，以及顶层 `model`（`coffer/<模型>`）。从不写入提供商的 API 密钥。 | 把智能体切换到某个模型提供商时。 |
+| `~/.agents/skills/<name>` | 指向 `~/.coffer/vault/skills/<name>` 的符号链接。 | 向智能体投递技能时。 |
+
+OpenCode 和 Codex 共用 `~/.agents/skills`，也会读 `~/.claude/skills`；Coffer 只投递到共享文件夹。
 
 Coffer 通过 `coffer` 服务器键，以及运行 `coffer` CLI（裸名或任意路径）加 `proxy token` 的 `apiKeyHelper` 来识别自己的条目，并且只删除这些。其他条目——你自己的 MCP 服务器、你的 Hook、你的 `env`——保持原样。Coffer 从不读写智能体自己的记忆。
 

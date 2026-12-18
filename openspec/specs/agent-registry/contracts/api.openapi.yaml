@@ -86,9 +86,7 @@ paths:
       - agent-providers
   /api/v1/agent-sessions:
     get:
-      description: |-
-        Every managed agent's sessions, newest activity first (agent key and
-        session id break ties), paged by one opaque cursor.
+      description: Every channel conversation, newest activity first, paged by one opaque cursor.
       operationId: list_all_agent_sessions_api_v1_agent_sessions_get
       parameters:
       - in: query
@@ -110,7 +108,7 @@ paths:
           - type: 'null'
           description: The previous page's next_cursor. Bound to the filters it was issued for; any other value is 400 CURSOR_INVALID.
           title: Cursor
-      - description: Title or working directory contains this text (each agent's own search).
+      - description: Title or working directory contains this text.
         in: query
         name: q
         required: false
@@ -119,9 +117,9 @@ paths:
           - maxLength: 200
             type: string
           - type: 'null'
-          description: Title or working directory contains this text (each agent's own search).
+          description: Title or working directory contains this text.
           title: Q
-      - description: Comma-separated `local` (sessions no channel conversation points at) and channel uids. Absent is everything.
+      - description: Comma-separated channel uids. Absent is every channel conversation; local sessions are not listed.
         in: query
         name: source
         required: false
@@ -130,7 +128,7 @@ paths:
           - maxLength: 2000
             type: string
           - type: 'null'
-          description: Comma-separated `local` (sessions no channel conversation points at) and channel uids. Absent is everything.
+          description: Comma-separated channel uids. Absent is every channel conversation; local sessions are not listed.
           title: Source
       - description: Comma-separated agent keys (e.g. `claude_code,codex`). Absent is every agent.
         in: query
@@ -697,147 +695,6 @@ paths:
       summary: Connect
       tags:
       - agents
-  /api/v1/agents/{uid}/config-files:
-    get:
-      operationId: list_config_files_api_v1_agents__uid__config_files_get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConfigFileListOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: List Config Files
-      tags:
-      - agents
-  /api/v1/agents/{uid}/config-files/{key}/content:
-    get:
-      description: One allowlisted config file, as written, for a read-only preview.
-      operationId: read_config_file_preview_api_v1_agents__uid__config_files__key__content_get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: key
-        required: true
-        schema:
-          title: Key
-          type: string
-      - description: 'Under a directory entry: a file''s relpath as the listing returns it.'
-        in: query
-        name: child
-        required: false
-        schema:
-          anyOf:
-          - minLength: 1
-            type: string
-          - type: 'null'
-          description: 'Under a directory entry: a file''s relpath as the listing returns it.'
-          title: Child
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConfigFileContentOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Read Config File Preview
-      tags:
-      - agents
-  /api/v1/agents/{uid}/hooks:
-    get:
-      description: |-
-        Every hook the agent's own files and enabled plugins declare. Writes
-        nothing.
-      operationId: list_agent_hooks_api_v1_agents__uid__hooks_get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentHooksOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: List Agent Hooks
-      tags:
-      - agents
   /api/v1/agents/{uid}/mcp-entries:
     get:
       operationId: list_mcp_entries_api_v1_agents__uid__mcp_entries_get
@@ -1049,521 +906,9 @@ paths:
       summary: Adopt Mcp Entry
       tags:
       - agents
-  /api/v1/agents/{uid}/plugins:
-    get:
-      operationId: list_plugins_api_v1_agents__uid__plugins_get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PluginsOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: List Plugins
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}:
-    delete:
-      operationId: delete_plugin_api_v1_agents__uid__plugins__plugin_id__delete
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      - in: header
-        name: x-coffer-actor
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Actor
-      responses:
-        '204':
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Delete Plugin
-      tags:
-      - agents
-    get:
-      operationId: get_plugin_api_v1_agents__uid__plugins__plugin_id__get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PluginDetailOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Get Plugin
-      tags:
-      - agents
-    patch:
-      operationId: patch_plugin_api_v1_agents__uid__plugins__plugin_id__patch
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      - in: header
-        name: x-coffer-actor
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Actor
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PluginPatch'
-        required: true
-      responses:
-        '204':
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Patch Plugin
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}/agents/{name}:
-    get:
-      operationId: get_plugin_subagent_api_v1_agents__uid__plugins__plugin_id__agents__name__get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: path
-        name: name
-        required: true
-        schema:
-          title: Name
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PluginDocumentOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Get Plugin Subagent
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}/commands/{name}:
-    get:
-      operationId: get_plugin_command_api_v1_agents__uid__plugins__plugin_id__commands__name__get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: path
-        name: name
-        required: true
-        schema:
-          title: Name
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PluginDocumentOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Get Plugin Command
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}/mcp-servers/{name}:
-    get:
-      operationId: get_plugin_mcp_server_api_v1_agents__uid__plugins__plugin_id__mcp_servers__name__get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: path
-        name: name
-        required: true
-        schema:
-          title: Name
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PluginMcpServerOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Get Plugin Mcp Server
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}/skills/{skill}:
-    get:
-      operationId: get_plugin_skill_api_v1_agents__uid__plugins__plugin_id__skills__skill__get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: path
-        name: skill
-        required: true
-        schema:
-          title: Skill
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PluginSkillOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Get Plugin Skill
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}/skills/{skill}/files:
-    get:
-      operationId: list_plugin_skill_files_api_v1_agents__uid__plugins__plugin_id__skills__skill__files_get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: path
-        name: skill
-        required: true
-        schema:
-          title: Skill
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SkillFileTreeOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: List Plugin Skill Files
-      tags:
-      - agents
-  /api/v1/agents/{uid}/plugins/{plugin_id}/skills/{skill}/files/content:
-    get:
-      description: |-
-        One file of a plugin's skill. A path resolving outside the skill's folder
-        (``..``, absolute, escaping symlink) is refused with 400 before anything is read.
-      operationId: read_plugin_skill_file_api_v1_agents__uid__plugins__plugin_id__skills__skill__files_content_get
-      parameters:
-      - in: path
-        name: uid
-        required: true
-        schema:
-          title: Uid
-          type: string
-      - in: path
-        name: plugin_id
-        required: true
-        schema:
-          title: Plugin Id
-          type: string
-      - in: path
-        name: skill
-        required: true
-        schema:
-          title: Skill
-          type: string
-      - in: query
-        name: path
-        required: true
-        schema:
-          minLength: 1
-          title: Path
-          type: string
-      - in: header
-        name: x-coffer-token
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Coffer-Token
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SkillFileContentOut'
-          description: Successful Response
-        '422':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back.
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          description: Any other error, as Coffer's error envelope.
-      summary: Read Plugin Skill File
-      tags:
-      - agents
   /api/v1/agents/{uid}/sessions:
     get:
-      description: The agent's sessions, most recent activity first.
+      description: The agent's channel conversations, most recent activity first.
       operationId: list_agent_sessions_api_v1_agents__uid__sessions_get
       parameters:
       - in: path
@@ -1572,7 +917,7 @@ paths:
         schema:
           title: Uid
           type: string
-      - description: 'Case-insensitive search (Codex: title only).'
+      - description: Case-insensitive search over title and directory.
         in: query
         name: q
         required: false
@@ -1580,7 +925,7 @@ paths:
           anyOf:
           - type: string
           - type: 'null'
-          description: 'Case-insensitive search (Codex: title only).'
+          description: Case-insensitive search over title and directory.
           title: Q
       - in: query
         name: limit
@@ -1773,23 +1118,6 @@ components:
       - type
       title: AgentCreate
       type: object
-    AgentHooksOut:
-      properties:
-        items:
-          items:
-            $ref: '#/components/schemas/NativeHookOut'
-          title: Items
-          type: array
-        parse_errors:
-          items:
-            $ref: '#/components/schemas/ParseErrorOut'
-          title: Parse Errors
-          type: array
-      required:
-      - items
-      - parse_errors
-      title: AgentHooksOut
-      type: object
     AgentListOut:
       properties:
         items:
@@ -1968,7 +1296,7 @@ components:
       title: AgentSessionListResponse
       type: object
     AgentSessionOut:
-      description: One of the agent's sessions as the list shows it.
+      description: One of the agent's channel conversations as the list shows it.
       properties:
         channel_binding:
           anyOf:
@@ -2001,8 +1329,10 @@ components:
           title: Running
           type: boolean
         session_id:
+          anyOf:
+          - type: string
+          - type: 'null'
           title: Session Id
-          type: string
         title:
           title: Title
           type: string
@@ -2030,7 +1360,7 @@ components:
       title: AgentSessionRename
       type: object
     AgentSessionRowOut:
-      description: 'A row of the cross-agent list: the agent''s session row plus whose it is.'
+      description: 'A row of the cross-agent list: the agent''s row plus whose it is.'
       properties:
         agent_key:
           title: Agent Key
@@ -2091,9 +1421,7 @@ components:
       - claude_code
       - codex
       - antigravity
-      - cursor
       - opencode
-      - deepseek_harness
       title: AgentType
       type: string
     AgentTypeOut:
@@ -2194,7 +1522,7 @@ components:
       title: AgentTypesOut
       type: object
     AllAgentSessionsResponse:
-      description: 'Response for GET /api/v1/agent-sessions (no ``total``: an agent may not count).'
+      description: Response for GET /api/v1/agent-sessions.
       properties:
         next_cursor:
           anyOf:
@@ -2206,15 +1534,9 @@ components:
             $ref: '#/components/schemas/AgentSessionRowOut'
           title: Sessions
           type: array
-        unavailable:
-          items:
-            $ref: '#/components/schemas/UnavailableAgentOut'
-          title: Unavailable
-          type: array
       required:
       - sessions
       - next_cursor
-      - unavailable
       title: AllAgentSessionsResponse
       type: object
     CofferConnectionOut:
@@ -2254,118 +1576,6 @@ components:
       - installed
       - detail
       title: CofferConnectionPartOut
-      type: object
-    ConfigFileContentOut:
-      description: 'One config file''s read-only preview. No fingerprint: there is no write.'
-      properties:
-        abs_path:
-          title: Abs Path
-          type: string
-        binary:
-          title: Binary
-          type: boolean
-        content:
-          title: Content
-          type: string
-        format:
-          $ref: '#/components/schemas/ConfigFileFormat'
-        key:
-          title: Key
-          type: string
-        size:
-          title: Size
-          type: integer
-        truncated:
-          title: Truncated
-          type: boolean
-      required:
-      - key
-      - abs_path
-      - format
-      - content
-      - size
-      - truncated
-      - binary
-      title: ConfigFileContentOut
-      type: object
-    ConfigFileFormat:
-      description: Format of an allowlisted config file.
-      enum:
-      - json
-      - toml
-      - yaml
-      - markdown
-      title: ConfigFileFormat
-      type: string
-    ConfigFileInfoOut:
-      properties:
-        display_name:
-          title: Display Name
-          type: string
-        exists:
-          title: Exists
-          type: boolean
-        files:
-          anyOf:
-          - items:
-              $ref: '#/components/schemas/DirChildOut'
-            type: array
-          - type: 'null'
-          title: Files
-        folder_path:
-          title: Folder Path
-          type: string
-        format:
-          $ref: '#/components/schemas/ConfigFileFormat'
-        key:
-          title: Key
-          type: string
-        kind:
-          $ref: '#/components/schemas/ConfigFileKind'
-        modified_at:
-          anyOf:
-          - format: date-time
-            type: string
-          - type: 'null'
-          title: Modified At
-        path:
-          title: Path
-          type: string
-        size:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Size
-      required:
-      - key
-      - display_name
-      - path
-      - folder_path
-      - format
-      - kind
-      - exists
-      - size
-      - modified_at
-      - files
-      title: ConfigFileInfoOut
-      type: object
-    ConfigFileKind:
-      description: Whether an allowlist entry is a single file or a directory of files.
-      enum:
-      - file
-      - directory
-      title: ConfigFileKind
-      type: string
-    ConfigFileListOut:
-      properties:
-        items:
-          items:
-            $ref: '#/components/schemas/ConfigFileInfoOut'
-          title: Items
-          type: array
-      required:
-      - items
-      title: ConfigFileListOut
       type: object
     DetectionState:
       enum:
@@ -2442,28 +1652,6 @@ components:
       - text
       title: DiffLineOut
       type: object
-    DirChildOut:
-      properties:
-        modified_at:
-          format: date-time
-          title: Modified At
-          type: string
-        path:
-          title: Path
-          type: string
-        relpath:
-          title: Relpath
-          type: string
-        size:
-          title: Size
-          type: integer
-      required:
-      - relpath
-      - path
-      - size
-      - modified_at
-      title: DirChildOut
-      type: object
     ErrorDetail:
       properties:
         code:
@@ -2505,38 +1693,6 @@ components:
       required:
       - prompt
       title: HandoffOut
-      type: object
-    HookSource:
-      description: |-
-        Where a hook was found. ``user`` is a file in the agent's config
-        directory; ``plugin`` is an installed, enabled plugin's hook file. A
-        project's own settings are not read: Coffer does not know which
-        repositories the agent is used in.
-      enum:
-      - user
-      - plugin
-      title: HookSource
-      type: string
-    MarketplaceOut:
-      properties:
-        name:
-          title: Name
-          type: string
-        source:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Source
-        source_type:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Source Type
-      required:
-      - name
-      - source_type
-      - source
-      title: MarketplaceOut
       type: object
     McpEntriesOut:
       properties:
@@ -2646,6 +1802,11 @@ components:
         source:
           title: Source
           type: string
+        source_path:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Path
         transport:
           enum:
           - stdio
@@ -2660,6 +1821,7 @@ components:
       required:
       - name
       - source
+      - source_path
       - transport
       - command
       - args
@@ -2746,6 +1908,11 @@ components:
         source:
           title: Source
           type: string
+        source_path:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Path
         transport:
           enum:
           - stdio
@@ -2760,6 +1927,7 @@ components:
       required:
       - name
       - source
+      - source_path
       - transport
       - command
       - args
@@ -3161,56 +2329,6 @@ components:
       - entries
       title: McpImportServerOut
       type: object
-    NativeHookOut:
-      properties:
-        command:
-          title: Command
-          type: string
-        event:
-          title: Event
-          type: string
-        group_index:
-          title: Group Index
-          type: integer
-        hook_index:
-          title: Hook Index
-          type: integer
-        matcher:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Matcher
-        path:
-          title: Path
-          type: string
-        plugin:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Plugin
-        source:
-          $ref: '#/components/schemas/HookSource'
-        timeout:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Timeout
-        type:
-          title: Type
-          type: string
-      required:
-      - event
-      - matcher
-      - command
-      - type
-      - timeout
-      - group_index
-      - hook_index
-      - source
-      - path
-      - plugin
-      title: NativeHookOut
-      type: object
     ParseErrorOut:
       properties:
         error:
@@ -3227,253 +2345,6 @@ components:
       - path
       - error
       title: ParseErrorOut
-      type: object
-    PluginComponentOut:
-      properties:
-        description:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Description
-        name:
-          title: Name
-          type: string
-      required:
-      - name
-      - description
-      title: PluginComponentOut
-      type: object
-    PluginDetailOut:
-      description: |-
-        One plugin's detail page (spec agent-registry "Read one installed plugin's
-        detail read-only"): the listing row, where it came from, and what it adds.
-      properties:
-        agents:
-          items:
-            $ref: '#/components/schemas/PluginComponentOut'
-          title: Agents
-          type: array
-        can_uninstall:
-          title: Can Uninstall
-          type: boolean
-        commands:
-          items:
-            $ref: '#/components/schemas/PluginComponentOut'
-          title: Commands
-          type: array
-        hooks:
-          items:
-            type: string
-          title: Hooks
-          type: array
-        install_path:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Install Path
-        marketplace_source:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Marketplace Source
-        marketplace_source_type:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Marketplace Source Type
-        mcp_servers:
-          items:
-            type: string
-          title: Mcp Servers
-          type: array
-        plugin:
-          $ref: '#/components/schemas/PluginOut'
-        skills:
-          items:
-            $ref: '#/components/schemas/PluginComponentOut'
-          title: Skills
-          type: array
-      required:
-      - plugin
-      - marketplace_source_type
-      - marketplace_source
-      - install_path
-      - can_uninstall
-      - skills
-      - commands
-      - agents
-      - hooks
-      - mcp_servers
-      title: PluginDetailOut
-      type: object
-    PluginDocumentOut:
-      description: 'A plugin''s command or subagent: its markdown file, whole.'
-      properties:
-        content:
-          title: Content
-          type: string
-        description:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Description
-        name:
-          title: Name
-          type: string
-        path:
-          title: Path
-          type: string
-        truncated:
-          title: Truncated
-          type: boolean
-      required:
-      - name
-      - description
-      - path
-      - content
-      - truncated
-      title: PluginDocumentOut
-      type: object
-    PluginMcpServerOut:
-      properties:
-        config:
-          additionalProperties: true
-          title: Config
-          type: object
-        name:
-          title: Name
-          type: string
-        path:
-          title: Path
-          type: string
-      required:
-      - name
-      - path
-      - config
-      title: PluginMcpServerOut
-      type: object
-    PluginOut:
-      properties:
-        author:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Author
-        cache_present:
-          title: Cache Present
-          type: boolean
-        commands:
-          items:
-            type: string
-          title: Commands
-          type: array
-        description:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Description
-        enabled:
-          title: Enabled
-          type: boolean
-        homepage:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Homepage
-        id:
-          title: Id
-          type: string
-        marketplace:
-          title: Marketplace
-          type: string
-        mcp_servers:
-          items:
-            type: string
-          title: Mcp Servers
-          type: array
-        name:
-          title: Name
-          type: string
-        skills:
-          items:
-            type: string
-          title: Skills
-          type: array
-        version:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Version
-      required:
-      - id
-      - name
-      - marketplace
-      - enabled
-      - cache_present
-      - version
-      - description
-      - author
-      - homepage
-      - skills
-      - commands
-      - mcp_servers
-      title: PluginOut
-      type: object
-    PluginPatch:
-      properties:
-        enabled:
-          title: Enabled
-          type: boolean
-      required:
-      - enabled
-      title: PluginPatch
-      type: object
-    PluginSkillOut:
-      properties:
-        description:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Description
-        name:
-          title: Name
-          type: string
-        path:
-          title: Path
-          type: string
-      required:
-      - name
-      - description
-      - path
-      title: PluginSkillOut
-      type: object
-    PluginsOut:
-      properties:
-        can_uninstall:
-          default: false
-          title: Can Uninstall
-          type: boolean
-        items:
-          items:
-            $ref: '#/components/schemas/PluginOut'
-          title: Items
-          type: array
-        marketplaces:
-          items:
-            $ref: '#/components/schemas/MarketplaceOut'
-          title: Marketplaces
-          type: array
-        parse_errors:
-          items:
-            $ref: '#/components/schemas/ParseErrorOut'
-          title: Parse Errors
-          type: array
-      required:
-      - items
-      - marketplaces
-      - parse_errors
-      - can_uninstall
-      title: PluginsOut
       type: object
     ReconcileItemOut:
       description: One difference between what Coffer wants and what is there.
@@ -3653,104 +2524,4 @@ components:
       - parallel_mark
       - chat_name
       title: SessionPlaceOut
-      type: object
-    SkillFileContentOut:
-      properties:
-        abs_path:
-          title: Abs Path
-          type: string
-        binary:
-          title: Binary
-          type: boolean
-        content:
-          title: Content
-          type: string
-        folder_abs_path:
-          title: Folder Abs Path
-          type: string
-        path:
-          title: Path
-          type: string
-        size:
-          title: Size
-          type: integer
-        truncated:
-          title: Truncated
-          type: boolean
-      required:
-      - path
-      - abs_path
-      - folder_abs_path
-      - content
-      - truncated
-      - binary
-      - size
-      title: SkillFileContentOut
-      type: object
-    SkillFileNodeOut:
-      properties:
-        abs_path:
-          title: Abs Path
-          type: string
-        children:
-          items:
-            $ref: '#/components/schemas/SkillFileNodeOut'
-          title: Children
-          type: array
-        folder_abs_path:
-          title: Folder Abs Path
-          type: string
-        name:
-          title: Name
-          type: string
-        path:
-          title: Path
-          type: string
-        size:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Size
-        truncated:
-          default: false
-          title: Truncated
-          type: boolean
-        type:
-          enum:
-          - file
-          - dir
-          title: Type
-          type: string
-      required:
-      - name
-      - path
-      - abs_path
-      - folder_abs_path
-      - type
-      - size
-      - truncated
-      - children
-      title: SkillFileNodeOut
-      type: object
-    SkillFileTreeOut:
-      properties:
-        root:
-          $ref: '#/components/schemas/SkillFileNodeOut'
-      required:
-      - root
-      title: SkillFileTreeOut
-      type: object
-    UnavailableAgentOut:
-      description: An agent whose sessions could not be read.
-      properties:
-        agent:
-          title: Agent
-          type: string
-        reason:
-          title: Reason
-          type: string
-      required:
-      - agent
-      - reason
-      title: UnavailableAgentOut
       type: object

@@ -78,16 +78,25 @@ src/i18n/locales/{en,zh}.json    — under the top-level "x" key
   A new heavy page goes through `lazyPage()`; the vendor graphs it pulls in are
   named in `vite.config.ts` `manualChunks`.
 - UI primitives live in `src/components/ui/` (shadcn). Cross-feature helpers go
-  in `src/lib/`. Two already exist — reuse them, do not re-derive (there is no
+  in `src/lib/`. Reuse the per-agent helpers, do not re-derive (there is no
   list-level Reach filter any more: a scoped list shows each row's reach as a
   badge and groups by state instead):
+  - `lib/agents/routes.ts` — the four agent types in the Agents page order
+    (`claude_code`, `codex`, `antigravity`, `opencode`), the detail tab paths
+    (`/agents/<type>` for Overview, `…/skills`, `…/mcp-servers`, `…/sessions`)
+    and `agentHasTab`.
   - `lib/agents/display.ts` — the human-readable forms of agent wire values
-    (product name for a registry key, home-relative path), shared by the
-    table, the add form and the detail header.
+    (product labels `Claude Code`, `Codex`, `Antigravity`, `OpenCode`, program
+    names, home-relative path), shared by the table, the add form and the
+    detail header.
 - **The app shell** (docs-site `architecture/app-shell.md`) has one home per concern:
-  - `lib/navigation.ts` — the one list of sidebar entries (`NAV_GROUPS`) and
-    Settings tabs (`SETTINGS_TABS`); the sidebar, the palette's Pages group and
-    the Settings modal all read it. A new entry or tab is added here, nowhere else.
+  - `lib/navigation.ts` — the one list of sidebar entries (`NAV_GROUPS`: ten
+    entries in five groups — Agents, Model providers, Conversations, Channels,
+    MCP servers, Custom tools, Skills, Knowledge, Secrets, Sync; no Overview or
+    Activity entry) and Settings tabs (`SETTINGS_TABS`); the sidebar, the
+    palette's Pages group and the Settings modal all read it. The app opens on
+    Agents (`LANDING_PATH = "/agents"`; `/` redirects there). A new entry or tab
+    is added here, nowhere else.
   - `lib/settingsModal.ts` — `useOpenSettings`, `useCloseSettings`,
     `usePageLocation` (the background page under the modal). Open Settings only
     through it, never with a hand-built `navigate("/settings/…")`.
@@ -105,15 +114,17 @@ src/i18n/locales/{en,zh}.json    — under the top-level "x" key
     bar and offline state, the Settings › Daemon status) calls
     `useDaemonConnection` — no second timer; `paletteRequest.ts` for a page that opens the palette;
     the sidebar carries no attention marks — no badges, dots or tooltip text;
-    what needs the person is on Overview's Needs you and the menu bar's count.
+    the desktop app's menu bar carries the attention count, page headers show
+    `IgnoredHere` for the ignored items that belong to them, and `coffer
+    attention` reads the same list.
   - `components/SplitView` / `SplitDivider` + `lib/hooks/useResizableWidth.ts`
     for every resizable split; widths are per-browser conveniences.
   - `lib/events/eventStream.ts` + `lib/hooks/useDaemonEvents.ts` — the one reader of
     the daemon's change feed (`GET /api/v1/events`): reconnects with `Last-Event-ID`,
     backs off while the daemon is down, invalidates the keys each envelope's kind is
     read through (`attention` → `attentionKey`, `resync` → everything). A page that
-    shows live state mounts `useDaemonEvents()` instead of polling; Overview and
-    Activity do.
+    shows live state mounts `useDaemonEvents()` instead of polling; Channels, MCP
+    servers, Knowledge and the desktop menu bar's attention count do.
 
 ## 3. State Management
 
@@ -124,7 +135,7 @@ src/i18n/locales/{en,zh}.json    — under the top-level "x" key
 | User preference that must survive reload                        | `localStorage`, every read and write wrapped in try/catch (`src/lib/preferences.ts` holds the editor, terminal and hand-off agent; other modules own their key) |
 | **Addressable** app state (which resource is open) | the **URL** (router param), not `useState`              |
 | Detail-page tab                                                 | the **path** (`/<kind>/<id>/<tab>`) via `useDetailTab` (`lib/detailTabs.ts`) |
-| Selected file; tab on a list page (Sync, Activity)              | the **URL search param** (`?file=`, `?tab=`) via `useSearchParams` |
+| Selected file; tab with no detail path (Sync, Usage)           | the **URL search param** (`?file=`, `?tab=`) via `useSearchParams` |
 
 The API token is deliberately not in that table: it is read from
 `window.__COFFER_TOKEN__`, injected into the served page by whoever served it
@@ -137,8 +148,13 @@ level down. A detail page's tab lives in the path — `/<kind>/<id>` for the
 default tab, `/<kind>/<id>/<tab>` otherwise — through `useDetailTab`
 (`lib/detailTabs.ts`), which sends an unknown `:tab` to the bare address; skills and MCP
 servers are keyed by their fixed name, agents by their type, renamable kinds
-by uid. Skills, MCP servers and agents follow it; the tabs of a list page that has no
-detail to nest under (Sync, Activity) are `?tab=`, and the open file in a tree is always `?file=`. The default tab is never spelled out (`/overview`, `?tab=overview`).
+by uid. An agent's page has four tabs — Overview (`/agents/<type>`), Skills,
+MCP servers and Sessions — and a tab the type's `features` list lacks (for
+example Sessions on Antigravity) opens Overview. The tabs of a page with no
+detail to nest under (Sync, Model providers' Usage tab) are `?tab=`, and the
+open file in a tree is always `?file=`. The default tab is never spelled out
+(`/agents/<type>` rather than `…/overview`; Sync's Status is bare, not
+`?tab=status`).
 
 There is no global store. Cross-component server data is shared through the
 query cache (same query key → same data), not through Context. The only Context
@@ -155,7 +171,7 @@ whole subtree:
 ```text
 ["agents"]                       // list
 ["agents", uid]                  // one agent
-["agents", uid, "config-files"]  // a sub-resource of that agent
+["agents", uid, "mcp-entries"]   // a sub-resource of that agent
 ```
 
 - **No literal key arrays at call sites.** `queryKey: ["…"]` outside
@@ -214,7 +230,8 @@ i18n keys with the server message as fallback. Never show a raw error string.
 
 The daemon's change feed (`lib/events/eventStream.ts` + `useDaemonEvents`) is
 the one stream outside TanStack Query; it only invalidates query keys. The web
-has no chat stream: a conversation or session opens in the person's terminal.
+has no chat stream and starts no conversation: conversations only originate
+from channels, and a row opens in the person's terminal.
 
 ## 5. Mutations & Cache Invalidation
 
@@ -419,15 +436,13 @@ return useMutation({
   component per file, test colocated (§8).
 
 - **An agent's state is one word, one pill.** Connected · Not connected · Needs
-  repair · Hook not approved · Off · Config left behind (and Not installed / Not
-  found on the list). The list row and the detail header read the same word
-  (`lib/agents/rowState.ts`); a newly found agent and a disconnected one are the
-  same off state, Not connected. The visible button is only ever the fix Coffer
-  can make — Connect, Repair or Turn on — and a healthy row has none; Disconnect
-  and Turn off live in ⋯. The detail header never turns into a fix button: its
-  fix sits in the Overview's Connection section. Overview's Needs you
-  lists only agents that need you (repair, config left behind, Coffer hook not
-  approved or never fired), never Not connected.
+  repair · Config left behind (plus Not installed / Not found on the list, and
+  Checking… while the connection is not read yet). The list row and the detail
+  header read the same word (`lib/agents/rowState.ts`); a newly found agent and
+  a disconnected one are the same off state, Not connected. The visible button
+  is only ever the fix Coffer can make — Connect or Repair — and a healthy row
+  has none; Disconnect lives in ⋯. The detail header never turns into a fix
+  button: its fix sits in the Overview's Connection section.
 - **A write to an agent's own files goes through Review changes → Apply**
   (`components/change-preview/ChangePreview`, 1060 wide): Connect, Repair,
   Disconnect, moving a connected agent's config directory, and Change model. The
@@ -439,10 +454,13 @@ return useMutation({
 - **Detail pages with many tabs: six, then More ⌄.** `components/DetailTabsMore`
   keeps the six most used in the strip and puts the rest in a More menu; while a
   tab inside More is open the trigger wears its name and the underline, and a
-  warning dot says a tab inside needs you. An agent has no Model tab — the model
-  is a section of its Overview.
-- **Coffer's part first, then the item's own** on the agent's Skills, MCP
-  servers and Hooks tabs: Coffer-managed items are never listed one by
+  warning dot says a tab inside needs you. An agent's page has four tabs, none
+  in More — Overview, Skills, MCP servers and Sessions — and a type's `features`
+  list hides a tab it lacks (Antigravity has no Sessions). It has no Model tab —
+  the model is a section of its Overview — and no Hooks, Config files or Plugins
+  tabs.
+- **Coffer's part first, then the item's own** on the agent's Skills and MCP
+  servers tabs: Coffer-managed items are never listed one by
   one there, only as one *From Coffer* row linking to the global list narrowed to
   the agent (`useAgentFilter`, `AgentFilterPill`); the agent's own items follow
   in a section with a search. No owner column or filter.
@@ -453,9 +471,9 @@ return useMutation({
   feature switches: the control writes as it changes (text on Enter/blur, once
   valid) and a failed write is said under the control ("Couldn't save the
   change: …"). No Save buttons and no unsaved-changes guard: the web UI has no
-  document editor. `SKILL.md`, knowledge documents, memories and agent config
-  files are read-only, with **Open in editor** and **Reveal in Finder**
-  (`fileActions`); the person's editor does the editing.
+  document editor. `SKILL.md` and knowledge documents are read-only, with
+  **Open in editor** and **Reveal in Finder** (`fileActions`); the person's
+  editor does the editing.
 - **Count badges** — tab and list counts that mean "needs you" are all
   `danger-strong`, capped at `9+`.
 - **Dialogs** — Cancel is a `ghost` button beside the primary action.
@@ -497,14 +515,12 @@ merge and repair flows.
   private temporary file and the agent reads it from there, so it stays out of
   shell history and process listings. The frontend sends the prompt (or the
   session id) to the daemon and never builds a terminal command itself;
-  Tidy / Tidy all on Knowledge use the same path. There are no draft
-  conversations, composer or Send step in the web.
-- **A surface with room for one button** (an Overview Needs you row, whose
-  attention item carries `handoff`) uses `useAgentHandoff` and puts Copy
-  prompt / Hand off to <Agent> in its ⋯ menu instead (every Needs-you row gets one
-  primary button plus a ⋯ menu: Copy prompt · Hand off to <Agent> · Ignore). An
-  Agents-list row whose program is not on this Mac does the same: no button,
-  the install prompt heads its ⋯ menu above a separator.
+  Tidy / Tidy all on Knowledge use the same path. The web starts no
+  conversation and has no composer or Send step: conversations only originate
+  from channels.
+- **A surface with room for one button** uses `<AgentHandoff>` (`size="sm"` in
+  a banner or dense row, and `help={false}` where the surrounding text already
+  says what the problem is, such as Knowledge tidy and Git setup).
 
 ## 7. TypeScript & i18n
 
@@ -519,6 +535,11 @@ merge and repair flows.
 - Keys are nested camelCase dotted paths under a feature namespace
   (`handoff.promptCopied`). **en and zh stay at exact key parity** — add to
   both in the same change; `src/i18n/locales.test.ts` guards it.
+- `errors.<CODE>` covers every backend error code (except the message
+  passthrough `ADOPT_SECRET_UNRESOLVED`) in both locales;
+  `src/i18n/backend-keys.fixture.json` (generated by
+  `scripts/dump_i18n_backend_keys.py`) carries only `errorCodes`, and
+  `backend-keys.test.ts` fails on a missing or stale key.
 
 ### en/zh glossary
 
@@ -526,14 +547,14 @@ One name per surface everywhere (spec web-ui "Call a surface by one name everywh
 
 | English | 中文 | English | 中文 |
 | --- | --- | --- | --- |
-| Overview | 总览 | Custom tools | 自定义工具 |
+| Overview (detail tab, not an entry) | 总览 | Custom tools | 自定义工具 |
 | Agents (group, entry) | 智能体 | Skills | 技能 |
 | Model providers | 模型提供商 | Run (group) | 运行 |
 | Conversations | 对话 | Context (group) | 上下文 |
 | Knowledge | 知识 | Channels | 消息渠道 |
 | Capabilities (group) | 能力 | System (group) | 系统 |
 | MCP servers | MCP 服务器 | Secrets | 密钥 |
-| Activity | 活动 | Usage (a tab of Model providers, not an entry) | 用量 |
+| Sessions (agent tab, not an entry) | 会话 | Usage (a tab of Model providers, not an entry) | 用量 |
 | Sync | 同步 | Settings | 设置 |
 
 In zh an agent is always **智能体** — never "Agent" or 代理.
@@ -568,9 +589,8 @@ A menu item ends in `…` only when a dialog follows. Progress in zh is
 | The preview of what a write to an agent's config will change, then **Apply** (Connect, Repair, Disconnect, moving the config directory, Change model) | Review changes | 审阅改动 (the one place Review reads 审阅) | |
 | Pick another provider/model for an agent (Overview › Model › Change…) | Change model (dialog title "Change <Agent>’s model") | 更改模型 | Switch provider, Model tab |
 | Coffer's own items on an agent's Skills / MCP servers tab | From Coffer (one row, linking to `/skills?agent=` or `/mcp-servers?agent=`) | 来自 Coffer | Owner filter, All / Coffer’s / The agent’s own |
-| An agent's own items there | <Agent>’s own skills / MCP servers / hooks | <智能体> 自己的技能 / MCP 服务器 / 钩子 | |
+| An agent's own items there | <Agent>’s own skills / MCP servers | <智能体> 自己的技能 / MCP 服务器 | |
 | Rename | Rename | 重命名 | 改名 |
-| Jump to the audit log | View in Activity | 在活动中查看 | 在活动中打开 |
 | Reveal a file in the OS file manager | Reveal in Finder | 在访达中显示 | Show in Finder, Finder |
 
 ## 8. Testing
@@ -597,7 +617,6 @@ When you work near these, migrate toward the target; don't extend the debt:
 1. **Per-hook polling.** The daemon-wide change feed
    (`GET /api/v1/events`, fetch-read with the token header) is the replacement for per-hook `refetchInterval` polling: a
    rebuilt page mounts `useDaemonEvents()`, which invalidates the query keys an
-   envelope's `kind` names. The audit and MCP call logs are not on it (they are
-   not resources), so Activity re-reads their newest page on a short poll.
+   envelope's `kind` names.
 2. **The `codemirror` vendor chunk (~590 kB)** is one file; split the language
    modes out of it if a page that needs only one mode becomes a landing page.

@@ -29,19 +29,6 @@ threads appending at once rarely conflict:
 
 ## Agents and model providers
 
-### Support a fourth coding agent
-
-- **Added:** 2026-11-06, from the thread "梳理智能体与模型提供商的缺口和缺陷"; updated 2026-11-19 when Antigravity became the third
-- **What:** register, connect and deliver to another coding agent such as Gemini
-  CLI, Cursor or OpenCode, the way the three supported agents are today.
-- **Why later:** serving every agent through one Coffer is what the project is
-  for, but no other agent is used now. Antigravity showed the shape: one enum
-  value, one `AGENT_DESCRIPTORS` record, one child spec under
-  `openspec/specs/agent-registry/`, and only the facets the product can provide.
-- **Sketch:** start from the agent's own config format and session API. CC
-  Switch manages Gemini CLI and OpenCode next to Claude Code and Codex, so it is
-  a reference for their config files.
-
 ### Drive Antigravity through its SDK with an API key
 
 - **Added:** 2026-11-19, from the thread "调研 Coffer 支持 Antigravity 的可行性"
@@ -54,15 +41,6 @@ threads appending at once rarely conflict:
   `antigravity-joins-at-its-config-layer-only`, option D.
 - **Sketch:** the API key is a Coffer secret; the driver passes the skills and
   Coffer's MCP entry to the SDK itself.
-
-### Read Antigravity sessions
-
-- **Added:** 2026-11-19, from the thread "调研 Coffer 支持 Antigravity 的可行性"
-- **What:** list Antigravity conversations in Coffer's session list.
-- **Why later:** its conversation store (`conversation_summaries.db`,
-  per-conversation SQLite with protobuf blobs) is undocumented and moved once
-  already; only the hook payload's `transcript.jsonl` path is documented. Do it
-  when Google documents the store.
 
 ### Sync memory into Antigravity as rules
 
@@ -87,13 +65,6 @@ threads appending at once rarely conflict:
   fields may be omitted so Codex uses its own defaults), then write what the
   provider reports and leave the rest to Codex.
 
-### Put DeepSeek Harness on a model provider
-
-- **Added:** 2026-11-23, from thread "调研 Coffer 支持 DeepSeek、Cursor、OpenCode" (owner chose to defer)
-- **What:** a Coffer model connection serves DeepSeek Harness, the way it serves Claude Code, Codex and OpenCode.
-- **Why later:** DeepSeek Harness takes custom model routes only as the whole `config` of its `llm-pi-ai` row, and a later patch layer replaces an earlier one's row entirely. Coffer's row would have to live in `$DSH_HOME/cordis.patch.yml`, which outranks each profile's own layer, so it would silently hide every route the person saves in DeepSeek Harness's Models settings. A second `llm-pi-ai` row under another id does not register its routes (`NO_ADAPTER`). DeepSeek's own sign-in uses another plugin and is unaffected either way.
-- **Sketch:** checked on dsh 0.2.2-rc.5. The route that works is `api: openai-responses`, `baseURL` at the proxy's `/openai/v1`, and the key as `headers.Authorization: !!js "'Bearer ' + process.getBuiltinModule('node:fs').readFileSync('<token file>', 'utf8').trim()"`, which reuses OpenCode's token file (ADR opencode-reads-its-proxy-token-from-a-file). `agent-default-model` picks the model. Build it once DeepSeek Harness can add a route without replacing the row (a merge patch, or a plugin that registers one route), or if the owner accepts the clobbering with a clear warning.
-
 ## Channels and conversations
 
 ### Add more chat platforms
@@ -109,20 +80,24 @@ threads appending at once rarely conflict:
 
 ## Daemon and startup
 
-### Delete the two startup steps the memory layer's removal left
+### Delete the one-time startup cleanup steps earlier removals left
 
-- **Added:** 2026-12-16, from the OpenSpec change `remove-memory`
-- **What:** delete the one-time step that removes Coffer's retired memory
+- **Added:** 2026-12-16, from the OpenSpec change `remove-memory`; extended
+  2026-12-18 for the scheduled-task and legacy-agent removals
+- **What:** delete the one-time cleanup of leftover local `scheduled_task`
+  records and retired local agent records (`surfaces/http/retired_layer_wiring.py`,
+  spec agent-registry "Retire records of removed agent types at startup"), the
+  cleanup of Coffer's own Cursor leftovers (`infrastructure/agent/retired_cursor.py`,
+  the same requirement), the step that removes Coffer's retired memory
   session-start hook from each agent (`infrastructure/agent/retired_memory_hook.py`,
   spec agent-registry "Remove the retired session-start hook once") and the one
   that moves `vault/memory/` into a `memory` knowledge collection
   (`infrastructure/knowledge/memory_hub_move.py`, spec knowledge "Move the memory
-  hub into a knowledge collection once"), with `surfaces/http/retired_layer_wiring.py`,
-  their tests and both requirements.
+  hub into a knowledge collection once"), with their tests and requirements.
 - **Why later:** each machine must start a build that carries them once first;
   they are idempotent and cost nothing until then.
-- **Sketch:** one release after `remove-memory` ships, remove both modules and
-  the call in the lifespan, and the two requirements with their scenarios.
+- **Sketch:** one release after these removals ship, remove those modules and
+  the call in the lifespan, and the requirements with their scenarios.
 
 ## MCP servers and custom tools
 
@@ -216,11 +191,11 @@ threads appending at once rarely conflict:
 
 - **Added:** 2026-11-06, from the thread "梳理密钥管理的缺口与缺陷"
 - **What:** in a signed build, approvals are always on; a development build has
-  them off. No setting, no "turn off" approval, no Overview item about it.
+  them off. No setting, no "turn off" approval, no attention item about it.
 - **Why later:** Coffer holds exactly one boundary, and this switch is a master
   breaker for it. Around it sit a `disable_protection` approval, an exception for
   the `coffer run` grant, its exclusion from batches, a build-dependent default
-  with `default_on`, help text and an Overview item. Doing it now would leave
+  with `default_on`, help text and an attention item. Doing it now would leave
   development builds unable to turn approvals on to test the flow, so it waits
   for the first signed release (O-13), when the two builds' split is settled.
 - **Sketch:** amend the principles line "Approvals default on (a person's own

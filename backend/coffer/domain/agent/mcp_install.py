@@ -29,7 +29,6 @@ from typing import Any
 
 import tomlkit
 
-from coffer.domain.agent import mcp_cordis
 from coffer.domain.agent.config_files import ConfigFileFormat
 from coffer.domain.agent.mcp_entries import (
     COFFER_SERVER_KEY,
@@ -126,10 +125,6 @@ def apply_install(
     Idempotent: an existing ``coffer`` entry is replaced whole, in place,
     never duplicated.
     """
-    if fmt is ConfigFileFormat.YAML:
-        args = ["--agent-uid", agent_uid] if agent_uid else []
-        return mcp_cordis.apply_install(text, shim_path, args)
-
     ck = container_key or default_container_key(fmt)
     fields = _entry_fields(shim_path, entry_style, agent_uid, extras)
 
@@ -160,8 +155,6 @@ def apply_install(
 
 def apply_uninstall(fmt: ConfigFileFormat, text: str, *, container_key: str | None = None) -> str:
     """Return new config text with the ``coffer`` entry removed (no-op if absent)."""
-    if fmt is ConfigFileFormat.YAML:
-        return mcp_cordis.apply_uninstall(text)
     ck = container_key or default_container_key(fmt)
 
     if fmt is ConfigFileFormat.JSON:
@@ -188,8 +181,6 @@ def is_installed(fmt: ConfigFileFormat, text: str, *, container_key: str | None 
     """Whether a ``coffer`` MCP-server entry is present in the config text."""
     if not text.strip():
         return False
-    if fmt is ConfigFileFormat.YAML:
-        return mcp_cordis.coffer_row(text) is not None
     ck = container_key or default_container_key(fmt)
     if fmt is ConfigFileFormat.JSON:
         servers = _json_container(_parse_json(text), ck)
@@ -213,17 +204,10 @@ def installed_command(
 def _installed_raw(
     fmt: ConfigFileFormat, text: str, container_key: str | None
 ) -> MutableMapping[str, Any] | None:
-    """The installed coffer entry as a ``command``/``args`` mapping, or ``None``.
-
-    A DeepSeek Harness row keeps its command under ``config``; it is read
-    through that, so every caller compares one shape."""
+    """The installed coffer entry as a ``command``/``args`` mapping, or ``None``."""
     ck = container_key or default_container_key(fmt)
     if not is_installed(fmt, text, container_key=ck):
         return None
-    if fmt is ConfigFileFormat.YAML:
-        row = mcp_cordis.coffer_row(text) or {}
-        config = row.get("config")
-        return dict(config) if isinstance(config, MutableMapping) else {}
     if fmt is ConfigFileFormat.JSON:
         entry = _json_container(_parse_json(text), ck)[COFFER_SERVER_KEY]
     else:

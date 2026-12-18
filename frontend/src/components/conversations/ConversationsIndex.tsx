@@ -1,26 +1,23 @@
 // src/components/conversations/ConversationsIndex.tsx — `/conversations`: every
-// session of every managed agent, as a list and nothing else (spec chat "Show
-// every agent's sessions on the Conversations page"). A header with New
-// conversation, the filter row, one quiet line naming any agent whose sessions
-// could not be read, then the sessions grouped by day; with none at all, one
-// empty state. Rows are the shared SessionRow: its split button opens its session
-// in the preferred terminal (spec chat "Open a conversation in the terminal").
-// `?open=<conversation id>` (a scheduled run's History links here) lands on that
-// conversation in the full list: later pages load until its row shows, and the
-// row is selected and scrolled to. Nothing opens by itself.
+// channel conversation, as a list and nothing else (spec chat "Show every
+// channel conversation on the Conversations page"). The filter row, then the
+// sessions grouped by day; with none at all, one empty state. Rows are the
+// shared SessionRow: its split button opens its session in the preferred
+// terminal (spec chat "Open a conversation in the terminal").
+// `?open=<conversation id>` lands on that conversation in the full list: later
+// pages load until its row shows, and the row is selected and scrolled to.
+// Nothing opens by itself.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { MessageSquare } from "lucide-react";
 
-import { sessionActions } from "@/lib/agents/display";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { channelHeading } from "@/components/channel/channelLabels";
 import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
 import { SessionList } from "@/components/sessions/SessionList";
 import { useOpenSession } from "@/components/sessions/useOpenSession";
-import { NewConversationButton } from "@/components/conversations/NewConversationButton";
 import { Button } from "@/components/ui/button";
 import { LoadMoreFooter } from "@/components/ui/load-more";
 import { translateApiError } from "@/lib/api/errors";
@@ -65,7 +62,7 @@ export function ConversationsIndex() {
       })),
     [channelRows],
   );
-  const rows = useMemo(() => list.items.map(sessionRow), [list.items]);
+  const rows = useMemo(() => list.items.map((item) => sessionRow(item)), [list.items]);
 
   // Land on `?open=`: page on until its row shows, then select it and drop the
   // parameter. Nothing opens: the row's own button does that.
@@ -85,11 +82,6 @@ export function ConversationsIndex() {
     next.delete("open");
     setParams(next, { replace: true });
   }, [target, rows, isLoading, isLoadingMore, hasMore, loadMore, params, setParams]);
-  // The agents whose sessions could not be read, once each, named as the registry does.
-  const unavailable = useMemo(
-    () => [...new Set(list.extras.flat().map((u) => u.agent))].map((k) => agentNames.get(k) ?? k),
-    [list.extras, agentNames],
-  );
 
   const onRename = useCallback(
     (row: SessionRowData, title: string) => rename.mutateAsync({ row, title }),
@@ -104,17 +96,11 @@ export function ConversationsIndex() {
 
   const narrowed = isFiltered(filters);
   const drained = rows.length === 0;
-  // Nothing listed while an agent could not be read is not an empty list.
-  const unread = drained && unavailable.length > 0;
-  const failed = drained && (list.error != null || unread);
+  const failed = drained && list.error != null;
   const none = !list.isLoading && drained && !narrowed && !failed;
   const noMatches = !list.isLoading && drained && !list.hasMore && !failed && narrowed;
   const header = (
-    <PageHeader
-      title={t("conversations.title")}
-      subtitle={t("conversations.subtitle")}
-      actions={<NewConversationButton />}
-    />
+    <PageHeader title={t("conversations.title")} subtitle={t("conversations.subtitle")} />
   );
 
   if (none) {
@@ -144,14 +130,7 @@ export function ConversationsIndex() {
         <EmptyState
           tone="error"
           title={t("conversations.list.loadFailed")}
-          description={
-            list.error
-              ? translateApiError(t, list.error)
-              : t("conversations.list.unavailable", {
-                  count: unavailable.length,
-                  agents: unavailable.join(", "),
-                })
-          }
+          description={translateApiError(t, list.error)}
           action={
             <Button variant="outline" size="sm" onClick={list.refetch}>
               {t("common.retry")}
@@ -173,23 +152,6 @@ export function ConversationsIndex() {
           {missing ? (
             <p className="text-xs text-text-muted" role="status">
               {t("conversations.list.openMissing")}
-            </p>
-          ) : null}
-          {unavailable.length > 0 ? (
-            <p className="flex items-center gap-1.5 text-xs text-text-muted" role="status">
-              {t("conversations.list.unavailable", {
-                count: unavailable.length,
-                agents: unavailable.join(", "),
-              })}
-              <span aria-hidden>·</span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-xs"
-                onClick={list.refetch}
-              >
-                {t("common.retry")}
-              </Button>
             </p>
           ) : null}
           <div className="overflow-x-auto">
@@ -214,8 +176,6 @@ export function ConversationsIndex() {
               canOpen={opener.canOpen}
               onRename={onRename}
               onDelete={setDeleting}
-              canRename={(row) => !row.sessionId || sessionActions(row.agentKey).rename}
-              canDelete={(row) => !row.sessionId || sessionActions(row.agentKey).delete}
               onStop={onStop}
             />
           </div>
@@ -232,7 +192,6 @@ export function ConversationsIndex() {
       {opener.dialog}
       <DeleteSessionDialog
         row={deleting}
-        kind={deleting?.channel ? "conversation" : "session"}
         pending={remove.isPending}
         onCancel={() => setDeleting(null)}
         onConfirm={(row) => remove.mutateAsync(row)}

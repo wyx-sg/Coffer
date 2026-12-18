@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from coffer.infrastructure.knowledge.paths import knowledge_root
+from tests.support.audit_read import audit_get
 
 from .conftest import _create_collection, _submit
 
@@ -29,7 +30,7 @@ def _change(client, operation: str) -> dict[str, Any]:  # type: ignore[no-untype
 
 
 def _edited(client) -> list[dict[str, Any]]:  # type: ignore[no-untyped-def]
-    r = client.get("/api/v1/audit", params={"event_type": "knowledge_edited"})
+    r = audit_get(client, params={"event_type": "knowledge_edited"})
     assert r.status_code == 200, r.text
     return list(r.json()["entries"])
 

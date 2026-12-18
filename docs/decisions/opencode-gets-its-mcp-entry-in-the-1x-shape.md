@@ -3,7 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-11-19
 **Deciders**: Yuxing Wu
-**Related**: [Cursor, OpenCode and DeepSeek Harness Are Supported Agents](cursor-opencode-and-deepseek-harness-are-supported-agents.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), spec agent-registry/opencode
+**Related**: [OpenCode Is a Supported Agent](opencode-is-a-supported-agent.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), spec agent-registry/opencode
 
 ## Context
 

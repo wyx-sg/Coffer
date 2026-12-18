@@ -12,7 +12,7 @@ imports them at top level, they import this module only on demand.
 
 :class:`AgentDescriptor` carries every per-type *value* Coffer needs: identity,
 the program it runs as, the config-file allowlist, MCP injection, the skill
-directory, and the plugin capability.
+directory, and the MCP entries it keeps.
 It also names the three *mechanism* facets — ``projection``, ``driver``,
 ``dependency_probe``
 (``facets.py``) — which are ``None`` in this pure table and bound to their
@@ -31,18 +31,11 @@ from coffer.domain.agent.allowlists import (
     _antigravity_files,
     _claude_code_files,
     _codex_files,
-    _cursor_files,
-    _deepseek_harness_files,
     _home,
     _opencode_files,
 )
 from coffer.domain.agent.config_files import ConfigFileFormat, ConfigFileSpec
 from coffer.domain.agent.mcp_injection import McpEntryStyle, McpInjectionSpec
-from coffer.domain.agent.plugin_capability import (
-    PluginCapability,
-    PluginModel,
-    UninstallStrategy,
-)
 from coffer.domain.agent.types import AgentType
 from coffer.domain.channel_turn import TURN_TOKEN_ENV
 
@@ -80,7 +73,7 @@ class AgentDescriptor:
     #: codex-skills-go-to-agents-skills).
     skill_home_subpath: str | None = None
     #: Other skills directories, relative to ``$HOME``, the agent also reads on
-    #: its own (Cursor and OpenCode read ``~/.claude/skills``). Coffer never
+    #: its own (OpenCode reads ``~/.claude/skills``). Coffer never
     #: delivers there for this agent; the list only lets the reach panel say
     #: which agents see a skill delivered to another agent's directory.
     skill_also_reads: tuple[str, ...] = ()
@@ -89,11 +82,8 @@ class AgentDescriptor:
     #: process Coffer spawns to run the agent carries it for a custom
     #: ``config_dir`` — see :func:`coffer.domain.agent.home_env.home_env`.
     home_env_var: str = ""
-    #: How Coffer manages this agent's plugins (``None`` = no plugin concept).
-    plugins: PluginCapability | None = None
-    #: Allowlist keys of the agent's own files that carry hooks, read by the
-    #: hooks view (spec agent-registry "List every hook in the agent's native
-    #: config"). Plugin hook files are found through the plugin listing.
+    #: Allowlist keys of the agent's own files that carry hooks, used only by
+    #: the one-time cleanup of Coffer's retired memory hook.
     hook_source_keys: tuple[str, ...] = ()
     #: The executable the agent runs as (``claude``, ``codex``) — what the
     #: dependency probe looks for on the agent's ``PATH``.
@@ -163,16 +153,6 @@ AGENT_DESCRIPTORS: dict[AgentType, AgentDescriptor] = {
             entry_style=McpEntryStyle.COMMAND_MAP,
         ),
         mcp_source_keys=("global", "settings"),
-        plugins=PluginCapability(
-            model=PluginModel.CLAUDE,
-            config_key="settings",
-            can_toggle=True,
-            # Claude's install inventory is an internal file Coffer never writes,
-            # so uninstall is delegated to the `claude plugin uninstall` CLI,
-            # which owns that state. Gated at runtime on `claude` being on PATH.
-            can_uninstall=True,
-            uninstall_strategy=UninstallStrategy.CLI,
-        ),
     ),
     AgentType.CODEX: AgentDescriptor(
         type=AgentType.CODEX,
@@ -201,12 +181,6 @@ AGENT_DESCRIPTORS: dict[AgentType, AgentDescriptor] = {
             ),
         ),
         mcp_source_keys=("config",),
-        plugins=PluginCapability(
-            model=PluginModel.CODEX,
-            config_key="config",
-            can_toggle=True,
-            can_uninstall=True,
-        ),
     ),
     AgentType.ANTIGRAVITY: AgentDescriptor(
         type=AgentType.ANTIGRAVITY,
@@ -230,34 +204,6 @@ AGENT_DESCRIPTORS: dict[AgentType, AgentDescriptor] = {
             entry_extras=(("timeoutSeconds", 24 * 60 * 60),),
         ),
     ),
-    AgentType.CURSOR: AgentDescriptor(
-        type=AgentType.CURSOR,
-        display_name="Cursor",
-        config_subpath=".cursor",
-        config_files=_cursor_files,
-        # Read by the CLI; the editor always uses ~/.cursor.
-        home_env_var="CURSOR_CONFIG_DIR",
-        # The CLI installs as `agent` with a `cursor-agent` link to the same
-        # launcher; the longer name cannot be mistaken for another program.
-        program="cursor-agent",
-        # Many people run the Cursor editor without its CLI.
-        app_bundle="Cursor.app",
-        install_url="https://cursor.com/docs/cli/installation",
-        # Cursor reads ~/.agents/skills (and ~/.cursor/skills); Coffer
-        # delivers to the shared directory once for every agent reading it.
-        skill_home_subpath=".agents/skills",
-        # It also loads Claude Code's folder, and its CLI offers no way to stop
-        # that (cursor.com docs/skills; Cursor forum thread 166558).
-        skill_also_reads=(".claude/skills",),
-        # ~/.cursor/hooks.json, which the editor and the CLI both run.
-        hook_source_keys=("hooks",),
-        mcp=McpInjectionSpec(
-            config_key="mcp",
-            container_key="mcpServers",
-            format=ConfigFileFormat.JSON,
-            entry_style=McpEntryStyle.COMMAND_MAP,
-        ),
-    ),
     AgentType.OPENCODE: AgentDescriptor(
         type=AgentType.OPENCODE,
         display_name="OpenCode",
@@ -277,24 +223,6 @@ AGENT_DESCRIPTORS: dict[AgentType, AgentDescriptor] = {
             format=ConfigFileFormat.JSON,
             entry_style=McpEntryStyle.COMMAND_ARRAY,
         ),
-    ),
-    AgentType.DEEPSEEK_HARNESS: AgentDescriptor(
-        type=AgentType.DEEPSEEK_HARNESS,
-        display_name="DeepSeek Harness",
-        config_subpath=".dsh",
-        config_files=_deepseek_harness_files,
-        home_env_var="DSH_HOME",
-        program="dsh",
-        install_url="https://github.com/deepseek-ai/deepseek-harness",
-        skill_home_subpath=".agents/skills",
-        mcp=McpInjectionSpec(
-            # The home-level patch layer, applied over every profile.
-            config_key="patch",
-            container_key="insert",
-            format=ConfigFileFormat.YAML,
-            entry_style=McpEntryStyle.CORDIS_ROW,
-        ),
-        mcp_source_keys=("patch", "web_patch"),
     ),
 }
 

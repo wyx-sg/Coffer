@@ -8,7 +8,7 @@ description: Coffer 常见问题的症状、原因和解决办法：守护进程
 本页按领域列出运行 Coffer 时可能遇到的问题，每个问题都分为症状、原因和解决办法。这里引用的每条消息都是 Coffer 实际会打印的。如果你的问题不在这里，先看[为 bug 报告收集信息](#collect-information-for-a-bug-report)。
 
 ::: tip 先问你的智能体
-有 shell 的智能体可以读取 Coffer 自己的记录：`coffer log daemon --errors --since 1h` 查看守护进程日志，`coffer log audit --since 1h` 查看审计日志，`coffer path logs` 查看 `daemon.log` 在哪里，这样它就能直接 grep 这个文件。问一句「查一下 Coffer 的日志，看刚才什么失败了」往往是最快的第一步。见[活动与审计](/zh/guides/activity)。
+有 shell 的智能体可以读取 Coffer 自己的记录：`coffer path logs` 查看 `daemon.log` 在哪里，这样它就能直接 grep 这个文件；搜索失败请求的 `X-Coffer-Trace` id 可以找到对应的日志行。问一句「查一下 Coffer 的日志，看刚才什么失败了」往往是最快的第一步。见[可观测性](/zh/architecture/observability)。
 :::
 
 ## 守护进程 {#the-daemon}
@@ -125,7 +125,7 @@ shim 自己的日志是 `~/.coffer/logs/shim-<pid>-<time>.log`。
 
 **原因。** 页面连不上守护进程。最初几秒，页面仍然保留，变暗，上方是一条**正在重新连接守护进程…**提示条，在 1、2、4、8 秒后重试（**立即重试**马上再试一次）；守护进程仍然没有响应时，页面会换成**Coffer 的守护进程没有运行**。守护进程有响应、但还没有给这个页面的令牌，说明它还在启动；这会在守护进程启动时短暂出现，或者在它换了新令牌重启之后出现。
 
-**解决办法。** 在桌面应用里，点**启动守护进程**。在浏览器里用的话，在终端运行 `coffer daemon start`（页面上有这条命令可以复制）；页面每 30 秒检查一次，或者点**重试**立即检查，守护进程一响应提示就会自己消失。桌面应用里的**打开守护进程日志**，或终端里的 `coffer log daemon`，可以看到它为什么停了。如果一直不消失，就刷新页面：每次加载时，守护进程都会把当前令牌交给页面。
+**解决办法。** 在桌面应用里，点**启动守护进程**。在浏览器里用的话，在终端运行 `coffer daemon start`（页面上有这条命令可以复制）；页面每 30 秒检查一次，或者点**重试**立即检查，守护进程一响应提示就会自己消失。桌面应用里的**打开守护进程日志**，或终端里的 `coffer path logs`（用它找到日志文件），可以看到它为什么停了。如果一直不消失，就刷新页面：每次加载时，守护进程都会把当前令牌交给页面。
 
 ### Coffer 需要 git {#coffer-needs-git}
 
@@ -225,11 +225,11 @@ Coffer needs git, and git isn't installed on this machine. The vault keeps its h
 
 | 文件 | 写入者 |
 | --- | --- |
-| `~/.coffer/logs/daemon.log`（+ `.1`–`.3`） | 守护进程以及代表它做事的一切。可以在**活动 → 守护进程日志**里查看。 |
+| `~/.coffer/logs/daemon.log`（+ `.1`–`.3`） | 守护进程以及代表它做事的一切。`coffer path logs` 会打印它的路径。 |
 | `~/.coffer/logs/shim-<pid>-<time>.log` | 智能体启动的每个 `coffer-mcp-shim` 进程。保留七天。 |
 | `~/.coffer/logs/upstream/<server>.log` | 每个 stdio MCP 服务器的 stderr。 |
 
-`COFFER_LOG_DIR` 可以挪动这个目录。要把一次失败的 REST 调用对应到它的日志行，从响应里取出 `X-Coffer-Trace` 头，在 `daemon.log` 里搜索它；见[关联失败的请求](/zh/guides/activity#correlate-a-failed-request-with-the-log-x-coffer-trace)。
+`COFFER_LOG_DIR` 可以挪动这个目录。要把一次失败的 REST 调用对应到它的日志行，从响应里取出 `X-Coffer-Trace` 头，在 `daemon.log` 里搜索它。
 
 ## 为 bug 报告收集信息 {#collect-information-for-a-bug-report}
 
@@ -247,6 +247,5 @@ Coffer 从不把密钥值写进它的日志，但上游 MCP 服务器会把它�
 ## 相关内容 {#related}
 
 - [运行守护进程](/zh/guides/daemon)
-- [活动与审计](/zh/guides/activity)
 - [常见问题](/zh/guides/faq)
 - [错误码](/zh/reference/error-codes)

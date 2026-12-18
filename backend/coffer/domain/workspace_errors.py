@@ -1,8 +1,8 @@
 """Agent-workspace domain errors (specs agent-registry/skill-manager amendment).
 
 Split out of ``coffer.domain.errors`` for the file-size limit. These cover the
-workspace facets of the agent and skill kinds: MCP config entries, plugins,
-per-child config-file edits, and unmanaged-skill adoption.
+workspace facets of the agent and skill kinds: MCP config entries and
+unmanaged-skill adoption.
 """
 
 from __future__ import annotations
@@ -53,21 +53,6 @@ class AdoptSecretUnresolved(CofferError):  # noqa: N818
         super().__init__("secret-like env keys need a keychain mapping: " + ", ".join(self.keys))
 
 
-class McpEntryNotEditable(CofferError):  # noqa: N818
-    """The entry lives in a file Coffer reads but does not rewrite (a DeepSeek
-    Harness Cordis patch, which may hold expressions no serialiser keeps).
-    Maps to 422."""
-
-    code = "MCP_ENTRY_NOT_EDITABLE"
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-        super().__init__(
-            f"{name!r} is kept in a file Coffer does not rewrite: edit or remove it in the "
-            "agent's own file"
-        )
-
-
 class McpSseNotSupported(CofferError):  # noqa: N818
     """The entry uses the old SSE transport, which Coffer's gateway does not
     serve (ADR upstreams-speak-stdio-or-streamable-http). Maps to 422."""
@@ -109,50 +94,6 @@ class AgentConfigParseError(CofferError):
         super().__init__(f"cannot parse {path}: {detail}")
         self.path = path
         self.detail = detail
-
-
-class PluginNotFound(CofferError):  # noqa: N818
-    """A plugin identifier does not match any installed plugin. Maps to 404."""
-
-    code = "PLUGIN_NOT_FOUND"
-
-    def __init__(self, plugin_id: str, component: str | None = None) -> None:
-        # ``component`` ("skills/foo") names a skill, command, subagent or MCP
-        # server the plugin's package does not contain.
-        what = f"plugin component not found: {component} in {plugin_id}" if component else None
-        super().__init__(what or f"plugin not found: {plugin_id}")
-        self.plugin_id = plugin_id
-
-
-class PluginUninstallUnsupported(CofferError):  # noqa: N818
-    """The agent type requires its own tooling to uninstall plugins. Maps to 422."""
-
-    code = "PLUGIN_UNINSTALL_UNSUPPORTED"
-
-    def __init__(self, agent_type: str) -> None:
-        super().__init__(f"{agent_type} plugins must be uninstalled with the agent's own tooling")
-        self.agent_type = agent_type
-
-
-class PluginToggleUnsupported(CofferError):  # noqa: N818
-    """The agent type does not support enabling/disabling plugins via Coffer. Maps to 422."""
-
-    code = "PLUGIN_TOGGLE_UNSUPPORTED"
-
-    def __init__(self, agent_type: str) -> None:
-        super().__init__(f"{agent_type} plugins cannot be toggled through Coffer")
-        self.agent_type = agent_type
-
-
-class PluginUninstallFailed(CofferError):  # noqa: N818
-    """A CLI-mediated uninstall (e.g. ``claude plugin uninstall``) failed. Maps to 422."""
-
-    code = "PLUGIN_UNINSTALL_FAILED"
-
-    def __init__(self, plugin_id: str, reason: str) -> None:
-        super().__init__(f"failed to uninstall {plugin_id}: {reason}")
-        self.plugin_id = plugin_id
-        self.reason = reason
 
 
 class McpInstallUnsupported(CofferError):  # noqa: N818

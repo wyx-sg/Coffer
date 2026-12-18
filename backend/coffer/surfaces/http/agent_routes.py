@@ -101,9 +101,8 @@ class AgentOut(BaseModel):
     #: "Hand installing an agent's program to an agent"); ``null`` otherwise.
     install_handoff: HandoffOut | None = None
     #: What Coffer can do with this type (``mcp``, ``skills``, ``provider``,
-    #: ``chat``, ``sessions``, ``plugins``,
-    #: ``hooks``), derived from its descriptor and facets. Surfaces show a
-    #: tab or picker only for the features listed here.
+    #: ``chat``, ``sessions``), derived from its descriptor and facets. Surfaces
+    #: show a tab or picker only for the features listed here.
     features: list[str] = []
     created_at: datetime
     updated_at: datetime
@@ -150,9 +149,8 @@ class AgentTypeOut(BaseModel):
     #: reach panel names the agents that also see a skill.
     skill_dirs_read: list[str] = []
     #: What Coffer can do with this type (``mcp``, ``skills``, ``provider``,
-    #: ``chat``, ``sessions``, ``plugins``,
-    #: ``hooks``), derived from its descriptor and facets. Surfaces show a
-    #: tab or picker only for the features listed here.
+    #: ``chat``, ``sessions``), derived from its descriptor and facets. Surfaces
+    #: show a tab or picker only for the features listed here.
     features: list[str] = []
 
 

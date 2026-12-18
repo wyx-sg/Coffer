@@ -81,11 +81,11 @@ Sync is bidirectional but only under the sync spec's safety rules: git computes 
 
 ## Agent files are the source of truth
 
-**Statement.** An agent's own files are the source of truth for that agent. Coffer reads config files, MCP entries, plugins and transcripts where the agent keeps them, at read time, and never copies them into SQLite. It writes only an agent's documented surfaces, addressed by an allowlist, atomically and with a backup copy in Coffer's own folder.
+**Statement.** An agent's own files are the source of truth for that agent. Coffer reads its allowlisted config files and MCP entries where the agent keeps them, at read time, and never copies them into SQLite. It writes only an agent's documented surfaces, addressed by an allowlist, atomically and with a backup copy in Coffer's own folder.
 
 **Rationale.** A copy of someone else's state drifts the moment they change it, and the agent changes its own state constantly. Deriving at read time means Coffer is never wrong about what the agent has, and uninstalling Coffer leaves every agent exactly as functional as before.
 
-**In the code.** The `agent` kind stores only a config directory and install state; everything else is read from the agent's own files by the agent adapters in the infrastructure layer (the `infrastructure/agent/` package). Codex TOML is edited with `tomlkit` so comments and ordering survive. An agent's internal state (for example Claude Code's `installed_plugins.json`) is only read; a change that must reach it is delegated to the agent's own CLI. Coffer never reads or writes an agent's own memory.
+**In the code.** The `agent` kind stores only a config directory and install state; everything else is read from the agent's own files by the agent adapters in the infrastructure layer (the `infrastructure/agent/` package). Codex TOML is edited with `tomlkit` so comments and ordering survive. Only the entries Coffer manages are read from those files; a change that must reach the agent's other state is delegated to its own CLI. Coffer never reads or writes an agent's own memory.
 
 **Rules out.** Mirroring an agent's config into Coffer's own store; reading or editing an agent's own memory; editing undocumented internal files; any change an agent could not survive Coffer being removed.
 
@@ -103,11 +103,11 @@ Sync is bidirectional but only under the sync spec's safety rules: git computes 
 
 **Statement.** Coffer puts nothing into an agent's session. It puts the right paths and a catalogue in front of the model and lets the model read what it needs. The catalogue is a skill: Coffer's own `coffer-guide`, whose resident description names Coffer, its builtin tools and the subjects your knowledge covers, and whose body carries the manual and every knowledge document's path, title and description.
 
-**Rationale.** Anything in the MCP handshake or a session-start hook is charged to every session whether or not it is needed. A skill has the opposite cost structure: its short description is always in context, its body costs nothing until a model opens it. So the resident budget is spent once, on one description a model can match against.
+**Rationale.** Anything injected in the MCP handshake or at a session's start is charged to every session whether or not it is needed. A skill has the opposite cost structure: its short description is always in context, its body costs nothing until a model opens it. So the resident budget is spent once, on one description a model can match against.
 
 **In the code.** The gateway's handshake `instructions` are capped at 800 characters: what Coffer is, the builtin tool names, the per-session count of hidden upstream tools, and a pointer to the skill. `coffer-guide` is an ordinary `skill` resource rendered by the knowledge layer and delivered by the skill kind.
 
-**Rules out.** Hooks or context injected into a session; a catalogue spread across several always-resident skills.
+**Rules out.** Anything injected into a session; a catalogue spread across several always-resident skills.
 
 ## Reach is machine-local
 

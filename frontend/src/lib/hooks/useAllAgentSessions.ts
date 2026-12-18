@@ -1,4 +1,4 @@
-// src/lib/hooks/useAllAgentSessions.ts — the Conversations list and its row
+// frontend/src/lib/hooks/useAllAgentSessions.ts — the Conversations list and its row
 // writes (spec agent-registry "List every agent's sessions in one list", chat
 // "Rename and delete a conversation through its agent"). The list is a first
 // page of 30, then 50 more as the reader scrolls, read again when the window
@@ -10,14 +10,15 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { useTranslation } from "react-i18next";
 
 import { useToast } from "@/components/ui/toast";
-import {
-  agentSessionsApi,
-  type AgentSessionRow,
-  type AllAgentSessionsPage,
-} from "@/lib/api/agentSessions";
+import { agentSessionsApi, type AgentSessionRow } from "@/lib/api/agentSessions";
 import { chatApi } from "@/lib/api/chat";
 import { translateApiError } from "@/lib/api/errors";
-import { agentsKey, allAgentSessionPagesKey, allAgentSessionsKey } from "@/lib/api/queryKeys";
+import {
+  agentSessionsKey,
+  agentsKey,
+  allAgentSessionPagesKey,
+  allAgentSessionsKey,
+} from "@/lib/api/queryKeys";
 import { useAgents } from "@/lib/hooks/useAgents";
 import {
   FIRST_PAGE,
@@ -29,20 +30,15 @@ import {
 import type { SessionRowData } from "@/lib/sessions/rows";
 
 // Sessions are not on the daemon's change feed, so the list re-reads itself while the page is visible.
-// The daemon serves listings from a short in-memory snapshot, and a poll may start one background
-// refresh of an agent, so the tick is slow: 30s keeps the list current without loading the machine.
 const REFRESH_MS = 30_000;
 /** How long a prefetched first page counts as fresh, so repeated hovers do not re-read it. */
 const PREFETCH_STALE_MS = 30_000;
 const NONE: readonly string[] = [];
 
-/** @ui-only An agent whose sessions could not be read. */
-export type UnavailableAgent = AllAgentSessionsPage["unavailable"][number];
-
 interface Args {
   /** The search text, already debounced; "" lists everything. */
   q: string;
-  /** `local` and channel uids the server narrows to; empty is every source. */
+  /** Channel uids the server narrows to; empty is every channel. */
   source?: readonly string[];
   /** Agent keys; empty is every agent. */
   agent?: readonly string[];
@@ -53,18 +49,14 @@ function fetchAllSessionsPage(
   { q, source = NONE, agent = NONE }: Args,
   cursor: string | null,
   signal?: AbortSignal,
-): Promise<ListPage<AgentSessionRow, UnavailableAgent[]>> {
+): Promise<ListPage<AgentSessionRow>> {
   return agentSessionsApi
     .listAll({ q, source, agent, limit: cursor ? MORE_PAGE : FIRST_PAGE, cursor }, signal)
-    .then((out) => ({ items: out.sessions, next: out.next_cursor, extra: out.unavailable }));
+    .then((out) => ({ items: out.sessions, next: out.next_cursor }));
 }
 
-/**
- * Warm the default (unfiltered) view's first page — called when the reader
- * shows intent to open Conversations (hover or focus on its sidebar entry).
- * Same key and fetch as `useAllAgentSessions({ q: "" })`, so the page opens on
- * data already in the cache.
- */
+/** Warm the default (unfiltered) view's first page — called when the reader
+ *  shows intent to open Conversations (hover or focus on its sidebar entry). */
 export function prefetchAllAgentSessions(qc: QueryClient): Promise<void> {
   return qc.prefetchInfiniteQuery({
     queryKey: allAgentSessionPagesKey("", { source: NONE, agent: NONE }),
@@ -74,9 +66,9 @@ export function prefetchAllAgentSessions(qc: QueryClient): Promise<void> {
   });
 }
 
-export function useAllAgentSessions(args: Args): InfiniteList<AgentSessionRow, UnavailableAgent[]> {
+export function useAllAgentSessions(args: Args): InfiniteList<AgentSessionRow> {
   const { q, source = NONE, agent = NONE } = args;
-  return useInfiniteList<AgentSessionRow, UnavailableAgent[]>({
+  return useInfiniteList<AgentSessionRow>({
     queryKey: allAgentSessionPagesKey(q, { source, agent }),
     fetchPage: (cursor, signal) => fetchAllSessionsPage({ q, source, agent }, cursor, signal),
     refetchInterval: REFRESH_MS,
@@ -86,7 +78,7 @@ export function useAllAgentSessions(args: Args): InfiniteList<AgentSessionRow, U
 }
 
 /** The writes on a list row, routed by what the row has. */
-export function useSessionRowActions() {
+export function useSessionRowActions(agentUid?: string) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -95,9 +87,11 @@ export function useSessionRowActions() {
     Promise.all([
       qc.invalidateQueries({ queryKey: allAgentSessionsKey }),
       qc.invalidateQueries({ queryKey: agentsKey }),
+      ...(agentUid ? [qc.invalidateQueries({ queryKey: agentSessionsKey(agentUid) })] : []),
     ]);
-  /** The agent registry's uid for the row's agent key. */
-  const uidOf = (row: SessionRowData) => agents.find((a) => a.type === row.agentKey)?.uid;
+  /** The agent registry's uid for the row's agent key (or the caller's known agent). */
+  const uidOf = (row: SessionRowData) =>
+    agentUid ?? agents.find((a) => a.type === row.agentKey)?.uid;
 
   const rename = useMutation({
     mutationFn: async (vars: { row: SessionRowData; title: string }): Promise<void> => {

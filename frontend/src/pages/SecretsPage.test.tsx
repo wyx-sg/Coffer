@@ -397,7 +397,7 @@ describe("SecretsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Reveal for 30 s" }));
     expect(await screen.findByText("ghp_example_value")).toBeInTheDocument();
     expect(revealSecret).toHaveBeenCalledWith("secret/seatalk-app-secret");
-    expect(screen.getByText(/Recorded in Activity/)).toBeInTheDocument();
+    expect(screen.getByText(/Recorded/)).toBeInTheDocument();
     expect(screen.queryByText(/secret_revealed/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
   });

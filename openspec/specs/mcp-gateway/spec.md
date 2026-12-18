@@ -137,7 +137,7 @@ list-changed notifications) between clients and upstream MCP servers.
 - **THEN** coffer routes the request to the originating upstream with the original (unprefixed) prompt name and returns the upstream payload unchanged.
 
 #### Scenario: upstream tool list changes mid-session
-- **GIVEN** a client is connected and an upstream MCP server's tool list changes (upgrade, plugin reload),
+- **GIVEN** a client is connected and an upstream MCP server's tool list changes (upgrade, server restart),
 - **WHEN** the upstream emits a list-changed notification,
 - **THEN** coffer forwards the notification to every client whose session subscribes to that upstream so the client re-lists, and coffer's cached capabilities are refreshed on next list.
 
@@ -248,7 +248,9 @@ the existing name pattern and the ban on `__`, wherever the framework validates 
   knows of the server and says whether it answers.
 - `coffer mcp test` MUST exit with code 3 and name the condition on stderr when no daemon is reachable
   and one cannot be started (a missing daemon is started on demand, and only a failed or timed-out start
-  exits 3). `coffer log mcp` MUST support machine-readable `--json` output.
+  exits 3). One MCP server's call history is read with `coffer log mcp --server <name-or-uid>`, which
+  accepts `--status`, `--since`, `--limit`, `--cursor`, `--trace`, `--agent-uid` and machine-readable
+  `--json` output.
   The same exit covers a daemon that stops answering after the command has connected to it: the lost
   connection is reported once, as a message naming the condition, never as a traceback.
 
@@ -261,11 +263,6 @@ the existing name pattern and the ban on `__`, wherever the framework validates 
 - **GIVEN** the daemon is not running and cannot be started (the spawn fails or the daemon does not come up within the boot timeout),
 - **WHEN** `coffer mcp test <server>` is invoked,
 - **THEN** the process exits with code 3 and stderr names the daemon-unreachable condition.
-
-#### Scenario: coffer log mcp --json prints a parseable document
-- **GIVEN** `coffer log mcp` supports `--json`,
-- **WHEN** it is invoked with `--json`,
-- **THEN** stdout is a parseable JSON document with the stable top-level key `invocations` and no human-readable framing.
 
 #### Scenario: a daemon lost mid-command exits 3
 - **GIVEN** a `coffer mcp test` whose client was built against a daemon that has since stopped answering,
@@ -696,8 +693,8 @@ custom tool's test reached") when the call failed — then the broken rule,
 if any, and then the body, or `(empty body)` when the answer had none. The secret's value MUST NOT
 appear in the result, the tool's description or schema, or any log, invocation
 or audit record: an occurrence in the response is masked as `***`. Every call
-MUST be recorded like any other tool call ("Record invocations without
-content"), naming its environment.
+MUST be recorded like any other tool call ("Record invocations with redacted,
+bounded content"), naming its environment.
 
 #### Scenario: a custom tool call sends the rendered request with the secret
 - **GIVEN** a group with base URL `https://api.example/v2`, an `Authorization` header bound to an approved secret holding `<token>` with the scheme `Bearer`, and a tool `GET /invoices/{id}?status={status}`
@@ -1009,14 +1006,14 @@ stored reason as `failure_reason` while the server reads `failing`.
 When a call an agent makes through the gateway is rejected by the upstream HTTP server's authentication
 (the endpoint answers 401 or 403 at the transport, whether while the connection is opened or on the
 request itself), the gateway MUST record the server as `failing` with reason `auth_rejected`, so the
-Overview shows the key-rejected item without anyone pressing Test, and MUST announce the change to the
-attention list. A later call that the upstream answers MUST record the server `healthy` again when the
+attention list carries the key-rejected item without anyone pressing Test and announces the change.
+A later call that the upstream answers MUST record the server `healthy` again when the
 stored state was `auth_rejected`; a call to a server with no such record MUST NOT write health. A tool
 result carrying `isError` is a tool-level error over a healthy connection: it MUST NOT mark a server
 failing, and it counts as an answered call. Other runtime failures (unreachable, a missing launcher) MUST
 NOT be recorded by the gateway; they stay as the last test left them.
 
-#### Scenario: a rejected key from a real call reaches the Overview
+#### Scenario: a rejected key from a real call reaches the attention list
 - **GIVEN** a registered HTTP server whose upstream answers 401 to a tool call
 - **WHEN** an agent calls one of its tools through the gateway
 - **THEN** the server's health reads failing with `failure_reason` `auth_rejected`, and the attention list carries `mcp_key_rejected` for it
@@ -1084,16 +1081,6 @@ listed nor found.
 - **GIVEN** an agent session started in a terminal, with no turn token
 - **WHEN** it lists Coffer's tools
 - **THEN** no request carries `X-Coffer-Turn` and no turn-scoped tool is among them
-
-### Requirement: Read every failed call at once
-`GET /api/v1/mcp/invocations` MUST accept `status=failed` besides the four
-outcomes, selecting every call that is not `ok` — an error, a timeout or a
-denial — for the page and for its count.
-
-#### Scenario: status failed is every outcome but ok
-- **GIVEN** an ok, an errored, a timed-out and a denied call
-- **WHEN** the invocations are read with `status=failed`
-- **THEN** the errored, timed-out and denied calls are listed, and the total is three
 
 ### Requirement: Switch off one custom tool
 A custom tool that is switched off MUST be left out of `tools/list` and of
@@ -1452,7 +1439,7 @@ the TLS handshake failed, connecting timed out, the server stopped answering, th
 status the server answered with. For a stdio upstream whose process ended, it says the server exited and
 quotes the last line it printed on stderr: read from its log file, where injected values are already masked,
 scrubbed of anything shaped like a secret, and cut to 200 characters. This summary is the invocation's
-`error_message`, so the status read, the Overview and every hand-off show the same reason.
+`error_message`, so the status read and every hand-off show the same reason.
 
 #### Scenario: a call to a server that exited records what it printed last
 - **GIVEN** a stdio server that prints `fatal: out of memory with key sk-…` and exits during a call
@@ -1498,74 +1485,54 @@ prompts and completions are never recorded.
 How long entries are kept, and the background pass that prunes them, are
 [resource-framework](../resource-framework/spec.md) "Prune each registered log table on its own retention period" — the retention contract
 every log-writing kind inherits — not this spec's own rule. This spec contributes `mcp_invocations` to that
-registry with a 30-day default. The record is read per server
-(`GET /api/v1/resources/mcp_server/{uid}/invocations`, `coffer log mcp --server <server>`) or across every
-server (`GET /api/v1/mcp/invocations`, `coffer log mcp` with no server), the cross-server read
-including Coffer's own built-in calls (`coffer`) and the rows of servers since deleted (their uid, with no name). Both HTTP reads
-can be narrowed to one agent's calls with `agent_uid`. Both reads
-page newest first by cursor ([resource-framework](../resource-framework/spec.md) "Page growing lists by an opaque cursor"),
-and both CLI forms take `--status`, `--since`, `--limit`, `--cursor` and `--json`. A list carries no content;
-one call is read with its content by `GET /api/v1/mcp/invocations/{id}` and `coffer log call <id>`
-(404 `INVOCATION_NOT_FOUND`, exit `4`, for an id the log does not hold), whose `content` is `null` for a
-call recorded while recording was off. One server's calls since a moment
+registry with a 30-day default. One server's calls are read with
+`GET /api/v1/resources/mcp_server/{uid}/invocations` and `coffer log mcp --server <name-or-uid>`. The
+route can be narrowed by `status` (`ok`, `error`, `timeout` or `denied`), `since`, `trace_id`, `agent_uid`
+and `limit`; its answer pages newest first by cursor ([resource-framework](../resource-framework/spec.md)
+"Page growing lists by an opaque cursor") and carries `total`, and the CLI takes `--status`, `--since`,
+`--limit`, `--cursor`, `--trace`, `--agent-uid` and `--json`. A list carries no content; the row may hold
+the recorded content in the database, but no read route returns it. One server's calls since a moment
 (24 hours ago by default) are also read counted, for its page:
 `GET /api/v1/resources/mcp_server/{uid}/invocations/summary` answers the calls, the errors (every call that
 did not end `ok`) and the last call's time, per calling agent and per tool.
 
 #### Scenario: invocation log records a call's arguments and result
 - **GIVEN** content recording is on and an MCP client has called a tool with arguments `{"query": "coffer"}`
-- **WHEN** the user lists the invocation log, then reads that call by its id
+- **WHEN** the user lists the server's invocation log and the call's stored row is read
 - **THEN** the list entry carries the timestamp, target capability, duration and outcome and no content
-- **AND** the call read by id carries `arguments` `{"query": "coffer"}` and the result the client received
+- **AND** the stored row carries `arguments` `{"query": "coffer"}` and the result the client received
 
 #### Scenario: an injected secret echoed by the upstream is masked in the record
 - **GIVEN** a stdio server started with a secret injected into its environment, whose tool echoes that value in its result and in an error
-- **WHEN** the tool is called twice, once succeeding and once raising, and both calls are read by id
+- **WHEN** the tool is called twice, once succeeding and once raising, and both records are read
 - **THEN** the value appears in neither record, each place it stood reading `••••••`
 - **AND** no file or table under `~/.coffer` holds the value
 
 #### Scenario: secret-named fields and credential headers are masked whole
 - **GIVEN** a call whose arguments hold `{"password": "hunter2-long", "max_tokens": 64, "headers": {"Authorization": "Bearer abc123def456"}}`
-- **WHEN** the call is read by id
+- **WHEN** the call's content is recorded
 - **THEN** `password` and `Authorization` read `••••••` and `max_tokens` reads `64`
 
 #### Scenario: a plaintext key the rules know is masked
 - **GIVEN** a tool whose result holds a GitHub token in free text
-- **WHEN** the call is read by id
+- **WHEN** the call's content is recorded
 - **THEN** the token reads `••••••` and the rest of the text is kept
 
 #### Scenario: content past 16 KB is cut and says so
 - **GIVEN** a tool whose result serialises to 40 KB
-- **WHEN** the call is read by id
+- **WHEN** the call's content is recorded
 - **THEN** its `result` holds the first 16 KB with `truncated: true` and `bytes` of about 40 KB, and its `arguments` are whole
 
 #### Scenario: a custom tool's call records its request and response
 - **GIVEN** a custom-tool group whose `live` environment sends a secret `Authorization` header, and a tool whose API answers `200` with header `X-Sp-Error: 101` and body `{"error": "denied"}`
-- **WHEN** an agent calls the tool in `live` and the call is read by id
+- **WHEN** an agent calls the tool in `live` and the call's content is recorded
 - **THEN** `request` holds the method, the final URL, the headers with `Authorization` reading `••••••`, and the body
 - **AND** `response` holds status `200`, the `X-Sp-Error` header and the body `{"error": "denied"}`
 
 #### Scenario: a refused call records its arguments only
 - **GIVEN** a tool switched off on its server
-- **WHEN** an agent calls it with arguments and the call is read by id
+- **WHEN** an agent calls it with arguments and the call's content is recorded
 - **THEN** the entry is `denied`, carries the arguments, and carries no result
-
-#### Scenario: the command line reads the invocation log
-- **GIVEN** a running daemon that has recorded invocations on two servers, on a Coffer built-in tool and on a deleted server
-- **WHEN** the user runs `coffer log mcp --server <server>` and then `coffer log mcp --status error --json`
-- **THEN** the first prints only that server's calls, newest first, each with its id
-- **AND** the second prints, under `invocations`, only failed calls across every server, each naming its server, including `coffer` and the rows of a deleted server
-
-#### Scenario: the command line reads one call with its content
-- **GIVEN** a recorded call with arguments and a result, and an id the log does not hold
-- **WHEN** the user runs `coffer log call <id>` for each
-- **THEN** the first prints the call's metadata, then its arguments and result as indented JSON, a cut part marked as cut
-- **AND** the second exits `4` saying no call has that id
-
-#### Scenario: the invocation log pages by cursor
-- **GIVEN** a server with three recorded invocations
-- **WHEN** its invocations are read with `limit=2` and then with the answer's `next_cursor`
-- **THEN** the first page holds the two newest calls and the second the oldest, with a `null` `next_cursor`
 
 #### Scenario: a server's page reads its calls counted
 - **GIVEN** a server with four calls in the last day — two by one agent, one of them failed, one by another agent and one by a session that reported none — and one older call

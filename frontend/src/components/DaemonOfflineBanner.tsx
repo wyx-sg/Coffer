@@ -15,7 +15,7 @@
 //     a terminal"), and a footer line with the next check and the last reply.
 //     The daemon log is read without the daemon: the desktop shell opens the
 //     file in the system viewer (Open daemon log, a shell command), a browser
-//     gets the `coffer log daemon` command to copy. It clears itself as soon as the daemon answers again.
+//     gets the `coffer path logs` command to copy. It clears itself as soon as the daemon answers again.
 //   - Version skew (desktop only) — the daemon answers, but an earlier app
 //     version left it running: a warning bar with the shell's Restart.
 //
@@ -224,7 +224,7 @@ export function DaemonOfflineState({ connection, onRetry }: Props) {
         {inShell ? null : (
           <div className="flex w-full flex-col gap-2 text-left">
             <span className="text-xs text-text-muted">{t("daemon.offlineState.logHint")}</span>
-            <CopyableCommand command="coffer log daemon" />
+            <CopyableCommand command="coffer path logs" />
           </div>
         )}
         <p className="inline-flex flex-wrap items-center justify-center gap-x-2 text-xs text-text-muted">

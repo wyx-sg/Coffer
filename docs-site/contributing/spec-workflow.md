@@ -37,8 +37,8 @@ A capability is named and never numbered. Its id is its path under `openspec/spe
 
 | Capability | What it owns |
 | --- | --- |
-| [`agent-registry`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/agent-registry/spec.md) | Registered agents, their config files, MCP install, plugins, model catalogue and transcripts |
-| `agent-registry/claude-code`, `agent-registry/codex` | How each agent type realises those facets |
+| [`agent-registry`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/agent-registry/spec.md) | Registered agents, their config files, MCP entries, model catalogue and sessions |
+| `agent-registry/claude-code`, `agent-registry/codex`, `agent-registry/antigravity`, `agent-registry/opencode` | How each agent type realises those facets |
 | [`channels`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/channels/spec.md) | Messaging channels to agents, independent of platform |
 | `channels/telegram`, `channels/seatalk` | The per-platform mechanics |
 | [`chat`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/chat/spec.md) | The turn platform (agent adapters, conversations, the event stream) and the Conversations list that opens a session in the terminal |
@@ -169,7 +169,7 @@ def test_a_stored_setting_for_a_retired_feature_is_ignored(home):
 ```ts [Vitest / Playwright]
 import { acceptance } from "@/test/acceptance"; // e2e specs import ./_acceptance
 
-acceptance("web-ui", "activity gives each record its own tab", async ({ page }) => {
+acceptance("web-ui", "the agent detail page carries four tabs", async ({ page }) => {
   // ...
 });
 ```

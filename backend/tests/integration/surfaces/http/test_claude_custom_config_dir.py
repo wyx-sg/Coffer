@@ -75,15 +75,7 @@ def test_custom_config_dir_agent_uses_its_own_claude_json(tmp_path, monkeypatch)
         assert r.status_code == 201, r.text
         uid = r.json()["uid"]
 
-        # Config-file editor lists the file inside the config dir.
-        r = c.get(f"/api/v1/agents/{uid}/config-files")
-        assert r.status_code == 200, r.text
-        items = {i["key"]: i for i in r.json()["items"]}
-        assert items["global"]["path"] == str(inner_json)
-        assert items["global"]["folder_path"] == str(custom)
-        assert items["global"]["exists"] is True
-
-        # MCP entries are read from it.
+        # MCP entries are read from the file inside the config dir.
         r = c.get(f"/api/v1/agents/{uid}/mcp-entries")
         assert r.status_code == 200, r.text
         pairs = sorted((e["name"], e["source"]) for e in r.json()["items"])
@@ -116,10 +108,6 @@ def test_default_config_dir_agent_uses_home_claude_json(tmp_path, monkeypatch):
         r = c.post("/api/v1/agents", json={"type": "claude_code", "name": "cc"})
         assert r.status_code == 201, r.text
         uid = r.json()["uid"]
-
-        r = c.get(f"/api/v1/agents/{uid}/config-files")
-        items = {i["key"]: i for i in r.json()["items"]}
-        assert items["global"]["path"] == str(home_json)
 
         r = c.get(f"/api/v1/agents/{uid}/mcp-entries")
         assert sorted(e["name"] for e in r.json()["items"]) == ["home-only"]

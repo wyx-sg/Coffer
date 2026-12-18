@@ -584,10 +584,8 @@ The daemon MUST also expose `GET /api/v1/fs/editors`, which enumerates common GU
 as installed on the host (macOS app-bundle names for `open -a`; Linux/Windows commands on `PATH`).
 It returns each editor's display label and the launcher `value` accepted by `/fs/open`'s `with`,
 reads nothing but app presence, and is guarded by the same loopback + token auth. It backs the
-web-ui spec's preferred-editor setting, which every Open in editor uses — an agent's config files
-([agent-registry](../agent-registry/spec.md) "Open config files in an external editor or reveal them"),
-knowledge documents, memories, skill files and a conflicting sync file's copy — because Coffer edits
-none of these files itself.
+web-ui spec's preferred-editor setting, which every Open in editor uses — knowledge documents,
+skill files and a conflicting sync file's copy — because Coffer edits none of these files itself.
 
 #### Scenario: a path that is not absolute is refused before anything is launched
 - **GIVEN** a relative path, and an absolute path that does not exist,
@@ -629,9 +627,8 @@ per-process and per-upstream log files MUST NOT delete it or its rotations: it i
 deleting it would leave the daemon logging nowhere until the next restart.
 
 Because several writers share it — Coffer's own structured JSON, other processes' uvicorn-style
-lines, a rich-rendered upstream, some of it colour-escaped — the file is deliberately not one format, and every
-reader of it is obliged to normalise rather than to assume (see "Serve the daemon log tail
-normalised"). What the daemon *itself* writes, however, MUST be one format: every record produced
+lines, a rich-rendered upstream, some of it colour-escaped — the file is deliberately not one
+format. What the daemon *itself* writes, however, MUST be one format: every record produced
 inside the daemon process — its own modules and the libraries logging alongside them, alembic and
 asyncio included — MUST arrive as a single line carrying, at least, the instant the record was
 created, its level, the logger that emitted it and the message, with a traceback kept inside the
@@ -662,43 +659,6 @@ own stdout and stderr in a rotated-away file: after each rollover they MUST foll
 - **WHEN** the user runs `coffer path logs`, and `coffer path logs --json`,
 - **THEN** both name the relocated directory and the `daemon.log` inside it as absolute paths, the second as a JSON object,
 - **AND** the named `daemon.log` exists and is the file the daemon is writing to.
-
-### Requirement: Serve the daemon log tail normalised
-`GET /api/v1/daemon/logs` MUST return the tail of that file, newest-first, guarded by the token even
-though `/daemon/status` on the same router is not: a readiness probe is public, log contents are
-not. It MUST accept `since`, a severity floor (`level`), the older `errors_only` boolean, and a
-bounded `limit`, and MUST read from the tail rather than the head so a large file is never pulled
-into memory whole. Every record MUST carry the timestamp, level and logger its line actually
-stated, whichever writer produced it; escape sequences MUST be stripped; continuation lines such as
-a traceback MUST ride with the record that raised them; and a line no format fits MUST be kept whole
-rather than dropped, because it is often the interesting one. The answer MUST also carry `path`,
-the absolute path of the file the tail was read from — also when that file does not exist yet — so
-the Activity page's Daemon log tab can name the file it shows and open it through
-`POST /api/v1/fs/open`.
-
-`coffer log daemon [--since <when>] [--errors] [--limit <n>] [--json]` MUST read the same tail
-through that route — the one the Activity page reads — so a terminal sees the same normalised
-records the page shows: `--since` and `--limit` pass through, `--errors` narrows to errors, the
-table form prints one record per entry with its time, level, logger and message, and `--json`
-prints the records as the route returns them. A refusal from the route MUST be printed with the
-route's error and a non-zero exit.
-
-#### Scenario: the daemon log tail reads every writer's format
-- **GIVEN** a `daemon.log` holding Coffer's own structured JSON, a uvicorn-style line from another process, a `LEVEL - logger - message` line from an upstream, a colour-escaped line from an upstream, and a multi-line traceback,
-- **WHEN** `GET /api/v1/daemon/logs` is called with a token,
-- **THEN** the response is newest-first and bounded by `limit`, every record carries the time, level and logger its line actually stated, escape sequences are stripped, the traceback rides with the record that raised it, and a line no format fits is kept whole rather than dropped,
-- **AND** `level` and `since` narrow the window, while the same call with no token is rejected even though `/daemon/status` on the same router is open.
-
-#### Scenario: the daemon log tail names the file it read
-- **GIVEN** a daemon whose log directory holds `daemon.log`, and one whose log directory holds none yet
-- **WHEN** `GET /api/v1/daemon/logs` is called with a token on each
-- **THEN** both answers carry `path`, the absolute path of that directory's `daemon.log`, the second with no records
-
-#### Scenario: the command line reads the daemon log tail
-- **GIVEN** a running daemon whose `daemon.log` holds an info record, an error record carrying a traceback, and a record older than one hour,
-- **WHEN** the user runs `coffer log daemon --json --since 1h`, then `coffer log daemon --errors --limit 1`,
-- **THEN** the first prints, newest-first, the two recent records exactly as `GET /api/v1/daemon/logs` returns them for that window, the older record absent,
-- **AND** the second prints only the error record, with its traceback riding with it.
 
 ### Requirement: Install the console scripts from source
 Installing from source (`pip install ./backend`) MUST place the `coffer` CLI and the
@@ -1048,20 +1008,6 @@ the `runtime` block as the route answers it.
 - **THEN** below the `tasks:` line it lists each name with its count, largest first and by name within a count
 - **AND** without `--tasks` the names are not printed, and `--json` carries `tasks_by_name`
 
-### Requirement: Hand a daemon error about the environment to an agent
-A record of `GET /api/v1/daemon/logs` that is an ERROR (or CRITICAL) whose message
-or folded lines show a cause outside Coffer — a refused or reset connection, a
-timeout, a name that does not resolve, a certificate error, a missing or
-unreadable file or program — MUST carry `handoff`: a prompt with the logger, the
-message and the traceback, every line passed through the secret scrub, and this
-machine, asking for the cause and a proposed fix before anything changes. Every
-other record — a warning, an error with no such cause — carries none.
-
-#### Scenario: an environment error carries a hand-off and an internal one does not
-- **GIVEN** a daemon log holding an ERROR about a refused connection with a traceback, an ERROR that is a Coffer `KeyError`, and a warning that mentions a refused connection
-- **WHEN** the log is read
-- **THEN** only the first carries a `handoff`, and it quotes the logger, the message and the traceback
-
 ### Requirement: Wait in a setup state when git is missing or too old
 The vault is a git repository and every sync round's merge needs git 2.40, so
 git is a hard dependency. Before it opens the vault the daemon MUST look for a
@@ -1130,17 +1076,18 @@ refusal's message and hand-off to the agent whole.
 
 ### Requirement: Open an agent session in a terminal
 The daemon MUST expose `POST /api/v1/fs/terminal`, which starts an agent's session
-in a terminal window on the host — an existing session resumed, a new session
-begun with a prompt, or a blank new session. The body is `{terminal, agent, cwd, resume? | prompt?}`: `terminal` is a
+in a terminal window on the host — an existing session resumed, or a new session
+begun with a prompt. The body is `{terminal, agent, cwd, resume? | prompt?}`: `terminal` is a
 launcher value from `GET /api/v1/fs/terminals`, a custom command template, or null for the
-system terminal; `agent` is `claude_code` or `codex`; `cwd` is an absolute directory; and
-at most one of `resume` (a session id) or `prompt` (the first message of a new session) is
-given — neither starts a new session with no first message. The daemon builds the command itself and the client never sends a command line: a
-resume runs `cd '<cwd>' && claude --resume <id>` or `codex resume <id>`; a new session runs
-`claude "$(cat '<file>'; rm -f '<file>')"` (`codex` alike), where the prompt was written to a
+system terminal; `agent` is a supported type with a terminal interface (`claude_code`, `codex`
+or `opencode`); `cwd` is an absolute directory; and exactly one of `resume` (a session id) or
+`prompt` (the first message of a new session) MUST be given — neither or both is refused. The
+daemon builds the command itself and the client never sends a command line: a
+resume runs `cd '<cwd>' && claude --resume <id>`, `codex resume <id>` or
+`opencode --session <id>`; a new session runs
+`claude "$(cat '<file>'; rm -f '<file>')"` (`codex` alike, and `opencode --prompt`), where the prompt was written to a
 private temporary file (mode `0600`, under `~/.coffer/tmp/handoff/`) that the command reads and
-removes, so the prompt's text never appears on a command line or in shell history; a blank
-session runs `cd '<cwd>' && claude` (`codex`) with no argument. A session id MUST be
+removes, so the prompt's text never appears on a command line or in shell history. A session id MUST be
 checked against `[A-Za-z0-9-]` before it reaches a command. A `cwd` that is absent, or that no longer
 exists as a directory, runs in Coffer's default workspace `~/.coffer/content/workspace` (created
 on first use) instead of failing.
@@ -1153,11 +1100,11 @@ on macOS, `x-terminal-emulator` on Linux). A custom template is split into argum
 shell-word rules, `{cwd}` and `{command}` are substituted inside each argument, and the result is run as an
 argument vector, never through a shell; a template without `{command}` is invalid.
 
-An unknown `agent`, a session id that fails the check, a relative `cwd`, both `resume`
+An unknown `agent`, a session id that fails the check, a relative `cwd`, neither or both `resume`
 and `prompt`, or an invalid template MUST be refused `FS_TERMINAL_INVALID` (400) before anything is started;
 a launcher that cannot be started is `FS_TERMINAL_FAILED` (502) carrying its reason. The route is guarded by the
-same loopback + token auth as every daemon route. Its caller is the web UI's hand-off, session
-rows and New conversation ([web-ui](../web-ui/spec.md) "Let the user choose a terminal"; [chat](../chat/spec.md)
+same loopback + token auth as every daemon route. Its caller is the web UI's hand-off and session
+rows ([web-ui](../web-ui/spec.md) "Let the user choose a terminal"; [chat](../chat/spec.md)
 "Open a conversation in the terminal").
 
 #### Scenario: a resume opens the agent's resume command in the session's directory
@@ -1178,10 +1125,10 @@ rows and New conversation ([web-ui](../web-ui/spec.md) "Let the user choose a te
 - **THEN** the answer is `FS_TERMINAL_INVALID` (400) and no launcher is started
 - **AND** so are an unknown agent, a relative `cwd`, and a body with both `resume` and `prompt`
 
-#### Scenario: a body with neither resume nor prompt starts a blank session
+#### Scenario: a body with neither resume nor prompt is refused
 - **GIVEN** an existing directory `/work/api`
 - **WHEN** `POST /api/v1/fs/terminal` is called with agent `codex`, that `cwd` and neither `resume` nor `prompt`
-- **THEN** the launcher is started with an argument vector carrying `cd '/work/api' && codex` and nothing after it
+- **THEN** the answer is `FS_TERMINAL_INVALID` (400), no launcher is started and nothing runs
 
 #### Scenario: a custom template runs as an argument vector
 - **GIVEN** a terminal value `mycli --dir {cwd} -- {command}`

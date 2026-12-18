@@ -1,9 +1,7 @@
-// src/lib/overview/useIgnoredHere.ts — the items ignored on Overview that belong to the page on screen.
+// src/lib/overview/useIgnoredHere.ts — the ignored attention items that belong to the page on screen.
 //
-// An ignored item leaves Overview, so its own page is where it can come back
-// (spec web-ui "Let the user ignore any item on Overview"): an item belongs to
-// the page its Overview name links to (`itemPage`), matched against the
-// current pathname (and tab query for Activity). Every part that is missing —
+// An ignored item is shown again on its own page: an item belongs to the
+// page `itemPage` names, matched against the current pathname. Every part that is missing —
 // no router, no query client, no data yet — yields none.
 import { useInRouterContext, useLocation } from "react-router-dom";
 import { QueryClientContext, useQuery } from "@tanstack/react-query";

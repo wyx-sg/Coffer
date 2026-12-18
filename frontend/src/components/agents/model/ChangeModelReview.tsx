@@ -127,7 +127,6 @@ export function ChangeModelReview({ agent, draft, open, onOpenChange, onApplied 
       summaries={[{ agentType: agent.type, text: summary }]}
       onApply={r.run}
       onRetry={r.run}
-      activityHref="/activity"
       note={t(catalog ? `${K}.noteCatalog` : `${K}.note`)}
       lead={lead}
     />

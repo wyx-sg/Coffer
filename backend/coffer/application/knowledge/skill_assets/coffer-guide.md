@@ -222,17 +222,16 @@ set in Settings › Data), so durable data does not belong there.
 
 ## When Coffer itself misbehaves
 
-Coffer keeps three records of what it did: its audit log (what changed), its
-MCP invocation log (every tool call through it) and its daemon log (what
-happened, including what broke). Read them with `coffer log audit`,
-`coffer log mcp` and `coffer log daemon`. Each takes `--since` (an age such as
-`1h`, or an ISO 8601 instant) and `--limit`; `coffer log daemon --errors` and
-`coffer log mcp --status error` narrow to failures, and `coffer log audit`
-narrows with `--kind`, `--name` and `--event-type`. All three take `--trace <id>`:
-the trace id of one request or turn (an `X-Coffer-Trace` header, or the id a
-record already shows), which returns that request's audit rows, tool calls and
-log lines and nothing else. `coffer path logs` finds the daemon's log files. Reach for them when a Coffer tool fails in a way its error
-text does not explain, not as a debugger for the developer's own program.
+Coffer keeps records of what it did: its audit log (what changed), its MCP
+invocation log (every tool call through it) and its daemon log files (what
+happened, including what broke). Read one MCP server's call history with
+`coffer log mcp --server <name-or-uid>`; it takes `--since` (an age such as
+`1h`, or an ISO 8601 instant), `--limit`, `--status error`, `--trace <id>` and
+`--json`. `--trace` is the trace id of one request or turn (an
+`X-Coffer-Trace` header, or the id a record already shows), and the daemon log
+files carry that same id; `coffer path logs` prints those files. Reach for them
+when a Coffer tool fails in a way its error text does not explain, not as a
+debugger for the developer's own program.
 
 <!-- when:knowledge -->
 ## What not to put in

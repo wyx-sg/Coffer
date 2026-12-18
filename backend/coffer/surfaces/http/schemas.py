@@ -193,10 +193,6 @@ class PruneResultOut(BaseModel):
 # In ``daemon_schemas.py``, re-exported here so every existing
 # ``from ...schemas import DaemonStatusOut`` keeps resolving.
 
-from coffer.surfaces.http.daemon_schemas import DaemonLogListOut as DaemonLogListOut  # noqa: E402
-from coffer.surfaces.http.daemon_schemas import (  # noqa: E402
-    DaemonLogRecordOut as DaemonLogRecordOut,
-)
 from coffer.surfaces.http.daemon_schemas import DaemonResidencyIn as DaemonResidencyIn  # noqa: E402
 from coffer.surfaces.http.daemon_schemas import (  # noqa: E402
     DaemonResidencyOut as DaemonResidencyOut,

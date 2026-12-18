@@ -121,12 +121,12 @@ Rules a change must keep:
 
 - A run a stopped daemon left running is closed `stopped`, not `failed`: the
   task did nothing wrong, and three of them must not pause it.
-- A repeating task paused after three failures is listed in the Overview
-  page's "Needs you" until it is resumed; Coffer sends no other notice of a
-  run. Options were a channel message on failure (Devin emails; Coffer would
-  be choosing a channel and wording for the owner, which a prompt can do) and
-  a system notification per catch-up (Claude Code; noise for a run the history
-  already marks late). The one case a prompt cannot cover is the task whose
-  agent is what fails, and the Overview already lists what needs the owner.
+- A repeating task paused after three failures is listed in the attention list
+  until it is resumed; Coffer sends no other notice of a run. Options were a
+  channel message on failure (Devin emails; Coffer would be choosing a channel
+  and wording for the owner, which a prompt can do) and a system notification
+  per catch-up (Claude Code; noise for a run the history already marks late).
+  The one case a prompt cannot cover is the task whose agent is what fails, and
+  the attention list already names what needs the owner.
 - The first start after upgrading anchors every enabled task at that moment;
   a slot missed just before the upgrade is not caught up.

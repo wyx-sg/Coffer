@@ -21,12 +21,11 @@ describe("sharedFolders", () => {
       row("Claude Code", [CLAUDE]),
       row("Codex", [AGENTS]),
       row("Antigravity", ["/h/.gemini/config/skills"]),
-      row("Cursor", [AGENTS, CLAUDE]),
       row("OpenCode", [AGENTS, CLAUDE]),
     ];
     expect(sharedFolders(types)).toEqual([
-      { delivered: ["Claude Code"], alsoReading: ["Cursor", "OpenCode"] },
-      { delivered: ["Codex", "Cursor", "OpenCode"], alsoReading: [] },
+      { delivered: ["Claude Code"], alsoReading: ["OpenCode"] },
+      { delivered: ["Codex", "OpenCode"], alsoReading: [] },
     ]);
   });
 
@@ -34,7 +33,7 @@ describe("sharedFolders", () => {
     const types = [
       row("Claude Code", [CLAUDE]),
       row("Codex", [AGENTS]),
-      row("Cursor", [AGENTS, CLAUDE], null),
+      row("OpenCode", [AGENTS, CLAUDE], null),
     ];
     expect(sharedFolders(types)).toEqual([]);
   });
@@ -44,12 +43,11 @@ acceptance("skill-manager", "the reach panel names who else sees a skill", () =>
   types.data = [
     row("Claude Code", [CLAUDE]),
     row("Codex", [AGENTS]),
-    row("Cursor", [AGENTS, CLAUDE]),
     row("OpenCode", [AGENTS, CLAUDE]),
   ];
   const { result } = renderHook(() => useSharedReadersNote());
   expect(result.current).toBe(
-    "A skill that reaches Claude Code is also seen by Cursor and OpenCode, which read its skills folder. " +
-      "Codex, Cursor, and OpenCode read one skills folder, so a skill that reaches one of them reaches them all.",
+    "A skill that reaches Claude Code is also seen by OpenCode, which read its skills folder. " +
+      "Codex and OpenCode read one skills folder, so a skill that reaches one of them reaches them all.",
   );
 });

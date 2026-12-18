@@ -102,10 +102,11 @@ Coffer 从不从自己的环境读取这些变量；它为子进程设置它们�
 | --- | --- | --- |
 | `CLAUDE_CONFIG_DIR` | Claude Code 的轮次 | 当已注册智能体的配置目录不是 `~/.claude` 时，让 Claude Code 指向它。 |
 | `CODEX_HOME` | Codex 的轮次 | 当已注册智能体的配置目录不是 `~/.codex` 时，让 Codex 指向它。 |
+| `OPENCODE_CONFIG_DIR` | OpenCode 的轮次 | 当已注册智能体的配置目录不是 `~/.config/opencode` 时，让 OpenCode 指向它。 |
 | `COFFER_GIT_TOKEN`、`COFFER_GIT_USERNAME` | 保险库同步期间的 `git` | 同步远端的令牌及据远端主机推导出的、随之发送的用户名，由 credential helper 在运行时读取，所以令牌永远不会出现在 `argv` 中或磁盘上。 |
 | `COFFER_GIT_PROTOCOL`、`COFFER_GIT_HOST` | 保险库同步期间的 `git` | 同步远端自己的协议和主机。只有当 git 询问的正是这个源时，credential helper 才交出令牌，所以重定向到别的主机永远拿不到它。 |
 | `COFFER_TURN_TOKEN` | Coffer 运行的每个轮次 | 一个标识本轮次的随机令牌。MCP shim 把它作为 `X-Coffer-Turn` 请求头转发，网关据此只在 Coffer 运行的轮次里列出 `coffer__channel_read_thread`。 |
-| `COFFER_CHANNEL_TURN` | 由渠道驱动的 Claude Code 和 Codex 轮次 | `1`，标明这个智能体进程在回答一个[渠道](/zh/guides/channels)轮次。 |
+| `COFFER_CHANNEL_TURN` | 由渠道驱动的 Claude Code、Codex 和 OpenCode 轮次 | `1`，标明这个智能体进程在回答一个[渠道](/zh/guides/channels)轮次。 |
 | `COFFER_DAEMON_PREDECESSOR_PID` | 守护进程自行重启时启动的接替进程 | 被接替的守护进程的 pid；接替进程等它退出后再绑定端口。 |
 | `PATH`、`HOME` | 开机自启服务 | 安装服务时从你的登录 shell 采集，这样守护进程能找到 `npx`、`uvx` 等上游启动器。 |
 
@@ -222,13 +223,13 @@ Coffer 自身工作的设置是保险库中的一个文档 `state/settings/inter
 | 策略 | 键 | 默认值 | 作用 |
 | --- | --- | --- | --- |
 | **改动** | `audit_log` | 365 天 | 删除早于窗口的审计条目。 |
-| **MCP 调用** | `mcp_invocations` | 30 天 | 删除网关调用日志行。 |
+| **工具调用** | `mcp_invocations` | 30 天 | 删除网关调用日志行。 |
 | **配置备份** | `config_backups` | 30 天 | 删除 `~/.coffer/config-backups` 下最后修改时间早于窗口的文件，但每个配置文件最新的一份备份始终保留，以便撤销最近一次写入；清空后的文件夹一并删除。 |
 | **Skill 临时数据** | `skill_data` | 30 天 | 删除 `~/.coffer/skill-data` 下任意位置最后修改时间早于窗口的文件，再删除因此清空的文件夹（`skill-data` 本身不删）。 |
 | **附件** | `attachments` | 30 天 | 删除 `~/.coffer/content/channel-media` 中最后修改时间早于窗口的文件。显示在**本地内容**下。 |
 | 仅 REST | `sync_runs` | 90 天 | 删除同步轮次的历史。 |
 
-**MCP 调用**下面的**记录工具调用内容**决定新的调用是否保存参数和返回结果，先遮盖密钥并截断到 16 KB（默认开启；即 [daemon-config.json](#daemon-config-json) 里的 `record_call_content`）。见[调用记录了什么](/zh/guides/activity#what-a-call-records)。
+**工具调用**下面的**记录工具调用内容**决定新的调用是否保存参数和返回结果，先遮盖密钥并截断到 16 KB（默认开启；即 [daemon-config.json](#daemon-config-json) 里的 `record_call_content`）。内容留在调用日志行里并随其保留，没有页面或路由能把它读回来。
 
 对话没有保留策略：Coffer 不保存对话文本，智能体自己的会话由智能体自己的清理机制处理（见[对话](/zh/guides/chat#chat-and-the-agent-s-own-sessions)）。旧版本留在 `retention.json` 里的 `conversations` 或 `conversations_archive` 条目会在守护进程启动时被丢弃。策略可以设为 **永久保留**（值为 `forever`）。同一次运行还会删除超过 7 天的旧 shim 日志和上游日志。
 

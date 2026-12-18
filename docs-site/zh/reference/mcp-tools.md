@@ -38,14 +38,13 @@ Coffer 以名为 `coffer` 的 MCP 服务器装进智能体的配置，所以大�
   类名，这样不会泄露任何上游内容或密钥。
 - 协议层面的问题（未知的工具名、格式错误的请求）则返回 JSON-RPC 错误。
 
-每次调用，无论成败，都会和上游调用一起记入 MCP 调用日志，服务器 uid 为保留值 `coffer`。
-见[活动与审计](/zh/guides/activity)。
+每次调用，无论成败，都会和上游调用一起记入 MCP 调用日志，服务器 uid 为保留值 `coffer`；用 `coffer log mcp --server coffer` 读取。
 
 网关还会注入两个不在任何公开 schema 里的参数：
 
 | 参数 | 规则 |
 | --- | --- |
-| `agent` | 总是由网关设为打开该会话的智能体名称（来自 shim 的 `--agent-uid`）。客户端发来的值会被丢弃。仅用于标注审计条目。 |
+| `agent` | 总是由网关设为打开该会话的智能体名称（来自 shim 的 `--agent-uid`）。客户端发来的值会被丢弃。用于标注审计和调用记录。 |
 | `cwd` | 对 schema 中声明了 `cwd` 属性的工具，如果客户端没有发送，就用会话的启动目录填上。 |
 
 ## coffer\_\_search\_tools {#coffer-search-tools}
@@ -176,7 +175,7 @@ Coffer 把会话生效范围内每个已启用的 [MCP 服务器](/zh/guides/mcp
 ### 客户端可见的名称长度 {#client-visible-name-length}
 
 客户端会加上自己的前缀，所以智能体看到的是 `mcp__coffer__<server>__<tool>`。模型提供商的 API
-拒绝超过 64 个字符的工具名，Cursor 会丢掉超过 60 个字符的工具。Coffer 为每个发现的能力记录这个长度，
+拒绝超过 64 个字符的工具名。Coffer 为每个发现的能力记录这个长度，
 即 `client_name_length`；服务器的**工具**标签页
 会标出每个超过 64 的工具。`mcp__coffer__`（13）加上 24 个字符的服务器名，再加 `__`
 （2），留给上游工具自身名称的只剩 25 个字符。
@@ -218,7 +217,7 @@ Coffer is this machine's local vault: it aggregates the user's MCP servers behin
 endpoint, holds what this developer wrote down, and adds its own tool:
 coffer__search_tools (describe an upstream tool you need; results are callable by name).
 Its knowledge is markdown you read with your own file tools. Its own logs: coffer log
-audit|mcp|daemon (files: coffer path logs). The coffer-guide skill is the manual: load it
+mcp --server <name> (files: coffer path logs). The coffer-guide skill is the manual: load it
 for the catalogue, with paths, before asking the developer something they may have
 written down.
 ```
@@ -239,12 +238,11 @@ Coffer 没有用于知识或自身记录的工具，因为智能体用已有的�
 | 要找 | 做法 |
 | --- | --- |
 | 一篇知识文档 | 读 `coffer-guide` 技能列出的知识集文件夹下的文件。 |
-| Coffer 里改了什么（注册、删除、密钥读取、配置写入） | `coffer log audit --since 1h` |
-| 哪些 MCP 调用失败了 | `coffer log mcp --status error --since 1h`，或用 `--server <name>` 只看一个服务器 |
-| 守护进程记录了什么，包括 traceback | `coffer log daemon --errors --since 1h`，或 grep `coffer path logs` 指明的文件 |
+| 哪些 MCP 调用失败了 | `coffer log mcp --server <name> --status error --since 1h` |
+| 守护进程记录了什么，包括 traceback | grep `coffer path logs` 指明的文件（按 trace id 搜索） |
 
-每个 `coffer log` 读取命令都支持 `--json`，方便脚本使用。见
-[活动与审计](/zh/guides/activity)、和[知识](/zh/guides/knowledge)。
+`coffer log` 只有 `coffer log mcp` 一个命令，它支持 `--json`，方便脚本使用。见
+[调用日志](/zh/guides/mcp-servers#the-invocation-log)和[知识](/zh/guides/knowledge)。
 
 ## 相关页面 {#related}
 

@@ -35,7 +35,6 @@ from coffer.infrastructure.persistence.retention_repo import (
     allowlist_from_registry,
 )
 from coffer.surfaces.http import errors as err_handlers
-from coffer.surfaces.http.audit_routes import router as audit_router
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.daemon_routes import router as daemon_router
 from coffer.surfaces.http.dependencies import (
@@ -118,7 +117,6 @@ def _build_app(tmp_path) -> tuple[FastAPI, object]:  # type: ignore[type-ignore]
     app.include_router(daemon_router)
     app.include_router(resource_router)
     app.include_router(no_approvals_router)
-    app.include_router(audit_router)
     app.include_router(retention_router)
 
     app.dependency_overrides[get_resource_service] = lambda: resource_svc

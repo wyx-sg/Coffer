@@ -5,7 +5,7 @@ description: Coffer 是一个本地守护进程加保险库，本机所有 AI �
 
 # Coffer 是什么？ {#what-is-coffer}
 
-Coffer 是一个面向 AI 编程智能体的本地优先保险库。它是你机器上的一个守护进程，Claude Code 和 Codex 都连到它上面。这样 MCP 服务器、技能、知识和模型提供商只需配置一次，而不是每个智能体各配一遍。本页写给正在判断 Coffer 是否适合自己工作方式的人，介绍 Coffer 解决什么问题、管理哪些东西、在哪里使用，以及它不是什么。
+Coffer 是一个面向 AI 编程智能体的本地优先保险库。它是你机器上的一个守护进程，Claude Code、Codex、Antigravity 和 OpenCode 都连到它上面。这样 MCP 服务器、技能、知识和模型提供商只需配置一次，而不是每个智能体各配一遍。本页写给正在判断 Coffer 是否适合自己工作方式的人，介绍 Coffer 解决什么问题、管理哪些东西、在哪里使用，以及它不是什么。
 
 ## 问题所在 {#the-problem}
 
@@ -35,13 +35,13 @@ Coffer 管理的一切都是**资源**，共六种**类型**。每个资源都�
 | 类型 | 是什么 | 指南 |
 | --- | --- | --- |
 | `mcp_server` | 一个上游 MCP 服务器（stdio 或 HTTP），由 Coffer 运行并重新暴露给每个智能体 | [MCP 服务器](/zh/guides/mcp-servers) |
-| `agent` | 一个已注册的本地编程智能体：Claude Code 或 Codex | [智能体](/zh/guides/agents) |
+| `agent` | 一个已注册的本地编程智能体：Claude Code、Codex、Antigravity 或 OpenCode | [智能体](/zh/guides/agents) |
 | `skill` | 一个 [AgentSkills](https://agentskills.io) 文件夹，投递到各智能体的 `skills/` 目录 | [技能](/zh/guides/skills) |
 | `knowledge` | 一个知识集：`~/.coffer/vault/knowledge/` 下按它自己的规则文件维护的 Markdown 文件夹 | [知识](/zh/guides/knowledge) |
 | `channel` | 一个 Telegram 或 SeaTalk 机器人，让你在手机上和智能体聊天 | [消息渠道](/zh/guides/channels) |
 | `provider` | 一份模型提供商配置（协议、base URL、密钥），由 Coffer 写入每个智能体的配置 | [模型提供商](/zh/guides/providers) |
 
-Coffer 还提供一些不属于资源类型的能力：加密的[密钥存储](/zh/guides/secret-store)、一个 Web 版[对话](/zh/guides/chat)页面、[活动与审计](/zh/guides/activity)记录，以及通过你自己的 git 远端进行的[保险库同步](/zh/guides/vault-sync)。
+Coffer 还提供一些不属于资源类型的能力：加密的[密钥存储](/zh/guides/secret-store)、一个 Web 版[对话](/zh/guides/chat)页面、在内部保留的审计日志和调用日志，以及通过你自己的 git 远端进行的[保险库同步](/zh/guides/vault-sync)。
 
 ## 在哪里使用 {#where-you-use-it}
 
@@ -58,7 +58,7 @@ Coffer 还提供一些不属于资源类型的能力：加密的[密钥存储](/
 ## Coffer 不是什么 {#what-coffer-is-not}
 
 - **不是云服务。** Coffer 没有托管后端，也没有账号。API 只绑定回环地址。云服务只会以你选用的模型提供商和 MCP 服务器的身份出现。如果你在几台机器之间同步保险库，走的是你自己的 git 仓库，而且每台机器都保有完整副本。
-- **不是智能体。** Coffer 不是一个陪你聊天的助手。它的消息渠道驱动的是*你的*智能体，它的对话页面则列出这些对话，并在你的终端里打开它们。Coffer 只会为转写语音消息运行自己的模型，而且要你配置了才会。
+- **不是智能体。** Coffer 不是一个陪你聊天的助手。它的消息渠道驱动的是*你的*智能体，它的对话页面列出这些消息渠道发起的对话，并在你的终端里打开其中一个。Coffer 只会为转写语音消息运行自己的模型，而且要你配置了才会。
 - **不是编排器。** Coffer 不规划工作，也不在智能体之间传递任务。它是智能体下面的共享层：它们共用的工具、文件和设置。
 - **不替代智能体自己的配置。** 智能体自己的文件仍然是事实来源。Coffer 只写入它管理的、有文档说明的条目，写入是原子的，并在 Coffer 自己的文件夹里留一份备份副本；其余内容只在需要时读取。
 
@@ -66,10 +66,10 @@ Coffer 还提供一些不属于资源类型的能力：加密的[密钥存储](/
 
 | | 支持情况 |
 | --- | --- |
-| 智能体 | Claude Code（`claude_code`）和 Codex（`codex`） |
+| 智能体 | Claude Code（`claude_code`）、Codex（`codex`）、Antigravity（`antigravity`）和 OpenCode（`opencode`） |
 | 预编译二进制和桌面应用 | Apple 芯片（arm64）的 macOS |
 | 从源码 | Python 3.12 或更高版本。发布构建和登录服务面向 macOS。 |
-| MCP 客户端 | 任何能运行 stdio MCP 服务器的客户端都能用 `coffer-mcp-shim`。只有 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepSeek Harness 支持一步安装和技能投递，提供商切换只支持 Claude Code、Codex 和 OpenCode。 |
+| MCP 客户端 | 任何能运行 stdio MCP 服务器的客户端都能用 `coffer-mcp-shim`。只有 Claude Code、Codex、Antigravity 和 OpenCode 支持一步安装和技能投递，提供商切换只支持 Claude Code、Codex 和 OpenCode。 |
 
 ## 下一步 {#next-steps}
 

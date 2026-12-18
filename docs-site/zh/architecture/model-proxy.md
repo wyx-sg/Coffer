@@ -24,8 +24,10 @@ description: 走 API 密钥 或本地连接的智能体如何到达它的模型�
 Claude Code ──► http://127.0.0.1:38471/anthropic/v1/messages ──┐
                  (apiKeyHelper: coffer proxy token …)          │   same wire,
                                                                ├─► same bytes ──► the connection's endpoint
-Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────────┘   + the real key
-           (auth: coffer proxy token …)
+Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────────┤   + the real key
+           (auth: coffer proxy token …)                        │
+OpenCode ──► http://127.0.0.1:38471/openai/v1/responses ────────┘
+             (provider.coffer: token file)
 ```
 
 - **一个独立进程，用守护进程的二进制。** 正式构建里代理以 `coffer-daemon proxy` 运行，所以代理不需要自己的二进制去构建和签名；从源码运行时是 `python -m coffer.infrastructure.model_proxy.entry`。它是独立进程，因为守护进程每次升级都会重启，并在启动时跑迁移。如果代理在守护进程内部，每次重启都会切断所有进行中的模型流，包括用户自己终端里的会话。
@@ -46,19 +48,24 @@ Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────
 - `[model_providers.coffer]` 包含 `base_url = "http://127.0.0.1:<port>/openai/v1"`、`wire_api = "responses"`、`supports_websockets = false` 和 `requires_openai_auth = false`。
 - `auth = { command = "<coffer>", args = ["proxy", "token", "--agent-uid", "<uid>"], timeout_ms = 30000 }`，所以在任何终端里启动的 Codex 都会自己取令牌，不需要导出任何东西。`timeout_ms` 是因为 Codex 默认只给这条命令 5 秒，而冷启动（CLI 自解压、daemon 还在启动）可能更久。基于命令的 `auth` 表需要 Codex 0.155.1 或更高版本。
 
-两个文件都不写连接的名字。把智能体从一个 API 密钥 连接切换到另一个，改变的是代理的**路由**，智能体的文件不动。在连接和智能体自己的登录态之间切换，仍然是一次文件写入。
+**OpenCode**（`opencode.json`）：
+
+- `provider.coffer` 使用 `npm = "@ai-sdk/openai"`，把 `options.baseURL` 设为 `http://127.0.0.1:<port>/openai/v1`，并列出连接里选中的模型。OpenCode 不会为 key 运行命令，所以 `options.apiKey` 是一个 `{file:…}` 引用，指向 `~/.coffer/local/proxy-tokens/opencode`（权限 `0600`），这是令牌签发或轮换时 Coffer 重写的副本。
+- 顶层 `model` 为智能体绑定模型的 `coffer/<id>`（`opencode.json` 也是 OpenCode 写自己提供商块的地方；Coffer 只写自己的 `coffer` 提供商）。
+
+这些文件都不写连接的名字。把智能体从一个 API 密钥 连接切换到另一个，改变的是代理的**路由**，智能体的文件不动。在连接和智能体自己的登录态之间切换，仍然是一次文件写入。
 
 用自己订阅登录态的智能体永远不会被指向代理。代理反正也会拒绝它的凭据（见下文）。
 
 ## 令牌 {#tokens}
 
-每个托管的智能体都有自己的随机 256 位令牌，首次使用时生成。它以 Fernet 密文的形式保存在密钥存储里，位于 `proxy-token/<智能体名>` 下（`proxy-token/claude-code`、`proxy-token/codex`；智能体的名字是固定的），这是一个本机专属的 ref，保险库同步永远不会带走。智能体已不存在的令牌，会在下一次构建代理状态时被删除。
+每个托管的智能体都有自己的随机 256 位令牌，首次使用时生成。它以 Fernet 密文的形式保存在密钥存储里，位于 `proxy-token/<智能体名>` 下（`proxy-token/claude-code`、`proxy-token/codex`、`proxy-token/opencode`；智能体的名字是固定的），这是一个本机专属的 ref，保险库同步永远不会带走。智能体已不存在的令牌，会在下一次构建代理状态时被删除。
 
-- `coffer proxy token --agent-uid <uid>` 打印令牌。两个智能体运行的就是这条命令。
+- `coffer proxy token --agent-uid <uid>` 打印令牌。Claude Code 和 Codex 运行的就是这条命令；OpenCode 改读镜像出来的令牌文件。
 
 代理从不持有令牌本身，只持有它们的 SHA-256 摘要，并以常数时间比较请求出示内容的摘要。
 
-对同一用户的进程而言，令牌不是安全边界：任何能读智能体配置的东西都能运行那条命令。它的作用是把浏览器页面和其他用户的进程挡在代理之外、标明请求来自哪个智能体，以及填上两个智能体都坚持要有的 key 字段。
+对同一用户的进程而言，令牌不是安全边界：任何能读智能体配置的东西都能运行那条命令。它的作用是把浏览器页面和其他用户的进程挡在代理之外、标明请求来自哪个智能体，以及填上智能体都坚持要有的 key 字段。
 
 ## 转发 {#the-relay}
 
@@ -68,8 +75,8 @@ Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────
 - **请求体逐字节转发。** 代理只解析一份*副本*，用来读 `model` 和 `stream`。没有白名单过滤、没有重排、没有重新序列化，所以 `anthropic-beta` 的值和 Coffer 从没听说过的请求体字段都原封不动地到达，prompt caching 和 thinking 签名照常工作。
 - **唯一的例外：连接不提供的模型。** 有些客户端会无视 Coffer 写进它配置里的模型。Codex 桌面 App 在 ChatGPT 工作区的模型策略下，每个新线程都从策略指定的模型开始，DeepSeek 这类接入地址会直接拒绝它。当连接配置了模型集合、而请求里的 `model` 不在其中时，代理只把这一个值替换为该智能体的默认模型（它绑定的模型，否则是连接里第一个文本模型），其余字节一概不动。对 Claude Code，若请求的模型名带有档位（`haiku`、`sonnet`、`opus`、`fable`），且连接提供 Coffer 为该档位写入的模型，则改用该档位的模型。属于集合的模型、没有配置模型集合的连接、以及没有 `model` 的请求体都不会被改动。每次替换写一行守护进程日志（`model_proxy.model_replaced`，记录请求的和实际使用的模型，不含请求体），用量按实际发出的模型记录。
 - **请求头除一小份清单外都透传。** 除了逐跳头、`host`、`content-length`、客户端的凭据（`authorization`、`x-api-key`、cookie）和 `accept-encoding` 之外，全部转发。代理要求不压缩的流，好让它的用量读取器看到纯 SSE。然后注入连接的 key：Anthropic 协议上是 `x-api-key` 加 `Authorization: Bearer`，Responses 协议上是 `Authorization: Bearer`，不需要 key 的本地运行时则什么都不加。
-- **响应按收到的样子返回。** 状态码、响应头和响应体分块都不经缓冲地转发，包括 ping 和 SSE 注释。Claude Code 会中止 300 秒没有动静的流，以转发的字节计。错误响应体原样转发，因为两个智能体的恢复逻辑都匹配上游的措辞。
-- **超时。** 连接 10 秒，没有总超时，读空闲至少 300 秒，与两个智能体自己的看门狗一致。
+- **响应按收到的样子返回。** 状态码、响应头和响应体分块都不经缓冲地转发，包括 ping 和 SSE 注释。Claude Code 会中止 300 秒没有动静的流，以转发的字节计。错误响应体原样转发，因为智能体的恢复逻辑都匹配上游的措辞。
+- **超时。** 连接 10 秒，没有总超时，读空闲至少 300 秒，与 Claude Code 和 Codex 自己的看门狗一致。
 
 除了模型路由，代理还回应 `/api/hello` 和 `/anthropic/api/hello`（Claude Code 的预热探测，不需要鉴权），以及守护进程的控制路由 `/_coffer/health`、`/_coffer/state` 和 `/_coffer/drain`（需要控制令牌）。代理收到的其他任何请求都返回 404。连接的接入地址是它的 `base_url` 去掉一个结尾的 `/v1`，所以 `https://api.anthropic.com`、`https://api.openai.com/v1` 和本地的 `http://127.0.0.1:11434/v1` 都会按各协议客户端期望的方式解析。
 
@@ -85,7 +92,7 @@ Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────
 
 智能体的请求只会去往一个连接：智能体被切换到的那一个。代理从不把请求挪到别的连接，也从不改变智能体请求的模型。
 
-- **错误原样交给智能体。** 上游回什么——429、5xx、被拒的 key——都连同状态码、头和正文原样转发，智能体看到的就是它的厂商说的话，它自己的恢复逻辑据此行动。两个智能体本身都会自己重试暂时性错误。
+- **错误原样交给智能体。** 上游回什么——429、5xx、被拒的 key——都连同状态码、头和正文原样转发，智能体看到的就是它的厂商说的话，它自己的恢复逻辑据此行动。智能体本身都会自己重试暂时性错误。
 - **完全没有响应时。** 如果上游根本连不上（连接、TLS 或 DNS 错误，或首字节超时），智能体收到一个按其协议错误形状构造的 502。
 - **路由指向哪里。** 智能体的请求发往它所用的那个提供商。智能体的「概览 › 模型」只显示路由走 Coffer 的代理，并带一个**测试**按钮。
 
@@ -100,7 +107,7 @@ Codex ──► http://127.0.0.1:38471/openai/v1/responses ───────
 
 在终止事件之前被切断的流，用量记为**未知**。它从不被丢弃，也从不被猜测。
 
-代理不打开任何数据库。它把记录追加到 `~/.coffer/proxy-usage/` 下的暂存文件里，文件完整后从 `.jsonl.part` 改名为 `.jsonl`。守护进程是唯一的数据库写入者，它摄取已完成的文件，只在对应的行提交之后才删除文件，并按上游的请求 id 去重，所以重复摄取不会把任何东西写两遍。同样的记录也告诉守护进程提供商的健康状态：被 401/403 拒绝、或根本没连上接入地址的请求，会在列表和总览里标出那个提供商（见[健康状态](/zh/guides/providers#health)）。这些记录如何变成用量报告，见[用量与额度](/zh/guides/usage)。
+代理不打开任何数据库。它把记录追加到 `~/.coffer/proxy-usage/` 下的暂存文件里，文件完整后从 `.jsonl.part` 改名为 `.jsonl`。守护进程是唯一的数据库写入者，它摄取已完成的文件，只在对应的行提交之后才删除文件，并按上游的请求 id 去重，所以重复摄取不会把任何东西写两遍。同样的记录也告诉守护进程提供商的健康状态：被 401/403 拒绝、或根本没连上接入地址的请求，会在列表和打开的提供商页面头部与接入地址区标出那个提供商（见[健康状态](/zh/guides/providers#health)）。这些记录如何变成用量报告，见[用量与额度](/zh/guides/usage)。
 
 ## 它记录什么，以及从不做什么 {#what-it-records-and-what-it-never-does}
 

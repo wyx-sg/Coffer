@@ -76,7 +76,6 @@ const HOME: Array<
     ((page: Page) => Promise<void>)?,
   ]
 > = [
-  ["overview", "/", heading(/sentry/)],
   ["agents", "/agents/claude_code", heading(/Claude Code/)],
   ["model-providers", "/model-providers", heading(/./)],
   ["conversations", "/conversations", heading(/./)],
@@ -112,7 +111,6 @@ const HOME: Array<
       );
     },
   ],
-  ["activity", "/activity", heading(/./)],
   ["sync", "/sync", heading(/./)],
   [
     "settings",

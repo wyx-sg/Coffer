@@ -43,7 +43,7 @@ coffer [OPTIONS] COMMAND [ARGS]...
 | [`coffer uninstall`](/reference/cli/uninstall) | Remove Coffer from this Mac: disconnect the agents, remove the skill links, start at login, the binaries and the installer's PATH lines, then stop the daemon. |
 | [`coffer daemon`](/reference/cli/daemon) | The Coffer daemon: start, stop, status, and its settings. |
 | [`coffer config`](/reference/cli/config) | Daemon settings read before it binds (work while it is down). |
-| [`coffer log`](/reference/cli/log) | Read Coffer's audit, MCP and daemon logs. |
+| [`coffer log`](/reference/cli/log) | Read one MCP server's call history. |
 | [`coffer path`](/reference/cli/path) | Where Coffer keeps files you read directly. |
 | [`coffer mcp`](/reference/cli/mcp) | MCP servers: register, change, test, their tools and logs. |
 | [`coffer secret`](/reference/cli/secret) | Secrets: list, store, delete, reveal in the app, import. |
@@ -55,11 +55,11 @@ coffer [OPTIONS] COMMAND [ARGS]...
 | [`coffer channel`](/reference/cli/channel) | Messaging channels: status, pairing, people, notify, restart. |
 | [`coffer knowledge`](/reference/cli/knowledge) | Knowledge collections (documents are plain files you edit directly). |
 | [`coffer skill`](/reference/cli/skill) | Skills: import, update, delivery to agents, sources. |
-| [`coffer agent`](/reference/cli/agent) | Manage coding agents: add, connect, their MCP entries, plugins and sessions. |
+| [`coffer agent`](/reference/cli/agent) | Manage coding agents: add, connect, their MCP entries and sessions. |
 | [`coffer provider`](/reference/cli/provider) | Model providers: connections, prices, switching agents' models. |
 | [`coffer model`](/reference/cli/model) | Ask a model endpoint which models it serves, or test it. |
 | [`coffer conversation`](/reference/cli/conversation) | Conversations: rename, stop a turn, delete (list: agent session all). |
 | [`coffer settings`](/reference/cli/settings) | Settings: approvals, secret storage, features, data, engine. |
-| [`coffer attention`](/reference/cli/attention) | What needs you (the Overview list): list, ignore, un-ignore. |
+| [`coffer attention`](/reference/cli/attention) | What needs you: list, ignore, un-ignore. |
 | [`coffer usage`](/reference/cli/usage) | Model usage and cost. |
 | [`coffer sync`](/reference/cli/sync) | Vault sync: remote, rounds, machines, conflicts. |

@@ -21,7 +21,7 @@ This page explains the decisions that shape Coffer, for readers deciding whether
 
 ## The agent's own files stay the source of truth
 
-**The decision.** Coffer never copies an agent's configuration, MCP entries, plugins or transcripts into its own store. It reads them from the agent's files each time it needs them. When Coffer writes, it writes only documented, allowlisted entries: its own `coffer` MCP entry, a config file you edit in the UI, and a plugin switch. Each write is atomic and first copies the previous version to `~/.coffer/config-backups`, outside the agent's directory. Codex's TOML is edited in a way that keeps your comments and ordering.
+**The decision.** Coffer never copies an agent's configuration or MCP entries into its own store. It reads the entries it manages from the agent's files each time it needs them. When Coffer writes, it writes only documented, allowlisted entries: its own `coffer` MCP entry, MCP entries you adopt or remove, and a model-provider projection you asked for. Each write is atomic and first copies the previous version to `~/.coffer/config-backups`, outside the agent's directory. Codex's TOML is edited in a way that keeps your comments and ordering.
 
 **Why.** A second copy of an agent's settings goes stale the moment you edit the original, and then someone has to decide which copy wins. Reading from the original means there is nothing to reconcile.
 
@@ -29,7 +29,7 @@ This page explains the decisions that shape Coffer, for readers deciding whether
 
 - You can keep editing `~/.claude/settings.json` or `~/.codex/config.toml` by hand, and Coffer shows your changes straight away.
 - Removing Coffer leaves your agents working. Uninstall Coffer's MCP entry and the agents go back to their own configuration.
-- Coffer never reads or writes an agent's own memory, and it adds no hook to an agent.
+- Coffer never reads or writes an agent's own memory, and it reads no hooks and no plugins.
 
 ## One MCP endpoint instead of one config per agent
 

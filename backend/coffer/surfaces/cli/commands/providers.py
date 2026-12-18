@@ -64,7 +64,7 @@ SPECS = [
         "provider check",
         "POST",
         "/providers/{uid}/check",
-        "Overview · Needs you · Check",
+        _UI + "Needs you · Check",
         "List a connection's models now and keep its health verdict.",
         names=P,
         wait=_waits.NETWORK_S,

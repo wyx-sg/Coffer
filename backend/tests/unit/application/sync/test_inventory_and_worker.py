@@ -1,4 +1,4 @@
-"""The plugin inventory a descriptor carries, and the worker's schedule."""
+"""The agent inventory a descriptor carries, and the worker's schedule."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from coffer.application.sync.inventory import AgentPluginInventory
+from coffer.application.sync.inventory import AgentInventoryService
 from coffer.application.sync.worker import SyncWorker
 from coffer.domain.sync.remote import SyncRemote
 
@@ -24,37 +24,13 @@ class _Agents:
         return list(self.rows)
 
 
-class _Plugins:
-    async def list_plugins(self, uid: str) -> Any:
-        if uid == "broken":
-            raise RuntimeError("config does not parse")
-        return SimpleNamespace(
-            items=[
-                SimpleNamespace(
-                    id="zeta", name="Zeta", marketplace="m", enabled=False, version=None
-                ),
-                SimpleNamespace(
-                    id="alpha", name="Alpha", marketplace=None, enabled=True, version="2"
-                ),
-            ]
-        )
-
-
-@pytest.mark.acceptance(
-    spec="vault-sync", scenario="an arriving plugin inventory writes nothing into an agent"
-)
-async def test_each_agent_is_listed_with_its_plugins_and_a_failure_lists_none() -> None:
+async def test_each_agent_is_listed_by_type_and_name() -> None:
     agents = _Agents(
         SimpleNamespace(uid="u1", name="codex", config={"type": "codex"}),
         SimpleNamespace(uid="broken", name="claude-code", config={"type": "claude_code"}),
     )
-    got = await AgentPluginInventory(agents, lambda: _Plugins()).inventory()  # type: ignore[arg-type]
-    assert [(a.type, [p.id for p in a.plugins]) for a in got] == [
-        ("codex", ["alpha", "zeta"]),
-        ("claude_code", []),
-    ]
-    without = await AgentPluginInventory(agents, lambda: None).inventory()  # type: ignore[arg-type]
-    assert all(a.plugins == () for a in without)
+    got = await AgentInventoryService(agents).inventory()  # type: ignore[arg-type]
+    assert [(a.type, a.name) for a in got] == [("codex", "codex"), ("claude_code", "claude-code")]
 
 
 @dataclass

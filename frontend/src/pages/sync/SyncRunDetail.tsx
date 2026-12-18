@@ -4,7 +4,7 @@
 // Foundations 0.4.02): the four things every round does, in order — 1 the
 // safety snapshot it took before checking anything out, 2 the commits it
 // pulled and from whom, 3 what it applied here, 4 what it pushed — then git's
-// own words when it could not finish. The footer opens Activity, where the
+// own words when it could not finish. The footer opens the round for rollback.
 // change the round wrote sits among everything else that happened, or rolls
 // the round back (the only Roll back on the page).
 //
@@ -13,7 +13,6 @@
 // vault-sync "Fold consecutive quiet rounds into one row"). Previous and next
 // step through the table's rows.
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 
 import { Drawer } from "@/components/Drawer";
 import { Button } from "@/components/ui/button";
@@ -86,18 +85,11 @@ export function SyncRunDetail({ row, rows, onClose, onOpen, onRollback }: Props)
     ]
       .filter(Boolean)
       .join(" · ");
-    footer = (
-      <>
-        <Button asChild variant="ghost">
-          <Link to="/activity?tab=changes">{t("sync.drawer.viewActivity")}</Link>
-        </Button>
-        {canRollBack(run) ? (
-          <Button type="button" variant="secondary" onClick={() => onRollback(run)}>
-            {t("sync.drawer.rollBack")}
-          </Button>
-        ) : null}
-      </>
-    );
+    footer = canRollBack(run) ? (
+      <Button type="button" variant="secondary" onClick={() => onRollback(run)}>
+        {t("sync.drawer.rollBack")}
+      </Button>
+    ) : null;
   } else if (row?.kind === "group") {
     const span = groupSpan(row.runs);
     title = t("sync.rounds.folded", { label: outcomeLabel(t, row.status), count: row.runs.length });

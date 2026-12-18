@@ -13,15 +13,14 @@ import typer
 
 #: Help per group path: what a person or agent manages there.
 GROUP_HELP: dict[str, str] = {
-    "agent": "Manage coding agents: add, connect, their MCP entries, plugins and sessions.",
+    "agent": "Manage coding agents: add, connect, their MCP entries and sessions.",
     "agent mcp-entry": "An agent's own MCP entries: list, show, adopt into Coffer, remove.",
     "agent mcp-import": "Import MCP servers found in agents' configs into Coffer.",
-    "agent plugin": "An agent's plugins: list, show, switch on or off, uninstall.",
-    "agent session": "An agent's native sessions: list, rename, delete.",
+    "agent session": "An agent's channel conversations: list, rename, delete.",
     "agent unmanaged-skill": "Skills an agent holds that Coffer does not manage.",
     "app": "The Coffer desktop app.",
     "app update": "Check for, and install, a new version of the desktop app.",
-    "attention": "What needs you (the Overview list): list, ignore, un-ignore.",
+    "attention": "What needs you: list, ignore, un-ignore.",
     "channel": "Messaging channels: status, pairing, people, notify, restart.",
     "config": "Daemon settings read before it binds (work while it is down).",
     "conversation": "Conversations: rename, stop a turn, delete (list: agent session all).",
@@ -31,7 +30,7 @@ GROUP_HELP: dict[str, str] = {
     "custom-tool env": "A group's environments: base URL, headers, secrets, variables.",
     "daemon": "The Coffer daemon: start, stop, status, and its settings.",
     "knowledge": "Knowledge collections (documents are plain files you edit directly).",
-    "log": "Read Coffer's audit, MCP and daemon logs.",
+    "log": "Read one MCP server's call history.",
     "mcp": "MCP servers: register, change, test, their tools and logs.",
     "model": "Ask a model endpoint which models it serves, or test it.",
     "path": "Where Coffer keeps files you read directly.",

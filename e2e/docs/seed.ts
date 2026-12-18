@@ -65,35 +65,7 @@ function installAgentPrograms(): void {
       mode: 0o755,
     });
   }
-  // Conversations lists Codex's sessions by asking `codex app-server`, so the
-  // stand-in answers that one conversation with a few demo threads.
-  fs.writeFileSync(path.join(bin, "codex"), CODEX_STAND_IN, { mode: 0o755 });
 }
-
-const CODEX_STAND_IN = `#!/usr/bin/env python3
-import json, sys, time
-if sys.argv[1:2] != ["app-server"]:
-    print("codex-cli 0.41.0")
-    sys.exit(0)
-NOW = int(time.time())
-THREADS = [
-    ("t1", "Fix the flaky login test", "/Users/demo/work/web-app", 3600),
-    ("t2", "Draft release notes for 2.4", "/Users/demo/work/api", 86400),
-    ("t3", "Explain the retry logic in the queue worker", "/Users/demo/work/api", 172800),
-]
-for line in sys.stdin:
-    msg = json.loads(line)
-    if "id" not in msg:
-        continue
-    if msg.get("method") == "thread/list":
-        result = {"data": [
-            {"id": i, "name": n, "cwd": c, "createdAt": NOW - a - 600, "updatedAt": NOW - a}
-            for i, n, c, a in THREADS
-        ], "nextCursor": None}
-    else:
-        result = {}
-    print(json.dumps({"id": msg["id"], "result": result}), flush=True)
-`;
 
 // name -> tool:description. Each runs as a program named `<name>-mcp` in the
 // demo HOME's `bin`, so a server's command reads like a real one and no path
@@ -160,7 +132,7 @@ export async function seedDemoWorkspace(): Promise<void> {
     const configDir = path.join(DOCS_HOME, `${type}-config`);
     fs.mkdirSync(configDir, { recursive: true });
     const agent = await post("/agents", { type, config_dir: configDir });
-    // Claude Code is connected; Codex is left for the Overview to point at.
+    // Claude Code is connected; Codex is left unconnected.
     if (type === "claude_code") {
       const { uid } = (await agent.json()) as { uid: string };
       await post(`/agents/${uid}/coffer-connection`, {});
@@ -192,8 +164,8 @@ export async function seedDemoWorkspace(): Promise<void> {
       kind: "mcp_server",
       name,
       config: {
-        // A launcher that is not on this machine: the server fails, and the
-        // Overview says so. The names are not programs anyone installs.
+        // A launcher that is not on this machine: the server fails on its own
+        // page. The names are not programs anyone installs.
         transport: { type: "stdio", command: `${name}-mcp`, args: [] },
       },
     });

@@ -11,7 +11,6 @@
 // discovery timeout.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import { EditMcpServerDialog } from "@/components/mcp/EditMcpServerDialog";
@@ -57,7 +56,6 @@ interface Props {
 export function McpServerPane({ resource, basePath, onDeleted }: Props) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const uid = resource.uid;
   const { data: agents = [] } = useAgents();
@@ -146,10 +144,6 @@ export function McpServerPane({ resource, basePath, onDeleted }: Props) {
       toast.error(err instanceof Error ? err.message : String(err));
     }
   };
-  // The Activity page on this server's calls (its search matches the server name).
-  const activityHref = `/activity?tab=mcp&q=${encodeURIComponent(resource.name)}`;
-  // "View errors" (a server Coffer does not start has no log): Activity on its failed calls.
-  const viewErrors = () => navigate(`${activityHref}&status=failed`);
   const { missing: missingRow, key: keyRow } = useServerSecretRows(state, detail);
   const capsProps = {
     serverUid: uid,
@@ -176,7 +170,6 @@ export function McpServerPane({ resource, basePath, onDeleted }: Props) {
         basePath={basePath}
         overview={
           <McpOverviewTab
-            activityHref={activityHref}
             uid={uid}
             name={resource.name}
             enabled={resource.enabled}
@@ -197,7 +190,6 @@ export function McpServerPane({ resource, basePath, onDeleted }: Props) {
                 turnOnNames={turnOnNames}
                 test={test}
                 onOpenLog={() => setLogOpen(true)}
-                onViewErrors={viewErrors}
                 onTurnOn={turnOn}
                 onAddSecret={() => setSecretRow(missingRow)}
                 onReplaceKey={() => (keyRow ? setSecretRow(keyRow) : setEdit(true))}

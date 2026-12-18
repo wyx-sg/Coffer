@@ -17,12 +17,12 @@ The one-line installer, the desktop `.dmg` and the release archive all download 
 | --- | --- |
 | **macOS on Apple silicon (arm64)**, for a prebuilt build | The desktop app, the one-line installer and the release archive are built for it only. Any other machine installs [from source](#from-source). |
 | **git 2.40 or later** — required | The vault is a git repository: every change is a commit, and history, undo and sync run on git (sync's merges need 2.40). Without it Coffer still starts, but shows [Coffer needs git](/guides/troubleshooting#coffer-needs-git) until git is there. Check with `git --version`. |
-| **A coding agent to connect** — Claude Code or Codex | Coffer serves its MCP servers, skills and the rest to your agents. You can install Coffer first and connect an agent afterwards. |
+| **A coding agent to connect** — Claude Code, Codex, Antigravity or OpenCode | Coffer serves its MCP servers, skills and the rest to your agents. You can install Coffer first and connect an agent afterwards. |
 | **From source:** Python 3.12 or later, and Node.js 20 | Python runs the daemon and the CLI; Node.js builds the web UI (CI builds it with Node.js 20). |
 
 ## Let your agent install it
 
-If you already work with a coding agent — Claude Code, Codex, or any agent that can run commands on your machine — paste this prompt into it:
+If you already work with a coding agent — Claude Code, Codex, OpenCode, or any agent that can run commands on your machine — paste this prompt into it:
 
 ```text
 Install Coffer on this machine by following
@@ -32,9 +32,9 @@ otherwise from source). Check its Requirements first: if `git --version` is
 missing or older than 2.40, install or update git the way that fits this machine.
 Ask me before running anything with sudo or editing my shell profile. When it is
 installed, check it with `coffer daemon status`.
-Then tell me which coding agents it found here (claude-code, codex) and which
-config files each one's Connect button on the web UI's Agents page will change,
-so I can connect them myself. Do not handle any credentials: if a step needs a
+Then tell me which coding agents it found here (claude-code, codex, antigravity,
+opencode) and what each one's Connect button on the web UI's Agents page will
+change, so I can connect them myself. Do not handle any credentials: if a step needs a
 login, tell me what to do instead.
 ```
 
@@ -99,7 +99,7 @@ The script:
 4. If that directory is not already on your `PATH`, appends a line to your shell profile. The profile depends on your shell: `~/.zshrc` for zsh (or `$ZDOTDIR/.zshrc`), `~/.bash_profile` for bash on macOS, `~/.config/fish/config.fish` for fish (as `fish_add_path`), and `~/.profile` for anything else. Running the script again does not add the line twice.
 5. Warns, without failing, when `git` is missing or older than 2.40, and points to [Requirements](#requirements).
 
-Open a new shell, or `source` the profile the script names, so that `coffer` is on your `PATH`. The script ends by pointing you to the web UI's **Agents** page, where **Connect** connects Claude Code. See the [Quickstart](/start/quickstart).
+Open a new shell, or `source` the profile the script names, so that `coffer` is on your `PATH`. The script ends by pointing you to the web UI's **Agents** page, where **Connect** connects the agents it found. See the [Quickstart](/start/quickstart).
 
 ### Installer options
 
@@ -261,7 +261,7 @@ Every build carries the same capabilities. One of them is experimental — Knowl
 
 ## Next steps
 
-- [Quickstart](/start/quickstart): connect Claude Code and register your first MCP server.
+- [Quickstart](/start/quickstart): connect an agent and register your first MCP server.
 - [Running the daemon](/guides/daemon)
 - [Distribution and releases](/architecture/distribution)
 - [Troubleshooting](/guides/troubleshooting)

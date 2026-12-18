@@ -15,8 +15,6 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 from coffer.application.agent.auto_detect import AutoDetectService
-from coffer.application.agent.config_file_service import AgentConfigFileService
-from coffer.application.agent.hooks_service import AgentHooksService
 from coffer.application.agent.kind import make_agent_kind
 from coffer.application.agent.mcp_entry_service import AgentMcpEntryService
 from coffer.application.agent.mcp_import import McpImportService
@@ -24,7 +22,6 @@ from coffer.application.agent.mcp_import_plan import McpImportPlanner
 from coffer.application.agent.mcp_reconcile import McpEntryTarget
 from coffer.application.agent.mcp_service import AgentMcpService, default_shim_resolver
 from coffer.application.agent.native_session_service import NativeSessionService
-from coffer.application.agent.plugin_service import AgentPluginService
 from coffer.application.agent.service import AgentService
 from coffer.application.audit_service import AuditService
 from coffer.application.builtin_tools import BuiltinToolRegistry
@@ -44,8 +41,6 @@ from coffer.domain.resource import Resource
 from coffer.domain.secrets import secret_ref
 from coffer.infrastructure.agent.config_file_store import ConfigFileStore
 from coffer.infrastructure.agent.native_session_sources import native_session_sources
-from coffer.infrastructure.agent.plugin_bundle import FsPluginDetailReader
-from coffer.infrastructure.agent.plugin_cli import ClaudePluginCli
 from coffer.infrastructure.chat.codex_app_server import default_app_server_session
 from coffer.infrastructure.platform.host import machine_label
 from coffer.infrastructure.platform.user_path import UserPath
@@ -55,12 +50,10 @@ from coffer.infrastructure.skill.persistence import SkillBindingRepo
 from coffer.infrastructure.skill.sync_engine import SyncEngine
 from coffer.infrastructure.skill.workspace_scan import WorkspaceScan
 from coffer.surfaces.http.agent_dependencies import (
-    set_agent_config_file_service,
     set_agent_service,
     set_auto_detect_service,
 )
 from coffer.surfaces.http.agent_mcp_import_routes import set_mcp_import_service
-from coffer.surfaces.http.indexed_session_source import IndexedSessionSource
 from coffer.surfaces.http.skill_dependencies import (
     set_skill_secret_presence,
     set_skill_service,
@@ -70,9 +63,7 @@ from coffer.surfaces.http.skill_source_wiring import SkillSources, wire_skill_so
 from coffer.surfaces.http.skill_tool_states import McpToolStates
 from coffer.surfaces.http.vault_composition import VaultStores
 from coffer.surfaces.http.workspace_dependencies import (
-    set_agent_hooks_service,
     set_agent_mcp_entry_service,
-    set_agent_plugin_service,
     set_native_session_service,
 )
 
@@ -191,17 +182,12 @@ def wire_agent_and_skill_kinds(
     # Two-signal detection: the agents' dependency probe facets + the dirs.
     # An agent whose program is not found is handed to an agent to install,
     # with this machine and the PATH the probes look on (UserPath) as facts.
-    # The agent's own sessions, listed / renamed / deleted through the agent
-    # itself (Agent SDK for Claude Code, a short-lived app-server for Codex).
-    # Surfaces may import both kinds, so the chat package's app-server
-    # transport is handed to the agent adapter here.
-    # OpenCode, DeepSeek Harness and Cursor are read from their own stores;
-    # when a store cannot be read, the list is the conversations Coffer ran on
-    # the agent (bound to the chat service once that is wired, see
-    # session_conversation_wiring).
-    session_sources = native_session_sources(
-        default_app_server_session, fallback=lambda t: IndexedSessionSource(t.value)
-    )
+    # The agent's own sessions are renamed / deleted through the agent itself
+    # (Agent SDK for Claude Code, a short-lived app-server for Codex, its own
+    # CLI for OpenCode); the session list is the channel conversations. Surfaces
+    # may import both kinds, so the chat package's app-server transport is
+    # handed to the agent adapter here.
+    session_sources = native_session_sources(default_app_server_session)
     auto_detect_svc = AutoDetectService(
         agent_service=agent_svc,
         catalog=agent_catalog,
@@ -209,7 +195,6 @@ def wire_agent_and_skill_kinds(
         lookup_path=UserPath(),
         session_types=session_sources.keys(),
     )
-    agent_config_file_svc = AgentConfigFileService(agent_service=agent_svc, store=config_file_store)
     agent_mcp_svc = AgentMcpService(agent_service=agent_svc, audit=audit, store=config_file_store)
     # Coffer's own MCP entry, judged by its shim path and --agent-uid on every
     # pass (ADR one-level-triggered-reconciler-compares-parameters).
@@ -219,7 +204,7 @@ def wire_agent_and_skill_kinds(
         )
     )
 
-    # MCP entries + plugins in the agent's own config files (agent workspace).
+    # MCP entries in the agent's own config files (agent workspace).
     # The keyring is the same stateless adapter the rest of the app constructs
     # ad hoc (see dependencies.get_keyring) — adoption writes secret values
     # into the OS keychain before registering the mcp_server resource.
@@ -246,23 +231,6 @@ def wire_agent_and_skill_kinds(
             reconciler=reconciler,
         )
     )
-    agent_plugin_svc = AgentPluginService(
-        agent_service=agent_svc,
-        audit=audit,
-        store=config_file_store,
-        detail_reader=FsPluginDetailReader(),
-        # Found on the same PATH detection finds `claude` on.
-        cli_runner=ClaudePluginCli(user_path=UserPath()),
-    )
-
-    # Read-only listing of every hook in the agent's native config.
-    agent_hooks_svc = AgentHooksService(
-        agent_service=agent_svc,
-        store=config_file_store,
-        plugins=agent_plugin_svc,
-        catalog=agent_catalog,
-    )
-
     # The agent's own sessions, listed / renamed / deleted through the agent
     # itself (Agent SDK for Claude Code, a short-lived app-server for Codex).
     # Surfaces may import both kinds, so the chat package's app-server
@@ -296,10 +264,7 @@ def wire_agent_and_skill_kinds(
 
     set_agent_service(agent_svc)
     set_auto_detect_service(auto_detect_svc)
-    set_agent_config_file_service(agent_config_file_svc)
     set_agent_mcp_entry_service(agent_mcp_entry_svc)
-    set_agent_plugin_service(agent_plugin_svc)
-    set_agent_hooks_service(agent_hooks_svc)
     set_native_session_service(native_session_svc)
     set_skill_service(skill_svc)
 

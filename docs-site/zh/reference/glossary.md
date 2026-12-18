@@ -23,7 +23,7 @@ Coffer 在界面、CLI、API 和文档中使用的术语，按英文字母顺序
 
 ### 智能体（Agent） {#agent}
 
-安装在本机并在 Coffer 中注册的编程智能体，比如 Claude Code（`claude_code`）或 Codex（`codex`）。智能体是类型为 `agent` 的[资源](#resource)。每台机器上每种类型最多一个，它的名称就是它的类型（`claude-code`、`codex`）；除了模型绑定，它唯一的设置是配置目录。见[智能体](/zh/guides/agents)。
+安装在本机并在 Coffer 中注册的编程智能体：Claude Code（`claude_code`）、Codex（`codex`）、Antigravity（`antigravity`）或 OpenCode（`opencode`）。智能体是类型为 `agent` 的[资源](#resource)。每台机器上每种类型最多一个，它的名称就是它的类型（`claude-code`、`codex`、`antigravity`、`opencode`）；除了模型绑定，它唯一的设置是配置目录。见[智能体](/zh/guides/agents)。
 
 ### 审批（Approval） {#approval}
 
@@ -31,7 +31,7 @@ Coffer 在界面、CLI、API 和文档中使用的术语，按英文字母顺序
 
 ### 审计日志（Audit log） {#audit-log}
 
-对 Coffer 状态每一次改动的只追加记录：资源生命周期事件、被查看或解析的密钥、审批、配置写入、提供商切换、配对。每个条目都注明[执行者](#actor)。见[活动与审计](/zh/guides/activity)和[可观测性](/zh/architecture/observability#the-audit-log)。
+对 Coffer 状态每一次改动的只追加记录：资源生命周期事件、被查看或解析的密钥、审批、提供商切换、配对。每个条目都注明[执行者](#actor)。它在内部写入和保留，没有页面、路由或命令行读取器；见[可观测性](/zh/architecture/observability#the-audit-log)。
 
 ## B {#b}
 
@@ -101,7 +101,7 @@ Coffer 发送密钥明文的地方：MCP 服务器的环境变量或 HTTP 请求
 
 ### 调用日志（Invocation log） {#invocation-log}
 
-经过网关的每次 MCP 调用的记录，包括上游和内置工具：服务器、工具、耗时、状态（`ok`、`error`、`timeout` 或 `denied`）和会话。每次调用还会保存它的参数和结果（遮盖密钥值，截断到 16 KB），除非关闭了**记录工具调用内容**（[配置](/zh/reference/configuration#daemon-config-json)）。见[可观测性](/zh/architecture/observability#the-mcp-invocation-log)。
+经过网关的每次 MCP 调用的记录，包括上游和内置工具：服务器、工具、耗时、状态（`ok`、`error`、`timeout` 或 `denied`）和会话。每次调用还会保存它的参数和结果（遮盖密钥值，截断到 16 KB），除非关闭了**记录工具调用内容**（[配置](/zh/reference/configuration#daemon-config-json)）；这些内容留在行里随日志保留，没有路由会把它读回来。用 `coffer log mcp` 或服务器的调用路由读取一个服务器的日志。见[可观测性](/zh/architecture/observability#the-mcp-invocation-log)。
 
 ## J {#j}
 

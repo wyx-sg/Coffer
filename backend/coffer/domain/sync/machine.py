@@ -14,11 +14,8 @@ Identity and name are separate things, and keeping them separate is the point:
 
 Each machine writes exactly one descriptor and no other machine's, so two
 machines never change the same file and descriptors never conflict (spec
-vault-sync "Write only this machine's descriptor"). The descriptor also
-carries each agent's plugin inventory: the one thing about a machine's agents
-no single agent can tell another machine — which plugins to install there,
-with the vendor's own CLI (spec vault-sync "Record plugins as an inventory,
-not a replicator").
+vault-sync "Write only this machine's descriptor"). The descriptor carries each
+registered agent's type and name (spec vault-sync "Publish one descriptor per machine").
 
 Pure domain: deriving the id from the host is infrastructure's job; the hash
 that turns a hardware identifier into something publishable is part of what a
@@ -57,23 +54,11 @@ def derive_machine_id(raw: str) -> str:
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
-class Plugin:
-    """One plugin an agent has on the machine, as its vendor names it."""
-
-    id: str
-    name: str = ""
-    marketplace: str | None = None
-    enabled: bool = True
-    version: str | None = None
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
 class AgentInventory:
-    """One agent on the machine: its type and the plugins it has."""
+    """One agent on the machine: its type and name."""
 
     type: str
     name: str = ""
-    plugins: tuple[Plugin, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -106,14 +91,7 @@ class MachineDescriptor:
             "last_round_at": self.last_round_at,
             "last_converged_commit": self.last_converged_commit,
             "key_fingerprint": self.key_fingerprint,
-            "agents": [
-                {
-                    "type": a.type,
-                    "name": a.name,
-                    "plugins": [dataclasses.asdict(p) for p in a.plugins],
-                }
-                for a in self.agents
-            ],
+            "agents": [{"type": a.type, "name": a.name} for a in self.agents],
         }
 
     def to_bytes(self) -> bytes:
@@ -131,22 +109,7 @@ class MachineDescriptor:
         for raw in doc.get("agents") or ():
             if not isinstance(raw, Mapping) or not raw.get("type"):
                 continue
-            plugins = tuple(
-                Plugin(
-                    id=str(p.get("id")),
-                    name=str(p.get("name") or ""),
-                    marketplace=_opt_str(p.get("marketplace")),
-                    enabled=bool(p.get("enabled", True)),
-                    version=_opt_str(p.get("version")),
-                )
-                for p in raw.get("plugins") or ()
-                if isinstance(p, Mapping) and p.get("id")
-            )
-            agents.append(
-                AgentInventory(
-                    type=str(raw["type"]), name=str(raw.get("name") or ""), plugins=plugins
-                )
-            )
+            agents.append(AgentInventory(type=str(raw["type"]), name=str(raw.get("name") or "")))
         return cls(
             machine_id=str(doc.get("machine_id") or machine_id),
             name=str(doc.get("name") or machine_id),
@@ -191,7 +154,6 @@ __all__ = [
     "ID_LENGTH",
     "AgentInventory",
     "MachineDescriptor",
-    "Plugin",
     "derive_machine_id",
     "descriptor_path",
     "machine_id_of",

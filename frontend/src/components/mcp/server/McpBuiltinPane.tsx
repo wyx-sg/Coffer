@@ -65,7 +65,6 @@ export function McpBuiltinPane({ basePath }: { basePath: string }) {
         basePath={basePath}
         overview={
           <McpOverviewTab
-            activityHref={`/activity?tab=mcp&q=${encodeURIComponent(server.name)}`}
             name={server.name}
             enabled
             builtin

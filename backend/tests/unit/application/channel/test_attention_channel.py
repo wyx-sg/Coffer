@@ -83,7 +83,7 @@ async def test_a_down_websocket_is_an_error_carrying_the_recorded_text(state: st
 
 
 @pytest.mark.acceptance(
-    spec="channels/seatalk", scenario="a missing sdk is handed to an agent on the Overview"
+    spec="channels/seatalk", scenario="a missing sdk is handed to an agent in the attention list"
 )
 async def test_a_missing_sdk_carries_the_hand_off_and_a_command_free_reason() -> None:
     asked: list[str] = []

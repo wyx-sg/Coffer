@@ -1,8 +1,8 @@
 """How a conversation row is shown beyond its columns: the channel binding.
 
 Shared by the Conversations routes and by the composition root's bridge that
-shows the same binding on an agent's Sessions tab (spec agent-registry "List an
-agent's native sessions through the agent").
+shows the same binding on an agent's Sessions tab (spec agent-registry "List
+every agent's sessions in one list").
 """
 
 from __future__ import annotations

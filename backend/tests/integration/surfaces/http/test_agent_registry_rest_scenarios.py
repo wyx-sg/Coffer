@@ -32,6 +32,7 @@ from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.chat.agent_provider_routes import router as agent_provider_router
 from coffer.surfaces.http.chat.dependencies import get_agent_registry, get_model_catalog
+from tests.support.audit_read import audit_get
 from tests.support.facets import agent_catalog, installed
 from tests.support.features import enable_all_in_config
 from tests.unit.chat.conftest import FakeAgentProvider
@@ -77,7 +78,7 @@ def _claude_json(home: pathlib.Path) -> dict[str, Any]:
 
 
 def _audit_types(c: TestClient, uid: str) -> list[str]:
-    r = c.get("/api/v1/audit", params={"resource_uid": uid, "limit": 200})
+    r = audit_get(c, params={"resource_uid": uid, "limit": 200})
     assert r.status_code == 200, r.text
     return [e["event_type"] for e in r.json()["entries"]]
 
@@ -268,23 +269,7 @@ def test_adopt_a_direct_mcp_entry_under_a_new_name(home: pathlib.Path) -> None:
         assert "agent_mcp_entry_adopted" in _audit_types(c, uid)
 
 
-# --- files, models -----------------------------------------------
-
-
-@pytest.mark.acceptance(
-    spec="agent-registry", scenario="report the absolute locations of an agent's files"
-)
-def test_report_the_absolute_locations_of_an_agents_files(home: pathlib.Path) -> None:
-    with _client() as c:
-        uid = _register(c)
-        before = _audit_types(c, uid)
-
-        files = c.get(f"/api/v1/agents/{uid}/config-files").json()["items"]
-
-        settings = next(f for f in files if f["key"] == "settings")
-        assert settings["path"] == str(home / ".claude" / "settings.json")
-        assert not (home / ".claude" / "settings.json").exists()
-        assert _audit_types(c, uid) == before
+# --- models -------------------------------------------------------
 
 
 class _NoAgents:

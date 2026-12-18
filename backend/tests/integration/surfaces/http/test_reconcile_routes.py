@@ -20,6 +20,7 @@ from starlette.testclient import TestClient
 
 from coffer.domain.agent.types import AgentType
 from tests.integration.surfaces.cli._real_app import audit, boot
+from tests.support.audit_read import audit_get
 from tests.support.homes import IsolatedHome, fake_agent_dir, make_home
 from tests.support.reconcile import quiet_background_repair
 
@@ -89,7 +90,7 @@ def test_the_plan_lists_drift_and_writes_nothing(
     client: TestClient = daemon["client"]
     uid, home = daemon["uid"], daemon["home"]
     path = _plant_stale_entry(home, uid)
-    audit_before = len(client.get("/audit", params={"limit": 500}).json()["entries"])
+    audit_before = len(audit_get(client, params={"limit": 500}).json()["entries"])
     rev_before = client.get(f"/agents/{uid}").json()
     tree_before = _tree(home, home.coffer_dir / "vault" / "skills")
 
@@ -114,7 +115,7 @@ def test_the_plan_lists_drift_and_writes_nothing(
 
     # Nothing was written by the read.
     assert _tree(home, home.coffer_dir / "vault" / "skills") == tree_before
-    assert len(client.get("/audit", params={"limit": 500}).json()["entries"]) == audit_before
+    assert len(audit_get(client, params={"limit": 500}).json()["entries"]) == audit_before
     assert client.get(f"/agents/{uid}").json() == rev_before
 
 

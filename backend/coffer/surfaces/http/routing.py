@@ -21,11 +21,8 @@ from fastapi import APIRouter, Depends, FastAPI
 
 from coffer.domain.features import feature_for_path
 from coffer.surfaces.http import daemon_routes
-from coffer.surfaces.http.agent_config_routes import router as agent_config_router
 from coffer.surfaces.http.agent_connection_routes import router as agent_connection_router
-from coffer.surfaces.http.agent_hooks_routes import router as agent_hooks_router
 from coffer.surfaces.http.agent_mcp_import_routes import router as agent_mcp_import_router
-from coffer.surfaces.http.agent_plugin_part_routes import router as agent_plugin_part_router
 from coffer.surfaces.http.agent_routes import router as agent_router
 from coffer.surfaces.http.agent_session_routes import all_router as agent_sessions_all_router
 from coffer.surfaces.http.agent_session_routes import router as agent_session_router
@@ -33,7 +30,6 @@ from coffer.surfaces.http.agent_unmanaged_skill_routes import (
     router as agent_unmanaged_skill_router,
 )
 from coffer.surfaces.http.agent_workspace_routes import router as agent_workspace_router
-from coffer.surfaces.http.audit_routes import router as audit_router
 from coffer.surfaces.http.channel_routes import router as channel_router
 from coffer.surfaces.http.chat.agent_provider_routes import router as agent_provider_router
 from coffer.surfaces.http.chat.conversation_routes import router as chat_conversation_router
@@ -58,9 +54,6 @@ from coffer.surfaces.http.mcp.capability_preview_routes import router as mcp_pre
 from coffer.surfaces.http.mcp.capability_routes import router as mcp_capability_router
 from coffer.surfaces.http.mcp.config_test_routes import router as mcp_config_test_router
 from coffer.surfaces.http.mcp.custom_tool_routes import router as custom_tool_router
-from coffer.surfaces.http.mcp.invocation_routes import (
-    aggregate_router as mcp_invocation_aggregate_router,
-)
 from coffer.surfaces.http.mcp.invocation_routes import router as mcp_invocation_router
 from coffer.surfaces.http.mcp.page_routes import router as mcp_page_router
 from coffer.surfaces.http.mcp.protocol_routes import router as mcp_protocol_router
@@ -106,10 +99,9 @@ def include_all_routers(app: FastAPI) -> None:
         storage_router,  # spec daemon (Settings > Data: what Coffer stores)
         feature_router,  # spec experimental-features
         resource_router,
-        audit_router,
         retention_router,
         reconcile_router,  # the unified reconciler's plan + apply (cross-kind)
-        attention_router,  # the Overview's "needs you" list (cross-kind)
+        attention_router,  # the attention list (cross-kind)
         event_router,  # the daemon-wide change feed (cross-kind)
         # Before the ref routes: their `{ref:path}` would otherwise match
         # `/approvals/...` for a DELETE nobody meant.
@@ -126,11 +118,8 @@ def include_all_routers(app: FastAPI) -> None:
         # Before agent_router: its `/{uid}` routes would otherwise see `mcp-import`.
         agent_mcp_import_router,
         agent_router,
-        agent_config_router,
         agent_connection_router,
-        agent_hooks_router,
         agent_workspace_router,
-        agent_plugin_part_router,
         agent_session_router,
         agent_sessions_all_router,  # spec agent-registry: every agent's sessions in one list
         agent_unmanaged_skill_router,
@@ -151,7 +140,6 @@ def include_all_routers(app: FastAPI) -> None:
         mcp_builtin_router,  # Coffer's own `coffer` server, read-only
         custom_tool_router,  # spec mcp-gateway: custom-tool groups
         mcp_invocation_router,
-        mcp_invocation_aggregate_router,
         mcp_page_router,  # the MCP server page's 24 h summary, log and tiering reads
         knowledge_router,  # the one knowledge kind (experimental: knowledge)
         knowledge_change_router,  # … and its changes feed

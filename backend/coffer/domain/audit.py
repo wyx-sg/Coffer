@@ -34,7 +34,7 @@ class AuditEventType(StrEnum):
     DAEMON_RESTARTED = "daemon_restarted"
     RETENTION_UPDATED = "retention_updated"
     CALL_CONTENT_RECORDING_UPDATED = "call_content_recording_updated"
-    # spec web-ui "Let the user ignore any item on Overview": a
+    # spec web-ui "Let the user ignore any attention item": a
     # "needs you" item ignored on this machine, or no longer.
     ATTENTION_IGNORED = "attention_ignored"
     ATTENTION_UNIGNORED = "attention_unignored"
@@ -71,6 +71,7 @@ class AuditEventType(StrEnum):
     AGENT_CONFIG_FILE_DELETED = "agent_config_file_deleted"
     AGENT_MCP_ENTRY_REMOVED = "agent_mcp_entry_removed"
     AGENT_MCP_ENTRY_ADOPTED = "agent_mcp_entry_adopted"
+    # no longer emitted; kept so recorded events still read
     AGENT_PLUGIN_TOGGLED = "agent_plugin_toggled"
     AGENT_PLUGIN_UNINSTALLED = "agent_plugin_uninstalled"
     # spec skill-manager

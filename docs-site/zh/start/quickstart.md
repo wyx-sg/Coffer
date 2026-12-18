@@ -12,7 +12,7 @@ description: 用大约 15 分钟把 Claude Code 连到 Coffer，注册 filesyste
 你需要：
 
 - **已安装 Coffer**，并且 `coffer` 在你的 `PATH` 上。见[安装](/zh/start/install)。
-- **已安装 Claude Code**，配置目录在 `~/.claude`。Codex 的用法完全一样：本页凡是写 `claude_code` 或 `claude-code` 的地方，换成 `codex` 即可。
+- **已安装 Claude Code**，配置目录在 `~/.claude`。Codex、Antigravity 和 OpenCode 的连接方式相同：本页凡是写 `claude_code` 或 `claude-code` 的地方，换成 `codex`、`antigravity` 或 `opencode` 即可（Antigravity 没有对话和提供商，但 MCP 和技能用法相同）。
 - **Node.js**，这样 `npx` 才能运行示例 MCP 服务器。
 
 ## 六个步骤 {#six-steps}
@@ -102,7 +102,7 @@ Claude Code 会给每个 MCP 工具再加一层自己的前缀，所以在它的
 > Use the filesystem tools to list what is in ~/projects.
 ```
 
-Claude Code 调用 `filesystem__list_directory`。Coffer 把这次调用以原名 `list_directory` 路由给 filesystem 服务器，并记录下来。你可以在**活动**页面（搜索该服务器的名字）查看记录，也可以用 `coffer log mcp --server filesystem`。记录包含工具、时间、耗时和结果；除非在这台机器上关闭了**设置 › 数据 › 记录工具调用内容**，还包含参数和返回内容，其中的密钥会被遮盖。
+Claude Code 调用 `filesystem__list_directory`。Coffer 把这次调用以原名 `list_directory` 路由给 filesystem 服务器，并记录下来。你可以在服务器**概览**标签页查看最近 24 小时的调用和错误，也可以用 `coffer log mcp --server filesystem` 读取记录。记录包含工具、时间、耗时和结果；除非在这台机器上关闭了**设置 › 数据 › 记录工具调用内容**，还包含参数和返回内容，其中的密钥会被遮盖。
 
 你在第 3 步连接的每个智能体现在都能用这个服务器。你没有再改过 Claude Code 的 MCP 配置，下一个服务器也不需要改。
 
@@ -170,7 +170,7 @@ flowchart LR
 - **整理工具。** 关掉你不想让智能体看到的工具，或把某个服务器限定给特定智能体。见 [MCP 服务器](/zh/guides/mcp-servers)。
 - **保存密钥。** 用密钥引用注册一个需要 API 密钥 的服务器。见[密钥存储](/zh/guides/secret-store)。
 - **共享知识。** 在知识页面创建一个知识集并往里上传文件（会保留为来源），或者让智能体往该知识集里写一个页面。见[知识](/zh/guides/knowledge)。
-- **切换提供商。** 一步把两个智能体都指向同一个模型网关。见[模型提供商](/zh/guides/providers)。
+- **切换提供商。** 一步把你用的智能体都指向同一个模型网关。见[模型提供商](/zh/guides/providers)。
 - **理解模型。** [核心概念](/zh/start/concepts)解释了这些文档里用到的术语。
 
 </LinkList>

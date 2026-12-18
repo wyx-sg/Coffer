@@ -149,7 +149,7 @@ sequenceDiagram
 7. **迁移。** lifespan 在事件循环之外对 `runs.db` 运行 Alembic。如果数据库的修订号本构建不认识，启动以 `DB_SCHEMA_TOO_NEW` 失败，而不是抛出一个看不懂的 Alembic 错误。如果需要升级，会先把文件及其 `-wal`/`-shm` 伴随文件复制为 `runs.db.pre-<revision>`，保留最新三份。schema 已是最新时什么都不复制。见[持久化](/zh/architecture/persistence)。
 8. **启动清扫。** 启动清扫会杀掉 `~/.coffer/upstream-pids/` 下记录的、仍以相同命令行存活的每棵进程树。冻结构建还会终止其他可证明在为同一个保险库服务的守护进程，即可执行文件名相同、解析后的 `~/.coffer` 也相同。读不出保险库的进程不会被动。清扫还会删除早期版本留下的对话记录摘要缓存 `~/.coffer/derived/cache/agent`。
 9. **装配。** lifespan 打开保险库仓库，启动处理手动编辑的保险库扫描器，构建密钥存储和主密钥、审计和资源服务、保留策略服务以及内部引擎设置文档（语音转文字模型）。它创建内置工具注册表，按依赖顺序装配每种资源类型，然后是对话、知识清扫和消息渠道。对话还会安排一次性清扫，把崩溃时停在 `streaming` 状态的消息标记为 `failed`。
-10. **启动调和。** 调和器对它负责收敛的每个目标跑一轮启动调和：智能体的 MCP 条目、技能链接、提供商投射。它修复的东西会进审计，失败的一轮只记日志，从不让启动失败。然后用本构建重新渲染内置的 `coffer-guide` 技能。
+10. **启动调和。** 在此之前，一轮可重复执行的一次性启动清理会删除已移除类型（Cursor 和 DeepSeek Harness）的本地 `agent` 记录以及残留的本地 `scheduled_task` 资源记录，每删一条记一行日志，失败只记警告、绝不阻止启动。它还会经 `ConfigFileStore` 先从 `~/.cursor/mcp.json` 删除 Coffer 自己的 Cursor `coffer` MCP 条目（先备份文件，其他条目原样保留），并删除 `~/.cursor/skills` 下指向 Coffer 技能存储的目录链接。然后调和器对它负责收敛的每个目标跑一轮启动调和：智能体的 MCP 条目、技能链接、提供商投射。它修复的东西会进审计，失败的一轮只记日志，从不让启动失败。最后用本构建重新渲染内置的 `coffer-guide` 技能。
 11. **身份。** lifespan 把令牌、端口和启动时间从 `daemon.json` 读回到鉴权依赖和状态路由里。存在但读不了的 `daemon.json` 会让启动失败。如果吞掉这个错误，所有需要鉴权的路由都会返回 503，而状态路由却说已就绪。
 12. **二进制部署。** 冻结构建把它的兄弟二进制复制到 `~/.coffer/bin`（见[二进制部署](#binary-deployment)）。从源码运行时这一步什么都不做。
 13. **后台任务。** 它启动后台任务、消息渠道运行时、调和器的周期循环、待处理事项监视和 MCP 会话回收器，然后把阶段设为 `ready`。保险库扫描器、模型代理监管者、用量循环和价格刷新已经在第 9 步由各自类型的装配启动了。
@@ -285,7 +285,7 @@ coffer: WARNING: attached to a Coffer daemon at version 0.1.0 (/Users/you/.coffe
 | 被取代检查 | 每 30 s，由入口运行 | 当另一个存活的守护进程接管了 `daemon.json` 时，让本守护进程退下（见下文）。 |
 | 保险库扫描器 | 启动时扫一次，然后在文件事件时以及每 60 s | 把保险库里的手工编辑落成提交。原生文件监听每秒检查两次是否该停止。 |
 | 调和器 | 每 60 s，收到提示时提前 | 收敛智能体的 MCP 条目、技能链接、和提供商投射，并记录尚未解决的偏移。 |
-| 待处理事项监视 | 每 30 s，收到提示时提前 | 重新计算总览的「需要你处理」列表，并在 `GET /api/v1/events` 上发布变化。 |
+| 待处理事项监视 | 每 30 s，收到提示时提前 | 重新计算守护进程的跨类型待处理列表，并在 `GET /api/v1/events` 上发布变化。 |
 | 模型代理监管者 | 代理在运行或需要运行时每 5 s；都不是时停住，直到下一次状态推送 | 找到[本地模型代理](/zh/architecture/model-proxy)，或在有智能体经由它路由时拉起它，把状态推给它，它挂掉时按退避重启它。 |
 | 用量摄取 | 代理运行时每 2 s；代理停止时再跑一次，然后停住 | 把代理的用量暂存文件写进 `runs.db`。 |
 | 价格刷新 | 60 s 后第一次，然后每天 | 刷新用于估算费用的模型价格表。 |
@@ -370,7 +370,7 @@ stateDiagram-v2
 | 位置 | 职责 |
 | --- | --- |
 | 基础设施层的 `daemon` 包 | 进程入口与环境清理、拉起锁、存活探测、固定端口绑定与发布、`daemon-config.json` 和 `daemon.json`、拉起命令解析、版本不一致警告、pid 记录与启动清扫、常驻子进程路径、自我重启、解包保活、launchd agent、发布检查、卸载时的数据清除 |
-| HTTP 界面 | 组合根与 lifespan、启动时的迁移步骤、后台任务启动器、有序清理、`/api/v1/daemon/*` 路由（状态、常驻、关闭、重启、轮换令牌、日志、端口、setup/check、upgrade、upgrade/check、upgrade/auto-check、卸载）。`coffer update` 和发布检查在[分发](/zh/architecture/distribution#how-the-installer-s-binaries-update)里描述 |
+| HTTP 界面 | 组合根与 lifespan、启动时的迁移步骤、后台任务启动器、有序清理、`/api/v1/daemon/*` 路由（状态、常驻、关闭、重启、轮换令牌、端口、setup/check、upgrade、upgrade/check、upgrade/auto-check、卸载）。`coffer update` 和发布检查在[分发](/zh/architecture/distribution#how-the-installer-s-binaries-update)里描述 |
 | 应用层 | 把冻结的兄弟二进制部署到 `~/.coffer/bin` |
 | 命令行界面 | 命令行的检测或拉起，以及 `coffer daemon …` |
 | shim 界面 | shim 的检测或拉起、握手元数据、重启恢复 |

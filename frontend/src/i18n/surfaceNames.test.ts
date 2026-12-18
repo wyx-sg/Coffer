@@ -27,7 +27,6 @@ const SIDEBAR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../l
 
 /** Each sidebar route → the i18n key its page renders as the title. */
 const TITLE_KEY_BY_ROUTE: Record<string, string> = {
-  "/": "overview.title",
   "/agents": "agents.title",
   "/model-providers": "providers.title",
   "/conversations": "conversations.title",
@@ -37,7 +36,6 @@ const TITLE_KEY_BY_ROUTE: Record<string, string> = {
   "/skills": "skills.title",
   "/knowledge": "knowledge.title",
   "/secrets": "secrets.title",
-  "/activity": "activity.title",
   "/sync": "sync.title",
 };
 
@@ -66,7 +64,7 @@ describe("a surface carries one name in the sidebar and on its page", () => {
   const entries = sidebarEntries();
 
   test("every sidebar entry has a known page title", () => {
-    expect(entries).toHaveLength(12);
+    expect(entries).toHaveLength(10);
     expect(entries.map((e) => e.to).sort()).toEqual(Object.keys(TITLE_KEY_BY_ROUTE).sort());
   });
 

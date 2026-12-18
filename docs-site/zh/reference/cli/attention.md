@@ -1,12 +1,12 @@
 ---
 title: coffer attention
-description: "What needs you (the Overview list): list, ignore, un-ignore."
+description: "What needs you: list, ignore, un-ignore."
 pageClass: cli-ref
 ---
 
 # coffer attention
 
-What needs you (the Overview list): list, ignore, un-ignore.
+What needs you: list, ignore, un-ignore.
 
 ```sh
 coffer attention [OPTIONS] COMMAND [ARGS]...

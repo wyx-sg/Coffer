@@ -173,7 +173,7 @@ Before running database migrations, the daemon also copies `runs.db` (and its `-
 
 Coffer writes into files it does not own, so the daemon uninstalls it: each kind takes its own writes back out. `coffer uninstall` and the desktop app's **Settings › About › Uninstall Coffer…** both end in `POST /api/v1/daemon/uninstall`, which:
 
-1. inside the reconciler's hold, takes the model-provider routing, every agent's connection (its MCP entry and hook) and every delivered skill link out;
+1. inside the reconciler's hold, takes the model-provider routing, every agent's connection (its MCP entry) and every delivered skill link out;
 2. freezes the reconciler, so no pass puts a link back before the daemon exits;
 3. removes the start-at-login job, the terminal launch files, the installer's `PATH` lines and `~/.coffer/bin`.
 
@@ -221,7 +221,7 @@ The gates are request-time:
 - CLI commands reach the daemon over the gated routes and print the daemon's one line naming **Settings › Features** as where to switch it on, then exit 1.
 - Background passes owned by the feature skip their rounds: the knowledge sweep while `knowledge` is off.
 - Whatever a feature put in front of agents is withdrawn and returns on switch-on: the knowledge sections of the `coffer-guide` skill (`knowledge`). The files stay in the vault (Off keeps data).
-- The web UI reads the state off the daemon status, and a switched-off feature looks absent: its sidebar entry, palette entries, Overview figures and page sections are gone, and a link into its page lands on the not-found page. There is no notice and no switch-on button on the page itself. **Settings → Features** is the one place to switch a feature on, and it exists in every build.
+- The web UI reads the state off the daemon status, and a switched-off feature looks absent: its sidebar entry, palette entries and page sections are gone, and a link into its page lands on the not-found page. There is no notice and no switch-on button on the page itself. **Settings → Features** is the one place to switch a feature on, and it exists in every build.
 
 Switching a feature off never deletes, moves or rewrites what it holds; switching it back on resumes from the same state. Features change in **Settings › Features**, with `coffer settings feature set <key> --set enabled=true|false`, or with `PUT /api/v1/daemon/features/{key}`; a pinned feature refuses the change with `409 FEATURE_PINNED`. A feature joins by adding one registry entry and gating its surfaces through it; it leaves (graduates) once it is ready, by deleting its entry and every gate that names it, and by adding one entry to the graduated or retired table, which removes its stored switch (and moves or removes the settings it names) at the next daemon start. See [Experimental features](/guides/experimental-features).
 

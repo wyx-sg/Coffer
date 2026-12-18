@@ -1,11 +1,11 @@
 // frontend/src/components/SidebarNav.test.tsx
 // The sidebar's information architecture, which is a product decision and not
-// a styling one: Overview, then five groups by what the user comes to do
+// a styling one: five groups by what the user comes to do
 // (ADR sidebar-grouped-by-what-the-person-comes-to-do).
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { acceptance } from "@/test/acceptance";
-import { act, render, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { isValidElement } from "react";
 import { MemoryRouter, Navigate, matchRoutes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,9 +15,9 @@ import { SidebarNav } from "./SidebarNav";
 import { forgetKnowledgeLocation, rememberKnowledgeLocation } from "@/lib/knowledge/lastLocation";
 import { appRoutes } from "@/router";
 
-// The one experimental feature (knowledge) owns one of the twelve entries. It
+// The one experimental feature (knowledge) owns one of the ten entries. It
 // is on unless a test says otherwise, so every other assertion here is about
-// the full twelve.
+// the full ten.
 const ALL_ON: Record<string, boolean> = { knowledge: true };
 const features = vi.fn((): Record<string, boolean> | null => ALL_ON);
 vi.mock("@/lib/hooks/useFeatures", async (importOriginal) => ({
@@ -65,15 +65,6 @@ function entryName(link: HTMLElement): string {
   return link.textContent ?? "";
 }
 
-/** The entries under no heading — Overview. */
-function ungrouped(): string[] {
-  const nav = document.querySelector("nav")!;
-  const first = nav.firstElementChild!;
-  return within(first as HTMLElement)
-    .getAllByRole("link")
-    .map((link) => entryName(link));
-}
-
 describe("SidebarNav", () => {
   acceptance("web-ui", "each listed resource kind has one sidebar entry", () => {
     renderNav();
@@ -109,25 +100,25 @@ describe("SidebarNav", () => {
     expect(href("Custom tools")).toBe("/custom-tools");
   });
 
-  test("Overview sits above the groups, under no heading", () => {
+  test("the Agents group opens the sidebar; no Overview entry remains", () => {
     renderNav();
 
-    expect(ungrouped()).toEqual(["Overview"]);
     expect(group("Agents")).toEqual([
       ["Agents", "/agents"],
       ["Model providers", "/model-providers"],
     ]);
+    expect(screen.queryByRole("link", { name: "Overview" })).toBeNull();
   });
 
-  test("the index marks Overview only, and a detail page marks its list's entry", () => {
-    const home = renderNav("/");
-    expect(home.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-    expect(home.getByRole("link", { name: "Agents" })).not.toHaveAttribute("aria-current");
+  test("the landing page marks Agents, and a detail page marks its list's entry", () => {
+    const home = renderNav("/agents");
+    expect(home.getByRole("link", { name: "Agents" })).toHaveAttribute("aria-current", "page");
+    expect(home.getByRole("link", { name: "Skills" })).not.toHaveAttribute("aria-current");
     home.unmount();
 
     const detail = renderNav("/skills/release-notes/delivery");
     expect(detail.getByRole("link", { name: "Skills" })).toHaveAttribute("aria-current", "page");
-    expect(detail.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(detail.getByRole("link", { name: "Agents" })).not.toHaveAttribute("aria-current");
   });
 
   test("zh labels follow the glossary", async () => {
@@ -136,12 +127,11 @@ describe("SidebarNav", () => {
     try {
       renderNav();
       expect(groupLabels()).toEqual(["智能体", "运行", "能力", "上下文", "系统"]);
-      expect(ungrouped()).toEqual(["总览"]);
       expect(group("智能体").map(([name]) => name)).toEqual(["智能体", "模型提供商"]);
       expect(group("运行").map(([name]) => name)).toEqual(["对话", "消息渠道"]);
       expect(group("能力").map(([name]) => name)).toEqual(["MCP 服务器", "自定义工具", "技能"]);
       expect(group("上下文").map(([name]) => name)).toEqual(["知识"]);
-      expect(group("系统").map(([name]) => name)).toEqual(["密钥", "活动", "同步"]);
+      expect(group("系统").map(([name]) => name)).toEqual(["密钥", "同步"]);
     } finally {
       await i18n.changeLanguage("en");
     }
@@ -169,7 +159,6 @@ function groupLabels(): string[] {
 acceptance("web-ui", "the sidebar groups entries by what the user comes to do", () => {
   renderNav();
 
-  expect(ungrouped()).toEqual(["Overview"]);
   expect(groupLabels()).toEqual(["Agents", "Run", "Capabilities", "Context", "System"]);
   expect(group("Agents").map(([name]) => name)).toEqual(["Agents", "Model providers"]);
   expect(group("Run").map(([name]) => name)).toEqual(["Conversations", "Channels"]);
@@ -179,14 +168,14 @@ acceptance("web-ui", "the sidebar groups entries by what the user comes to do", 
     "Skills",
   ]);
   expect(group("Context").map(([name]) => name)).toEqual(["Knowledge"]);
-  expect(group("System").map(([name]) => name)).toEqual(["Secrets", "Activity", "Sync"]);
+  expect(group("System").map(([name]) => name)).toEqual(["Secrets", "Sync"]);
 });
 
 acceptance("web-ui", "every resource entry opens a list page of its own", () => {
   renderNav();
 
   const hrefs = Array.from(document.querySelectorAll("nav a")).map((a) => a.getAttribute("href")!);
-  expect(hrefs).toHaveLength(12);
+  expect(hrefs).toHaveLength(10);
   const resolved = hrefs.map((href) => leafRoute(href));
   // Each entry is its own route — the path itself, never the catch-all.
   resolved.forEach((route, i) => {
@@ -202,7 +191,7 @@ acceptance("web-ui", "the sidebar carries no placeholder entries", () => {
   renderNav();
 
   const links = Array.from(document.querySelectorAll("nav a"));
-  expect(links.length).toBe(12);
+  expect(links.length).toBe(10);
   for (const link of links) {
     const href = link.getAttribute("href");
     expect(href).toBeTruthy();
@@ -240,7 +229,7 @@ describe("a switched-off experimental feature", () => {
         for (const [other, entries] of Object.entries(OWNED)) {
           if (other !== feature) for (const to of entries) expect(shown).toContain(to);
         }
-        expect(shown).toHaveLength(12 - owned.length);
+        expect(shown).toHaveLength(10 - owned.length);
         view.unmount();
       }
     },
@@ -251,7 +240,6 @@ describe("a switched-off experimental feature", () => {
     renderNav();
 
     expect(hrefs()).toEqual([
-      "/",
       "/agents",
       "/model-providers",
       "/conversations",
@@ -260,7 +248,6 @@ describe("a switched-off experimental feature", () => {
       "/custom-tools",
       "/skills",
       "/secrets",
-      "/activity",
       "/sync",
     ]);
   });
@@ -277,7 +264,7 @@ describe("a switched-off experimental feature", () => {
     features.mockReturnValue(null);
     renderNav();
 
-    expect(hrefs()).toHaveLength(11);
+    expect(hrefs()).toHaveLength(9);
     expect(hrefs()).not.toContain("/knowledge");
   });
 });

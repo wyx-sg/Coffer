@@ -13,7 +13,6 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from coffer.application.agent.auto_detect import AutoDetectService
-from coffer.application.agent.config_file_service import AgentConfigFileService
 from coffer.application.agent.kind import make_agent_kind
 from coffer.application.agent.mcp_service import AgentMcpService
 from coffer.application.agent.service import AgentService
@@ -37,7 +36,6 @@ class AgentTestBundle:
 
     svc: AgentService
     detect: AutoDetectService
-    config_files: AgentConfigFileService
     mcp: AgentMcpService
     audit: AuditService
     engine: AsyncEngine
@@ -60,11 +58,8 @@ async def agent_bundle(tmp_path: pathlib.Path):
     kinds = {"agent": make_agent_kind(on_delete=None)}
     rs = ResourceService(kinds=kinds, repo=make_resource_repo(), audit=audit)
     store = ConfigFileStore()
-    svc = AgentService(
-        platform=HostPlatform(), resource_service=rs, audit=audit, config_file_store=store
-    )
+    svc = AgentService(platform=HostPlatform(), resource_service=rs, audit=audit)
     detect = AutoDetectService(agent_service=svc, catalog=agent_catalog())
-    config_files = AgentConfigFileService(agent_service=svc, store=store)
     mcp = AgentMcpService(
         agent_service=svc,
         audit=audit,
@@ -75,7 +70,6 @@ async def agent_bundle(tmp_path: pathlib.Path):
         yield AgentTestBundle(
             svc=svc,
             detect=detect,
-            config_files=config_files,
             mcp=mcp,
             audit=audit,
             engine=engine,

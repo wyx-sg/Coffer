@@ -28,11 +28,11 @@ entry in the agent's own config, or a skill folder placed in its skills director
 
 ### Agent
 
-A coding agent installed on this machine and registered with Coffer, such as Claude Code
-(`claude_code`) or Codex (`codex`). An agent is a [resource](#resource) of kind `agent`.
-There is at most one per type on a machine, and its name is its type (`claude-code`,
-`codex`); its one setting besides the model binding is its config directory. See
-[Agents](/guides/agents).
+A coding agent installed on this machine and registered with Coffer: Claude Code
+(`claude_code`), Codex (`codex`), Antigravity (`antigravity`) or OpenCode (`opencode`). An
+agent is a [resource](#resource) of kind `agent`. There is at most one per type on a machine,
+and its name is its type (`claude-code`, `codex`, `antigravity`, `opencode`); its one setting
+besides the model binding is its config directory. See [Agents](/guides/agents).
 
 ### Approval
 
@@ -46,8 +46,8 @@ works from any surface. A command whose change waits prints
 ### Audit log
 
 The append-only record of every change to Coffer's state: resource lifecycle events,
-secrets revealed or resolved, approvals, config writes, provider switches, pairings. Each entry names the
-[actor](#actor). See [Activity and audit](/guides/activity) and
+secrets revealed or resolved, approvals, provider switches, pairings. Each entry names the
+[actor](#actor). It is written and retained internally, with no page, route or CLI reader; see
 [Observability](/architecture/observability#the-audit-log).
 
 ## B
@@ -159,7 +159,9 @@ A capability that ships switched off and can be switched on per machine. One is:
 The record of every MCP call through the gateway, upstream and built-in: server, tool,
 duration, status (`ok`, `error`, `timeout` or `denied`) and session. Each call also keeps its
 arguments and result, masked and cut at 16 KB, unless **Record tool call content** is switched
-off ([Configuration](/reference/configuration#daemon-config-json)). See [Observability](/architecture/observability#the-mcp-invocation-log).
+off ([Configuration](/reference/configuration#daemon-config-json)); the content is retained
+with the row and not returned by a route. Read one server's log with `coffer log mcp` or its
+invocation route. See [Observability](/architecture/observability#the-mcp-invocation-log).
 
 ## J
 

@@ -152,7 +152,7 @@ from the server's `state/mcp-preferences/` document, the times from
 | ----------------- | --------------------------------------------- | ------------------------------- |
 | `id`              | `int \| None`                                 | `runs.db` row id                |
 | `timestamp`       | `datetime`                                    |                                 |
-| `resource_uid`    | `str`                                         | the MCP server's uid, or one of two reserved non-uid values — see below |
+| `resource_uid`    | `str`                                         | the MCP server's uid, or the reserved built-in sentinel `coffer` — see below |
 | `capability_type` | `Literal["tool", "resource", "prompt"]`       |                                 |
 | `capability_key`  | `str`                                         | original (unprefixed) name      |
 | `duration_ms`     | `int`                                         | wall-clock milliseconds         |
@@ -161,6 +161,8 @@ from the server's `state/mcp-preferences/` document, the times from
 | `session_id`      | `str \| None`                                 | per-session correlation         |
 | `agent_uid`       | `str \| None`                                 | the calling agent's uid, when the session names one |
 | `trace_id`        | `str \| None`                                 | the `/mcp` request's trace id; joins the audit rows and daemon log lines the call caused |
+| `environment`     | `str \| None`                                 | the custom-tool environment a call was made in; null for any other call |
+| `content`         | `dict[str, Any] \| None`                      | the call's redacted, bounded content (`arguments`, `result`, `error`, `request`, `response`); null when recording was off or on a list read, which never loads or returns it |
 
 One reserved value appears in `resource_uid` and is deliberately not a uid — a
 real uid is a 32-character `uuid4().hex`, so it cannot collide with one
@@ -168,12 +170,13 @@ real uid is a 32-character `uuid4().hex`, so it cannot collide with one
 
 | Value              | Means                                                                                                                                                                                                                                                           |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `coffer`           | one of Coffer's own `coffer__*` builtin tools. Builtins share this log so retention and the activity surfaces work uniformly, but no `mcp_server` resource stands behind them and there is no uid to record.                                                          |
+| `coffer`           | one of Coffer's own `coffer__*` builtin tools. Builtins share this log so retention and the built-in server's 24-hour summary work uniformly, but no `mcp_server` resource stands behind them and there is no uid to record.                                                          |
 
 A row carrying `coffer`, or the uid of a server since deleted, resolves to no
 resource, so the tiering counts leave it out.
 
-**Never store args or results** — schema cannot hold them.
+A call's `content` is stored in the row's `content_json` column when recording was on; list reads defer
+the column and no API route returns `content`.
 
 ## Storage
 
@@ -248,7 +251,9 @@ CREATE TABLE mcp_invocations (
     error_message    TEXT,
     session_id       TEXT,
     agent_uid        TEXT,                                  -- the calling agent's uid as its session reported it; NULL when none
-    trace_id         TEXT                                   -- the /mcp request's trace id; NULL when none
+    trace_id         TEXT,                                  -- the /mcp request's trace id; NULL when none
+    environment      TEXT,                                  -- a custom-tool call's environment; NULL for any other call
+    content_json     TEXT                                   -- redacted, bounded call content as JSON; NULL when recording was off
 );
 CREATE INDEX idx_invocations_resource ON mcp_invocations(resource_uid, timestamp DESC);
 CREATE INDEX idx_invocations_time     ON mcp_invocations(timestamp DESC);

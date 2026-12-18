@@ -41,11 +41,11 @@ give the status each code is actually sent with.
 | `HOST_NOT_ALLOWED` | 403 | The request's `Host` header does not name `127.0.0.1`, `localhost` or `[::1]` with the daemon's port. Defends against DNS rebinding. | Call `127.0.0.1:<port>` or `localhost:<port>` directly, not through a proxy or another hostname. |
 | `ORIGIN_NOT_ALLOWED` | 403 | The request carries an `Origin` that is not one of Coffer's own: the daemon's web origin, the desktop app, or an opted-in dev origin. Defends against requests from other sites. | Open the UI from the daemon or the desktop app. To serve it from a dev origin, start the daemon with `COFFER_DEV_CORS=1` or list the origin in `COFFER_CORS_ORIGINS`. |
 | `BAD_REQUEST` | 400 | A route rejected the request (for example an invalid `X-Coffer-Actor` value or malformed JSON on `/mcp`). | Read `message`; fix the request. |
-| `CURSOR_INVALID` | 400 | A `cursor` sent to a paged list (the audit log, the MCP invocation log, an agent's native sessions, the chat conversations) does not decode, or was issued for another list or with other filters. | Drop `cursor` to read the first page again, or send the `next_cursor` the same list and filters returned. |
+| `CURSOR_INVALID` | 400 | A `cursor` sent to a paged list (an MCP server's invocations, the Conversations list, an agent's sessions, sync rounds) does not decode, or was issued for another list or with other filters. | Drop `cursor` to read the first page again, or send the `next_cursor` the same list and filters returned. |
 | `NOT_FOUND` | 404 | No such route or object, raised by a route rather than a domain error. | Check the path; the daemon serves its live route list at `/api/v1/openapi.json` to a caller with the token. |
 | `FORBIDDEN` | 403 | The route refuses the operation. | Read `message`. |
 | `CONFIG_INVALID` | 422 | The request body or query failed validation, or a resource's config is invalid. The submitted values are not echoed back. A stored key offered to an endpoint no saved connection holds it for has `details.reason` `stored_key_destination`; nothing was sent. | Compare the body with the route's schema at `/api/v1/openapi.json` (send the token). |
-| `INTERNAL_ERROR` | 500 | An unexpected failure. The full traceback is in the daemon log under the response's trace id. | Run `grep <trace-id> ~/.coffer/logs/daemon.log`, or run `coffer log daemon --errors`. |
+| `INTERNAL_ERROR` | 500 | An unexpected failure. The full traceback is in the daemon log under the response's trace id. | Run `grep <trace-id> ~/.coffer/logs/daemon.log`. |
 | `HTTP_<status>` | as named | A bare HTTP error with a status that has no named code. | Read `message`. |
 
 ## Resources and scope
@@ -53,7 +53,6 @@ give the status each code is actually sent with.
 | Code | HTTP | Meaning | Typical fix |
 | --- | --- | --- | --- |
 | `RESOURCE_NOT_FOUND` | 404 | Nothing answers to the uid or name you gave. | Check the name on the kind's page; names are unique only within a kind. |
-| `INVOCATION_NOT_FOUND` | 404 | No tool call in the log has that id — it never existed, or retention removed it. | Take the id from `coffer log mcp` or the Activity page. |
 | `RESOURCE_ALREADY_EXISTS` | 409 | A resource of that kind already has that name. | Pick another name, or edit the existing resource. |
 | `UNKNOWN_KIND` | 400 | The kind is not one this daemon registers. | Use a registered kind, such as `mcp_server`, `skill` or `agent`. |
 | `GENERIC_CREATE_NOT_ALLOWED` | 409 | This kind cannot be created or updated through the generic `/resources` endpoints. | Use the kind's own endpoint or its page in the web UI. |
@@ -120,28 +119,23 @@ give the status each code is actually sent with.
 | `AGENT_CONFIG_DIR_MISSING` | 409 | The agent's config directory does not exist on this machine. Raised while applying a synced agent. | Install the agent on this machine, or ignore it here. |
 | `PRIVILEGED_PATH` | 422 | The path is a system location Coffer refuses to manage. | Choose a path in your home directory. |
 | `SKILL_DIR_NOT_WRITABLE` | 422 | The agent's skills directory is missing, not a directory, or not writable. `details.reason` says which. | Create the directory or fix its permissions. |
-| `CONFIG_FILE_NOT_ALLOWED` | 404 | The config-file key is not one Coffer edits for this agent type. | Use a key the agent's detail page lists (for example `settings` or `instructions`); the page names the files. |
-| `CONFIG_FILE_FORMAT_INVALID` | 422 | The new content is malformed JSON or TOML. The file on disk is unchanged. | Fix the syntax and save again. |
-| `CONFIG_FILE_STALE` | 409 | The config file changed on disk after you read it. | Reload the file and reapply your edit. |
+| `CONFIG_FILE_NOT_ALLOWED` | 404 | The config-file key is not one Coffer's allowlist permits for this agent type. | Use a key the allowlist permits for that agent. |
+| `CONFIG_FILE_FORMAT_INVALID` | 422 | The config content Coffer read or would write is malformed JSON or TOML. The file on disk is unchanged. | Fix the file's syntax, then retry the action. |
+| `CONFIG_FILE_STALE` | 409 | The config file changed on disk after Coffer read it. | Retry the action; Coffer reads the file afresh. |
 | `AGENT_CONFIG_PARSE_ERROR` | 422 | An agent config file on disk cannot be parsed. | Repair the file in your editor. |
 | `SHIM_NOT_FOUND` | 422 | The `coffer-mcp-shim` binary could not be found on `PATH` or in the bundled location. | Reinstall Coffer so `~/.coffer/bin` holds the shim. See [Install](/start/install). |
 | `MCP_INSTALL_UNSUPPORTED` | 422 | This agent type has no place to install Coffer's MCP entry. | Connect the client by hand; see [Connect a client](/guides/connect-a-client). |
 | `MCP_ENTRY_NOT_FOUND` | 404 | No MCP entry with that name exists in the agent's config files. | Refresh the agent's MCP list. |
-| `MCP_ENTRY_NOT_EDITABLE` | 422 | The entry lives in a file Coffer only lists (a DeepSeek Harness patch row), so Coffer cannot remove or adopt it. | Edit the agent's file yourself. |
 | `MCP_ENTRY_PROTECTED` | 422 | The entry is Coffer's own gateway entry. | Use the install and uninstall actions instead of editing it. |
 | `MCP_ENTRY_SOURCE_AMBIGUOUS` | 422 | The entry exists in more than one config file. | Name the source file. |
 | `ADOPT_SECRET_UNRESOLVED` | 422 | Adopting an MCP entry found secret-like environment keys with no secret mapping. | Map each listed key to a secret ref when adopting. |
 | `MCP_SSE_NOT_SUPPORTED` | 422 | The agent's MCP entry uses the old HTTP+SSE transport, which Coffer does not support, so it cannot be imported or adopted. | Keep the entry in the agent, or point it at the server's Streamable HTTP URL (often `/mcp` in place of `/sse`) and import that. |
 | `ADOPT_SECRET_REF_EXISTS` | 409 | Adopting an MCP entry mapped a secret key to a ref that already holds a value, or to a standalone `secret/<id>`. Adopting only creates refs. Nothing was written. | Map the key to a new ref, or delete the existing secret first if nothing uses it. |
-| `PLUGIN_NOT_FOUND` | 404 | No installed plugin has that identifier. | Refresh the plugin list. |
-| `PLUGIN_TOGGLE_UNSUPPORTED` | 422 | This agent type's plugins cannot be enabled or disabled through Coffer. | Use the agent's own tooling. |
-| `PLUGIN_UNINSTALL_UNSUPPORTED` | 422 | This agent type's plugins must be uninstalled with the agent's own tooling. | Use the agent's own tooling. |
-| `PLUGIN_UNINSTALL_FAILED` | 422 | The agent's own uninstall command failed. | Read `message`; run the uninstall yourself. |
 | `FS_PATH_NOT_BROWSABLE` | 400 | A folder-picker path is missing, not a directory, or unreadable. | Pick another folder. |
 | `FS_PATH_NOT_OPENABLE` | 400 | An open or reveal target is not absolute, does not exist, or the launch failed; or a web link to open is not `http`, `https` or `mailto` (reason `not_a_web_link`). | Check the path, the link and the preferred editor setting. |
-| `FS_TERMINAL_INVALID` | 400 | A request to open an agent session in a terminal cannot become a command: an unknown agent, a session id with characters other than letters, digits and dashes, a relative directory, both or neither of `resume` and `prompt`, or a terminal template without `{command}`. Nothing was started. | Fix the field `message` names; check the preferred terminal setting. |
+| `FS_TERMINAL_INVALID` | 400 | A request to open an agent session in a terminal cannot become a command: an unknown agent, a session id with characters other than letters, digits, dashes and underscores, a relative directory, both or neither of `resume` and `prompt`, or a terminal template without `{command}`. Nothing was started. | Fix the field `message` names; check the preferred terminal setting. |
 | `FS_TERMINAL_FAILED` | 502 | The terminal could not be started: the launcher is not installed, would not start, or the host has no terminal to use. | Read `message`; pick another terminal in the preferred terminal setting. |
-| `AGENT_TYPE_UNSUPPORTED` | 400 | This agent type has no native sessions Coffer can list, rename or delete. | None for this agent; open its sessions in the agent itself. |
+| `AGENT_TYPE_UNSUPPORTED` | 400 | This agent type has no native session source, so Coffer cannot rename or delete its native sessions; its channel conversations still list. | None for its native sessions; use the agent's own interface. |
 | `NATIVE_SESSION_NOT_FOUND` | 404 | The agent lists no session with that id. Nothing changed. | Refresh the Sessions tab; the session may already be deleted. |
 | `NATIVE_SESSION_INVALID` | 400 | The session id is not shaped like one, the new title is empty, or the agent refused the operation as malformed. Nothing changed. | Read `message`; pick a session from the list and give a non-empty title. |
 | `NATIVE_SESSION_BUSY` | 409 | Another process has the session open for writing (a Codex App window, a terminal), so the agent refuses to rename or delete it. Nothing changed. | Close the session where it is open, then try again. |
@@ -283,7 +277,9 @@ not an HTTP error. Its `code` is one of:
 | `empty_prompt` | There was no user message to send. |
 | `sdk_connect_error`, `sdk_stream_error`, `sdk_error` | Claude Code could not start, its stream failed, or it reported an error. The message says which. |
 | `codex_connect_error`, `codex_stream_error`, `codex_error` | The same for Codex. |
-| `session_in_use` | The agent's session is open somewhere else (a terminal running `claude --resume <id>` or `codex resume <id>`), so the turn was refused instead of forking it. Continue it there, or start a new conversation. |
+| `opencode_error` | OpenCode reported an error in its JSON event stream. The message carries its text. |
+| `opencode-run_failed` | The OpenCode process exited non-zero without a terminal error event; the message quotes its stderr (for example an auth failure). |
+| `session_in_use` | The agent's session is open somewhere else (a terminal running `claude --resume <id>` or `codex resume <id>`), so the turn was refused instead of forking it. Continue it there, or send `/thread` to start a new one. |
 | `INTERNAL_ERROR` | An unexpected failure inside Coffer, including a queued turn that could not start. |
 
 ## MCP gateway errors
@@ -365,4 +361,4 @@ Pass `--verbose` (`coffer -v …`) to add the request behind a refusal — metho
 ## Related
 
 - [Troubleshooting](/guides/troubleshooting)
-- [Observability](/architecture/observability) — trace ids, the daemon log and `coffer log`
+- [Observability](/architecture/observability) — trace ids, the daemon log and `coffer log mcp`

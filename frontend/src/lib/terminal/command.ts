@@ -13,8 +13,8 @@ const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
 /**
  * `cd '<cwd>' && claude --resume <id>` for Claude Code, `cd '<cwd>' && codex resume <id>`
- * for Codex (and the agent's own resume for Cursor and OpenCode); without a
- * working directory, just the resume command.
+ * for Codex and the agent's own resume for OpenCode; without a working
+ * directory, just the resume command.
  */
 export function resumeCommand(agent: AgentType, cwd: string | null, sessionId: string): string {
   const id = SAFE_ID.test(sessionId) ? sessionId : shellQuote(sessionId);

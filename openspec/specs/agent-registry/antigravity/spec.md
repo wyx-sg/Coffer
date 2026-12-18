@@ -23,16 +23,9 @@ The `antigravity` type's standard config directory MUST be `~/.gemini/config/`, 
 - **AND** when `agy` is on the `PATH` too, `agy` and its own version win
 
 ### Requirement: Allowlist exactly Antigravity's shared config files
-The curated allowlist ([agent-registry](../spec.md) "Define a curated config-file allowlist per type") for `antigravity` MUST be exactly: `mcp_config.json` under the key `mcp`, `config.json` under the key `config`, `AGENTS.md` under the key `instructions`, the `rules/` directory under the key `rules`, and `hooks.json` — all inside `~/.gemini/config/`. Nothing under the per-surface data folders `~/.gemini/antigravity/`, `~/.gemini/antigravity-cli/` or `~/.gemini/antigravity-ide/` may enter it: they hold conversations and the MCP OAuth tokens (`mcp_oauth_tokens.json`).
+The curated allowlist ([agent-registry](../spec.md) "Define a curated config-file allowlist per type") for `antigravity` MUST be exactly: `mcp_config.json` under the key `mcp`, `config.json` under the key `config`, `AGENTS.md` under the key `instructions`, the `rules/` directory under the key `rules`, and `hooks.json` — all inside `~/.gemini/config/`. Nothing under the per-surface data folders `~/.gemini/antigravity/`, `~/.gemini/antigravity-cli/` or `~/.gemini/antigravity-ide/` may enter it: they hold conversations and the MCP OAuth tokens (`mcp_oauth_tokens.json`). No surface lists or previews these files; the allowlist is the internal security boundary for Coffer's own writes.
 
-#### Scenario: list exactly Antigravity's five shared config entries
-- **GIVEN** a registered `antigravity` agent, and an `~/.gemini/antigravity/` folder holding `mcp_oauth_tokens.json`
-- **WHEN** the user lists its config files
-- **THEN** exactly five entries are returned — `mcp`, `config`, `instructions`, `rules` (a directory) and `hooks` — each inside `~/.gemini/config/`
-- **AND** none of them is under `~/.gemini/antigravity/`
-
-### Requirement: Install Coffer's MCP entry into mcp_config.json
-The `McpInjectionSpec` [agent-registry](../spec.md) "Install Coffer's MCP server into an agent in one action" installs through MUST write `mcpServers.coffer` in `mcp_config.json`, whose `command` is the resolved absolute shim path, whose `args` are `["--agent-uid", "<uid>"]` — the command-map shape Claude Code's entry uses — and whose `timeoutSeconds` is `86400`, because Antigravity ends a tool call after 180 seconds and a Coffer tool can wait on the person. An empty file, which the App creates, reads as an empty object. Coffer MUST NOT write an Antigravity permission rule: allowing `coffer` in Antigravity's Ask prompt is the person's choice. Skills are delivered into `~/.gemini/config/skills/`, the folder the three surfaces read personal skills from.
+The `McpInjectionSpec` [agent-registry](../spec.md) "Install Coffer's MCP server into an agent in one action" installs through MUST write `mcpServers.coffer` in `mcp_config.json` inside `~/.gemini/config/`, whose `command` is the resolved absolute shim path, whose `args` are `["--agent-uid", "<uid>"]` — the command-map shape Claude Code's entry uses — and whose `timeoutSeconds` is `86400`, because Antigravity ends a tool call after 180 seconds and a Coffer tool can wait on the person. An empty file, which the App creates, reads as an empty object. Coffer MUST NOT write an Antigravity permission rule: allowing `coffer` in Antigravity's Ask prompt is the person's choice. Skills are delivered into `~/.gemini/config/skills/`, the folder the three surfaces read personal skills from.
 
 #### Scenario: install Coffer's MCP into an empty mcp_config.json
 - **GIVEN** a registered `antigravity` agent whose `mcp_config.json` exists and is empty
@@ -41,10 +34,9 @@ The `McpInjectionSpec` [agent-registry](../spec.md) "Install Coffer's MCP server
 - **AND** `~/.gemini/config/skills/` exists for skill delivery
 
 ### Requirement: Leave Antigravity's models, memory and sessions to Antigravity
-The `antigravity` type MUST have no provider projection, no driver, no session-start hook place and no session source ([Antigravity Joins Coffer Through Its Config Layer Only](../../../../docs/decisions/antigravity-joins-at-its-config-layer-only.md)): Antigravity runs only Google-hosted models and documents no custom endpoint; Google does not permit wrapping `agy` inside a third-party tool on a personal plan; Antigravity keeps no store of learned memories; and its conversation storage is undocumented. So no model connection reaches it, no chat, channel or scheduled-task picker lists it, Coffer installs no memory hook into it and reads or writes no memory of its, its plugin list and hook list are empty, and listing its sessions answers `AGENT_TYPE_UNSUPPORTED`. Coffer MUST read nothing under its per-surface data folders.
+The `antigravity` type MUST have no provider projection, no driver and no native session source ([Antigravity Joins Coffer Through Its Config Layer Only](../../../../docs/decisions/antigravity-joins-at-its-config-layer-only.md)): Antigravity runs only Google-hosted models and documents no custom endpoint; Google does not permit wrapping `agy` inside a third-party tool on a personal plan; Antigravity keeps no store of learned memories; and its conversation storage is undocumented. So its `features` are exactly `mcp` and `skills`, no model connection reaches it, no chat or channel picker lists it, Coffer installs no hook into it and reads or writes no memory of its, its Sessions tab is absent from the agent page, and its native session rename/delete calls answer `AGENT_TYPE_UNSUPPORTED` (400). Its per-agent sessions listing still answers `200` from the channel conversation index — its channel conversations, empty when it has none — without reading its data folders. Coffer MUST read nothing under its per-surface data folders.
 
 #### Scenario: read nothing from Antigravity's per-surface data folders
 - **GIVEN** a registered `antigravity` agent and a conversation folder under `~/.gemini/antigravity/brain/`
-- **WHEN** the user lists the agent's sessions, plugins and hooks
-- **THEN** the sessions request answers `AGENT_TYPE_UNSUPPORTED`
-- **AND** the plugins and hooks lists are empty
+- **WHEN** the user lists the agent's sessions
+- **THEN** the sessions request answers `200` with an empty list and reads nothing from the per-surface data folder

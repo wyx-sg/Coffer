@@ -39,7 +39,7 @@ flowchart TB
   end
 
   subgraph agents["Downstream Coding Agents"]
-    AG["Claude Code · Codex · Cursor · OpenCode · DeepSeek Harness · Antigravity"]
+    AG["Claude Code · Codex · Antigravity · OpenCode"]
   end
 
   UI -->|"loopback REST"| API
@@ -54,28 +54,25 @@ flowchart TB
   SEC -->|"attested in-memory keys"| MP
   MP -->|"usage spool (.jsonl)"| STORE
   REC -->|"coffer-mcp-shim, symlinked skills, projected providers"| AG
-  TURN -->|"drives local turns & sessions"| AG
+  TURN -->|"drives turns for channel conversations"| AG
   AG -->|"coffer-mcp-shim (stdio to /mcp)"| GW
   AG -->|"per-agent local proxy token"| MP
 ```
 
 ## Supported coding agents
 
-Coffer registers six coding agent types. Each product's CLI and IDE/desktop forms share one configuration directory, so one registered agent covers both. Every capability follows from per-agent descriptor facets — surfaces omit features an agent lacks rather than showing disabled controls:
+Coffer registers four coding agent types. Each product's CLI and IDE/desktop forms share one configuration directory, so one registered agent covers both. Every capability follows from per-agent descriptor facets — surfaces omit features an agent lacks rather than showing disabled controls:
 
-| Agent | Default config dir | MCP gateway & skills | Model provider proxy | Chat and channels | Session listing |
+| Agent | Default config dir | MCP gateway & skills | Model provider proxy | Chat and channels | Sessions |
 | --- | --- | --- | --- | --- | --- |
-| **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓ (Anthropic wire + tier pins) | ✓ (Claude Agent SDK) | ✓ (list, resume, rename, delete) |
-| **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓ (Responses wire + model catalog) | ✓ (`codex app-server` JSON-RPC) | ✓ (list, resume, rename, delete) |
-| **Cursor** (`cursor`) | `~/.cursor` | ✓ | Not offered | ✓ (`cursor-agent -p`) | ✓ (`chats/*/store.db`, resume) |
-| **OpenCode** (`opencode`) | `~/.config/opencode` | ✓ | ✓ (OpenAI-compatible wire) | ✓ (`opencode run`) | ✓ (`opencode.db` 1.x/2.x, resume, delete) |
-| **DeepSeek Harness** (`deepseek_harness`) | `~/.dsh` | ✓ | Not yet | ✓ (`dsh --profile headless`) | ✓ (`sessions/` + `session_projcache`) |
+| **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓ (Anthropic wire + tier pins) | ✓ (Claude Agent SDK) | ✓ (channel conversations; resume, rename, delete) |
+| **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓ (Responses wire + model catalog) | ✓ (`codex app-server` JSON-RPC) | ✓ (channel conversations; resume, rename, delete) |
 | **Google Antigravity** (`antigravity`) | `~/.gemini/config` | ✓ | Not offered | Terms¹ | Not offered |
+| **OpenCode** (`opencode`) | `~/.config/opencode` | ✓ | ✓ (OpenAI-compatible wire) | ✓ (`opencode run`) | ✓ (channel conversations; resume, delete) |
 
-- **Not offered**: the product exposes no documented custom model endpoint or conversation store.
-- **Not yet**: the product supports a mechanism that Coffer has not wired yet.
+- **Not offered**: the product exposes no documented way for Coffer to use it (for example, a custom model endpoint).
 - **Terms**: ¹Google does not permit wrapping `agy` inside third-party tools on a personal plan; Antigravity joins Coffer at its shared `~/.gemini/config` layer only.
-- All six agents also get read-only config-file previews (opened in your own editor) and direct MCP entry inspection/adoption; Claude Code and Codex include plugin toggle/uninstall, and Claude Code, Codex, and Cursor include native hook inspection. See the [Agents guide](https://wyx-sg.github.io/Coffer/guides/agents).
+- Beyond the table, each agent's page shows its connection, the skills and MCP servers that reach it (including adopting or removing entries in its own config), its model binding where the agent takes one, and its channel conversations under Sessions. See the [Agents guide](https://wyx-sg.github.io/Coffer/guides/agents).
 
 ## Core capabilities & engineering highlights
 
@@ -95,7 +92,7 @@ Coffer registers six coding agent types. Each product's CLI and IDE/desktop form
 
 ## Install
 
-**Requirements:** git 2.40 or later; a coding agent to connect (Claude Code, Codex, Cursor, OpenCode, DeepSeek Harness, or Antigravity). Prebuilt builds are for macOS on Apple silicon; elsewhere, install from source (Python 3.12+, Node.js 20). ripgrep is optional. See [Requirements](https://wyx-sg.github.io/Coffer/start/install#requirements).
+**Requirements:** git 2.40 or later; a coding agent to connect (Claude Code, Codex, Antigravity, or OpenCode). Prebuilt builds are for macOS on Apple silicon; elsewhere, install from source (Python 3.12+, Node.js 20). ripgrep is optional. See [Requirements](https://wyx-sg.github.io/Coffer/start/install#requirements).
 
 Paste this into a coding agent that can run commands on your machine:
 

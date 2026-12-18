@@ -54,11 +54,6 @@ ALLOWED_FILES: dict[str, str] = {
     "lib/mcp/pasteCommand.ts": "program names",
     # The protocol each agent's provider projection speaks.
     "lib/api/providers.ts": "provider protocol per agent",
-    # Plugin and session storage layout, per product.
-    "components/agents/AgentPluginsTab.tsx": "plugin layout",
-    "components/agents/useAgentPluginsBulk.tsx": "plugin layout",
-    "components/agents/PluginUninstallDialog.tsx": "plugin uninstall command",
-    "components/agents/sessions/AgentSessionsTab.tsx": "sessions folder name",
     "lib/hooks/useModelSwitchTest.ts": "model-switch test per protocol",
     "lib/providers/presets.ts": "vendor presets naming the agents they suit",
     # Where each product keeps its MCP file and which folders its listing shows.
@@ -66,9 +61,9 @@ ALLOWED_FILES: dict[str, str] = {
     "components/agents/list/useFolderListing.ts": "folder layout per product",
 }
 
-#: Values that are also ordinary words in the code (a pagination ``cursor``):
-#: checked as string literals only, never as object keys.
-AMBIGUOUS = frozenset({"cursor"})
+#: Values that are also ordinary words in the code: checked as string literals
+#: only, never as object keys. None of the current agent types is one.
+AMBIGUOUS: frozenset[str] = frozenset()
 
 _BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _LINE_COMMENT = re.compile(r"(?<![:\w])//[^\n]*")

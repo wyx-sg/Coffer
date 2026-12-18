@@ -1,10 +1,9 @@
 // frontend/src/lib/hooks/useMcpInvocations.ts
 import { useQuery } from "@tanstack/react-query";
-import { fetchCallPage } from "@/lib/api/activity";
 import { mcpServersApi } from "@/lib/api/mcpServers";
 import { mcpInvocationsKey } from "@/lib/api/queryKeys";
 
-export type InvocationStatusFilter = "ok" | "error" | "timeout" | "denied";
+type InvocationStatusFilter = "ok" | "error" | "timeout" | "denied";
 
 interface UseMcpInvocationsArgs {
   serverUid: string;
@@ -12,9 +11,6 @@ interface UseMcpInvocationsArgs {
   status?: InvocationStatusFilter;
   since?: string;
   enabled?: boolean;
-  /** Coffer's own `coffer` server: not a resource, so its calls are read
-   *  from the cross-server list (`GET /mcp/invocations?uid=coffer`). */
-  builtin?: boolean;
 }
 
 export function useMcpInvocations({
@@ -23,14 +19,10 @@ export function useMcpInvocations({
   status,
   since,
   enabled = true,
-  builtin = false,
 }: UseMcpInvocationsArgs) {
   return useQuery({
     queryKey: mcpInvocationsKey(serverUid, { limit, status, since }),
-    queryFn: () =>
-      builtin
-        ? fetchCallPage({ uid: serverUid, status, since }, limit)
-        : mcpServersApi.invocations(serverUid, { limit, status, since }),
+    queryFn: () => mcpServersApi.invocations(serverUid, { limit, status, since }),
     enabled,
     // Invocation history is append-only audit data, not a live console, so a
     // slower poll suffices.

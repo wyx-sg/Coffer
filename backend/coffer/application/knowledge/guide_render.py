@@ -9,8 +9,8 @@ describe things most sessions never touch.
 So there is one description, carrying what a model can actually match on, and
 one body carrying everything else: Coffer's one tool, the tiering contract that
 means the tool list is not the whole catalogue, the read-it-yourself shape of
-the knowledge layer, the ``coffer log`` readers of Coffer's own records, and
-the full knowledge catalogue.
+the knowledge layer, the ``coffer log mcp`` reader and ``coffer path logs`` for
+Coffer's own records, and the full knowledge catalogue.
 
 Pure: text in, text out. No filesystem beyond reading this package's own asset,
 and no ports. The writing of it is ``application.skill.builtin_seed``, reached

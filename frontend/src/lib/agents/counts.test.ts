@@ -1,9 +1,8 @@
 // src/lib/agents/counts.test.ts — the per-kind counts, and who a resource reaches.
 import { describe, expect, test } from "vitest";
 
-import type { AgentHooksOut } from "@/lib/api/agents";
-import type { McpEntryOut, PluginOut } from "@/lib/api/agents-workspace";
-import { hookCounts, mcpCounts, pluginCounts, reachesAgent, skillCounts } from "./counts";
+import type { McpEntryOut } from "@/lib/api/agents-workspace";
+import { mcpCounts, reachesAgent, skillCounts } from "./counts";
 
 describe("reachesAgent", () => {
   test("a switched-off resource reaches nobody; an unscoped one every agent; a scoped one its list", () => {
@@ -19,8 +18,6 @@ describe("counts", () => {
   test("an unread list counts nothing rather than zero", () => {
     expect(skillCounts(3, undefined)).toBeUndefined();
     expect(mcpCounts(2, undefined)).toBeUndefined();
-    expect(pluginCounts(undefined)).toBeUndefined();
-    expect(hookCounts(undefined)).toBeUndefined();
   });
 
   test("skills: delivered by Coffer and the agent's own folders", () => {
@@ -39,17 +36,4 @@ describe("counts", () => {
     ).toEqual({ coffer: 5, own: 2, duplicates: 1 });
   });
 
-  test("plugins and hooks", () => {
-    const p = (enabled: boolean, marketplace: string) => ({ enabled, marketplace }) as PluginOut;
-    expect(pluginCounts([p(true, "a"), p(false, "a"), p(true, "b")])).toEqual({
-      total: 3,
-      enabled: 2,
-      marketplaces: 2,
-    });
-    const hooks = {
-      items: [{ path: "/s.json" }, { path: "/s.json" }, { path: "/l.json" }],
-      parse_errors: [],
-    } as unknown as AgentHooksOut;
-    expect(hookCounts(hooks)).toEqual({ total: 3, files: 2 });
-  });
 });

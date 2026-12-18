@@ -17,12 +17,12 @@ description: 通过一行安装脚本、macOS 桌面应用、发布压缩包或�
 | --- | --- |
 | **Apple 芯片（arm64）的 macOS**，用于预编译构建 | 桌面应用、一行安装脚本和发布压缩包只为它构建。其他机器请[从源码安装](#from-source)。 |
 | **git 2.40 或更高版本**（必需） | 保险库是一个 git 仓库：每次改动都是一次提交，历史、撤销和同步都跑在 git 上（同步的合并需要 2.40）。没有它 Coffer 也能启动，但会一直显示 [Coffer 需要 git](/zh/guides/troubleshooting#coffer-needs-git)，直到装好 git。用 `git --version` 检查。 |
-| **一个要连接的编程智能体**：Claude Code 或 Codex | Coffer 把 MCP 服务器、技能等提供给你的智能体。可以先装 Coffer，之后再连接智能体。 |
+| **一个要连接的编程智能体**：Claude Code、Codex、Antigravity 或 OpenCode | Coffer 把 MCP 服务器、技能等提供给你的智能体。可以先装 Coffer，之后再连接智能体。 |
 | **从源码安装：** Python 3.12 或更高版本，以及 Node.js 20 | Python 运行守护进程和 CLI；Node.js 构建 Web 界面（CI 用 Node.js 20 构建）。 |
 
 ## 让你的智能体来安装 {#let-your-agent-install-it}
 
-如果你已经在用某个编程智能体（Claude Code、Codex，或任何能在你机器上运行命令的智能体），把下面这段提示词粘贴给它：
+如果你已经在用某个编程智能体（Claude Code、Codex、OpenCode，或任何能在你机器上运行命令的智能体），把下面这段提示词粘贴给它：
 
 ```text
 Install Coffer on this machine by following
@@ -32,9 +32,9 @@ otherwise from source). Check its Requirements first: if `git --version` is
 missing or older than 2.40, install or update git the way that fits this machine.
 Ask me before running anything with sudo or editing my shell profile. When it is
 installed, check it with `coffer daemon status`.
-Then tell me which coding agents it found here (claude-code, codex) and which
-config files each one's Connect button on the web UI's Agents page will change,
-so I can connect them myself. Do not handle any credentials: if a step needs a
+Then tell me which coding agents it found here (claude-code, codex, antigravity,
+opencode) and what each one's Connect button on the web UI's Agents page will
+change, so I can connect them myself. Do not handle any credentials: if a step needs a
 login, tell me what to do instead.
 ```
 
@@ -99,7 +99,7 @@ curl -fsSL --proto '=https' --tlsv1.2 https://wyx-sg.github.io/Coffer/install.sh
 4. 如果该目录还不在你的 `PATH` 上，就往你的 shell 配置文件追加一行。配置文件取决于你的 shell：zsh 是 `~/.zshrc`（或 `$ZDOTDIR/.zshrc`），macOS 上的 bash 是 `~/.bash_profile`，fish 是 `~/.config/fish/config.fish`（以 `fish_add_path` 的形式），其他 shell 是 `~/.profile`。再次运行脚本不会重复添加这一行。
 5. 如果 `git` 不存在或低于 2.40，给出警告（不会失败），并指向[系统要求](#requirements)。
 
-打开一个新 shell，或者 `source` 脚本提到的配置文件，让 `coffer` 出现在 `PATH` 上。脚本最后会指引你到 Web 界面的**智能体**页面，用**连接**连接 Claude Code。
+打开一个新 shell，或者 `source` 脚本提到的配置文件，让 `coffer` 出现在 `PATH` 上。脚本最后会指引你到 Web 界面的**智能体**页面，用**连接**连接它找到的智能体。
 见[快速上手](/zh/start/quickstart)。
 
 ### 安装脚本选项 {#installer-options}
@@ -262,7 +262,7 @@ coffer uninstall
 
 ## 下一步 {#next-steps}
 
-- [快速上手](/zh/start/quickstart)：连接 Claude Code，注册你的第一个 MCP 服务器。
+- [快速上手](/zh/start/quickstart)：连接一个智能体并注册你的第一个 MCP 服务器。
 - [运行守护进程](/zh/guides/daemon)
 - [分发与发布](/zh/architecture/distribution)
 - [故障排查](/zh/guides/troubleshooting)

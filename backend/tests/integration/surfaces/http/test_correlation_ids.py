@@ -14,6 +14,7 @@ import json
 import logging
 import pathlib
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -26,6 +27,7 @@ from coffer.surfaces.cli.main import app as cli_app
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.trace import TRACE_HEADER
+from tests.support.audit_read import audit_get
 from tests.support.mcp_wire import INIT_PARAMS
 
 _TOKEN = "test-token-correlation"
@@ -99,36 +101,63 @@ def _flush_logs() -> None:
         handler.flush()
 
 
+def _daemon_log_records(tmp_path: pathlib.Path, trace_id: str) -> list[dict[str, Any]]:
+    _flush_logs()
+    path = tmp_path / "logs" / "daemon.log"
+    if not path.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if record.get("trace_id") == trace_id:
+            out.append(record)
+    return out
+
+
+def _invocations(client: TestClient, trace_id: str) -> list[Any]:
+    from coffer.surfaces.http.mcp.dependencies import get_invocation_repo
+
+    async def read() -> list[Any]:
+        return await get_invocation_repo().query(trace_id=trace_id)
+
+    return client.portal.call(read)  # type: ignore[union-attr]
+
+
 @pytest.mark.acceptance(
     spec="resource-framework", scenario="a request's audit rows carry its trace id"
 )
-def test_a_requests_audit_row_and_log_line_carry_its_trace_id(client: TestClient) -> None:
+def test_a_requests_audit_row_and_log_line_carry_its_trace_id(
+    client: TestClient, tmp_path: pathlib.Path
+) -> None:
     made = client.post(
         "/api/v1/knowledge/collections", json={"name": "traced"}, headers={TRACE_HEADER: "req-a1"}
     )
     assert made.status_code == 201, made.text
     assert made.headers[TRACE_HEADER] == "req-a1"
 
-    page = client.get("/api/v1/audit", params={"trace_id": "req-a1"}).json()
+    page = audit_get(client, params={"trace_id": "req-a1"}).json()
     assert page["total"] >= 1
     assert {e["trace_id"] for e in page["entries"]} == {"req-a1"}
     assert any(e["event_type"] == "resource_created" for e in page["entries"])
     # A row written by another request is not in the filter's answer.
     client.post("/api/v1/knowledge/collections", json={"name": "other"})
-    assert (
-        client.get("/api/v1/audit", params={"trace_id": "req-a1"}).json()["total"] == page["total"]
-    )
+    assert audit_get(client, params={"trace_id": "req-a1"}).json()["total"] == page["total"]
 
-    _flush_logs()
-    logs = client.get("/api/v1/daemon/logs", params={"trace_id": "req-a1", "limit": 500}).json()
-    assert logs["records"], "the audit mirror line carries the request's trace id"
-    assert {r["record"]["trace_id"] for r in logs["records"]} == {"req-a1"}
+    logs = _daemon_log_records(tmp_path, "req-a1")
+    assert logs, "the audit mirror line carries the request's trace id"
 
 
 @pytest.mark.acceptance(
     spec="resource-framework", scenario="an MCP call's records carry its session and trace id"
 )
-def test_an_mcp_calls_invocation_audit_row_and_log_share_one_trace_id(client: TestClient) -> None:
+def test_an_mcp_calls_invocation_audit_row_and_log_share_one_trace_id(
+    client: TestClient,
+) -> None:
     session = _mcp(client, None, "initialize", INIT_PARAMS, "init-1").headers["mcp-session-id"]
     called = _mcp(
         client,
@@ -139,29 +168,53 @@ def test_an_mcp_calls_invocation_audit_row_and_log_share_one_trace_id(client: Te
     ).json()
     assert called["result"].get("isError") is not True, called
 
-    calls = client.get("/api/v1/mcp/invocations", params={"trace_id": "mcp-call-7"}).json()
-    [call] = calls["invocations"]
-    assert call["capability_key"] == "search_tools"
-    assert call["session_id"] == session
-    assert call["trace_id"] == "mcp-call-7"
+    [call] = _invocations(client, "mcp-call-7")
+    assert call.capability_key == "search_tools"
+    assert call.session_id == session
+    assert call.trace_id == "mcp-call-7"
     # ``coffer__search_tools`` writes no audit row and no log line, so only the
     # invocation record carries the ids; the audit and log halves of this
     # scenario are held by the REST tests around it.
 
 
 @pytest.mark.acceptance(
-    spec="resource-framework", scenario="the command line filters each log by trace id"
+    spec="resource-framework", scenario="the command line filters the invocation log by trace id"
 )
-def test_the_command_line_filters_each_log_by_trace_id(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_the_command_line_filters_the_invocation_log_by_trace_id(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
-    # A request that audits, and an MCP call that is invoked and logged, under one id.
-    made = client.post(
-        "/api/v1/knowledge/collections",
-        json={"name": "notes"},
+    created = client.post(
+        "/api/v1/resources",
+        json={
+            "kind": "mcp_server",
+            "name": "trace-server",
+            "config": {"transport": {"type": "stdio", "command": "trace-cmd"}},
+        },
         headers={TRACE_HEADER: "cli-trace-3"},
     )
-    assert made.status_code == 201, made.text
+    assert created.status_code in (200, 201), created.text
+    server_uid = created.json()["uid"]
+
+    from coffer.domain.mcp.capability import MCPInvocation
+    from coffer.surfaces.http.mcp.dependencies import get_invocation_repo
+
+    repo = get_invocation_repo()
+    inv = MCPInvocation(
+        id=None,
+        timestamp=datetime.now(tz=UTC),
+        resource_uid=server_uid,
+        capability_type="tool",
+        capability_key="trace_tool",
+        duration_ms=1,
+        status="ok",
+        trace_id="cli-trace-3",
+    )
+
+    async def add() -> None:
+        await repo.insert(inv)
+
+    client.portal.call(add)  # type: ignore[union-attr]
+
     session = _mcp(client, None, "initialize", INIT_PARAMS, "init-2").headers["mcp-session-id"]
     _mcp(
         client,
@@ -172,20 +225,23 @@ def test_the_command_line_filters_each_log_by_trace_id(
     )
     _flush_logs()
 
-    audit = json.loads(
-        _cli(client, monkeypatch, "log", "audit", "--trace", "cli-trace-3", "--json").output
-    )
+    audit = audit_get(client, params={"trace_id": "cli-trace-3"}).json()
     assert audit["entries"] and {e["trace_id"] for e in audit["entries"]} == {"cli-trace-3"}
-    table = _cli(client, monkeypatch, "log", "audit", "--trace", "cli-trace-3").output
-    assert "cli-trace-3" in table
+    logs = _daemon_log_records(tmp_path, "cli-trace-3")
+    assert logs and {r["trace_id"] for r in logs} == {"cli-trace-3"}
 
     mcp = json.loads(
-        _cli(client, monkeypatch, "log", "mcp", "--trace", "cli-trace-3", "--json").output
+        _cli(
+            client,
+            monkeypatch,
+            "log",
+            "mcp",
+            "--server",
+            "trace-server",
+            "--trace",
+            "cli-trace-3",
+            "--json",
+        ).output
     )
-    assert [i["trace_id"] for i in mcp["invocations"]] == ["cli-trace-3"]
-
-    daemon = json.loads(
-        _cli(client, monkeypatch, "log", "daemon", "--trace", "cli-trace-3", "--json").output
-    )
-    assert daemon["records"]
-    assert {r["record"]["trace_id"] for r in daemon["records"]} == {"cli-trace-3"}
+    assert mcp["invocations"] and {i["trace_id"] for i in mcp["invocations"]} == {"cli-trace-3"}
+    assert mcp["invocations"][0]["capability_key"] == "trace_tool"

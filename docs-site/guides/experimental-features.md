@@ -15,7 +15,7 @@ A stable release and a build from source behave the same way here: every experim
 | --- | --- | --- |
 | `knowledge` | Knowledge | The Knowledge page and its files, and the knowledge sections of the `coffer-guide` skill. |
 
-Everything else is always on: the app shell, Overview, Agents, model providers, the local model proxy and Usage, the MCP gateway and custom tools, Skills, Secrets, Activity, Sync, Settings, Conversations and Channels. The agent list and its model catalogue, the speech-to-text settings, the vault and an agent's own transcripts are not gated either.
+Everything else is always on: the app shell, Agents, model providers, the local model proxy and Usage, the MCP gateway and custom tools, Skills, Secrets, Sync, Settings, Conversations and Channels. The agent list and its model catalogue, the speech-to-text settings and the vault are not gated either.
 
 ### How the features relate
 
@@ -63,7 +63,7 @@ A pinned feature cannot be switched: a write answers `409 FEATURE_PINNED`. The v
 
 A switched-off feature looks absent. Nothing in the web UI mentions it:
 
-- **Web UI:** its sidebar entries are gone (and a group left with no entries disappears), it is not in the command palette, its tiles and first-run cards are not on Overview, and no other page shows a section for it. A link straight to one of its pages shows the standard not-found page. There is no notice and no **Switch on** button outside Settings → Features.
+- **Web UI:** its sidebar entries are gone (and a group left with no entries disappears), it is not in the command palette, and no other page shows a section for it. A link straight to one of its pages shows the standard not-found page. There is no notice and no **Switch on** button outside Settings → Features.
 - **REST:** its routes answer `404` with the code `FEATURE_DISABLED` and the feature's key. Resources of a kind the feature owns are also hidden from the generic `/api/v1/resources` routes.
 - **MCP:** a built-in tool that belongs to the feature leaves the tool list, and a call to one answers as an unknown tool.
 - **Background passes:** its passes skip their rounds.
