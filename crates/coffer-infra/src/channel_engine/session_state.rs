@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 use coffer_domain::channel::{ChatKind, InboundMessage};
 
 use super::engine::{EngineRuntime, SessionState};
-use super::turn_registry::{now_unix, random_id};
 use crate::sqlite_channels::{ConversationRow, ThreadBindingRow, ThreadHistoryRow};
+use coffer_app::channel::pairing::{now_unix, random_id};
 
 pub(super) const QUEUE_MAX: usize = 10;
 

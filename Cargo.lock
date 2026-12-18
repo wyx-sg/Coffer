@@ -740,6 +740,7 @@ version = "1.0.0-alpha.1"
 dependencies = [
  "coffer-domain",
  "coffer-ipc",
+ "rand 0.8.8",
  "serde",
  "serde_json",
  "tokio",

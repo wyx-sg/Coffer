@@ -5,8 +5,8 @@ use coffer_domain::channel::{ChatKind, ChoiceButton, InboundMessage};
 
 use super::engine::EngineRuntime;
 use super::session_state::persist_binding;
-use super::turn_registry::random_id;
 use crate::sqlite_channels::{ConversationRow, ThreadHistoryRow};
+use coffer_app::channel::pairing::random_id;
 
 impl EngineRuntime {
     pub(super) async fn execute_command(

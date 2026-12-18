@@ -1,4 +1,4 @@
-//! Runtime pairing hub, turn-context registry and random id helpers.
+//! Channel pairing hub and runtime id helpers (pure in-memory state machine).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -38,21 +38,31 @@ impl PairingHub {
         let mut bytes = [0u8; 8];
         rand::rngs::OsRng.fill_bytes(&mut bytes);
         let code = generate_pairing_code(&bytes);
-        let expires_at = now_unix().saturating_add(coffer_domain::channel::CLAIM_TTL_SECONDS);
+        let expires_at = self.issue_at(channel_uid, &code, now_unix());
+        (code, expires_at)
+    }
+
+    /// Install a specific code at a caller-supplied timestamp (used by tests).
+    pub fn issue_at(&self, channel_uid: &str, code: &str, now: i64) -> i64 {
+        let expires_at = now.saturating_add(coffer_domain::channel::CLAIM_TTL_SECONDS);
         if let Ok(mut guard) = self.inner.lock() {
             guard.insert(
                 channel_uid.to_owned(),
                 PairingRecord {
-                    code: code.clone(),
+                    code: code.to_owned(),
                     expires_at,
                     failures: 0,
                 },
             );
         }
-        (code, expires_at)
+        expires_at
     }
 
     pub fn claim(&self, channel_uid: &str, candidate: &str) -> ClaimOutcome {
+        self.claim_at(channel_uid, candidate, now_unix())
+    }
+
+    pub fn claim_at(&self, channel_uid: &str, candidate: &str, now: i64) -> ClaimOutcome {
         let Ok(mut guard) = self.inner.lock() else {
             return ClaimOutcome::NoCode;
         };
@@ -64,7 +74,7 @@ impl PairingHub {
             record.expires_at,
             record.failures,
             candidate,
-            now_unix(),
+            now,
         );
         match (ok, state) {
             (true, _) => {
@@ -73,7 +83,7 @@ impl PairingHub {
             }
             (false, PairingState::Destroyed) => {
                 guard.remove(channel_uid);
-                if now_unix() > record.expires_at {
+                if now > record.expires_at {
                     ClaimOutcome::Expired
                 } else {
                     ClaimOutcome::Failed
@@ -101,7 +111,7 @@ impl PairingHub {
 pub fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+        .map(|duration| i64::try_from(duration.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
 }
 
@@ -125,4 +135,33 @@ pub fn random_id(prefix: &str) -> String {
 #[must_use]
 pub fn random_turn_token() -> String {
     format!("turn-{}", random_hex(16))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairing_hub_claims_once_and_enforces_expiry() {
+        let hub = PairingHub::new();
+        assert_eq!(hub.claim_at("ch", "ABCD", 10), ClaimOutcome::NoCode);
+        let expires_at = hub.issue_at("ch", "ABCD1234", 100);
+        assert_eq!(expires_at, 100 + coffer_domain::channel::CLAIM_TTL_SECONDS);
+        assert_eq!(hub.claim_at("ch", "wrong", 101), ClaimOutcome::Failed);
+        assert_eq!(hub.claim_at("ch", "abcd1234", 102), ClaimOutcome::Claimed);
+        assert_eq!(hub.claim_at("ch", "ABCD1234", 103), ClaimOutcome::NoCode);
+
+        hub.issue_at("ch2", "ABCD1234", 100);
+        assert_eq!(
+            hub.claim_at("ch2", "ABCD1234", expires_at + 1),
+            ClaimOutcome::Expired
+        );
+    }
+
+    #[test]
+    fn ids_have_expected_prefixes_and_lengths() {
+        assert!(random_id("ch").starts_with("ch-"));
+        assert_eq!(random_turn_token().len(), "turn-".len() + 32);
+        assert_eq!(random_hex(4).len(), 8);
+    }
 }

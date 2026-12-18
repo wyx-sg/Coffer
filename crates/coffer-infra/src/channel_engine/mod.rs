@@ -10,12 +10,13 @@ mod reply;
 mod session_state;
 mod state;
 mod turn;
-pub mod turn_registry;
 mod turn_task;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use coffer_app::channel::operations::attention_item;
+use coffer_app::channel::pairing::{PairingHub, random_id};
 use coffer_app::channel::ports::{ChannelAdapter, HealthCell};
 use coffer_app::channel::tools::TurnRegistry;
 use coffer_domain::SecretRef;
@@ -27,10 +28,9 @@ use coffer_ipc::channel::{
 use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinHandle;
 
-use self::operations::{attention_item, summary_of};
+use self::operations::summary_of;
 use crate::CofferPaths;
 use crate::channel_engine::engine::EngineRuntime;
-use crate::channel_engine::turn_registry::{PairingHub, random_id};
 use crate::channel_store;
 use crate::channel_telegram::TelegramAdapter;
 use crate::secret_store::SecretStore;
@@ -269,7 +269,12 @@ impl ChannelManager {
         let people = channel_store::peers_for(&self.paths.local_dir(), &control.config.uid);
         let mut attention = Vec::new();
         if state.is_attention() {
-            attention.push(attention_item(&control, state, detail.clone()));
+            attention.push(attention_item(
+                &control.config.uid,
+                &control.config.name,
+                state,
+                detail.clone(),
+            ));
         }
         Ok(ChannelStatusResponse {
             uid: control.config.uid.clone(),

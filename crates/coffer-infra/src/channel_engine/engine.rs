@@ -5,20 +5,23 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::channel_store;
+use crate::secret_store::SecretStore;
+use crate::sqlite::RunsDb;
+use coffer_app::channel::engine_policy::{
+    AccessDecision, PairingStartAction, RetainedDecision, burst_wait_seconds, decide_access,
+    decide_pairing_start, decide_retained,
+};
+use coffer_app::channel::pairing::{ClaimOutcome, PairingHub, now_unix};
 use coffer_app::channel::ports::{AdapterEvent, ChannelAdapter, HealthCell};
 use coffer_app::channel::tools::TurnRegistry;
 use coffer_domain::channel::{
     ChatKind, ChoiceButton, InboundMessage,
-    commands::{ParsedCommand, RetainedCommand, is_group_command, parse_command},
+    commands::{ParsedCommand, RetainedCommand, parse_command},
     pairing::extract_start_arg,
 };
 use coffer_ipc::channel::{ChannelConfig, ChannelPeerView};
 use tokio::sync::mpsc;
-
-use super::turn_registry::{ClaimOutcome, PairingHub, now_unix};
-use crate::channel_store;
-use crate::secret_store::SecretStore;
-use crate::sqlite::RunsDb;
 
 pub(super) use super::state::{
     BurstBuffer, EngineEvent, EngineRuntime, EngineState, RunningTurn, SessionState,
@@ -150,17 +153,16 @@ impl EngineRuntime {
         let is_paired = channel_store::is_paired_sender(&peers, &inbound.sender_id);
         let chat_kind = inbound.chat_kind;
 
-        if inbound.text.trim_start().starts_with('/') {
-            if let Some(arg) = extract_start_arg(&inbound.text) {
-                if chat_kind == ChatKind::Group {
-                    return;
-                }
-                if is_paired {
-                    self.send_command_reply(&inbound, "Already paired.", None)
-                        .await;
-                    return;
-                }
-                match self.pairing.claim(&self.config.uid, &arg) {
+        match decide_pairing_start(chat_kind, is_paired, extract_start_arg(&inbound.text)) {
+            PairingStartAction::NoStart => {}
+            PairingStartAction::IgnoreGroup => return,
+            PairingStartAction::AlreadyPaired => {
+                self.send_command_reply(&inbound, "Already paired.", None)
+                    .await;
+                return;
+            }
+            PairingStartAction::Claim { code } => {
+                match self.pairing.claim(&self.config.uid, &code) {
                     ClaimOutcome::Claimed => {
                         let peer = ChannelPeerView {
                             chat_id: inbound.chat_id.clone(),
@@ -214,42 +216,40 @@ impl EngineRuntime {
             ParsedCommand::Passthrough => {}
         }
 
-        match chat_kind {
-            ChatKind::Direct => {
-                if !is_paired {
-                    self.send_command_reply(
-                        &inbound,
-                        "🚫 Not paired. Ask the owner for a pairing code and send /start <CODE>.",
-                        None,
-                    )
-                    .await;
-                    return;
-                }
+        let group_known = channel_store::group_is_known(&peers, &inbound.chat_id);
+        match decide_access(
+            chat_kind,
+            is_paired,
+            group_known,
+            self.config.others_can_ask,
+        ) {
+            AccessDecision::Ignore => {}
+            AccessDecision::ReplyDirectUnpaired => {
+                self.send_command_reply(
+                    &inbound,
+                    "🚫 Not paired. Ask the owner for a pairing code and send /start <CODE>.",
+                    None,
+                )
+                .await;
             }
-            ChatKind::Group => {
-                if is_paired {
+            AccessDecision::ReplyGroupOwnerOnly => {
+                self.send_command_reply(
+                    &inbound,
+                    "🚫 Only the bot's owners can use it here.",
+                    None,
+                )
+                .await;
+            }
+            AccessDecision::Allow { read_only } => {
+                if chat_kind == ChatKind::Group && is_paired {
                     self.register_group_peer(&inbound);
-                } else {
-                    if !channel_store::group_is_known(&peers, &inbound.chat_id) {
-                        return;
-                    }
-                    if !self.config.others_can_ask {
-                        self.send_command_reply(
-                            &inbound,
-                            "🚫 Only the bot's owners can use it here.",
-                            None,
-                        )
-                        .await;
-                        return;
-                    }
                 }
+                if inbound.chat_kind == ChatKind::Group && inbound.thread_id.is_empty() {
+                    inbound.addressed = true;
+                }
+                self.schedule_burst(inbound, read_only).await;
             }
         }
-        let read_only = chat_kind == ChatKind::Group && !is_paired;
-        if inbound.chat_kind == ChatKind::Group && inbound.thread_id.is_empty() {
-            inbound.addressed = true;
-        }
-        self.schedule_burst(inbound, read_only).await;
     }
 
     pub(super) async fn handle_retained_command(
@@ -259,43 +259,37 @@ impl EngineRuntime {
         is_paired: bool,
         peers: &[ChannelPeerView],
     ) {
-        match inbound.chat_kind {
-            ChatKind::Direct => {
-                if !is_paired {
-                    self.send_command_reply(
-                        &inbound,
-                        "🚫 Not paired. Ask the owner for a pairing code and send /start <CODE>.",
-                        None,
-                    )
+        let group_known = channel_store::group_is_known(peers, &inbound.chat_id);
+        match decide_retained(inbound.chat_kind, is_paired, group_known, &command) {
+            RetainedDecision::Ignore => {}
+            RetainedDecision::ReplyDirectUnpaired => {
+                self.send_command_reply(
+                    &inbound,
+                    "🚫 Not paired. Ask the owner for a pairing code and send /start <CODE>.",
+                    None,
+                )
+                .await;
+            }
+            RetainedDecision::ReplyOwnerOnly => {
+                self.send_command_reply(&inbound, "🚫 Commands are for the bot's owners.", None)
                     .await;
-                    return;
+            }
+            RetainedDecision::ReplyDirectOnly => {
+                if inbound.chat_kind == ChatKind::Group && is_paired {
+                    self.register_group_peer(&inbound);
+                }
+                self.send_command_reply(
+                    &inbound,
+                    "🚫 This command is only available in direct chat.",
+                    None,
+                )
+                .await;
+            }
+            RetainedDecision::Allow => {
+                if inbound.chat_kind == ChatKind::Group && is_paired {
+                    self.register_group_peer(&inbound);
                 }
                 self.execute_command(inbound, command).await;
-            }
-            ChatKind::Group => {
-                if is_paired {
-                    self.register_group_peer(&inbound);
-                    if !is_group_command(&command) {
-                        self.send_command_reply(
-                            &inbound,
-                            "🚫 This command is only available in direct chat.",
-                            None,
-                        )
-                        .await;
-                        return;
-                    }
-                    self.execute_command(inbound, command).await;
-                } else {
-                    if !channel_store::group_is_known(peers, &inbound.chat_id) {
-                        return;
-                    }
-                    self.send_command_reply(
-                        &inbound,
-                        "🚫 Commands are for the bot's owners.",
-                        None,
-                    )
-                    .await;
-                }
             }
         }
     }
@@ -319,13 +313,13 @@ impl EngineRuntime {
 
     async fn schedule_burst(&mut self, inbound: InboundMessage, read_only: bool) {
         let key = self.session_key_for(&inbound);
-        let forward_like = inbound.is_forward
-            || (inbound.text.trim().is_empty() && !inbound.attachments.is_empty());
-        let wait = if forward_like {
-            self.config.wait_after_forward_seconds
-        } else {
-            self.config.wait_after_text_seconds
-        };
+        let wait = burst_wait_seconds(
+            inbound.is_forward,
+            &inbound.text,
+            !inbound.attachments.is_empty(),
+            self.config.wait_after_text_seconds,
+            self.config.wait_after_forward_seconds,
+        );
         if wait <= 0.0 {
             self.enqueue_batch(&key, vec![inbound], read_only).await;
             return;

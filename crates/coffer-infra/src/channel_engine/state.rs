@@ -10,11 +10,11 @@ use coffer_domain::channel::{ChatKind, InboundMessage};
 use coffer_ipc::channel::ChannelConfig;
 use tokio::sync::{mpsc, oneshot};
 
-use super::turn_registry::PairingHub;
 use super::turn_task::TurnOutcome;
 use crate::secret_store::SecretStore;
 use crate::sqlite::RunsDb;
 use crate::sqlite_channels::ConversationRow;
+use coffer_app::channel::pairing::PairingHub;
 
 pub(super) enum EngineEvent {
     TurnFinished {

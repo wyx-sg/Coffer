@@ -12,10 +12,10 @@ use tokio::sync::oneshot;
 use super::engine::{EngineEvent, EngineRuntime, RunningTurn, TurnContextData};
 use super::reply::merge_rewrite_reply;
 use super::session_state::persist_binding;
-use super::turn_registry::{now_unix, random_turn_token};
 use super::turn_task::{TurnJob, TurnOutcome, build_turn_prompt, run_turn_job};
 use crate::channel_store;
 use crate::sqlite::AuditRecord;
+use coffer_app::channel::pairing::{now_unix, random_turn_token};
 
 impl EngineRuntime {
     pub(super) fn start_next_turn(&mut self, chat_id: &str, thread_key: &str) {
