@@ -32,19 +32,21 @@ def _toml_str(value: str) -> str:
 
 def _write_stdio_mcp_config(isolated_home: Path, config_path: Path, log_path: Path) -> None:
     vault = isolated_home / ".coffer-v2" / "vault"
+    vault.mkdir(parents=True, exist_ok=True)
+    wrapper = isolated_home / "mcp_wrapper.py"
+    wrapper.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {json.dumps(str(REPO_ROOT))})\n"
+        "from conformance.fakes import mcp_server\n"
+        "raise SystemExit(mcp_server.main(['--transport', 'stdio', '--config', sys.argv[1], '--log', sys.argv[2]]))\n"
+    )
     mcp_toml = vault / "mcp.toml"
-    argv = [
-        "-m", "conformance.fakes.mcp_server",
-        "--transport", "stdio",
-        "--config", str(config_path),
-        "--log", str(log_path),
-    ]
+    argv = [str(wrapper), str(config_path), str(log_path)]
     args_toml = ", ".join(_toml_str(a) for a in argv)
     mcp_toml.write_text(
         f'[[server]]\nname = "local"\ntransport = "stdio"\n'
         f"command = {_toml_str(sys.executable)}\nargs = [{args_toml}]\n"
-        f'[server.env]\nPYTHONPATH = {_toml_str(str(REPO_ROOT))}\n'
-        'MCP_TOKEN = "secret://mcp_token"\n'
+        '[server.env]\nMCP_TOKEN = "secret://mcp_token"\n'
     )
 
 

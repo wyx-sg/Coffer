@@ -1,4 +1,4 @@
-//! Per-round changed file collection for `runs.db` V5 `sync_round_files`.
+//! Per-round changed file collection for `runs.db` `sync_round_files` (V5+ schema).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

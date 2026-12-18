@@ -56,18 +56,21 @@ pub(super) fn persist_binding(
 }
 
 impl EngineRuntime {
+    /// Ensure `key` has a session, returning the previous `last_active_at`
+    /// when the session already existed (so callers can evaluate idle rollover).
     pub(super) async fn ensure_session(
         &mut self,
         key: &(String, String),
         chat_kind: ChatKind,
         platform_thread_id: &str,
-    ) {
+    ) -> Option<i64> {
         if let Some(existing) = self.state.sessions.get_mut(key) {
             if existing.platform_thread_id.is_empty() && !platform_thread_id.is_empty() {
                 existing.platform_thread_id = platform_thread_id.to_owned();
             }
+            let previous = existing.last_active_at;
             existing.last_active_at = now_unix();
-            return;
+            return Some(previous);
         }
         let uid = self.config.uid.clone();
         let binding = self
@@ -108,6 +111,7 @@ impl EngineRuntime {
         session.active_conv = active_conv;
         session.last_active_at = now_unix();
         self.state.sessions.insert(key.clone(), session);
+        None
     }
 
     pub(super) fn ensure_active_conv(
@@ -172,11 +176,9 @@ impl EngineRuntime {
         let Some(last) = messages.last().cloned() else {
             return;
         };
-        self.ensure_session(key, last.chat_kind, &last.thread_id)
+        let previous_last_active = self
+            .ensure_session(key, last.chat_kind, &last.thread_id)
             .await;
-        if let Some(session) = self.state.sessions.get_mut(key) {
-            session.last_active_at = now_unix();
-        }
         let closed = self
             .state
             .sessions
@@ -189,30 +191,34 @@ impl EngineRuntime {
             return;
         }
         let idle_seconds = self.config.new_conversation_after_idle_hours * 3600.0;
-        if idle_seconds > 0.0 {
-            let rollover = self
-                .state
-                .sessions
-                .get(key)
-                .map(|session| {
-                    session.chat_kind == ChatKind::Direct
-                        && session.parallel_ordinal.is_none()
-                        && session.running.is_none()
-                        && session.queue.is_empty()
-                        && session.last_active_at > 0
-                        && (now_unix().saturating_sub(session.last_active_at) as f64)
-                            >= idle_seconds
-                })
-                .unwrap_or(false);
-            if rollover {
-                let db = self.db.clone();
-                let uid = self.config.uid.clone();
-                if let Some(session) = self.state.sessions.get_mut(key) {
-                    session.active_conv = None;
-                    session.last_reply_ids.clear();
-                    persist_binding(&db, &uid, &key.0, &key.1, session);
-                }
+        let now = now_unix();
+        let rollover = self
+            .state
+            .sessions
+            .get(key)
+            .map(|session| {
+                should_idle_rollover(
+                    session.chat_kind,
+                    session.parallel_ordinal.is_some(),
+                    session.running.is_some(),
+                    session.queue.is_empty(),
+                    previous_last_active,
+                    now,
+                    idle_seconds,
+                )
+            })
+            .unwrap_or(false);
+        if rollover {
+            let db = self.db.clone();
+            let uid = self.config.uid.clone();
+            if let Some(session) = self.state.sessions.get_mut(key) {
+                session.active_conv = None;
+                session.last_reply_ids.clear();
+                persist_binding(&db, &uid, &key.0, &key.1, session);
             }
+        }
+        if let Some(session) = self.state.sessions.get_mut(key) {
+            session.last_active_at = now;
         }
         let (busy, running) = {
             let Some(session) = self.state.sessions.get_mut(key) else {
@@ -249,5 +255,110 @@ impl EngineRuntime {
         if !running {
             self.start_next_turn(&key.0, &key.1);
         }
+    }
+}
+
+fn should_idle_rollover(
+    chat_kind: ChatKind,
+    has_parallel_thread: bool,
+    is_running: bool,
+    queue_empty: bool,
+    previous_last_active_at: Option<i64>,
+    now: i64,
+    idle_seconds: f64,
+) -> bool {
+    if idle_seconds <= 0.0 {
+        return false;
+    }
+    let Some(previous) = previous_last_active_at else {
+        return false;
+    };
+    chat_kind == ChatKind::Direct
+        && !has_parallel_thread
+        && !is_running
+        && queue_empty
+        && previous > 0
+        && (now.saturating_sub(previous) as f64) >= idle_seconds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_rollover_requires_existing_direct_idle_session() {
+        assert!(should_idle_rollover(
+            ChatKind::Direct,
+            false,
+            false,
+            true,
+            Some(100),
+            130,
+            30.0
+        ));
+        // Brand-new sessions have no prior timestamp and never roll over.
+        assert!(!should_idle_rollover(
+            ChatKind::Direct,
+            false,
+            false,
+            true,
+            None,
+            130,
+            30.0
+        ));
+        assert!(!should_idle_rollover(
+            ChatKind::Direct,
+            false,
+            false,
+            true,
+            Some(101),
+            130,
+            30.0
+        ));
+        assert!(!should_idle_rollover(
+            ChatKind::Group,
+            false,
+            false,
+            true,
+            Some(100),
+            130,
+            30.0
+        ));
+        assert!(!should_idle_rollover(
+            ChatKind::Direct,
+            true,
+            false,
+            true,
+            Some(100),
+            130,
+            30.0
+        ));
+        assert!(!should_idle_rollover(
+            ChatKind::Direct,
+            false,
+            true,
+            true,
+            Some(100),
+            130,
+            30.0
+        ));
+        assert!(!should_idle_rollover(
+            ChatKind::Direct,
+            false,
+            false,
+            false,
+            Some(100),
+            130,
+            30.0
+        ));
+        assert!(!should_idle_rollover(
+            ChatKind::Direct,
+            false,
+            false,
+            true,
+            Some(100),
+            130,
+            0.0
+        ));
     }
 }

@@ -143,6 +143,7 @@ pub(crate) async fn await_shutdown<F>(
     shutdown: F,
     shutdown_tx: tokio::sync::watch::Sender<bool>,
     mut watch_rx: tokio::sync::watch::Receiver<bool>,
+    shutdown_started_tx: tokio::sync::oneshot::Sender<()>,
 ) where
     F: std::future::Future<Output = ()>,
 {
@@ -151,6 +152,7 @@ pub(crate) async fn await_shutdown<F>(
         _ = crate::notifications::wait_for_shutdown(&mut watch_rx) => {}
     }
     let _ = shutdown_tx.send(true);
+    let _ = shutdown_started_tx.send(());
 }
 
 #[cfg(any(debug_assertions, feature = "e2e"))]
@@ -208,13 +210,24 @@ where
         .layer(axum::middleware::from_fn(tcp_loopback_guard));
     let shutdown_tx = state.shutdown_tx.clone();
     let watch_rx = state.subscribe_shutdown();
-    let combined = await_shutdown(shutdown, shutdown_tx, watch_rx);
-    let serve_future = axum::serve(listener, app).with_graceful_shutdown(combined);
-    let serve_result =
-        match tokio::time::timeout(std::time::Duration::from_secs(5), serve_future).await {
-            Ok(result) => result.map_err(crate::DaemonError::from),
-            Err(_) => Ok(()),
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+    let combined = await_shutdown(shutdown, shutdown_tx, watch_rx, started_tx);
+    let serve_result = {
+        let serve_future = async {
+            axum::serve(listener, app)
+                .with_graceful_shutdown(combined)
+                .await
         };
+        tokio::pin!(serve_future);
+        let drain = async move {
+            let _ = started_rx.await;
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        };
+        tokio::select! {
+            result = &mut serve_future => result.map_err(crate::DaemonError::from),
+            () = drain => Ok(()),
+        }
+    };
     cleanup_runtime(&state).await;
     coffer_infra::launch_agent::release_job_if_uninstalled(
         &state.paths,

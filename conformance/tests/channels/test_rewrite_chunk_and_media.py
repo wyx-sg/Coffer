@@ -139,14 +139,19 @@ def test_inbound_media_relative_path_guard_and_voice_transcription(
                 "secret", "set", "openai-key", "--stdin", "--json", stdin="test-openai-key"
             )
             assert secret.exit_code == 0, secret.stderr
-            vault = driver.vault()
-            (vault / "providers.toml").write_text(
-                "[[provider]]\n"
-                'name = "p1"\n'
-                'kind = "openai"\n'
-                f'base_url = "{provider.base_url}"\n'
-                'secret = "secret://openai-key"\n'
+            added = driver.cli(
+                "provider", "add",
+                "--name", "p1", "--kind", "openai",
+                "--base-url", provider.base_url,
+                "--secret", "openai-key", "--secret-value", "test-openai-key",
+                "--model", "whisper-1", "--json",
             )
+            assert added.exit_code == 0, added.stderr
+            from tests.helpers import approve_pending_bindings
+
+            assert approve_pending_bindings(driver, secret="openai-key")
+            providers_toml = (driver.vault() / "providers.toml").read_text()
+            assert 'secret = "secret://openai-key"' in providers_toml
             pair(driver, tg)
 
             tg.register_file("photo-1", b"IMGDATA", "photo.jpg")

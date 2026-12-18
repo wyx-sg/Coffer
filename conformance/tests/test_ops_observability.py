@@ -116,10 +116,12 @@ def test_log_cli_audit_daemon_mcp_filters(driver, isolated_home: Path) -> None:
     wrapper = isolated_home / "mcp_wrapper.py"
     wrapper.write_text(
         "import os, sys\n"
+        f"sys.path.insert(0, {json.dumps(str(REPO_ROOT))})\n"
         "sys.stderr.write('UPSTREAM_NOISE token=' + os.environ.get('MCP_TOKEN', '') + '\\n')\n"
+        "sys.stderr.write('UPSTREAM_NOISE padding ' + 'x' * 48 + '\\n')\n"
         "sys.stderr.flush()\n"
-        "os.execv(sys.executable, [sys.executable, '-m', 'conformance.fakes.mcp_server', "
-        "'--transport', 'stdio', '--config', sys.argv[1], '--log', sys.argv[2]])\n"
+        "from conformance.fakes import mcp_server\n"
+        "raise SystemExit(mcp_server.main(['--transport', 'stdio', '--config', sys.argv[1], '--log', sys.argv[2]]))\n"
     )
     mcp_toml = driver.vault() / "mcp.toml"
     mcp_toml.write_text(
@@ -127,7 +129,6 @@ def test_log_cli_audit_daemon_mcp_filters(driver, isolated_home: Path) -> None:
         f"command = {json.dumps(sys.executable)}\n"
         f"args = [{json.dumps(str(wrapper))}, {json.dumps(str(config_path))}, {json.dumps(str(log_path))}]\n"
         '[server.env]\n'
-        f"PYTHONPATH = {json.dumps(str(REPO_ROOT))}\n"
         'MCP_TOKEN = "secret://mcp_token"\n'
     )
     from tests.helpers import approve_pending_bindings
@@ -433,13 +434,13 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
         version = check.execute("PRAGMA user_version").fetchone()[0]
         rows = check.execute("SELECT actor, action FROM audit_log").fetchall()
         check.close()
-        assert version == 5
+        assert version == 6
         assert ("legacy", "legacy.action") in rows
         status = drv.cli("db", "status", "--json")
         assert status.exit_code == 0, status.stderr
         status_json = status.json()
-        assert status_json["schema_version"] == 5
-        assert status_json["supported_version"] == 5
+        assert status_json["schema_version"] == 6
+        assert status_json["supported_version"] == 6
         backups = []
         for _ in range(8):
             made = drv.cli("db", "backup", "--json")
@@ -450,7 +451,7 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
         files = sorted((coffer_home / "backups").glob("runs-*.db"))
         assert len(files) == 7
         with sqlite3.connect(files[-1]) as bconn:
-            assert bconn.execute("PRAGMA user_version").fetchone()[0] == 5
+            assert bconn.execute("PRAGMA user_version").fetchone()[0] == 6
             assert bconn.execute(
                 "SELECT COUNT(*) FROM audit_log WHERE actor='legacy'"
             ).fetchone()[0] == 1
@@ -509,7 +510,7 @@ def test_sqlite_v4_to_v5_snapshot_and_sync_tables(driver_factory, home_factory) 
     with driver_factory.start(home):
         assert (coffer_home / "runs.db.pre-v4").exists()
         check = sqlite3.connect(db_path)
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 6
         tables = {
             row[0]
             for row in check.execute(

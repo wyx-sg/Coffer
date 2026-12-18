@@ -1,4 +1,4 @@
-//! `runs.db` V5 sync round observability records and inserts.
+//! `runs.db` sync round observability records and inserts (V5+ schema).
 
 use rusqlite::{Connection, params};
 

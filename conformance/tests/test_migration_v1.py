@@ -347,9 +347,9 @@ def test_migrate_from_v1_fixture_roundtrip(driver, isolated_home: Path, driver_f
     assert "verified_at: 2026-12-01" in migrated_legacy
     assert "\nverified:" not in migrated_legacy
 
-    # runs.db V4 with imported active thread bindings.
+    # runs.db migrated to current schema with imported active thread bindings.
     db = sqlite3.connect(target / "runs.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     assert db.execute("SELECT COUNT(*) FROM channel_thread_conversations").fetchone()[0] >= 1
     row = db.execute(
         "SELECT channel_uid, chat_id, thread_id, active_conversation_id FROM channel_thread_conversations"

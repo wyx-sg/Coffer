@@ -282,15 +282,26 @@ where
     let app = router::build_router(Arc::clone(&state));
     let shutdown_tx = state.shutdown_tx.clone();
     let watch_rx = state.subscribe_shutdown();
-    let combined = routes::await_shutdown(shutdown, shutdown_tx, watch_rx);
-    let serve_future = axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
-    )
-    .with_graceful_shutdown(combined);
-    let serve_result = match tokio::time::timeout(Duration::from_secs(5), serve_future).await {
-        Ok(result) => result.map_err(DaemonError::from),
-        Err(_) => Ok(()),
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+    let combined = routes::await_shutdown(shutdown, shutdown_tx, watch_rx, started_tx);
+    let serve_result = {
+        let serve_future = async {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
+            )
+            .with_graceful_shutdown(combined)
+            .await
+        };
+        tokio::pin!(serve_future);
+        let drain = async move {
+            let _ = started_rx.await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        };
+        tokio::select! {
+            result = &mut serve_future => result.map_err(DaemonError::from),
+            () = drain => Ok(()),
+        }
     };
     routes::cleanup_runtime(&state).await;
     routes::remove_socket_file(&sock_path);

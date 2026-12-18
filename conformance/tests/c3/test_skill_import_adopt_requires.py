@@ -5,13 +5,16 @@ from __future__ import annotations
 import io
 import json
 import os
+import socket
 import stat
 import subprocess
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
 from capabilities import requires
+from drivers.base import free_port
 from tests.helpers import run_git
 
 
@@ -120,7 +123,7 @@ def test_import_folder_archives_git_and_unsafe_archives(driver, isolated_home: P
     assert bt.exit_code != 0
     assert "archive_unsafe_entries" in bt.stderr + bt.stdout
 
-    # Local file:// Git repository with --ref and --subpath.
+    # Local file:// URLs are rejected by the Git protocol allowlist.
     repo = isolated_home / "skill-repo"
     repo.mkdir(parents=True)
     run_git(["init", "-b", "main"], cwd=repo)
@@ -128,13 +131,71 @@ def test_import_folder_archives_git_and_unsafe_archives(driver, isolated_home: P
     (repo / "README.md").write_text("repo\n")
     run_git(["add", "-A"], cwd=repo)
     run_git(["commit", "-m", "add skill"], cwd=repo)
-    url = f"file://{repo}"
-    git_res = driver.cli(
-        "skill", "import", url, "--ref", "main", "--subpath", "skills/git-skill", "--json"
+    file_url = f"file://{repo}"
+    file_res = driver.cli(
+        "skill", "import", file_url, "--ref", "main", "--subpath", "skills/git-skill", "--json"
     )
-    assert git_res.exit_code == 0, git_res.stderr
-    assert git_res.json()["skills"][0]["name"] == "git-skill"
-    assert (driver.vault() / "skills" / "git-skill" / "SKILL.md").is_file()
+    assert file_res.exit_code != 0, file_res.stdout
+    file_msg = (file_res.stderr + file_res.stdout).lower()
+    assert "protocol" in file_msg or "file" in file_msg, file_msg
+
+    # Legitimate git:// import over loopback with --ref and --subpath.
+    bare_repo = isolated_home / "skill-repo.git"
+    run_git(["clone", "--bare", str(repo), str(bare_repo)], cwd=isolated_home)
+    port = free_port()
+    daemon_env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(isolated_home),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+    }
+    git_daemon = subprocess.Popen(
+        [
+            "git", "daemon",
+            "--listen=127.0.0.1",
+            f"--port={port}",
+            "--reuseaddr",
+            "--export-all",
+            f"--base-path={isolated_home}",
+            str(isolated_home),
+        ],
+        env=daemon_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 10.0
+        ready = False
+        while time.monotonic() < deadline:
+            if git_daemon.poll() is not None:
+                out, err = git_daemon.communicate(timeout=5)
+                raise AssertionError(
+                    f"git daemon exited early ({git_daemon.returncode}): {out} {err}"
+                )
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    ready = True
+                    break
+            except OSError:
+                time.sleep(0.05)
+        assert ready, "git daemon did not start listening on loopback"
+        git_url = f"git://127.0.0.1:{port}/skill-repo.git"
+        git_res = driver.cli(
+            "skill", "import", git_url, "--ref", "main", "--subpath", "skills/git-skill", "--json"
+        )
+        assert git_res.exit_code == 0, git_res.stderr
+        assert git_res.json()["skills"][0]["name"] == "git-skill"
+        assert (driver.vault() / "skills" / "git-skill" / "SKILL.md").is_file()
+    finally:
+        git_daemon.terminate()
+        try:
+            git_daemon.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            git_daemon.kill()
+            git_daemon.wait(timeout=5)
 
     # Credentials, ext:: protocol and option-like sources are rejected.
     for source in ("https://user:pass@example.com/repo.git", "ext::sh -c id", "-oops"):
