@@ -19,6 +19,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 
+use crate::proxy_headers::{is_hop_by_hop, is_loopback_host};
 use crate::sqlite::{ProxyUsageRecord, RunsDb};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,9 +130,10 @@ async fn handle_proxy(
     if headers.contains_key("origin") {
         return (StatusCode::FORBIDDEN, "origin header rejected").into_response();
     }
-    if let Some(host) = headers.get("host").and_then(|v| v.to_str().ok())
-        && !is_loopback_host(host)
-    {
+    let Some(host) = headers.get("host").and_then(|v| v.to_str().ok()) else {
+        return (StatusCode::FORBIDDEN, "missing host header").into_response();
+    };
+    if !is_loopback_host(host) {
         return (StatusCode::FORBIDDEN, "non-loopback host rejected").into_response();
     }
     let config = state.snapshot();
@@ -183,16 +185,18 @@ async fn handle_proxy(
     let mut out_req = state.client.request(method, &target_url).body(req_bytes);
     for (name, val) in &headers {
         let lower = name.as_str().to_ascii_lowercase();
-        if matches!(
-            lower.as_str(),
-            "host"
-                | "authorization"
-                | "x-api-key"
-                | "x-goog-api-key"
-                | "content-length"
-                | "x-coffer-task-id"
-                | "x-coffer-trace"
-        ) {
+        if is_hop_by_hop(&lower)
+            || matches!(
+                lower.as_str(),
+                "host"
+                    | "authorization"
+                    | "x-api-key"
+                    | "x-goog-api-key"
+                    | "content-length"
+                    | "x-coffer-task-id"
+                    | "x-coffer-trace"
+            )
+        {
             continue;
         }
         out_req = out_req.header(name, val);
@@ -234,6 +238,9 @@ async fn handle_proxy(
         .status(status)
         .header("x-coffer-trace", &trace_id);
     for (name, val) in upstream.headers() {
+        if is_hop_by_hop(&name.as_str().to_ascii_lowercase()) {
+            continue;
+        }
         if let (Ok(hn), Ok(hv)) = (
             HeaderName::from_bytes(name.as_str().as_bytes()),
             HeaderValue::from_bytes(val.as_bytes()),
@@ -337,11 +344,6 @@ fn traced(response: Response, trace_id: &str) -> Response {
         parts.headers.insert("x-coffer-trace", value);
     }
     Response::from_parts(parts, body)
-}
-
-fn is_loopback_host(host: &str) -> bool {
-    let bare = host.split(':').next().unwrap_or("");
-    matches!(bare, "127.0.0.1" | "localhost" | "[::1]")
 }
 
 fn verify_local_token(headers: &HeaderMap, tokens: &HashMap<String, String>) -> Option<String> {

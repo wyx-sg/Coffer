@@ -57,27 +57,6 @@ pub fn upstream_log_path(paths: &CofferPaths, server: &str) -> PathBuf {
         .join(format!("{}.log", sanitize_component(server)))
 }
 
-fn full_line_paths(paths: &[PathBuf], count: usize) -> Vec<(PathBuf, PathBuf)> {
-    if paths.is_empty() {
-        return Vec::new();
-    }
-    let base = paths
-        .first()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
-    (1..=count)
-        .filter_map(|i| {
-            let from = PathBuf::from(format!("{base}.{}", i - 1));
-            let to = PathBuf::from(format!("{base}.{i}"));
-            if from.exists() {
-                Some((from, to))
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-
 fn rotate_if_needed(base: &Path, max_bytes: u64, rotations: usize) {
     let Ok(meta) = fs::metadata(base) else {
         return;
@@ -158,13 +137,14 @@ pub fn parse_since(raw: &str, now: i64) -> Result<i64, String> {
             .get(..trimmed.len() - 1)
             .and_then(|s| s.parse().ok())
             .ok_or_else(|| format!("invalid relative since: {raw}"))?;
-        let seconds = match unit {
-            's' => number,
-            'm' => number * 60,
-            'h' => number * 3600,
-            'd' => number * 86_400,
-            _ => number,
+        let factor: i64 = match unit {
+            's' => 1,
+            'm' => 60,
+            'h' => 3600,
+            'd' => 86_400,
+            _ => 1,
         };
+        let seconds = number.saturating_mul(factor);
         return Ok(now.saturating_sub(seconds.max(0)));
     }
     parse_rfc3339_to_epoch(trimmed).ok_or_else(|| format!("invalid since timestamp: {raw}"))
@@ -172,7 +152,38 @@ pub fn parse_since(raw: &str, now: i64) -> Result<i64, String> {
 
 #[must_use]
 pub fn parse_rfc3339_to_epoch(raw: &str) -> Option<i64> {
-    let trimmed = raw.trim().trim_end_matches('Z');
+    let trimmed = raw.trim();
+    let (body, offset_secs) = if let Some(stripped) = trimmed.strip_suffix('Z') {
+        (stripped, 0_i64)
+    } else if let Some(stripped) = trimmed.strip_suffix('z') {
+        (stripped, 0_i64)
+    } else {
+        let mut split_at = None;
+        for (idx, ch) in trimmed.char_indices().rev() {
+            if ch == '+' || ch == '-' {
+                split_at = Some(idx);
+                break;
+            }
+        }
+        let Some(idx) = split_at else {
+            return parse_rfc3339_parts(trimmed);
+        };
+        let zone = trimmed.get(idx..)?;
+        let sign = if zone.starts_with('-') { -1_i64 } else { 1_i64 };
+        let zone = zone.get(1..)?;
+        let (hours, minutes) = zone.split_once(':')?;
+        let hours: i64 = hours.parse().ok()?;
+        let minutes: i64 = minutes.parse().ok()?;
+        if hours > 23 || minutes > 59 {
+            return None;
+        }
+        (trimmed.get(..idx)?, sign * (hours * 3600 + minutes * 60))
+    };
+    let local = parse_rfc3339_parts(body)?;
+    Some(local.saturating_sub(offset_secs))
+}
+
+fn parse_rfc3339_parts(trimmed: &str) -> Option<i64> {
     let (date, time) = trimmed
         .split_once('T')
         .or_else(|| trimmed.split_once(' '))?;
@@ -262,7 +273,7 @@ fn drain_complete_lines(
         };
         let line: Vec<u8> = pending.drain(..take).collect();
         let masked = mask_complete_line(patterns, &line);
-        if !masked.is_empty() && write_append(log_path, &masked).is_err() {
+        if !masked.is_empty() && write_append_checked(log_path, &masked).is_err() {
             return false;
         }
         if newline.is_none() {
@@ -306,6 +317,11 @@ fn write_append(path: &Path, data: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+fn write_append_checked(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    rotate_if_needed(path, MAX_UPSTREAM_LOG_BYTES, 1);
+    write_append(path, data)
+}
+
 /// Synchronous variant used by stdio MCP processes (blocking reader).
 pub fn pump_upstream_stderr_blocking<R: Read>(
     mut reader: R,
@@ -332,11 +348,6 @@ pub fn pump_upstream_stderr_blocking<R: Read>(
         }
     }
     let _ = drain_complete_lines(&mut pending, &patterns, log_path, true);
-}
-
-#[allow(dead_code)]
-fn _unused_rotate(paths: &[PathBuf], count: usize) {
-    let _ = full_line_paths(paths, count);
 }
 
 #[cfg(test)]

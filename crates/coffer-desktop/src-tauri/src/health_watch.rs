@@ -4,9 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use coffer_infra::CofferPaths;
+use http_body_util::{BodyExt, Full};
+use hyper::Request;
+use hyper::body::Bytes;
+use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tauri_plugin_notification::NotificationExt;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UnixStream;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transition {
@@ -94,32 +98,47 @@ fn handle_sse_line(app: &tauri::AppHandle, line: &str) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
+fn feed_event_chunk(app: &tauri::AppHandle, pending: &mut String, chunk: &[u8]) {
+    pending.push_str(&String::from_utf8_lossy(chunk));
+    while let Some(idx) = pending.find('\n') {
+        let line: String = pending.drain(..=idx).collect();
+        handle_sse_line(app, &line);
+    }
+    if pending.len() > 64 * 1024 {
+        pending.clear();
+    }
+}
+
 async fn consume_system_events(app: tauri::AppHandle) {
     loop {
         let sock = CofferPaths::default_for_build().daemon_sock();
-        if let Ok(mut stream) = tokio::net::UnixStream::connect(&sock).await {
-            let request =
-                "GET /v1/events HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n";
-            if stream.write_all(request.as_bytes()).await.is_ok() {
-                let mut buf = [0u8; 4096];
-                let mut pending = String::new();
-                loop {
-                    match stream.read(&mut buf).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => {
-                            if let Some(chunk) = buf.get(..n) {
-                                pending.push_str(&String::from_utf8_lossy(chunk));
-                            }
-                            while let Some(idx) = pending.find('\n') {
-                                let line: String = pending.drain(..=idx).collect();
-                                handle_sse_line(&app, &line);
-                            }
-                            if pending.len() > 64 * 1024 {
-                                pending.clear();
-                            }
+        if let Ok(stream) = UnixStream::connect(&sock).await {
+            let io = TokioIo::new(stream);
+            if let Ok((mut sender, conn)) = hyper::client::conn::http1::handshake(io).await {
+                let conn_task = tauri::async_runtime::spawn(async move {
+                    let _ = conn.await;
+                });
+                let request = Request::builder()
+                    .method("GET")
+                    .uri("/v1/events")
+                    .header("host", "localhost")
+                    .header("accept", "text/event-stream")
+                    .body(Full::new(Bytes::new()));
+                if let Ok(request) = request
+                    && let Ok(response) = sender.send_request(request).await
+                {
+                    let mut body = response.into_body();
+                    let mut pending = String::new();
+                    while let Some(frame) = body.frame().await {
+                        let Ok(frame) = frame else {
+                            break;
+                        };
+                        if let Some(data) = frame.data_ref() {
+                            feed_event_chunk(&app, &mut pending, data);
                         }
                     }
                 }
+                conn_task.abort();
             }
         }
         tokio::time::sleep(Duration::from_secs(2)).await;

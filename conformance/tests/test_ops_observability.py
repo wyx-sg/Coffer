@@ -502,8 +502,10 @@ def test_launch_agent_plist_generation_and_isolation(driver, isolated_home: Path
     assert parsed["KeepAlive"] == {"SuccessfulExit": False}
     assert parsed["LimitLoadToSessionType"] == "Aqua"
     assert parsed["EnvironmentVariables"]["PATH"]
-    assert parsed["StandardOutPath"] == status["log_path"]
-    assert parsed["StandardErrorPath"] == status["log_path"]
+    assert status["log_path"].endswith("/logs/daemon.log")
+    assert parsed["StandardOutPath"].endswith("/logs/launchd.log")
+    assert parsed["StandardErrorPath"] == parsed["StandardOutPath"]
+    assert parsed["StandardOutPath"] != status["log_path"]
     args = parsed["ProgramArguments"]
     assert any("coffer" in arg for arg in args)
     assert args[-1] in {"daemon", "--daemon"}
@@ -706,6 +708,17 @@ def test_system_notify_cli_and_dedup(driver) -> None:
             break
         header_buf += chunk
     assert b"text/event-stream" in header_buf
+    keepalive = header_buf
+    deadline = time.monotonic() + 3.0
+    while b": keepalive" not in keepalive and time.monotonic() < deadline:
+        try:
+            chunk = sock.recv(4096)
+        except socket.timeout:
+            break
+        if not chunk:
+            break
+        keepalive += chunk
+    assert b": keepalive" in keepalive
     gui = driver.cli(
         "notify", "--system", "--title", "Live", "--text", "Pushed to GUI",
         "--key", "sse-key", "--json",

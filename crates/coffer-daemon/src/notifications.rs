@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::body::Body;
@@ -26,12 +26,24 @@ pub struct SystemNotificationEvent {
     pub resolved: bool,
 }
 
-pub struct NotificationEntry;
+const MAX_ACTIVE_DEDUP: usize = 1024;
+const DEDUP_TTL_SECS: u64 = 300;
+const SUBSCRIBER_STALE_SECS: u64 = 45;
+const SSE_KEEPALIVE_SECS: u64 = 15;
 
 pub struct NotificationHub {
-    active: Mutex<HashMap<String, NotificationEntry>>,
-    subscribers: AtomicUsize,
+    active: Mutex<HashMap<String, Instant>>,
+    subscribers: Mutex<HashMap<u64, Instant>>,
+    next_subscriber: AtomicU64,
     tx: broadcast::Sender<SystemNotificationEvent>,
+}
+
+fn dedup_ttl() -> Duration {
+    let secs = std::env::var("COFFER_NOTIFY_DEDUP_TTL_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(DEDUP_TTL_SECS);
+    Duration::from_secs(secs.max(1))
 }
 
 impl NotificationHub {
@@ -40,22 +52,34 @@ impl NotificationHub {
         let (tx, _) = broadcast::channel(64);
         Self {
             active: Mutex::new(HashMap::new()),
-            subscribers: AtomicUsize::new(0),
+            subscribers: Mutex::new(HashMap::new()),
+            next_subscriber: AtomicU64::new(1),
             tx,
         }
     }
 
     #[must_use]
     pub fn has_subscribers(&self) -> bool {
-        self.subscribers.load(Ordering::Relaxed) > 0
+        let Ok(mut map) = self.subscribers.lock() else {
+            return false;
+        };
+        let stale = Duration::from_secs(SUBSCRIBER_STALE_SECS);
+        map.retain(|_, seen| seen.elapsed() < stale);
+        !map.is_empty()
     }
 
-    pub fn unsubscribe(&self) {
-        let _ = self
-            .subscribers
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
-                Some(v.saturating_sub(1))
-            });
+    pub fn unsubscribe(&self, id: u64) {
+        if let Ok(mut map) = self.subscribers.lock() {
+            map.remove(&id);
+        }
+    }
+
+    pub fn touch_subscriber(&self, id: u64) {
+        if let Ok(mut map) = self.subscribers.lock()
+            && let Some(seen) = map.get_mut(&id)
+        {
+            *seen = Instant::now();
+        }
     }
 
     pub fn publish(&self, event: SystemNotificationEvent) -> bool {
@@ -100,6 +124,8 @@ impl NotificationHub {
                     };
                 }
             };
+            let ttl = dedup_ttl();
+            active.retain(|_, created| created.elapsed() < ttl);
             if active.contains_key(key_value) {
                 return SystemNotificationResponse {
                     accepted: true,
@@ -107,7 +133,15 @@ impl NotificationHub {
                     delivered_to_gui,
                 };
             }
-            active.insert(key_value.clone(), NotificationEntry);
+            if active.len() >= MAX_ACTIVE_DEDUP
+                && let Some(oldest) = active
+                    .iter()
+                    .min_by_key(|(_, created)| **created)
+                    .map(|(k, _)| k.clone())
+            {
+                active.remove(&oldest);
+            }
+            active.insert(key_value.clone(), Instant::now());
         }
         let _ = self.publish(SystemNotificationEvent {
             event: "system_notification".to_owned(),
@@ -164,23 +198,42 @@ pub async fn handle_system_notification(
 
 pub async fn handle_events(State(state): State<Arc<DaemonState>>) -> Response {
     let hub = Arc::clone(&state.notifications);
-    let rx = hub.subscribe_rx();
+    let id = hub.next_subscriber.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut map) = hub.subscribers.lock() {
+        map.insert(id, Instant::now());
+    }
+    let rx = hub.tx.subscribe();
     let guard = SubscriptionGuard {
         hub: Arc::clone(&hub),
+        id,
     };
-    let stream = futures_util::stream::unfold((rx, guard), |(mut rx, guard)| async move {
-        loop {
-            match rx.recv().await {
-                Ok(event) => {
-                    let data = serde_json::to_string(&event).unwrap_or_else(|_| "{}".to_owned());
-                    let frame = format!("event: system_notification\ndata: {data}\n\n");
-                    return Some((Ok::<Bytes, Infallible>(Bytes::from(frame)), (rx, guard)));
+    let stream = futures_util::stream::unfold(
+        (
+            rx,
+            guard,
+            tokio::time::interval(Duration::from_secs(SSE_KEEPALIVE_SECS)),
+        ),
+        |(mut rx, guard, mut ticker)| async move {
+            loop {
+                tokio::select! {
+                    result = rx.recv() => match result {
+                        Ok(event) => {
+                            guard.hub.touch_subscriber(guard.id);
+                            let data = serde_json::to_string(&event).unwrap_or_else(|_| "{}".to_owned());
+                            let frame = format!("event: system_notification\ndata: {data}\n\n");
+                            return Some((Ok::<Bytes, Infallible>(Bytes::from(frame)), (rx, guard, ticker)));
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::RecvError::Closed) => return None,
+                    },
+                    _ = ticker.tick() => {
+                        guard.hub.touch_subscriber(guard.id);
+                        return Some((Ok::<Bytes, Infallible>(Bytes::from_static(b": keepalive\n\n")), (rx, guard, ticker)));
+                    }
                 }
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(broadcast::error::RecvError::Closed) => return None,
             }
-        }
-    });
+        },
+    );
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/event-stream")
@@ -192,17 +245,11 @@ pub async fn handle_events(State(state): State<Arc<DaemonState>>) -> Response {
 
 pub struct SubscriptionGuard {
     hub: Arc<NotificationHub>,
+    id: u64,
 }
 
 impl Drop for SubscriptionGuard {
     fn drop(&mut self) {
-        self.hub.unsubscribe();
-    }
-}
-
-impl NotificationHub {
-    pub fn subscribe_rx(&self) -> broadcast::Receiver<SystemNotificationEvent> {
-        self.subscribers.fetch_add(1, Ordering::Relaxed);
-        self.tx.subscribe()
+        self.hub.unsubscribe(self.id);
     }
 }

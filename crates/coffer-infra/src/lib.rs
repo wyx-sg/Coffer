@@ -56,6 +56,7 @@ pub mod provider_projector;
 mod provider_projector_hosts;
 pub mod providers;
 pub mod proxy;
+mod proxy_headers;
 pub mod proxy_protocol;
 pub mod proxy_supervisor;
 pub mod proxy_tokens;

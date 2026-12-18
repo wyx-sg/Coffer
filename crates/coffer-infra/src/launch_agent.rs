@@ -19,6 +19,7 @@ pub struct LaunchAgentSpec {
     pub plist_path: PathBuf,
     pub program_args: Vec<String>,
     pub log_path: PathBuf,
+    pub launchd_log_path: PathBuf,
 }
 
 #[must_use]
@@ -33,7 +34,9 @@ pub fn spec(
         .join("Library")
         .join("LaunchAgents")
         .join(format!("{label}.plist"));
-    let log_path = paths.home().join("logs").join("daemon.log");
+    let logs_dir = paths.home().join("logs");
+    let log_path = logs_dir.join("daemon.log");
+    let launchd_log_path = logs_dir.join("launchd.log");
     let program_args = if debug {
         let program = program_override
             .map(str::to_owned)
@@ -65,6 +68,7 @@ pub fn spec(
         plist_path,
         program_args,
         log_path,
+        launchd_log_path,
     }
 }
 
@@ -138,14 +142,14 @@ pub fn render_plist(spec: &LaunchAgentSpec, path_env: &str) -> String {
     <key>EnvironmentVariables</key>\n\
     <dict>\n        <key>PATH</key>\n        <string>{path}</string>\n    </dict>\n\
     <key>StandardOutPath</key>\n\
-    <string>{log}</string>\n\
+    <string>{launch_log}</string>\n\
     <key>StandardErrorPath</key>\n\
-    <string>{log}</string>\n\
+    <string>{launch_log}</string>\n\
 </dict>\n\
 </plist>\n",
         label = xml_escape(&spec.label),
         path = xml_escape(path_env),
-        log = xml_escape(&spec.log_path.display().to_string()),
+        launch_log = xml_escape(&spec.launchd_log_path.display().to_string()),
     )
 }
 
@@ -169,7 +173,7 @@ pub fn install(
     if let Some(parent) = spec.plist_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    if let Some(parent) = spec.log_path.parent() {
+    if let Some(parent) = spec.launchd_log_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let path_env = capture_login_path();

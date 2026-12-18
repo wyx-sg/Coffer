@@ -8,7 +8,17 @@ use coffer_infra::uninstall::{UninstallOptions, UninstallReport};
 #[tauri::command]
 pub async fn uninstall_coffer(purge_vault: bool, dry_run: bool) -> Result<UninstallReport, String> {
     if purge_vault && !dry_run {
-        match evaluate_hardware_presence("Permanently delete the Coffer vault and master key") {
+        let task = tauri::async_runtime::spawn_blocking(|| {
+            evaluate_hardware_presence("Permanently delete the Coffer vault and master key")
+        });
+        let outcome = match tokio::time::timeout(std::time::Duration::from_secs(60), task).await {
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(_)) => {
+                return Err("Touch ID verification task failed".to_owned());
+            }
+            Err(_) => return Err("Touch ID confirmation timed out".to_owned()),
+        };
+        match outcome {
             PresenceOutcome::Approved => {}
             PresenceOutcome::Denied => return Err("Touch ID confirmation denied".to_owned()),
             PresenceOutcome::Unavailable(reason) => {
