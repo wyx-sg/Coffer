@@ -14,8 +14,8 @@ The control plane SHALL listen on `~/.coffer/run/daemon.sock` inside a `0700` di
 ### Requirement: Presence-gated approvals and no kill-switch
 Signed builds SHALL never expose a global disable switch for approval checks. On macOS Tier 1, Touch ID approvals (new `secret://` bindings, secret reveal, `destructive` calls, policy downgrades) SHALL originate solely from `Coffer.app`, binding `(call_id, args_sha256, nonce)`; CLI SHALL not expose `approve` or `reject`.
 
-### Requirement: Honest cross-platform security tiers
-Coffer SHALL never silently fall back to an unencrypted `~/.coffer/master.key` file. `coffer status` SHALL report the active tier (`macos-hardened`, `linux-secret-service`, or `headless-passphrase`). On Linux without `Coffer.app`, approvals SHALL use `/dev/tty`-bound interactive passphrase verification.
+### Requirement: Honest security tiers
+Coffer SHALL never silently fall back to an unencrypted `~/.coffer/master.key` file. `coffer status` SHALL report the active tier (`macos-hardened` for signed builds or `headless-passphrase` otherwise). Official builds target macOS on Apple Silicon; non-Touch-ID headless sessions SHALL fail closed.
 
 ### Requirement: Controlled child injection and stream masking
 `coffer run` SHALL resolve secrets over UDS only when every secret holds a sealed `local_process` binding (else enqueue `SecretDestinationBinding`), inject into one child (`--secret` > `--env-file` > ambient `secret://`), propagate exit codes/signals, and mask values `>= 8` bytes across chunks and lines on stdout/stderr.

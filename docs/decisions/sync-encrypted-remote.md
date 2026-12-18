@@ -1,8 +1,11 @@
 # Sync End-to-End Encrypted Remote: Phased Plan (P3)
 
 - Date: 2026-12-18
-- Status: design/phased; no transport rewrite in `v1.0.0`. The MVP Git transport and
-  existing conformance tests remain unchanged.
+- Status: **deferred / not planned for now** (decision 2026-12-18); retained as a future
+  design note only. The supported boundary remains private Git transport + encrypted
+  `secrets/*.enc` + signed commits/trusted machines + plaintext/deletion/rollback guards,
+  with no transport rewrite in `v1.0.0`. Revisit only if a remote zero-trust requirement
+  emerges.
 
 ## Current Contract (Unchanged)
 

@@ -6,8 +6,11 @@ cask "coffer" do
   homepage "https://github.com/wyx-sg/Coffer"
 
   depends_on macos: ">= :ventura"
+  depends_on arch: :arm64
 
-@ARCH_BLOCKS@
+  url "https://github.com/wyx-sg/Coffer/releases/download/v#{version}/Coffer_#{version}_aarch64-apple-darwin.dmg"
+  sha256 "@SHA256@"
+
   app "Coffer.app"
 
   zap trash: [

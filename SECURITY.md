@@ -11,7 +11,7 @@ Coffer assumes AI coding agents running on your machine (Claude Code, Codex, Gem
   - Signed macOS `Coffer.app --daemon` resolves home via `getpwuid_r(getuid())` (never `$HOME`) and strips `HTTP_PROXY` / `HTTPS_PROXY` / `SSL_CERT_FILE` / `NODE_EXTRA_CA_CERTS` at startup.
   - `coffer-proxy` (`127.0.0.1:38471`) validates loopback `Host`, rejects any `Origin` header, and requires a local bearer token.
 - **Tamper-Evident Risk Policy**: Per-operation risk overrides (`read` / `write` / `destructive`) live in `~/.coffer/local/policy/` sealed with `HMAC-SHA256` (fail-closed to `destructive` on tampering). `destructive` calls require parameter-bound (`args_sha256`) human approval.
-- **Honest Cross-Platform Tiers**: Coffer never silently falls back to an unencrypted `~/.coffer/master.key` file. `coffer status` reports the exact active tier (`macos-hardened`, `linux-secret-service`, or `headless-passphrase`).
+- **Honest Security Tiers**: Coffer never silently falls back to an unencrypted `~/.coffer/master.key` file. `coffer status` reports the exact active tier (`macos-hardened` for signed builds or `headless-passphrase` otherwise).
 
 ## Reporting a Vulnerability
 

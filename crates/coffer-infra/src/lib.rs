@@ -110,7 +110,7 @@ use coffer_app::EnvironmentPort;
 use coffer_domain::SecurityTier;
 pub use paths::{CofferPaths, default_coffer_home};
 
-/// Detect the honest active security tier for the host platform.
+/// Detect the honest active security tier for the macOS host.
 #[must_use]
 pub fn detect_security_tier() -> SecurityTier {
     #[cfg(target_os = "macos")]
@@ -121,15 +121,7 @@ pub fn detect_security_tier() -> SecurityTier {
             SecurityTier::HeadlessPassphrase
         }
     }
-    #[cfg(target_os = "linux")]
-    {
-        if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
-            SecurityTier::LinuxSecretService
-        } else {
-            SecurityTier::HeadlessPassphrase
-        }
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(target_os = "macos"))]
     {
         SecurityTier::HeadlessPassphrase
     }

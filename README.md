@@ -2,11 +2,11 @@
 
 <p align="center">
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <img alt="Platform: macOS & Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
+  <img alt="Platform: macOS (Apple Silicon)" src="https://img.shields.io/badge/platform-macOS%20%28Apple%20Silicon%29-555">
   <img alt="Status: v2 Rust Architecture" src="https://img.shields.io/badge/status-v2%20alpha-4353D8">
 </p>
 
-> **The local-first AI agent control plane and secret vault.** Capabilities, never keys — built in Rust for Claude Code, Codex, and Gemini.
+> **The local-first AI agent control plane and secret vault.** Capabilities, never keys — built in Rust for Claude Code, Codex, and Gemini. Official builds target macOS on Apple Silicon.
 
 Coffer gives your local AI coding agents shared tools, encrypted credentials, a zero-copy LLM proxy, and shared context — while keeping plaintext secrets behind OS presence verification (macOS Touch ID) and keeping your agents completely non-invasive.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, Developer ID sign, notarize, staple and verify Coffer.app + DMG.
+# Build, Developer ID sign, notarize, staple and verify Apple Silicon Coffer.app + DMG.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -55,15 +55,11 @@ if [[ -z "$VERSION" ]]; then
   echo "could not read workspace version from Cargo.toml" >&2
   exit 1
 fi
-ARCH="$(uname -m)"
-case "$ARCH" in
-  arm64) TARGET="aarch64-apple-darwin" ;;
-  x86_64) TARGET="x86_64-apple-darwin" ;;
-  *)
-    echo "unsupported macOS architecture: $ARCH" >&2
-    exit 1
-    ;;
-esac
+if [[ "$DRY_RUN" -eq 0 && "$(uname -m)" != "arm64" ]]; then
+  echo "Coffer releases support Apple Silicon (arm64) only; run on an Apple Silicon Mac" >&2
+  exit 1
+fi
+TARGET="aarch64-apple-darwin"
 
 APP="target/release/bundle/macos/Coffer.app"
 ENTITLEMENTS="crates/coffer-desktop/entitlements/coffer.entitlements"
@@ -129,10 +125,10 @@ run xcrun stapler staple "$DMG"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   scripts/verify-macos-release.sh --app "$APP" --dmg "$DMG" --team-id "$APPLE_TEAM_ID" --dry-run
-  scripts/render-homebrew-cask.sh --version "$VERSION" --dmg "${TARGET}=${DMG}" --output "$DIST/Casks/coffer.rb" --dry-run
+  scripts/render-homebrew-cask.sh --version "$VERSION" --dmg "$DMG" --output "$DIST/Casks/coffer.rb" --dry-run
 else
   scripts/verify-macos-release.sh --app "$APP" --dmg "$DMG" --team-id "$APPLE_TEAM_ID"
-  scripts/render-homebrew-cask.sh --version "$VERSION" --dmg "${TARGET}=${DMG}" --output "$DIST/Casks/coffer.rb"
+  scripts/render-homebrew-cask.sh --version "$VERSION" --dmg "$DMG" --output "$DIST/Casks/coffer.rb"
 fi
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "dry-run complete: no build, signing, notarization, or files were produced"

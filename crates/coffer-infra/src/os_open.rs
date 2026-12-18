@@ -21,18 +21,7 @@ fn open_default(path: &Path, reveal: bool, line: Option<u32>) -> Result<(), Stri
         cmd.arg(path);
         spawn_detached(&mut cmd)
     }
-    #[cfg(target_os = "linux")]
-    {
-        let mut cmd = Command::new("xdg-open");
-        let target = if reveal {
-            path.parent().unwrap_or(path)
-        } else {
-            path
-        };
-        cmd.arg(target);
-        spawn_detached(&mut cmd)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(target_os = "macos"))]
     {
         let _ = (path, reveal);
         Err("unsupported platform".to_owned())

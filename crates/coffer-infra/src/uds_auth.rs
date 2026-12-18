@@ -1,5 +1,5 @@
 //! Bidirectional UDS peer authentication:
-//! - same-UID check via `getpeereid` (macOS) / `SO_PEERCRED` (Linux);
+//! - same-UID check via `getpeereid` on macOS;
 //! - macOS signed-app verification via `LOCAL_PEERTOKEN` + `SecCodeCheckValidity`
 //!   only when `macos-privileged` and `COFFER_TEAM_ID` are available;
 //! - honest fallback to UID-only security tier otherwise.
@@ -96,35 +96,12 @@ fn peer_uid_pid(fd: i32) -> Result<(u32, Option<i32>), UdsAuthError> {
         };
         Ok((euid as u32, pid_opt))
     }
-    #[cfg(target_os = "linux")]
-    {
-        let mut cred = libc::ucred {
-            pid: 0,
-            uid: 0,
-            gid: 0,
-        };
-        let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-        let rc = unsafe {
-            libc::getsockopt(
-                fd,
-                libc::SOL_SOCKET,
-                libc::SO_PEERCRED,
-                (&mut cred as *mut libc::ucred).cast(),
-                &mut len,
-            )
-        };
-        if rc != 0 {
-            return Err(UdsAuthError::PeerCredentials(
-                std::io::Error::last_os_error().to_string(),
-            ));
-        }
-        let pid_opt = if cred.pid > 0 { Some(cred.pid) } else { None };
-        Ok((cred.uid, pid_opt))
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(target_os = "macos"))]
     {
         let _ = fd;
-        Ok((unsafe { libc::geteuid() } as u32, None))
+        Err(UdsAuthError::PeerCredentials(
+            "unsupported platform".to_owned(),
+        ))
     }
 }
 

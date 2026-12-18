@@ -54,12 +54,11 @@ impl RequestState {
     }
 }
 
-/// Honest cross-platform security boundary tier reported by `coffer status`.
+/// Honest security boundary tier reported by `coffer status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SecurityTier {
     MacosHardened,
-    LinuxSecretService,
     HeadlessPassphrase,
 }
 
@@ -68,7 +67,6 @@ impl SecurityTier {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::MacosHardened => "macos-hardened",
-            Self::LinuxSecretService => "linux-secret-service",
             Self::HeadlessPassphrase => "headless-passphrase",
         }
     }

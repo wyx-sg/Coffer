@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build standalone CLI tarballs for the four release targets and a manifest.
+# Build the standalone CLI tarball for the Apple Silicon macOS release target and a manifest.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,16 +16,9 @@ for arg in "$@"; do
   esac
 done
 
-if [[ -n "${COFFER_CLI_TARGETS:-}" ]]; then
-  read -r -a TARGETS <<<"${COFFER_CLI_TARGETS}"
-else
-  TARGETS=(
-    "aarch64-apple-darwin"
-    "x86_64-apple-darwin"
-    "x86_64-unknown-linux-gnu"
-    "aarch64-unknown-linux-gnu"
-  )
-fi
+TARGETS=(
+  "aarch64-apple-darwin"
+)
 
 VERSION="$(awk '/^\[workspace.package\]/{f=1} f && /^version = / {gsub(/"/,"",$3); print $3; exit}' Cargo.toml)"
 if [[ -z "$VERSION" ]]; then

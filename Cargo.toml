@@ -12,7 +12,7 @@ members = [
     "crates/coffer-desktop/src-tauri",
 ]
 # crates/coffer-desktop is excluded from default-members
-# so `make verify-fast` stays < 30s and Linux contributors never need WebKit.
+# so `make verify-fast` stays < 30s and does not pull WebKit/Tauri into core checks.
 default-members = [
     "crates/coffer-domain",
     "crates/coffer-ipc",

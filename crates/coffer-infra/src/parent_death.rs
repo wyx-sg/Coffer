@@ -1,6 +1,5 @@
-//! Cross-platform parent-death watch for `coffer-proxy` (zero `#[cfg(target_os)]`
-//! leaks outside `coffer-infra`). macOS uses `kqueue` `EVFILT_PROC` `NOTE_EXIT`;
-//! Linux polls `getppid()` (with `PR_SET_PDEATHSIG` available in pre_exec helpers).
+//! Parent-death watch for `coffer-proxy` (zero `#[cfg(target_os)]` leaks outside
+//! `coffer-infra`). On macOS it uses `kqueue` `EVFILT_PROC` `NOTE_EXIT`.
 
 use std::time::Duration;
 

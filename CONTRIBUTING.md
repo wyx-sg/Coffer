@@ -8,7 +8,7 @@ Thank you for contributing to Coffer! Coffer is MIT-licensed, local-first, and b
 - **Python 3.12+** — stdlib only, used for lightweight repo lint scripts
 - **Node 22 LTS** — only needed when working on the desktop UI (`crates/coffer-desktop`)
 
-Linux contributors working on the CLI, daemon, proxy, or gateway **do not** need WebKit or Tauri system packages: `coffer-desktop` is excluded from Cargo `default-members`.
+Official builds target macOS on Apple Silicon. `coffer-desktop` is excluded from Cargo `default-members` so core verification stays fast and does not pull WebKit/Tauri into the default loop.
 
 ## Quick Start
 

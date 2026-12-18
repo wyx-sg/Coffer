@@ -1,6 +1,6 @@
 //! Platform security primitives (strictly isolated inside `coffer-infra`):
 //! - Hardened Unix home resolution via `getpwuid_r(getuid())` (never trusts `$HOME` in release)
-//! - Honest macOS Keychain / Touch ID presence boundary vs Linux `/dev/tty` confirmation
+//! - Honest macOS Keychain / Touch ID presence boundary
 //! - Zero silent fallback to plaintext `~/.coffer/master.key`.
 
 use std::path::PathBuf;
@@ -81,21 +81,6 @@ pub const fn keychain_service_name() -> &'static str {
     }
 }
 
-/// Verify whether the current process has an interactive controlling `/dev/tty`
-/// (prevents stdin piping bypasses on Linux Tier 2/3 confirmations).
-#[allow(unsafe_code)]
-#[must_use]
-pub fn has_interactive_tty() -> bool {
-    #[cfg(unix)]
-    {
-        unsafe { libc::isatty(libc::STDIN_FILENO) == 1 }
-    }
-    #[cfg(not(unix))]
-    {
-        false
-    }
-}
-
 /// Feature-gated hardware presence verification (Touch ID on macOS privileged builds).
 #[must_use]
 pub fn evaluate_hardware_presence(reason: &str) -> PresenceOutcome {
@@ -109,9 +94,9 @@ pub fn evaluate_hardware_presence(reason: &str) -> PresenceOutcome {
     }
 }
 
-/// Request human presence confirmation for high-risk actions.
-/// - macOS Tier 1: requires signed `Coffer.app` Aqua GUI session (`LAContext` Touch ID).
-/// - Linux Tier 2/3: requires interactive `/dev/tty` (refuses non-TTY piped stdin).
+/// Request human presence confirmation for high-risk actions on Apple Silicon macOS.
+/// Only a signed `Coffer.app` Aqua GUI session (`LAContext` Touch ID) can approve;
+/// headless/SSH/non-GUI CLI calls fail closed.
 #[must_use]
 pub fn evaluate_presence_capability(reason: &str) -> PresenceOutcome {
     #[cfg(target_os = "macos")]
@@ -123,20 +108,7 @@ pub fn evaluate_presence_capability(reason: &str) -> PresenceOutcome {
             "Touch ID approval must be completed in Coffer.app (Aqua GUI session)".to_owned(),
         )
     }
-    #[cfg(target_os = "linux")]
-    {
-        let _ = reason;
-        if has_interactive_tty() {
-            PresenceOutcome::Unavailable(
-                "interactive /dev/tty passphrase prompt required".to_owned(),
-            )
-        } else {
-            PresenceOutcome::Unavailable(
-                "no interactive /dev/tty available (stdin piping rejected)".to_owned(),
-            )
-        }
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(target_os = "macos"))]
     {
         let _ = reason;
         PresenceOutcome::Unavailable("unsupported platform".to_owned())

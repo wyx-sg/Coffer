@@ -37,8 +37,10 @@ run() {
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -d "$APP"
   test -f "$DMG"
+  test -x "$APP/Contents/MacOS/Coffer"
   test -x "$APP/Contents/MacOS/coffer"
   test -x "$APP/Contents/MacOS/coffer-proxy"
+  [[ "$(lipo -archs "$APP/Contents/MacOS/Coffer")" == "arm64" ]]
 fi
 
 run codesign --verify --deep --strict --verbose=2 "$APP"
