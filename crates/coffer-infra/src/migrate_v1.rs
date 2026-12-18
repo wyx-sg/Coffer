@@ -346,6 +346,27 @@ pub fn run_migration(opts: &MigrateOptions) -> Result<MigrationReport, MigrateEr
         final_skipped,
         started,
     );
+    let meta: BTreeMap<String, crate::secret_meta::SecretMetaEntry> = report
+        .secret_mappings
+        .iter()
+        .filter(|mapping| !mapping.label.is_empty() || !mapping.description.is_empty())
+        .map(|mapping| {
+            (
+                mapping
+                    .new_ref
+                    .strip_prefix("secret://")
+                    .unwrap_or(&mapping.new_ref)
+                    .to_owned(),
+                crate::secret_meta::SecretMetaEntry {
+                    label: mapping.label.clone(),
+                    description: mapping.description.clone(),
+                },
+            )
+        })
+        .collect();
+    if !meta.is_empty() {
+        let _ = crate::secret_meta::save_secret_meta(&target_abs.join("local"), &meta);
+    }
     let report_path = target_abs.join("local/v1-migration-report.json");
     let encoded =
         serde_json::to_vec_pretty(&report).map_err(|e| MigrateError::Failed(e.to_string()))?;
