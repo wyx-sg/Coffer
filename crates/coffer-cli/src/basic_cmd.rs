@@ -274,6 +274,8 @@ pub async fn cmd_secret(
             let payload = serde_json::to_string(&SecretSetRequest {
                 name,
                 value: raw_value,
+                label: None,
+                description: None,
             })
             .map_err(|e| make_err("encode_failed", e.to_string(), "Retry command"))?;
             let (code, body) = uds_client::send_json(&sock, "POST", "/v1/secrets", Some(payload))

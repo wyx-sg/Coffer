@@ -53,6 +53,14 @@ pub(crate) async fn handle_set_secret(
 ) -> Response {
     match state.secrets.set(&req.name, req.value.as_bytes()) {
         Ok(secret_ref) => {
+            if req.label.is_some() || req.description.is_some() {
+                let _ = coffer_infra::secret_meta::set_secret_meta(
+                    &state.paths.local_dir(),
+                    secret_ref.name(),
+                    req.label.as_deref(),
+                    req.description.as_deref(),
+                );
+            }
             let _ = state.db.record_audit(AuditRecord {
                 actor: "uds".to_owned(),
                 action: "secret.set".to_owned(),
@@ -81,6 +89,10 @@ pub(crate) async fn handle_delete_secret(
 ) -> Response {
     match state.secrets.remove(&name) {
         Ok(secret_ref) => {
+            coffer_infra::secret_meta::remove_secret_meta(
+                &state.paths.local_dir(),
+                secret_ref.name(),
+            );
             let _ = state.db.record_audit(AuditRecord {
                 actor: "uds".to_owned(),
                 action: "secret.delete".to_owned(),

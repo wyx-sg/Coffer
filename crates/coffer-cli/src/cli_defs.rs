@@ -76,7 +76,11 @@ pub(crate) enum Command {
         action: crate::session_cmd::SessionCommand,
     },
     /// Optional thin stdio MCP bridge (`coffer mcp-shim`)
-    McpShim,
+    McpShim {
+        /// Host agent id forwarded for per-tool agent reach checks
+        #[arg(long)]
+        agent: Option<String>,
+    },
     /// Show raw token & cache-hit proxy usage telemetry
     Usage {
         /// Group usage by task ID

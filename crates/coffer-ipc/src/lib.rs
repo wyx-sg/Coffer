@@ -55,6 +55,10 @@ pub struct SecretListResponse {
 pub struct SecretSetRequest {
     pub name: String,
     pub value: String,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

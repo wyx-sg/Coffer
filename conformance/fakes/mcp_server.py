@@ -53,13 +53,23 @@ class McpCore:
         *,
         log_path: str | Path | None = None,
         server_name: str = "fake-mcp",
+        prompts_provider: Callable[[], list[dict[str, Any]]] | None = None,
+        resources_provider: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         self._tools_provider = tools_provider
+        self._prompts_provider = prompts_provider or (lambda: [])
+        self._resources_provider = resources_provider or (lambda: [])
         self._log_path = Path(log_path) if log_path else None
         self._server_name = server_name
 
     def load_tools(self) -> list[dict[str, Any]]:
         return [tool for tool in self._tools_provider() if isinstance(tool, dict)]
+
+    def load_prompts(self) -> list[dict[str, Any]]:
+        return [item for item in self._prompts_provider() if isinstance(item, dict)]
+
+    def load_resources(self) -> list[dict[str, Any]]:
+        return [item for item in self._resources_provider() if isinstance(item, dict)]
 
     def find_tool(self, name: str) -> dict[str, Any] | None:
         for tool in self.load_tools():
@@ -140,7 +150,11 @@ class McpCore:
                 "id": msg_id,
                 "result": {
                     "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": True}},
+                    "capabilities": {
+                        "tools": {"listChanged": True},
+                        "prompts": {"listChanged": False},
+                        "resources": {"subscribe": False, "listChanged": False},
+                    },
                     "serverInfo": {"name": self._server_name, "version": "0.1.0"},
                 },
             }
@@ -183,6 +197,89 @@ class McpCore:
                     "isError": False,
                 },
             }
+        if method == "prompts/list":
+            self.log_call("prompts/list")
+            prompts = [
+                {
+                    "name": item.get("name", ""),
+                    "description": item.get("description", ""),
+                    "arguments": item.get("arguments", []),
+                }
+                for item in self.load_prompts()
+            ]
+            return {"jsonrpc": "2.0", "id": msg_id, "result": {"prompts": prompts}}
+        if method == "prompts/get":
+            name = str(params.get("name") or "")
+            arguments = params.get("arguments") or {}
+            self.log_call("prompts/get", tool=name, arguments=arguments)
+            prompt = next((item for item in self.load_prompts() if item.get("name") == name), None)
+            if prompt is None:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "error": {"code": -32602, "message": f"unknown prompt: {name}"},
+                }
+            messages = prompt.get("messages") or [
+                {
+                    "role": "user",
+                    "content": {"type": "text", "text": f"{name}: {json.dumps(arguments, sort_keys=True)}"},
+                }
+            ]
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {"description": prompt.get("description", ""), "messages": messages},
+            }
+        if method == "resources/list":
+            self.log_call("resources/list")
+            resources = [
+                {
+                    "uri": item.get("uri", ""),
+                    "name": item.get("name", ""),
+                    "description": item.get("description", ""),
+                    "mimeType": item.get("mimeType", "text/plain"),
+                }
+                for item in self.load_resources()
+                if item.get("template") is not True
+            ]
+            templates = [
+                {
+                    "uriTemplate": item.get("uriTemplate", item.get("uri", "")),
+                    "name": item.get("name", ""),
+                    "description": item.get("description", ""),
+                    "mimeType": item.get("mimeType", "text/plain"),
+                }
+                for item in self.load_resources()
+                if item.get("template") is True
+            ]
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {"resources": resources, "resourceTemplates": templates},
+            }
+        if method == "resources/read":
+            uri = str(params.get("uri") or "")
+            self.log_call("resources/read", tool=uri)
+            resource = next((item for item in self.load_resources() if item.get("uri") == uri), None)
+            if resource is None:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "error": {"code": -32002, "message": f"resource not found: {uri}"},
+                }
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "contents": [
+                        {
+                            "uri": uri,
+                            "mimeType": resource.get("mimeType", "text/plain"),
+                            "text": resource.get("text", ""),
+                        }
+                    ]
+                },
+            }
         if msg_id is None:
             return None
         return {
@@ -208,8 +305,29 @@ def _read_config_tools(config_path: str | None) -> list[dict[str, Any]]:
     return data if isinstance(data, list) else []
 
 
+def _read_config_list(config_path: str | None, key: str) -> list[dict[str, Any]]:
+    if not config_path:
+        return []
+    path = Path(config_path)
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    if isinstance(data, dict):
+        items = data.get(key)
+        return items if isinstance(items, list) else []
+    return []
+
+
 def run_stdio(config_path: str | None, log_path: str | None) -> int:
-    core = McpCore(lambda: _read_config_tools(config_path), log_path=log_path)
+    core = McpCore(
+        lambda: _read_config_tools(config_path),
+        log_path=log_path,
+        prompts_provider=lambda: _read_config_list(config_path, "prompts"),
+        resources_provider=lambda: _read_config_list(config_path, "resources"),
+    )
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -257,19 +375,31 @@ class FakeHttpMcpServer(LocalHttpServer):
         require_session_id: bool = True,
         log_path: str | Path | None = None,
     ) -> None:
+        prompts: list[dict[str, Any]] = []
+        resources: list[dict[str, Any]] = []
         if isinstance(config, dict):
             tools = config.get("tools") or []
+            prompts = config.get("prompts") or []
+            resources = config.get("resources") or []
         elif isinstance(config, list):
             tools = config
         else:
             tools = []
         self.tools = list(tools)
+        self.prompts = list(prompts)
+        self.resources = list(resources)
         self.expected_auth = expected_auth
         self.auth_header = auth_header.lower()
         self.sse = sse
         self.require_session_id = require_session_id
         self.session_id: str | None = None
-        self._core = McpCore(lambda: self.tools, log_path=log_path, server_name="fake-mcp-http")
+        self._core = McpCore(
+            lambda: self.tools,
+            log_path=log_path,
+            server_name="fake-mcp-http",
+            prompts_provider=lambda: self.prompts,
+            resources_provider=lambda: self.resources,
+        )
         super().__init__()
 
     def dispatch(self, request: RecordedRequest) -> Any:

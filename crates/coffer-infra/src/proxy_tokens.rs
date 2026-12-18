@@ -51,6 +51,22 @@ fn save_agent_tokens(local_dir: &Path, tokens: &BTreeMap<String, String>) -> io:
     Ok(())
 }
 
+/// Rotate every stored agent proxy token, seeding the three projectable agents if none exist.
+pub fn rotate_agent_tokens(local_dir: &Path) -> io::Result<BTreeMap<String, String>> {
+    let mut tokens = load_agent_tokens(local_dir);
+    if tokens.is_empty() {
+        for agent in ["claude", "codex", "opencode"] {
+            tokens.insert(agent.to_owned(), random_token_hex());
+        }
+    } else {
+        for value in tokens.values_mut() {
+            *value = random_token_hex();
+        }
+    }
+    save_agent_tokens(local_dir, &tokens)?;
+    Ok(tokens)
+}
+
 /// Return the existing agent token or mint a fresh random 32-byte hex token.
 pub fn ensure_agent_token(local_dir: &Path, agent_id: &str) -> io::Result<String> {
     let mut tokens = load_agent_tokens(local_dir);

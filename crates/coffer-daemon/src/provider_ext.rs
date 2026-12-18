@@ -16,7 +16,7 @@ use coffer_infra::agent_manifest::{default_coffer_bin, manifest_by_id};
 use coffer_infra::provider_health::load_health_records;
 use coffer_infra::provider_projector::host_is_projection_capable;
 use coffer_infra::providers::load_all_providers;
-use coffer_infra::proxy_tokens::{default_listen_addr, ensure_agent_token};
+use coffer_infra::proxy_tokens::{default_listen_addr, ensure_agent_token, rotate_agent_tokens};
 use coffer_infra::sqlite::AuditRecord;
 use serde::{Deserialize, Serialize};
 
@@ -342,6 +342,38 @@ pub async fn handle_proxy_token(
             "Check permissions on ~/.coffer/local",
         ),
     }
+}
+
+pub async fn handle_rotate_proxy_token(State(state): State<Arc<DaemonState>>) -> Response {
+    let tokens = match rotate_agent_tokens(&state.paths.local_dir()) {
+        Ok(tokens) => tokens,
+        Err(err) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "proxy_token_rotate_failed",
+                err.to_string(),
+                "Check permissions on ~/.coffer/local",
+            );
+        }
+    };
+    refresh_proxy_tokens_and_routes(&state);
+    let reconcile_error = crate::provider_reconcile::reconcile_bound_agents(&state).err();
+    let _ = state.db.record_audit(AuditRecord {
+        actor: "ui".to_owned(),
+        action: "proxy.token_rotate".to_owned(),
+        target: "proxy".to_owned(),
+        outcome: "ok".to_owned(),
+        detail: format!(
+            "agents={}",
+            tokens.keys().cloned().collect::<Vec<_>>().join(",")
+        ),
+    });
+    Json(serde_json::json!({
+        "ok": true,
+        "rotated_agents": tokens.keys().cloned().collect::<Vec<_>>(),
+        "warning": reconcile_error,
+    }))
+    .into_response()
 }
 
 pub(crate) fn refresh_proxy_tokens_and_routes(state: &DaemonState) {

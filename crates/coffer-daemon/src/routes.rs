@@ -22,6 +22,9 @@ pub struct LimitQuery {
     pub trace: Option<String>,
     pub trace_id: Option<String>,
     pub since: Option<String>,
+    pub channel_uid: Option<String>,
+    pub q: Option<String>,
+    pub before: Option<i64>,
 }
 
 pub async fn handle_audit(
@@ -55,14 +58,51 @@ pub async fn handle_sessions(
     State(state): State<Arc<DaemonState>>,
     Query(q): Query<LimitQuery>,
 ) -> Response {
-    let limit = q.limit.unwrap_or(10).clamp(1, 50);
-    match state.db.list_sessions(limit).await {
+    let limit = usize::try_from(q.limit.unwrap_or(50).clamp(1, 200)).unwrap_or(50);
+    let channel_filter = q
+        .channel_uid
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let search =
+        q.q.as_deref()
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty());
+    match state.db.list_sessions(1000).await {
         Ok(mut sessions) => {
             for session in &mut sessions {
                 if session.place.is_none() {
                     session.place = state.channels.place_for_conversation(&session.id).await;
                 }
             }
+            sessions.retain(|session| {
+                let Some(place) = &session.place else {
+                    return false;
+                };
+                if let Some(wanted) = channel_filter
+                    && place.channel_uid != wanted
+                    && place.channel_name != wanted
+                {
+                    return false;
+                }
+                if let Some(before) = q.before
+                    && session.updated_at >= before
+                {
+                    return false;
+                }
+                if let Some(needle) = &search {
+                    let haystack = format!(
+                        "{} {} {} {}",
+                        session.title, session.agent, session.id, place.channel_name
+                    )
+                    .to_ascii_lowercase();
+                    if !haystack.contains(needle) {
+                        return false;
+                    }
+                }
+                true
+            });
+            sessions.truncate(limit);
             Json(RemoteSessionListResponse { sessions }).into_response()
         }
         Err(err) => err_resp("sessions_query_failed", err.to_string()),

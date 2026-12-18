@@ -26,7 +26,11 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/secrets/details",
             get(mcp_providers::handle_secret_details),
         )
-        .route("/v1/secrets/{name}", delete(crate::handle_delete_secret))
+        .route(
+            "/v1/secrets/{name}",
+            get(crate::secret_admin::handle_get_secret).delete(crate::handle_delete_secret),
+        )
+        .merge(crate::router_groups::secret_extra_routes())
         .route(
             "/v1/secrets/resolve",
             post(crate::secret_ext::handle_resolve_secrets),
@@ -60,6 +64,7 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/mcp/{name}/refresh",
             post(crate::tool_catalog_handlers::handle_refresh_mcp),
         )
+        .merge(crate::router_groups::mcp_extras_routes())
         .route(
             "/v1/providers",
             get(crate::providers::handle_list_providers)
@@ -94,6 +99,10 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             get(provider_ext::handle_get_health).post(provider_ext::handle_probe_health),
         )
         .route("/v1/proxy/token", get(provider_ext::handle_proxy_token))
+        .route(
+            "/v1/proxy/token/rotate",
+            post(provider_ext::handle_rotate_proxy_token),
+        )
         .route(
             "/v1/tools",
             get(crate::tool_catalog_handlers::handle_list_tools),
@@ -263,6 +272,7 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/channels/{uid}",
             delete(channel_handlers::handle_remove_channel),
         )
+        .merge(crate::router_groups::channel_extra_routes())
         .route(
             "/v1/channels/{uid}/status",
             get(channel_handlers::handle_channel_status),
@@ -334,6 +344,7 @@ fn signed_peer_required() -> bool {
 async fn sensitive_peer_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let sensitive = (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
+        || (path.starts_with("/v1/secrets/") && path.ends_with("/reveal"))
         || path == "/v1/secrets/key/export"
         || path == "/v1/secrets/key/import";
     if sensitive && signed_peer_required() {

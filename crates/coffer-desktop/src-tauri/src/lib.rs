@@ -15,6 +15,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
         .invoke_handler(tauri::generate_handler![
             uds_bridge::daemon_request,
             presence::resolve_approval_with_presence,
+            presence::reveal_secret_with_presence,
             updater::update_check,
             updater::update_install,
             uninstall::uninstall_coffer

@@ -70,7 +70,10 @@ pub enum ProxyCommand {
     /// Print the local proxy bearer token for an agent (used by apiKeyHelper)
     Token {
         #[arg(long)]
-        agent: String,
+        agent: Option<String>,
+        /// Rotate every stored agent proxy token and re-project bound agents
+        #[arg(long)]
+        rotate: bool,
     },
 }
 
@@ -235,7 +238,41 @@ pub async fn run_proxy_cmd(
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
     match action {
-        ProxyCommand::Token { agent } => {
+        ProxyCommand::Token { agent, rotate } => {
+            if rotate {
+                let (code, body) = call(
+                    paths,
+                    "POST",
+                    "/v1/proxy/token/rotate",
+                    Some("{}".to_owned()),
+                )
+                .await?;
+                let body = ok_body(code, body, "proxy_token_rotate_failed")?;
+                if json {
+                    println!("{body}");
+                } else if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
+                    let agents = parsed
+                        .get("rotated_agents")
+                        .and_then(Value::as_array)
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .unwrap_or_default();
+                    println!("rotated proxy tokens for: {agents}");
+                }
+                return Ok(());
+            }
+            let Some(agent) = agent.filter(|a| !a.trim().is_empty()) else {
+                return Err(envelope(
+                    "invalid_agent",
+                    "agent must not be empty".to_owned(),
+                    "Pass `--agent claude|codex|opencode` or `--rotate`",
+                ));
+            };
             let uri = format!("/v1/proxy/token?agent={agent}");
             let (code, body) = call(paths, "GET", &uri, None).await?;
             let body = ok_body(code, body, "proxy_token_failed")?;

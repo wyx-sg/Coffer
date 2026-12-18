@@ -18,6 +18,7 @@ use crate::binding_targets::mcp_target;
 use crate::bindings_store::BindingsStore;
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
+pub use crate::mcp_tool_parse::parse_mcp_tool;
 use crate::secret_store::SecretStore;
 
 #[derive(Debug, Error)]
@@ -182,6 +183,14 @@ impl StdioMcpProcess {
             json!({ "name": tool_name, "arguments": arguments }),
         )
         .await
+    }
+
+    pub async fn json_rpc(
+        &mut self,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, McpTransportError> {
+        self.rpc_call(method, params).await
     }
 
     async fn rpc_call(&mut self, method: &str, params: Value) -> Result<Value, McpTransportError> {
@@ -352,44 +361,6 @@ impl McpSessionPool {
         }
         count
     }
-}
-
-/// Fail-closed risk classification for upstream MCP tools:
-/// - `destructiveHint == true` -> `Destructive`
-/// - `readOnlyHint == true` (and not destructive) -> `Read`
-/// - Missing/unmarked annotations -> `Write` (never auto-retried, no Touch ID fatigue).
-#[must_use]
-pub fn parse_mcp_tool(server_name: &str, raw: &Value) -> Option<DiscoveredMcpTool> {
-    let name = raw.get("name")?.as_str()?.to_owned();
-    let description = raw
-        .get("description")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let input_schema = raw.get("inputSchema").cloned();
-    let annotations = raw.get("annotations");
-    let destructive = annotations
-        .and_then(|a| a.get("destructiveHint"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let read_only = annotations
-        .and_then(|a| a.get("readOnlyHint"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let risk = if destructive {
-        RiskLevel::Destructive
-    } else if read_only {
-        RiskLevel::Read
-    } else {
-        RiskLevel::Write
-    };
-    Some(DiscoveredMcpTool {
-        server: server_name.to_owned(),
-        name,
-        description,
-        input_schema,
-        risk,
-    })
 }
 
 #[cfg(test)]

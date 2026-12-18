@@ -73,6 +73,15 @@ pub fn save_channels(
     atomic_write(&local_dir.join("channels.toml"), rendered.as_bytes())
 }
 
+/// Revision token for optimistic concurrency on `local/channels.toml`.
+#[must_use]
+pub fn channels_revision(local_dir: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let raw = fs::read(local_dir.join("channels.toml")).unwrap_or_default();
+    let digest = Sha256::digest(&raw);
+    digest.iter().take(12).map(|b| format!("{b:02x}")).collect()
+}
+
 /// Import the legacy `vault/channels.toml` shape once when local config is
 /// absent: old telegram settings become a single `telegram` channel entry.
 pub fn import_legacy_if_needed(

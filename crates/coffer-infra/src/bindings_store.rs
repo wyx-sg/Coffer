@@ -138,6 +138,12 @@ impl BindingsStore {
         doc.grant(secret_name, target);
         self.save(&doc)
     }
+
+    pub fn revoke(&self, secret_name: &str, target: &str) -> Result<(), BindingsStoreError> {
+        let mut doc = self.load()?;
+        doc.revoke(secret_name, target);
+        self.save(&doc)
+    }
 }
 
 #[cfg(test)]

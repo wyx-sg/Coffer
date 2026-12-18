@@ -123,6 +123,16 @@ impl HttpMcpSession {
         Ok(result)
     }
 
+    pub async fn json_rpc(
+        &mut self,
+        method: &str,
+        params: Value,
+        secrets: &SecretStore,
+    ) -> Result<Value, McpTransportError> {
+        let (result, _) = self.send_rpc(method, params, secrets, false).await?;
+        Ok(result)
+    }
+
     async fn build_request(&self, body: &str, secrets: &SecretStore) -> reqwest::RequestBuilder {
         let mut req = self
             .client

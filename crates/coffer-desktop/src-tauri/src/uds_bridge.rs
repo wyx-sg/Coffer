@@ -31,6 +31,7 @@ pub fn valid_daemon_path(path: &str) -> bool {
 #[must_use]
 pub fn sensitive_ui_path(path: &str) -> bool {
     (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
+        || (path.starts_with("/v1/secrets/") && path.ends_with("/reveal"))
         || path == "/v1/secrets/key/export"
         || path == "/v1/secrets/key/import"
         || path == "/v1/secrets/resolve"
@@ -142,6 +143,7 @@ mod tests {
         assert!(sensitive_ui_path("/v1/secrets/key/export"));
         assert!(sensitive_ui_path("/v1/secrets/key/import"));
         assert!(sensitive_ui_path("/v1/secrets/resolve"));
+        assert!(sensitive_ui_path("/v1/secrets/JIRA_TOKEN/reveal"));
         assert!(!sensitive_ui_path("/v1/approvals"));
         assert!(!sensitive_ui_path("/v1/status"));
     }

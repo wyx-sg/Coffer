@@ -19,12 +19,19 @@ pub struct McpInjectOutcome {
     pub hint: Option<String>,
 }
 
-fn command_args(coffer_bin: &str) -> (String, Vec<String>) {
-    (coffer_bin.to_owned(), vec!["mcp-shim".to_owned()])
+fn command_args(coffer_bin: &str, host_id: &str) -> (String, Vec<String>) {
+    (
+        coffer_bin.to_owned(),
+        vec![
+            "mcp-shim".to_owned(),
+            "--agent".to_owned(),
+            host_id.to_owned(),
+        ],
+    )
 }
 
-fn json_entry(kind: McpConfigKind, coffer_bin: &str) -> Value {
-    let (command, args) = command_args(coffer_bin);
+fn json_entry(kind: McpConfigKind, coffer_bin: &str, host_id: &str) -> Value {
+    let (command, args) = command_args(coffer_bin, host_id);
     match kind {
         McpConfigKind::AntigravityJson => json!({
             "command": command,
@@ -60,21 +67,23 @@ fn inject_json_mcp(
     content: &str,
     kind: McpConfigKind,
     coffer_bin: &str,
+    host_id: &str,
     remove: bool,
 ) -> Result<(String, bool), String> {
     let mut root = parse_json_object(content)?;
-    let expected = json_entry(kind, coffer_bin);
+    let expected = json_entry(kind, coffer_bin, host_id);
+    let opencode_entry = json!({
+        "type": "local",
+        "command": [coffer_bin, "mcp-shim", "--agent", host_id],
+        "enabled": true,
+        "environment": {},
+    });
     let changed;
     match kind {
         McpConfigKind::OpenCodeJson => {
             let parent_key = "mcp";
             let entry_key = "coffer";
-            let entry = json!({
-                "type": "local",
-                "command": [coffer_bin, "mcp-shim"],
-                "enabled": true,
-                "environment": {},
-            });
+            let entry = opencode_entry.clone();
             let mut parent = match root.remove(parent_key) {
                 Some(Value::Object(map)) => map,
                 _ => serde_json::Map::new(),
@@ -91,13 +100,7 @@ fn inject_json_mcp(
             } else {
                 parent.insert(entry_key.to_owned(), entry);
                 root.insert(parent_key.to_owned(), Value::Object(parent));
-                changed = before.as_ref()
-                    != Some(&json!({
-                        "type": "local",
-                        "command": [coffer_bin, "mcp-shim"],
-                        "enabled": true,
-                        "environment": {},
-                    }));
+                changed = before.as_ref() != Some(&opencode_entry);
             }
         }
         _ => {
@@ -127,6 +130,7 @@ fn inject_json_mcp(
 fn inject_codex_toml(
     content: &str,
     coffer_bin: &str,
+    host_id: &str,
     remove: bool,
 ) -> Result<(String, bool), String> {
     let mut doc = if content.trim().is_empty() {
@@ -153,7 +157,7 @@ fn inject_codex_toml(
             doc.as_table_mut().insert("mcp_servers", Item::Table(table));
         }
         let mut coffer = Table::new();
-        let (command, args_vec) = command_args(coffer_bin);
+        let (command, args_vec) = command_args(coffer_bin, host_id);
         coffer.insert("command", value(command.as_str()));
         let mut args = Array::new();
         for arg in &args_vec {
@@ -184,18 +188,19 @@ pub fn expected_json_entry_matches(
     kind: McpConfigKind,
     existing: &Value,
     coffer_bin: &str,
+    host_id: &str,
 ) -> bool {
     match kind {
         McpConfigKind::OpenCodeJson => {
             existing
                 == &json!({
                     "type": "local",
-                    "command": [coffer_bin, "mcp-shim"],
+                    "command": [coffer_bin, "mcp-shim", "--agent", host_id],
                     "enabled": true,
                     "environment": {},
                 })
         }
-        _ => existing == &json_entry(kind, coffer_bin),
+        _ => existing == &json_entry(kind, coffer_bin, host_id),
     }
 }
 
@@ -248,7 +253,7 @@ pub fn inspect_mcp_config(
             };
             match entry {
                 None => ("missing".to_owned(), Some(path_text)),
-                Some(value) if expected_json_entry_matches(kind, &value, coffer_bin) => {
+                Some(value) if expected_json_entry_matches(kind, &value, coffer_bin, host.id) => {
                     ("synced".to_owned(), Some(path_text))
                 }
                 Some(_) => ("stale".to_owned(), Some(path_text)),
@@ -283,8 +288,10 @@ pub fn sync_host_mcp(
     };
     let snapshot = store.read(&path).map_err(|e| e.to_string())?;
     let (rendered, changed) = match kind {
-        McpConfigKind::CodexToml => inject_codex_toml(&snapshot.content, coffer_bin, false)?,
-        _ => inject_json_mcp(&snapshot.content, kind, coffer_bin, false)?,
+        McpConfigKind::CodexToml => {
+            inject_codex_toml(&snapshot.content, coffer_bin, host.id, false)?
+        }
+        _ => inject_json_mcp(&snapshot.content, kind, coffer_bin, host.id, false)?,
     };
     let mut priors = Priors::default();
     let wrote = if changed && !dry_run {
@@ -317,8 +324,10 @@ pub fn remove_host_mcp(
         return Ok((None, false));
     }
     let (rendered, changed) = match kind {
-        McpConfigKind::CodexToml => inject_codex_toml(&snapshot.content, coffer_bin, true)?,
-        _ => inject_json_mcp(&snapshot.content, kind, coffer_bin, true)?,
+        McpConfigKind::CodexToml => {
+            inject_codex_toml(&snapshot.content, coffer_bin, host.id, true)?
+        }
+        _ => inject_json_mcp(&snapshot.content, kind, coffer_bin, host.id, true)?,
     };
     if changed {
         let mut priors = Priors::default();

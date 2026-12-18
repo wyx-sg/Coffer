@@ -4,10 +4,12 @@ mod agents_routes;
 mod approval_handlers;
 mod approval_service;
 mod approvals;
+mod channel_config_handlers;
 mod channel_handlers;
 mod channels;
 mod core_handlers;
 mod kb_routes;
+mod mcp_extras;
 mod mcp_invocation;
 mod mcp_providers;
 mod notifications;
@@ -18,15 +20,19 @@ mod provider_reconcile;
 mod providers;
 mod proxy_runtime;
 mod router;
+mod router_groups;
 mod routes;
+mod secret_admin;
 mod secret_bindings;
 mod secret_ext;
 mod skills_routes;
+mod startup_guard;
 mod tool_catalog_handlers;
 mod tool_errors;
 mod tool_exec;
 mod tool_exec_mcp;
 mod tool_policy_handlers;
+mod tool_reach;
 mod tools;
 mod tools_builtins;
 mod trace_layer;
@@ -230,22 +236,6 @@ impl DaemonState {
     }
 }
 
-fn acquire_daemon_lock(paths: &CofferPaths) -> Result<std::fs::File, DaemonError> {
-    coffer_infra::instance_lock::acquire_daemon_lock(paths).map_err(|err| match err {
-        coffer_infra::instance_lock::LockError::AlreadyRunning => {
-            DaemonError::AlreadyRunning(paths.home().to_path_buf())
-        }
-        coffer_infra::instance_lock::LockError::Io(err) => DaemonError::Io(err),
-    })
-}
-
-fn guard_v1_layout(paths: &CofferPaths) -> Result<(), DaemonError> {
-    if let Some(detail) = coffer_infra::v1_layout::detect_v1_layout(paths) {
-        return Err(DaemonError::V1LayoutDetected(detail));
-    }
-    Ok(())
-}
-
 /// Bind `~/.coffer/run/daemon.sock` (inside `0700` dir) and serve until `shutdown` resolves.
 pub async fn serve_uds<F>(
     paths: CofferPaths,
@@ -255,8 +245,7 @@ pub async fn serve_uds<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    guard_v1_layout(&paths)?;
-    let _daemon_lock = acquire_daemon_lock(&paths)?;
+    let _daemon_lock = startup_guard::acquire(&paths)?;
     let state = Arc::new(DaemonState::open(paths.clone(), master_ikm)?);
     if let Err(err) = state.channels.reload().await {
         eprintln!("channel reload failed: {err}");
@@ -331,8 +320,7 @@ async fn serve_tcp_inner<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    guard_v1_layout(&paths)?;
-    let _daemon_lock = acquire_daemon_lock(&paths)?;
+    let _daemon_lock = startup_guard::acquire(&paths)?;
     let state = Arc::new(DaemonState::open(paths, master_ikm)?);
     if let Err(err) = state.channels.reload().await {
         eprintln!("channel reload failed: {err}");

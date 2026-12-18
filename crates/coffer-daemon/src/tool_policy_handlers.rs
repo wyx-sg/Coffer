@@ -21,6 +21,7 @@ pub struct ToolPolicyResponse {
     pub overrides: std::collections::BTreeMap<String, RiskLevel>,
     pub observed_risk: std::collections::BTreeMap<String, RiskLevel>,
     pub disabled_tools: std::collections::BTreeSet<String>,
+    pub tool_reach: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl From<&PolicyDocument> for ToolPolicyResponse {
@@ -29,6 +30,7 @@ impl From<&PolicyDocument> for ToolPolicyResponse {
             overrides: doc.overrides.clone(),
             observed_risk: doc.observed_risk.clone(),
             disabled_tools: doc.disabled_tools.clone(),
+            tool_reach: doc.tool_reach.clone(),
         }
     }
 }
@@ -39,6 +41,8 @@ pub struct ToolPolicyUpdate {
     pub enabled: Option<bool>,
     #[serde(default)]
     pub risk: Option<RiskLevel>,
+    #[serde(default)]
+    pub reach: Option<Vec<String>>,
 }
 
 fn risk_rank(risk: RiskLevel) -> u8 {
@@ -96,6 +100,52 @@ pub async fn handle_update_tool_policy(
             );
         }
     };
+    if let Some(reach) = req.reach {
+        let allowed_ids = ["claude", "codex", "antigravity", "cursor", "opencode"];
+        let mut cleaned: Vec<String> = reach
+            .into_iter()
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty())
+            .collect();
+        cleaned.sort();
+        cleaned.dedup();
+        if let Some(unknown) = cleaned
+            .iter()
+            .find(|id| !allowed_ids.contains(&id.as_str()))
+        {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_agent_id",
+                format!("unknown agent id in reach: {unknown}"),
+                "Use claude, codex, antigravity, cursor or opencode",
+            );
+        }
+        if cleaned.is_empty() {
+            doc.tool_reach.remove(&tool.uid);
+        } else {
+            doc.tool_reach.insert(tool.uid.clone(), cleaned.clone());
+        }
+        if let Err(err) = state.policy.save(&doc) {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "policy_save_failed",
+                err.to_string(),
+                "Check permissions on ~/.coffer/local/policy",
+            );
+        }
+        let _ = state.db.record_audit(AuditRecord {
+            actor: "ui".to_owned(),
+            action: "tool.reach".to_owned(),
+            target: tool.uid.clone(),
+            outcome: if cleaned.is_empty() {
+                "all".to_owned()
+            } else {
+                cleaned.join(",")
+            },
+            detail: String::new(),
+        });
+        return Json(json!({"ok": true, "policy": ToolPolicyResponse::from(&doc)})).into_response();
+    }
     if let Some(enabled) = req.enabled {
         if enabled {
             doc.disabled_tools.remove(&tool.uid);

@@ -9,8 +9,16 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::uds_client;
 
-pub async fn run_mcp_shim(sock_path: &Path) -> Result<(), std::io::Error> {
+fn resolve_agent(agent: Option<String>) -> Option<String> {
+    agent
+        .or_else(|| std::env::var("COFFER_AGENT_ID").ok())
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+}
+
+pub async fn run_mcp_shim(sock_path: &Path, agent: Option<String>) -> Result<(), std::io::Error> {
     let session_token = resolve_tool_session(sock_path).await;
+    let agent = resolve_agent(agent);
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
     let mut lines = BufReader::new(stdin).lines();
@@ -29,7 +37,15 @@ pub async fn run_mcp_shim(sock_path: &Path) -> Result<(), std::io::Error> {
         };
         let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
         let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-        let response = handle_rpc(sock_path, session_token.as_deref(), id, method, params).await;
+        let response = handle_rpc(
+            sock_path,
+            session_token.as_deref(),
+            agent.as_deref(),
+            id,
+            method,
+            params,
+        )
+        .await;
         let out = format!(
             "{}\n",
             serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_owned())
@@ -63,6 +79,7 @@ async fn resolve_tool_session(sock_path: &Path) -> Option<String> {
 async fn handle_rpc(
     sock_path: &Path,
     session_token: Option<&str>,
+    agent: Option<&str>,
     id: Value,
     method: &str,
     params: Value,
@@ -82,7 +99,7 @@ async fn handle_rpc(
             "id": id,
             "result": { "tools": tool_definitions() }
         }),
-        "tools/call" => dispatch_tool_call(sock_path, session_token, id, params).await,
+        "tools/call" => dispatch_tool_call(sock_path, session_token, agent, id, params).await,
         _ => json!({
             "jsonrpc": "2.0",
             "id": id,
@@ -94,6 +111,7 @@ async fn handle_rpc(
 async fn dispatch_tool_call(
     sock_path: &Path,
     session_token: Option<&str>,
+    agent: Option<&str>,
     id: Value,
     params: Value,
 ) -> Value {
@@ -115,7 +133,7 @@ async fn dispatch_tool_call(
             approval_id: None,
         })
         .unwrap_or_default();
-        let headers = call_headers(session_token);
+        let headers = call_headers(session_token, agent);
         let result = uds_client::send_json_with_headers(
             sock_path,
             "POST",
@@ -166,7 +184,15 @@ async fn dispatch_tool_call(
                 limit: Some(limit),
             })
             .unwrap_or_default();
-            uds_client::send_json(sock_path, "POST", "/v1/tools/search", Some(body)).await
+            let headers = call_headers(session_token, agent);
+            uds_client::send_json_with_headers(
+                sock_path,
+                "POST",
+                "/v1/tools/search",
+                Some(body),
+                &headers,
+            )
+            .await
         }
         "coffer__call_tool" => {
             let name = arguments
@@ -195,7 +221,7 @@ async fn dispatch_tool_call(
                 approval_id,
             })
             .unwrap_or_default();
-            let headers = call_headers(session_token);
+            let headers = call_headers(session_token, agent);
             uds_client::send_json_with_headers(
                 sock_path,
                 "POST",
@@ -234,8 +260,11 @@ async fn dispatch_tool_call(
     }
 }
 
-fn call_headers(session_token: Option<&str>) -> Vec<(&'static str, String)> {
+fn call_headers(session_token: Option<&str>, agent: Option<&str>) -> Vec<(&'static str, String)> {
     let mut headers = Vec::new();
+    if let Some(agent) = agent {
+        headers.push(("x-coffer-agent", agent.to_owned()));
+    }
     if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
         if !token.trim().is_empty() {
             headers.push(("x-coffer-channel-turn-token", token));
@@ -306,7 +335,7 @@ fn tool_definitions() -> Vec<Value> {
             }
         }),
     ];
-    if !call_headers(None).is_empty() {
+    if !call_headers(None, None).is_empty() {
         tools.push(json!({
             "name": "coffer__channel_read_thread",
             "description": "Read earlier messages of the current channel thread (turn-scoped).",

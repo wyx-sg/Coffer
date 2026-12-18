@@ -19,6 +19,9 @@ pub struct PolicyDocument {
     /// Per-tool enabled switches (disabled tools are hidden from search and refused at call time).
     #[serde(default)]
     pub disabled_tools: BTreeSet<String>,
+    /// Per-tool agent reach: tool uid -> allowed agent ids; absent means all agents.
+    #[serde(default)]
+    pub tool_reach: BTreeMap<String, Vec<String>>,
 }
 
 /// Return the stricter of two risk levels (Destructive > Write > Read).

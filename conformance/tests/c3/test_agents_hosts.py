@@ -139,7 +139,7 @@ def test_agents_five_hosts_global_delivery_and_lossless_unsync(
     claude_cfg = json.loads((isolated_home / ".claude.json").read_text())
     assert claude_cfg["theme"] == "dark"
     assert "other" in claude_cfg["mcpServers"]
-    assert claude_cfg["mcpServers"]["coffer"]["args"] == ["mcp-shim"]
+    assert claude_cfg["mcpServers"]["coffer"]["args"] == ["mcp-shim", "--agent", "claude"]
     codex_text = (isolated_home / ".codex" / "config.toml").read_text()
     assert "# keep this comment" in codex_text
     parsed_codex = tomllib.loads(codex_text)

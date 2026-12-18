@@ -243,21 +243,23 @@ pub async fn handle_list_tools(State(state): State<Arc<DaemonState>>) -> Respons
 
 pub async fn handle_search_tools(
     State(state): State<Arc<DaemonState>>,
+    headers: axum::http::HeaderMap,
     Json(req): Json<ToolSearchRequest>,
 ) -> Response {
     let limit = req.limit.unwrap_or(3).clamp(1, 20);
     let servers = load_mcp_servers(&state.paths.vault_dir()).unwrap_or_default();
-    let disabled = state
-        .policy
-        .load()
-        .map(|doc| doc.disabled_tools)
-        .unwrap_or_default();
+    let policy = state.policy.load().unwrap_or_default();
+    let agent = crate::tool_reach::caller_agent(&headers);
+    let visible_policy = |uid: &str| {
+        !policy.disabled_tools.contains(uid)
+            && crate::tool_reach::allowed(&policy, uid, agent.as_deref())
+    };
     let fast_hits = if servers.is_empty() {
         cached_http_catalog(&state).ok().map(|entry| {
             let visible: Vec<UnifiedTool> = entry
                 .tools()
                 .iter()
-                .filter(|tool| !disabled.contains(&tool.uid))
+                .filter(|tool| visible_policy(&tool.uid))
                 .cloned()
                 .collect();
             search_unified(&visible, &req.query, limit, req.brief)
@@ -270,14 +272,9 @@ pub async fn handle_search_tools(
     } else {
         match build_catalog(&state).await {
             Ok(catalog) => {
-                let disabled = state
-                    .policy
-                    .load()
-                    .map(|doc| doc.disabled_tools)
-                    .unwrap_or_default();
                 let visible: Vec<UnifiedTool> = catalog
                     .into_iter()
-                    .filter(|tool| !disabled.contains(&tool.uid))
+                    .filter(|tool| visible_policy(&tool.uid))
                     .collect();
                 Ok(search_unified(&visible, &req.query, limit, req.brief))
             }

@@ -4,6 +4,25 @@
 use crate::uds_bridge::{self, DaemonProxyResponse};
 
 #[tauri::command]
+pub async fn reveal_secret_with_presence(name: String) -> Result<DaemonProxyResponse, String> {
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains("..")
+        || name.contains('?')
+        || name.contains('#')
+    {
+        return Err("invalid secret name".to_owned());
+    }
+    uds_bridge::request(
+        "POST",
+        &format!("/v1/secrets/{name}/reveal"),
+        Some("{}".to_owned()),
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn resolve_approval_with_presence(
     id: String,
     approved: bool,
