@@ -136,6 +136,11 @@ pub(crate) async fn execute_mcp_tool(
                 continue;
             }
             Err(err) => {
+                if tool.source == ToolSource::McpStdio
+                    && matches!(&err, McpTransportError::Transport { .. })
+                {
+                    state.mcp_stdio_pool.evict(&session_id, &server_name).await;
+                }
                 let (req_state, err_code) = match &err {
                     McpTransportError::Transport { state, .. } => {
                         (state.as_str().to_owned(), "mcp_transport_error".to_owned())

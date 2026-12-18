@@ -10,8 +10,8 @@ use coffer_domain::{ApprovalKind, PresenceGrant};
 use serde::{Deserialize, Serialize};
 
 use crate::approvals::{
-    ApprovalError, ApprovalService, NewApproval, PendingApprovalView, VerifyApprovalResponse,
-    now_unix,
+    ApprovalError, ApprovalService, NewApproval, PendingApprovalSnapshot, PendingApprovalView,
+    VerifyApprovalResponse, now_unix,
 };
 use crate::{DaemonState, api_error};
 
@@ -182,6 +182,8 @@ pub async fn handle_wait_approval(
     let timeout = query.timeout_secs.unwrap_or(60).clamp(1, 1800);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
     loop {
+        let mut notified = std::pin::pin!(state.approvals.notify.notified());
+        notified.as_mut().enable();
         match state.approvals.get(&id).await {
             Ok(Some(row)) => {
                 if row.status != "pending" || std::time::Instant::now() >= deadline {
@@ -205,7 +207,11 @@ pub async fn handle_wait_approval(
                 );
             }
         }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        tokio::select! {
+            () = &mut notified => {}
+            () = tokio::time::sleep(remaining) => {}
+        }
     }
 }
 
@@ -214,6 +220,7 @@ pub async fn handle_resolve_approval(
     Path(id): Path<String>,
     Json(req): Json<ResolveApprovalRequest>,
 ) -> Response {
+    let mut snapshot: Option<PendingApprovalSnapshot> = None;
     if req.approved {
         let pending = match state.approvals.get(&id).await {
             Ok(Some(row)) => row,
@@ -250,6 +257,7 @@ pub async fn handle_resolve_approval(
                 "Submit a new approval request",
             );
         }
+        snapshot = Some(PendingApprovalSnapshot::from_row(&pending));
         let reason = format!(
             "Approve Coffer {}: {} ({}) — {}",
             pending.kind, pending.tool, pending.env, pending.summary
@@ -261,7 +269,7 @@ pub async fn handle_resolve_approval(
     let resolved_by = req.resolved_by.unwrap_or_else(|| "uds".to_owned());
     match state
         .approvals
-        .resolve(&id, req.approved, &resolved_by)
+        .resolve(&id, req.approved, &resolved_by, snapshot.as_ref())
         .await
     {
         Ok(row) => {
@@ -308,6 +316,12 @@ pub async fn handle_resolve_approval(
             "approval_expired",
             format!("approval expired: {id}"),
             "Submit a new approval request",
+        ),
+        Err(ApprovalError::PendingChanged) => api_error(
+            StatusCode::CONFLICT,
+            "approval_changed",
+            format!("approval changed while awaiting human review: {id}"),
+            "Refresh pending approvals and review the current request",
         ),
         Err(err) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

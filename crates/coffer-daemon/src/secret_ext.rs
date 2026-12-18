@@ -1,7 +1,8 @@
 //! Secret resolution (`coffer run`) and encrypted master key backup handlers.
 
 use std::collections::BTreeMap;
-use std::{fs, path::Path, sync::Arc};
+use std::path::Path;
+use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
@@ -196,7 +197,11 @@ pub async fn handle_key_export(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<ExportRequest>,
 ) -> Response {
-    if let Err(resp) = crate::presence::presence_gate("Export encrypted master key backup").await {
+    let reason = match req.out.as_deref() {
+        Some(out) => format!("Export encrypted master key backup to {out}"),
+        None => "Export encrypted master key backup".to_owned(),
+    };
+    if let Err(resp) = crate::presence::presence_gate(&reason).await {
         return resp;
     }
     let key = state.master_key_copy();
@@ -223,7 +228,9 @@ pub async fn handle_key_export(
                 "Pass --force or choose another path",
             );
         }
-        if let Err(err) = write_private_file(path, backup.as_bytes()) {
+        if let Err(err) =
+            coffer_infra::proxy_tokens::write_private_atomic_file(path, backup.as_bytes())
+        {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "backup_write_failed",
@@ -281,14 +288,25 @@ pub async fn handle_key_import(
     if let Err(resp) = crate::presence::presence_gate("Import encrypted master key backup").await {
         return resp;
     }
-    let plaintext = match decrypt_backup(&req.backup, &req.passphrase) {
-        Ok(p) => p,
-        Err(err) => {
+    let backup = req.backup;
+    let passphrase = req.passphrase;
+    let decrypted = tokio::task::spawn_blocking(move || decrypt_backup(&backup, &passphrase)).await;
+    let plaintext = match decrypted {
+        Ok(Ok(plaintext)) => plaintext,
+        Ok(Err(err)) => {
             return api_error(
                 StatusCode::BAD_REQUEST,
                 "backup_decrypt_failed",
                 err.to_string(),
                 "Check the passphrase and backup file integrity",
+            );
+        }
+        Err(_) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "backup_decrypt_failed",
+                "backup decryption task failed".to_owned(),
+                "Retry",
             );
         }
     };
@@ -310,16 +328,40 @@ pub async fn handle_key_import(
             "Check Keychain access or ~/.coffer/local permissions",
         );
     }
-    let reload = state.reload_master_key(&new_key_vec);
-    let mut readable_count = 0usize;
-    let mut locked_refs = Vec::new();
-    for uri in state.secrets.list().unwrap_or_default() {
-        let name = uri.strip_prefix("secret://").unwrap_or(&uri);
-        match state.secrets.get(name) {
-            Ok(_) => readable_count += 1,
-            Err(_) => locked_refs.push(uri),
+    if replaced {
+        if let Err(err) = state.policy.reseal_with_key(&new_key_vec) {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "policy_reseal_failed",
+                err.to_string(),
+                "Restore local policy files from backup and retry the import",
+            );
+        }
+        if let Err(err) = state.bindings.reseal_with_key(&new_key_vec) {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "bindings_reseal_failed",
+                err.to_string(),
+                "Restore local binding files from backup and retry the import",
+            );
         }
     }
+    let reload = state.reload_master_key(&new_key_vec);
+    let secrets_for_check = Arc::clone(&state.secrets);
+    let check = tokio::task::spawn_blocking(move || {
+        let mut readable_count = 0usize;
+        let mut locked_refs = Vec::new();
+        for uri in secrets_for_check.list().unwrap_or_default() {
+            let name = uri.strip_prefix("secret://").unwrap_or(&uri);
+            match secrets_for_check.get(name) {
+                Ok(_) => readable_count += 1,
+                Err(_) => locked_refs.push(uri),
+            }
+        }
+        (readable_count, locked_refs)
+    })
+    .await;
+    let (readable_count, locked_refs) = check.unwrap_or_default();
     refresh_proxy_config(&state);
     let fingerprint = master_key_fingerprint(&new_key_vec);
     let _ = state.db.record_audit(AuditRecord {
@@ -341,21 +383,4 @@ pub async fn handle_key_import(
         locked_refs,
     })
     .into_response()
-}
-
-fn write_private_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension("cfk.tmp");
-    fs::write(&tmp, content)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-    }
-    fs::rename(&tmp, path)?;
-    Ok(())
 }

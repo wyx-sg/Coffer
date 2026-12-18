@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, Request};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -314,13 +314,21 @@ fn signed_peer_required() -> bool {
     std::env::var("COFFER_REQUIRE_SIGNED_PEER").ok().as_deref() == Some("1")
 }
 
+pub(crate) fn is_sensitive_path(path: &str) -> bool {
+    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    match segments.as_slice() {
+        ["v1", "approvals", id, "resolve"] => !id.is_empty(),
+        ["v1", "secrets", name, "reveal"] => !name.is_empty(),
+        ["v1", "secrets", "key", "export"] | ["v1", "secrets", "key", "import"] => true,
+        ["v1", "sync", "pair", id, "approve"] => !id.is_empty(),
+        ["v1", "sync", "rotate-key"] => true,
+        _ => false,
+    }
+}
+
 async fn sensitive_peer_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
-    let sensitive = (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
-        || (path.starts_with("/v1/secrets/") && path.ends_with("/reveal"))
-        || path == "/v1/secrets/key/export"
-        || path == "/v1/secrets/key/import";
-    if sensitive && signed_peer_required() {
+    if is_sensitive_path(&path) && signed_peer_required() {
         if !signed_peer_verification_available() {
             return api_error(
                 StatusCode::FORBIDDEN,
@@ -342,6 +350,37 @@ async fn sensitive_peer_guard(req: Request, next: Next) -> Response {
             );
         }
     }
-    let _ = req.extensions().get::<State<Arc<DaemonState>>>();
     next.run(req).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_sensitive_path;
+
+    #[test]
+    fn sensitive_paths_cover_approval_secret_and_sync_key_routes() {
+        for path in [
+            "/v1/approvals/apr-1/resolve",
+            "/v1/secrets/key/export",
+            "/v1/secrets/key/import",
+            "/v1/secrets/api-token/reveal",
+            "/v1/sync/pair/req-1/approve",
+            "/v1/sync/rotate-key",
+        ] {
+            assert!(is_sensitive_path(path), "expected sensitive: {path}");
+        }
+        for path in [
+            "/v1/approvals",
+            "/v1/approvals/apr-1/wait",
+            "/v1/approvals/apr-1/verify",
+            "/v1/secrets",
+            "/v1/secrets/resolve",
+            "/v1/sync/status",
+            "/v1/sync/pair/request",
+            "/v1/sync/pair/consume",
+            "/v1/approvals//resolve",
+        ] {
+            assert!(!is_sensitive_path(path), "expected non-sensitive: {path}");
+        }
+    }
 }

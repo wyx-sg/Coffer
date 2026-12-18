@@ -85,6 +85,7 @@ pub async fn handle_call_tool(
             "Check required fields in `coffer tool search` schema",
         );
     }
+    let mut declared_risk = tool.declared_risk;
     let (env_name, preview, canonical_target, http_tool) = match tool.source {
         ToolSource::Http => {
             let http_catalog =
@@ -109,9 +110,9 @@ pub async fn handle_call_tool(
                     "Refresh the tool list",
                 );
             };
-            let (env_name, preview) =
-                match build_dry_run_preview(&loaded, req.env.as_deref(), &req.args) {
-                    Ok(p) => p,
+            let (env_name, preview, risk) =
+                match http_preview_and_risk(&loaded, req.env.as_deref(), &req.args) {
+                    Ok(values) => values,
                     Err(err) => {
                         return tool_error(
                             StatusCode::BAD_REQUEST,
@@ -122,6 +123,7 @@ pub async fn handle_call_tool(
                         );
                     }
                 };
+            declared_risk = risk;
             let target = preview.url.clone();
             (env_name, preview, target, Some(loaded))
         }
@@ -136,7 +138,7 @@ pub async fn handle_call_tool(
     let decision = evaluate_risk(
         policy_doc.as_ref(),
         &tool.uid,
-        tool.declared_risk,
+        declared_risk,
         &canonical_target,
         &req.args,
     );
@@ -281,6 +283,17 @@ pub async fn handle_call_tool(
     crate::tool_exec_mcp::execute_mcp_tool(&state, &tool, &headers, req.args, effective_risk).await
 }
 
+fn http_preview_and_risk(
+    tool: &LoadedHttpTool,
+    override_env: Option<&str>,
+    args: &serde_json::Value,
+) -> Result<(String, coffer_ipc::DryRunPreview, RiskLevel), HttpExecError> {
+    let (env_name, preview) = build_dry_run_preview(tool, override_env, args)?;
+    let (_, env_cfg) = tool.group.resolve_env(Some(env_name.as_str()))?;
+    let risk = coffer_domain::http_tool::effective_tool_risk(&tool.def, &env_cfg);
+    Ok((env_name, preview, risk))
+}
+
 async fn binding_block_response(
     state: &Arc<DaemonState>,
     http_tool: Option<&LoadedHttpTool>,
@@ -323,3 +336,7 @@ async fn binding_block_response(
         "Approve the SecretDestinationBinding request in Coffer, then retry",
     ))
 }
+
+#[cfg(test)]
+#[path = "tool_exec_tests.rs"]
+mod tests;

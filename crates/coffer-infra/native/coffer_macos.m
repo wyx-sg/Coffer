@@ -8,7 +8,22 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <bsm/audit.h>
+#include <stdlib.h>
 #include <string.h>
+
+static BOOL coffer_dp_unavailable(OSStatus status) {
+    return status == (OSStatus)-34018 || status == errSecNotAvailable;
+}
+
+static OSStatus coffer_store_once(NSDictionary* query, NSDictionary* attrs) {
+    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attrs);
+    if (status == errSecItemNotFound) {
+        NSMutableDictionary* add = [query mutableCopy];
+        [add addEntriesFromDictionary:attrs];
+        status = SecItemAdd((__bridge CFDictionaryRef)add, NULL);
+    }
+    return status;
+}
 
 long coffer_keychain_load(const char* service_c, const char* account_c, unsigned char* out, long out_cap) {
     @autoreleasepool {
@@ -20,15 +35,26 @@ long coffer_keychain_load(const char* service_c, const char* account_c, unsigned
         if (service == nil || account == nil) {
             return -2;
         }
-        NSDictionary* query = @{
+        NSMutableDictionary* query = [@{
             (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
             (__bridge id)kSecAttrService: service,
             (__bridge id)kSecAttrAccount: account,
             (__bridge id)kSecReturnData: @YES,
             (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne,
-        };
+        } mutableCopy];
         CFTypeRef result = NULL;
-        OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+        OSStatus status = errSecNotAvailable;
+        if (@available(macOS 10.15, *)) {
+            NSMutableDictionary* dp_query = [query mutableCopy];
+            [dp_query setObject:@YES forKey:(__bridge id)kSecUseDataProtectionKeychain];
+            status = SecItemCopyMatching((__bridge CFDictionaryRef)dp_query, &result);
+            if (coffer_dp_unavailable(status)) {
+                result = NULL;
+                status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+            }
+        } else {
+            status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+        }
         if (status == errSecItemNotFound) {
             return -1;
         }
@@ -55,20 +81,25 @@ int coffer_keychain_store(const char* service_c, const char* account_c, const un
             return -2;
         }
         NSData* data = [NSData dataWithBytes:data_bytes length:(NSUInteger)data_len];
-        NSDictionary* query = @{
+        NSMutableDictionary* query = [@{
             (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
             (__bridge id)kSecAttrService: service,
             (__bridge id)kSecAttrAccount: account,
-        };
+        } mutableCopy];
         NSDictionary* attrs = @{
             (__bridge id)kSecValueData: data,
             (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         };
-        OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attrs);
-        if (status == errSecItemNotFound) {
-            NSMutableDictionary* add = [query mutableCopy];
-            [add addEntriesFromDictionary:attrs];
-            status = SecItemAdd((__bridge CFDictionaryRef)add, NULL);
+        OSStatus status = errSecNotAvailable;
+        if (@available(macOS 10.15, *)) {
+            NSMutableDictionary* dp_query = [query mutableCopy];
+            [dp_query setObject:@YES forKey:(__bridge id)kSecUseDataProtectionKeychain];
+            status = coffer_store_once(dp_query, attrs);
+            if (coffer_dp_unavailable(status)) {
+                status = coffer_store_once(query, attrs);
+            }
+        } else {
+            status = coffer_store_once(query, attrs);
         }
         return status == errSecSuccess ? 0 : -1;
     }
@@ -89,8 +120,16 @@ int coffer_touchid_evaluate(const char* reason_c) {
                 return 2;
             }
         }
+        double timeout_secs = 60.0;
+        const char* env_timeout = getenv("COFFER_PRESENCE_TIMEOUT_SECS");
+        if (env_timeout != NULL) {
+            long parsed = strtol(env_timeout, NULL, 10);
+            if (parsed >= 1 && parsed <= 3600) {
+                timeout_secs = (double)parsed;
+            }
+        }
         dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-        __block int outcome = 2;
+        __block int outcome = 3;
         NSString* reason = [NSString stringWithUTF8String:reason_c];
         [context evaluatePolicy:policy
                 localizedReason:reason
@@ -99,7 +138,14 @@ int coffer_touchid_evaluate(const char* reason_c) {
                               outcome = success ? 0 : 1;
                               dispatch_semaphore_signal(sem);
                           }];
-        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+        dispatch_time_t deadline = dispatch_time(
+            DISPATCH_TIME_NOW, (int64_t)(timeout_secs * (double)NSEC_PER_SEC));
+        if (dispatch_semaphore_wait(sem, deadline) != 0) {
+            [context invalidate];
+            dispatch_semaphore_wait(
+                sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * (double)NSEC_PER_SEC)));
+            return 3;
+        }
         return outcome;
     }
 }
@@ -130,6 +176,20 @@ int coffer_uds_verify_peer(int fd, const char* team_id, const char* bundle_id) {
         if (status != noErr || guest == NULL) {
             return -2;
         }
+        BOOL has_runtime = NO;
+        CFDictionaryRef signing_info = NULL;
+        OSStatus info_status = SecCodeCopySigningInformation(
+            guest, kSecCSRequirementInformation | kSecCSSigningInformation, &signing_info);
+        if (info_status == noErr && signing_info != NULL) {
+            CFTypeRef flags_value = CFDictionaryGetValue(signing_info, kSecCodeInfoFlags);
+            if (flags_value != NULL && CFGetTypeID(flags_value) == CFNumberGetTypeID()) {
+                long long flags = 0;
+                if (CFNumberGetValue((CFNumberRef)flags_value, kCFNumberLongLongType, &flags)) {
+                    has_runtime = (flags & kSecCodeSignatureRuntime) != 0;
+                }
+            }
+            CFRelease(signing_info);
+        }
         NSString* req_str = [NSString stringWithFormat:
             @"anchor apple generic and identifier \"%s\" and certificate leaf[subject.OU] = \"%s\"",
             bundle_id, team_id];
@@ -142,6 +202,6 @@ int coffer_uds_verify_peer(int fd, const char* team_id, const char* bundle_id) {
             CFRelease(requirement);
         }
         CFRelease(guest);
-        return status == noErr ? 0 : 1;
+        return (status == noErr && has_runtime) ? 0 : 1;
     }
 }

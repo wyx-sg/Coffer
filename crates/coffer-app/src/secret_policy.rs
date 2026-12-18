@@ -59,14 +59,31 @@ pub fn provider_target(name: &str, base_url: &str) -> String {
     format!("provider:{name}@{}", canonical_origin(base_url))
 }
 
-/// MCP server secret destination bound to name + launch command/args digest.
+/// MCP server secret destination bound to name + launch command/args/env digest.
 #[must_use]
-pub fn mcp_stdio_target(name: &str, command: &str, args: &[String]) -> String {
+pub fn mcp_stdio_target(
+    name: &str,
+    command: &str,
+    args: &[String],
+    env: &std::collections::BTreeMap<String, String>,
+) -> String {
     let mut hasher = Sha256::new();
+    hasher.update(b"stdio-v2\0");
     hasher.update(command.as_bytes());
     for arg in args {
         hasher.update([0]);
         hasher.update(arg.as_bytes());
+    }
+    for (key, value) in env {
+        hasher.update([0, b'E']);
+        hasher.update(key.as_bytes());
+        hasher.update([0]);
+        if value.starts_with("secret://") {
+            hasher.update(b"secret-env");
+        } else {
+            hasher.update(b"plain-env\0");
+            hasher.update(value.as_bytes());
+        }
     }
     let digest = hasher.finalize();
     let mut hex = String::with_capacity(32);
@@ -87,7 +104,9 @@ pub fn mcp_http_target(name: &str, url: &str) -> String {
 #[must_use]
 pub fn mcp_target(name: &str, transport: &McpTransportConfig) -> String {
     match transport {
-        McpTransportConfig::Stdio { command, args, .. } => mcp_stdio_target(name, command, args),
+        McpTransportConfig::Stdio { command, args, env } => {
+            mcp_stdio_target(name, command, args, env)
+        }
         McpTransportConfig::Http { url, .. } => mcp_http_target(name, url),
     }
 }
@@ -257,13 +276,34 @@ mod tests {
             provider_target("corp", "https://b.example.com")
         );
         let args = vec!["-y".to_owned(), "mcp-jira".to_owned()];
+        let env = std::collections::BTreeMap::new();
         assert_eq!(
-            mcp_stdio_target("jira", "npx", &args),
-            mcp_stdio_target("jira", "npx", &args)
+            mcp_stdio_target("jira", "npx", &args, &env),
+            mcp_stdio_target("jira", "npx", &args, &env)
         );
         assert_ne!(
-            mcp_stdio_target("jira", "npx", &args),
-            mcp_stdio_target("jira", "npx", &["-y".to_owned(), "other".to_owned()])
+            mcp_stdio_target("jira", "npx", &args, &env),
+            mcp_stdio_target("jira", "npx", &["-y".to_owned(), "other".to_owned()], &env)
+        );
+        let non_secret =
+            std::collections::BTreeMap::from([("NODE_ENV".to_owned(), "production".to_owned())]);
+        assert_ne!(
+            mcp_stdio_target("jira", "npx", &args, &env),
+            mcp_stdio_target("jira", "npx", &args, &non_secret)
+        );
+        let secret_a =
+            std::collections::BTreeMap::from([("TOKEN".to_owned(), "secret://token-a".to_owned())]);
+        let secret_b =
+            std::collections::BTreeMap::from([("TOKEN".to_owned(), "secret://token-b".to_owned())]);
+        assert_eq!(
+            mcp_stdio_target("jira", "npx", &args, &secret_a),
+            mcp_stdio_target("jira", "npx", &args, &secret_b)
+        );
+        let other_secret_key =
+            std::collections::BTreeMap::from([("OTHER".to_owned(), "secret://token-a".to_owned())]);
+        assert_ne!(
+            mcp_stdio_target("jira", "npx", &args, &secret_a),
+            mcp_stdio_target("jira", "npx", &args, &other_secret_key)
         );
         assert_eq!(
             http_tool_target("jira", "live", "https://jira.example.com/rest/"),

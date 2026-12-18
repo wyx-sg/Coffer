@@ -60,9 +60,19 @@ fn route_map(routes: HashMap<String, RouteSpec>) -> HashMap<String, ProviderRout
         .collect()
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run().await {
+fn main() -> ExitCode {
+    coffer_infra::env_hardening::strip_untrusted_proxy_env();
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("coffer-proxy: runtime init failed: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    match runtime.block_on(run()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("coffer-proxy: {err}");
@@ -101,12 +111,12 @@ async fn run() -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .to_string();
 
-    let (event_tx, mut event_rx) = mpsc::unbounded_channel::<ProxyEvent>();
+    let (event_tx, mut event_rx) = mpsc::channel::<ProxyEvent>(1024);
     let sink_tx = event_tx.clone();
     let state = Arc::new(ProxyState::new(
         initial_config.clone(),
         Some(Arc::new(move |record| {
-            let _ = sink_tx.send(ProxyEvent::Usage(record));
+            let _ = sink_tx.try_send(ProxyEvent::Usage(record));
         })),
     ));
     write_frame(&mut writer, &ProxyEvent::Ready { bound_addr })

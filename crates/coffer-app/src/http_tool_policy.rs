@@ -89,6 +89,14 @@ pub fn prepare_http_request(
             upsert_header(&mut headers, name, rendered);
         }
     }
+    if headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("host"))
+    {
+        return Err(HttpToolError::InvalidHeader(
+            "Host header is not allowed in tool or environment headers".to_owned(),
+        ));
+    }
     let body = if let Some(template) = &tool.def.body_template {
         Some(render_body_template(template, args, &env_cfg.variables)?)
     } else if matches!(
@@ -201,5 +209,29 @@ body_template = "{\"id\":\"{id}\"}"
             .iter()
             .any(|(name, value)| name == "X-Token" && value == "[REDACTED secret://demo-token]"));
         assert_eq!(preview.body, Some(serde_json::json!({"id": "42"})));
+    }
+
+    #[test]
+    fn prepare_rejects_host_header_in_tool_or_env_headers() {
+        let raw = r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "http://127.0.0.1:9"
+headers = { "Host" = "evil.example" }
+
+[[tool]]
+name = "ping"
+method = "GET"
+path = "/ping"
+description = "Ping"
+"#;
+        let group = HttpToolGroup::parse_toml(raw).unwrap();
+        let (env_name, env_cfg) = group.resolve_env(Some("test")).unwrap();
+        let tool = loaded_tool(&group, &env_name, &env_cfg, vec![], &group.tool[0]);
+        let err = prepare_http_request(&tool, &env_cfg, &Value::Null).unwrap_err();
+        assert!(matches!(err, HttpToolError::InvalidHeader(_)));
     }
 }

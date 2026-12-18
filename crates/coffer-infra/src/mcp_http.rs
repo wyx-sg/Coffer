@@ -44,6 +44,7 @@ impl HttpMcpSession {
         }
         let client = reqwest::Client::builder()
             .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(30))
             .build()
             .map_err(|e| McpTransportError::Transport {
@@ -80,8 +81,8 @@ impl HttpMcpSession {
         }))
         .unwrap_or_default();
         let req = self
-            .build_request(&body, secrets)
-            .await
+            .build_request(&body, secrets)?
+            .timeout(Duration::from_secs(30))
             .header("Mcp-Protocol-Version", PROTOCOL_VERSION);
         let _ = req.send().await;
         Ok(())
@@ -133,7 +134,11 @@ impl HttpMcpSession {
         Ok(result)
     }
 
-    async fn build_request(&self, body: &str, secrets: &SecretStore) -> reqwest::RequestBuilder {
+    fn build_request(
+        &self,
+        body: &str,
+        secrets: &SecretStore,
+    ) -> Result<reqwest::RequestBuilder, McpTransportError> {
         let mut req = self
             .client
             .post(&self.url)
@@ -145,16 +150,10 @@ impl HttpMcpSession {
             req = req.header("Mcp-Session-Id", sid);
         }
         for (name, raw) in &self.raw_headers {
-            match resolve_secret_header(raw, secrets) {
-                Ok(value) => {
-                    req = req.header(name, value);
-                }
-                Err(_) => {
-                    // Unresolvable secret header: omit rather than sending literal `secret://`.
-                }
-            }
+            let value = resolve_secret_header(raw, secrets)?;
+            req = req.header(name, value);
         }
-        req
+        Ok(req)
     }
 
     async fn send_rpc(
@@ -182,7 +181,7 @@ impl HttpMcpSession {
         } else {
             Duration::from_secs(30)
         };
-        let req = self.build_request(&payload, secrets).await;
+        let req = self.build_request(&payload, secrets)?;
         let resp = match req.timeout(timeout).send().await {
             Ok(r) => r,
             Err(err) => {
@@ -224,7 +223,7 @@ impl HttpMcpSession {
                 message: format!(
                     "mcp http HTTP {}: {}",
                     status.as_u16(),
-                    truncate(&text, 300)
+                    text.chars().take(300).collect::<String>()
                 ),
             });
         }
@@ -250,43 +249,98 @@ impl HttpMcpSession {
     }
 }
 
+const MAX_SSE_BYTES: usize = 16 * 1024 * 1024;
+
 async fn parse_sse_response(
     resp: reqwest::Response,
     target_id: u64,
 ) -> Result<Value, McpTransportError> {
-    let mut buffer = String::new();
+    let mut pending: Vec<u8> = Vec::new();
+    let mut data_lines: Vec<Vec<u8>> = Vec::new();
+    let mut event_bytes = 0usize;
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let bytes = chunk.map_err(|e| McpTransportError::Transport {
             state: RequestState::SentUnknown,
             message: format!("sse stream error: {e}"),
         })?;
-        buffer.push_str(&String::from_utf8_lossy(&bytes));
-        while let Some(pos) = buffer.find('\n') {
-            let line = buffer[..pos].trim().to_owned();
-            buffer = buffer[pos + 1..].to_owned();
-            let Some(data) = line.strip_prefix("data:") else {
-                continue;
-            };
-            let data = data.trim();
-            if data.is_empty() || data == "[DONE]" {
+        if pending.len().saturating_add(bytes.len()) > MAX_SSE_BYTES {
+            return Err(McpTransportError::Transport {
+                state: RequestState::SentUnknown,
+                message: "sse response exceeded maximum buffered size".to_owned(),
+            });
+        }
+        pending.extend_from_slice(&bytes);
+        while let Some(pos) = pending.iter().position(|&b| b == b'\n') {
+            let tail = pending.split_off(pos + 1);
+            let mut line = std::mem::replace(&mut pending, tail);
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            }
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+            if line.is_empty() {
+                event_bytes = 0;
+                if let Some(value) = take_sse_event(&mut data_lines, target_id)? {
+                    return Ok(value);
+                }
                 continue;
             }
-            let Ok(value) = serde_json::from_str::<Value>(data) else {
-                continue;
-            };
-            if value.get("id").and_then(Value::as_u64) == Some(target_id) {
-                if let Some(err) = value.get("error") {
-                    return Err(McpTransportError::RpcError(err.to_string()));
+            if let Some(rest) = line.strip_prefix(b"data:") {
+                let data = rest.strip_prefix(b" ").unwrap_or(rest);
+                event_bytes = event_bytes.saturating_add(data.len().saturating_add(1));
+                if event_bytes > MAX_SSE_BYTES {
+                    return Err(McpTransportError::Transport {
+                        state: RequestState::SentUnknown,
+                        message: "sse response exceeded maximum buffered size".to_owned(),
+                    });
                 }
-                return Ok(value.get("result").cloned().unwrap_or(Value::Null));
+                data_lines.push(data.to_vec());
             }
         }
+    }
+    if let Some(value) = take_sse_event(&mut data_lines, target_id)? {
+        return Ok(value);
     }
     Err(McpTransportError::Transport {
         state: RequestState::SentUnknown,
         message: "sse stream ended before JSON-RPC response".to_owned(),
     })
+}
+
+fn take_sse_event(
+    data_lines: &mut Vec<Vec<u8>>,
+    target_id: u64,
+) -> Result<Option<Value>, McpTransportError> {
+    if data_lines.is_empty() {
+        return Ok(None);
+    }
+    let mut joined = Vec::new();
+    for (index, line) in data_lines.iter().enumerate() {
+        if index > 0 {
+            joined.push(b'\n');
+        }
+        joined.extend_from_slice(line);
+    }
+    data_lines.clear();
+    let Ok(text) = std::str::from_utf8(&joined) else {
+        return Ok(None);
+    };
+    let text = text.trim();
+    if text.is_empty() || text == "[DONE]" {
+        return Ok(None);
+    }
+    let Ok(value) = serde_json::from_str::<Value>(text) else {
+        return Ok(None);
+    };
+    if value.get("id").and_then(Value::as_u64) != Some(target_id) {
+        return Ok(None);
+    }
+    if let Some(err) = value.get("error") {
+        return Err(McpTransportError::RpcError(err.to_string()));
+    }
+    Ok(Some(value.get("result").cloned().unwrap_or(Value::Null)))
 }
 
 fn parse_json_rpc(text: &str) -> Result<Value, McpTransportError> {
@@ -337,20 +391,6 @@ pub fn redact_header_value(raw: &str) -> String {
     format!("{prefix}[REDACTED {uri}]")
 }
 
-fn truncate(text: &str, max: usize) -> String {
-    text.chars().take(max).collect()
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn redacts_secret_headers_preserving_scheme_prefix() {
-        assert_eq!(
-            redact_header_value("Bearer secret://api-token"),
-            "Bearer [REDACTED secret://api-token]"
-        );
-        assert_eq!(redact_header_value("static"), "static");
-    }
-}
+#[path = "mcp_http_tests.rs"]
+mod tests;

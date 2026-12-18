@@ -108,14 +108,30 @@ impl BindingsStore {
     }
 
     pub fn save(&self, doc: &SecretBindingsDocument) -> Result<(), BindingsStoreError> {
+        let keys = self.keys.read().map_err(|_| BindingsStoreError::Tampered)?;
+        self.save_sealed(doc, &keys)
+    }
+
+    /// Re-seal the existing bindings file under a replacement master key.
+    pub fn reseal_with_key(&self, new_master_ikm: &[u8]) -> Result<(), BindingsStoreError> {
+        if !self.file_path.exists() {
+            return Ok(());
+        }
+        let doc = self.load()?;
+        let new_keys = KeySet::derive(new_master_ikm)?;
+        self.save_sealed(&doc, &new_keys)
+    }
+
+    fn save_sealed(
+        &self,
+        doc: &SecretBindingsDocument,
+        keys: &KeySet,
+    ) -> Result<(), BindingsStoreError> {
         if let Some(parent) = self.file_path.parent() {
             fs::create_dir_all(parent)?;
         }
         let payload = serde_json::to_vec(doc).map_err(|_| BindingsStoreError::Tampered)?;
-        let tag = {
-            let keys = self.keys.read().map_err(|_| BindingsStoreError::Tampered)?;
-            seal_bytes(&keys, BINDINGS_SEAL_PURPOSE, &payload)?
-        };
+        let tag = seal_bytes(keys, BINDINGS_SEAL_PURPOSE, &payload)?;
         let env = SealedEnvelope {
             payload_b64: URL_SAFE_NO_PAD.encode(&payload),
             hmac_b64: URL_SAFE_NO_PAD.encode(tag),
@@ -165,6 +181,21 @@ mod tests {
         value["payload_b64"] = serde_json::Value::String("AAAA".to_owned());
         fs::write(&path, value.to_string()).unwrap();
         assert!(!store.is_bound("db-password", "local_process"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reseal_with_new_key_transfers_bindings_to_replacement_key() {
+        let dir = std::env::temp_dir().join(format!("coffer-bind-reseal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let old_key = b"bindings-old-key-32-bytes-ok!!!!";
+        let new_key = b"bindings-new-key-32-bytes-ok!!!!";
+        let store = BindingsStore::new(dir.clone(), old_key).unwrap();
+        store.grant("db-password", "local_process").unwrap();
+        store.reseal_with_key(new_key).unwrap();
+        assert!(!store.is_bound("db-password", "local_process"));
+        let reloaded = BindingsStore::new(dir.clone(), new_key).unwrap();
+        assert!(reloaded.is_bound("db-password", "local_process"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

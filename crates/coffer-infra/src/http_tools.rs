@@ -8,7 +8,9 @@ use coffer_app::http_tool_policy::{
     LoadedHttpTool, build_dry_run_preview as build_preview, loaded_tool, prepare_http_request,
     upsert_header,
 };
-use coffer_domain::{HttpAuthConfig, HttpMethod, HttpToolError, HttpToolGroup, RequestState};
+use coffer_domain::{
+    HttpAuthConfig, HttpMethod, HttpToolError, HttpToolGroup, RequestState, StreamMasker,
+};
 use coffer_ipc::{DryRunPreview, ToolSummary};
 use serde_json::Value;
 use thiserror::Error;
@@ -184,9 +186,11 @@ pub async fn execute_http_tool(
     }
     let prepared = prepare_http_request(tool, &env_cfg, args)?;
     let mut headers = prepared.headers;
+    let mut secret_values: Vec<Vec<u8>> = Vec::new();
     if let Some(auth) = &env_cfg.auth {
         let secret_ref = auth.secret_ref().map_err(HttpToolError::from)?;
         let secret_bytes = secrets.get(secret_ref.name())?;
+        secret_values.push(secret_bytes.to_vec());
         let secret_str = String::from_utf8_lossy(&secret_bytes);
         match auth {
             HttpAuthConfig::Bearer { .. } => upsert_header(
@@ -202,6 +206,7 @@ pub async fn execute_http_tool(
     for (header, secret) in &env_cfg.secret_headers {
         let secret_ref = coffer_domain::SecretRef::parse(secret).map_err(HttpToolError::from)?;
         let secret_bytes = secrets.get(secret_ref.name())?;
+        secret_values.push(secret_bytes.to_vec());
         let secret_str = String::from_utf8_lossy(&secret_bytes);
         let prefix = env_cfg
             .auth_prefixes
@@ -237,6 +242,12 @@ pub async fn execute_http_tool(
     };
     let mut header_map = reqwest::header::HeaderMap::new();
     for (name, value) in headers {
+        if name.eq_ignore_ascii_case("host") {
+            return Err(HttpToolError::InvalidHeader(
+                "Host header is not allowed in tool or environment headers".to_owned(),
+            )
+            .into());
+        }
         let header_name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
             .map_err(|e| HttpToolError::InvalidHeader(format!("{name}: {e}")))?;
         let header_value = reqwest::header::HeaderValue::from_str(&value)
@@ -255,14 +266,26 @@ pub async fn execute_http_tool(
         };
         HttpExecError::Transport {
             state,
-            message: e.to_string(),
+            message: mask_secrets(&e.to_string(), &secret_values),
         }
     })?;
     let status = resp.status().as_u16();
     let text = resp.text().await.map_err(|e| HttpExecError::Transport {
         state: RequestState::SentUnknown,
-        message: e.to_string(),
+        message: mask_secrets(&e.to_string(), &secret_values),
     })?;
-    let parsed = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    let masked = mask_secrets(&text, &secret_values);
+    let parsed = serde_json::from_str(&masked).unwrap_or(Value::String(masked));
     Ok((env_name, status, parsed))
 }
+
+fn mask_secrets(text: &str, secret_values: &[Vec<u8>]) -> String {
+    let mut masker = StreamMasker::new(secret_values);
+    let mut out = masker.feed(text.as_bytes());
+    out.extend(masker.flush());
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+#[path = "http_tools_tests.rs"]
+mod tests;

@@ -1,4 +1,4 @@
-//! Session-keyed pool for Streamable HTTP MCP connections with idle reclamation.
+//! Session-keyed pools for stdio and Streamable HTTP MCP connections with idle reclamation.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -8,17 +8,178 @@ use coffer_domain::RequestState;
 use tokio::sync::Mutex;
 
 use crate::bindings_store::BindingsStore;
-use crate::mcp_client::McpTransportError;
+use crate::mcp_client::{McpTransportError, StdioMcpProcess};
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 use crate::mcp_http::HttpMcpSession;
 use crate::secret_store::SecretStore;
 use coffer_app::secret_policy::mcp_target;
+
+fn transport(state: RequestState, message: impl Into<String>) -> McpTransportError {
+    McpTransportError::Transport {
+        state,
+        message: message.into(),
+    }
+}
+
+type StdioLeaseMap = HashMap<(String, String), Arc<Mutex<StdioMcpProcess>>>;
+type SpawnLockMap = HashMap<(String, String), Arc<Mutex<()>>>;
+
+/// Session-keyed pool for stateful upstream MCP subprocesses (`COFFER_TOOL_SESSION`).
+pub struct McpSessionPool {
+    leases: Mutex<StdioLeaseMap>,
+    spawn_locks: Mutex<SpawnLockMap>,
+    idle_ttl: Duration,
+    logs_root: Option<std::path::PathBuf>,
+}
+
+impl McpSessionPool {
+    #[must_use]
+    pub fn new(idle_ttl: Duration) -> Self {
+        Self {
+            leases: Mutex::new(HashMap::new()),
+            spawn_locks: Mutex::new(HashMap::new()),
+            idle_ttl,
+            logs_root: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_logs_root(mut self, logs_root: std::path::PathBuf) -> Self {
+        self.logs_root = Some(logs_root);
+        self
+    }
+
+    pub async fn get_or_spawn(
+        &self,
+        session_id: &str,
+        cfg: &McpServerConfig,
+        secrets: &SecretStore,
+        bindings: &BindingsStore,
+    ) -> Result<Arc<Mutex<StdioMcpProcess>>, McpTransportError> {
+        let key = (session_id.to_owned(), cfg.name.clone());
+        let key_lock = {
+            let mut locks = self.spawn_locks.lock().await;
+            Arc::clone(
+                locks
+                    .entry(key.clone())
+                    .or_insert_with(|| Arc::new(Mutex::new(()))),
+            )
+        };
+        let _spawn_guard = key_lock.lock().await;
+        {
+            let mut guard = self.leases.lock().await;
+            let existing = guard.get(&key).cloned();
+            if let Some(existing) = existing {
+                let alive = existing
+                    .try_lock()
+                    .map(|proc| !proc.is_dead())
+                    .unwrap_or(true);
+                if alive {
+                    return Ok(existing);
+                }
+                guard.remove(&key);
+            }
+        }
+        let McpTransportConfig::Stdio { command, args, env } = &cfg.transport else {
+            return Err(transport(
+                RequestState::NotSent,
+                "HTTP MCP servers do not use stdio session pool",
+            ));
+        };
+        let log_path = self.logs_root.as_ref().map(|root| {
+            crate::logging::upstream_log_path(
+                &crate::paths::CofferPaths::new(root.parent().unwrap_or(root).to_path_buf()),
+                &cfg.name,
+            )
+        });
+        let target = mcp_target(&cfg.name, &cfg.transport);
+        let proc = Arc::new(Mutex::new(
+            StdioMcpProcess::spawn(
+                command,
+                args,
+                env,
+                secrets,
+                bindings,
+                &target,
+                log_path.as_deref(),
+            )
+            .await?,
+        ));
+        self.leases.lock().await.insert(key, Arc::clone(&proc));
+        Ok(proc)
+    }
+
+    pub async fn evict(&self, session_id: &str, server: &str) {
+        let removed = self
+            .leases
+            .lock()
+            .await
+            .remove(&(session_id.to_owned(), server.to_owned()));
+        if let Some(proc) = removed {
+            terminate_stdio(vec![proc]).await;
+        }
+    }
+
+    pub async fn evict_server(&self, server: &str) {
+        let drained: Vec<_> = {
+            let mut guard = self.leases.lock().await;
+            let keys: Vec<_> = guard
+                .keys()
+                .filter(|(_, name)| name == server)
+                .cloned()
+                .collect();
+            keys.into_iter()
+                .filter_map(|key| guard.remove(&key))
+                .collect()
+        };
+        terminate_stdio(drained).await;
+    }
+
+    /// Terminate and remove every active stdio lease.
+    pub async fn terminate_all(&self) {
+        let drained: Vec<_> = {
+            let mut guard = self.leases.lock().await;
+            std::mem::take(&mut *guard).into_values().collect()
+        };
+        terminate_stdio(drained).await;
+    }
+
+    /// Reclaim dead or idle leases older than `idle_ttl`.
+    pub async fn reclaim_idle(&self) -> usize {
+        let stale: Vec<_> = {
+            let mut guard = self.leases.lock().await;
+            let keys: Vec<_> = guard.keys().cloned().collect();
+            let mut stale = Vec::new();
+            for key in keys {
+                let expired = guard
+                    .get(&key)
+                    .and_then(|entry| entry.try_lock().ok())
+                    .is_some_and(|proc| proc.should_reclaim(self.idle_ttl));
+                if expired && let Some(removed) = guard.remove(&key) {
+                    stale.push(removed);
+                }
+            }
+            stale
+        };
+        let count = stale.len();
+        terminate_stdio(stale).await;
+        count
+    }
+}
+
+async fn terminate_stdio(leases: Vec<Arc<Mutex<StdioMcpProcess>>>) {
+    for proc in leases {
+        let mut locked = proc.lock().await;
+        locked.terminate().await;
+    }
+}
 
 type HttpLeaseMap = HashMap<(String, String), Arc<Mutex<HttpMcpSession>>>;
 
 /// Session-keyed pool for Streamable HTTP MCP connections with idle reclamation.
 pub struct HttpMcpSessionPool {
     leases: Mutex<HttpLeaseMap>,
+    spawn_locks: Mutex<SpawnLockMap>,
     idle_ttl: Duration,
 }
 
@@ -27,6 +188,7 @@ impl HttpMcpSessionPool {
     pub fn new(idle_ttl: Duration) -> Self {
         Self {
             leases: Mutex::new(HashMap::new()),
+            spawn_locks: Mutex::new(HashMap::new()),
             idle_ttl,
         }
     }
@@ -39,6 +201,15 @@ impl HttpMcpSessionPool {
         bindings: &BindingsStore,
     ) -> Result<Arc<Mutex<HttpMcpSession>>, McpTransportError> {
         let key = (session_id.to_owned(), cfg.name.clone());
+        let key_lock = {
+            let mut locks = self.spawn_locks.lock().await;
+            Arc::clone(
+                locks
+                    .entry(key.clone())
+                    .or_insert_with(|| Arc::new(Mutex::new(()))),
+            )
+        };
+        let _spawn_guard = key_lock.lock().await;
         {
             let guard = self.leases.lock().await;
             if let Some(existing) = guard.get(&key) {
@@ -46,23 +217,35 @@ impl HttpMcpSessionPool {
             }
         }
         let McpTransportConfig::Http { url, headers } = &cfg.transport else {
-            return Err(McpTransportError::Transport {
-                state: RequestState::NotSent,
-                message: "stdio MCP servers do not use HTTP session pool".to_owned(),
-            });
+            return Err(transport(
+                RequestState::NotSent,
+                "stdio MCP servers do not use HTTP session pool",
+            ));
         };
         let target = mcp_target(&cfg.name, &cfg.transport);
         let session = Arc::new(Mutex::new(
             HttpMcpSession::connect(url, headers, secrets, bindings, &target).await?,
         ));
-        let mut guard = self.leases.lock().await;
-        guard.insert(key, Arc::clone(&session));
+        self.leases.lock().await.insert(key, Arc::clone(&session));
         Ok(session)
     }
 
     pub async fn invalidate(&self, session_id: &str, server: &str) {
-        let mut guard = self.leases.lock().await;
-        guard.remove(&(session_id.to_owned(), server.to_owned()));
+        self.leases
+            .lock()
+            .await
+            .remove(&(session_id.to_owned(), server.to_owned()));
+    }
+
+    pub async fn invalidate_server(&self, server: &str) {
+        self.leases
+            .lock()
+            .await
+            .retain(|(_, name), _| name != server);
+    }
+
+    pub async fn invalidate_all(&self) {
+        self.leases.lock().await.clear();
     }
 
     pub async fn reclaim_idle(&self) -> usize {

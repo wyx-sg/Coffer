@@ -15,8 +15,8 @@ use coffer_infra::mcp_http::redact_header_value;
 use coffer_infra::proxy_tokens::random_token_hex;
 use coffer_infra::sqlite::AuditRecord;
 use coffer_infra::tool_catalog::{
-    PreparedUnifiedCatalog, ToolSource, UnifiedTool, search_unified, summarize_unified,
-    unified_from_http, unified_from_mcp,
+    PreparedUnifiedCatalog, ToolSource, UnifiedTool, summarize_unified, unified_from_http,
+    unified_from_mcp,
 };
 use coffer_ipc::{
     DryRunPreview, ToolListResponse, ToolSearchRequest, ToolSearchResponse, ToolSummary,
@@ -153,14 +153,18 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
     let servers = load_mcp_servers(&state.paths.vault_dir()).unwrap_or_default();
     let mut policy_opt = state.policy.load().ok();
     let mut policy_dirty = false;
-    for cfg in &servers {
+    let discovered = futures_util::future::join_all(servers.iter().map(|cfg| async move {
         let tools = match discover_mcp_server(state, cfg).await {
-            Ok(t) => t,
+            Ok(tools) => tools,
             Err(err) => {
                 state.mcp_cache.set_error(&cfg.name, err);
                 state.mcp_cache.get_any(&cfg.name).unwrap_or_default()
             }
         };
+        (cfg, tools)
+    }))
+    .await;
+    for (cfg, tools) in discovered {
         let source = match &cfg.transport {
             McpTransportConfig::Stdio { .. } => ToolSource::McpStdio,
             McpTransportConfig::Http { .. } => ToolSource::McpHttp,
@@ -256,13 +260,13 @@ pub async fn handle_search_tools(
     };
     let fast_hits = if servers.is_empty() {
         cached_http_catalog(&state).ok().map(|entry| {
-            let visible: Vec<UnifiedTool> = entry
-                .tools()
-                .iter()
-                .filter(|tool| visible_policy(&tool.uid))
-                .cloned()
-                .collect();
-            search_unified(&visible, &req.query, limit, req.brief)
+            let raw_limit = entry.tools().len().max(limit);
+            entry
+                .search(&req.query, raw_limit, req.brief)
+                .into_iter()
+                .filter(|hit| visible_policy(&hit.name))
+                .take(limit)
+                .collect::<Vec<_>>()
         })
     } else {
         None
@@ -272,11 +276,14 @@ pub async fn handle_search_tools(
     } else {
         match build_catalog(&state).await {
             Ok(catalog) => {
-                let visible: Vec<UnifiedTool> = catalog
+                let prepared = PreparedUnifiedCatalog::build(catalog);
+                let raw_limit = prepared.tools().len().max(limit);
+                Ok(prepared
+                    .search(&req.query, raw_limit, req.brief)
                     .into_iter()
-                    .filter(|tool| visible_policy(&tool.uid))
-                    .collect();
-                Ok(search_unified(&visible, &req.query, limit, req.brief))
+                    .filter(|hit| visible_policy(&hit.name))
+                    .take(limit)
+                    .collect())
             }
             Err(err) => Err(err),
         }

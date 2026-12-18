@@ -48,7 +48,7 @@ fn map_transport_error(err: McpTransportError) -> Response {
             StatusCode::BAD_GATEWAY,
             "mcp_auth_rejected",
             message,
-            RequestState::Completed,
+            RequestState::NotSent,
             "Check the MCP server authentication headers",
         ),
         other => tool_error(
@@ -108,10 +108,12 @@ async fn rpc_with_server(
                 .await
                 .map_err(map_transport_error)?;
             let mut guard = proc.lock().await;
-            guard
-                .json_rpc(method, params)
-                .await
-                .map_err(map_transport_error)
+            let result = guard.json_rpc(method, params).await;
+            drop(guard);
+            if matches!(&result, Err(McpTransportError::Transport { .. })) {
+                state.mcp_stdio_pool.evict(session_id, server).await;
+            }
+            result.map_err(map_transport_error)
         }
         McpTransportConfig::Http { .. } => {
             let session = state

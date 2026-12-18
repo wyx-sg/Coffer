@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use coffer_domain::{ApprovalKind, KeySet, PresenceGrant};
 use coffer_infra::bindings_store::BindingsStore;
+use coffer_infra::sqlite_approvals::ApprovalRow;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -21,8 +22,48 @@ pub enum ApprovalError {
     AlreadyResolved,
     #[error("approval expired")]
     Expired,
+    #[error("pending approval changed while awaiting approval")]
+    PendingChanged,
     #[error("storage error: {0}")]
     Storage(String),
+}
+
+/// Immutable snapshot of the pending row shown to the human before Touch ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingApprovalSnapshot {
+    pub kind: String,
+    pub tool: String,
+    pub env: String,
+    pub summary: String,
+    pub target_digest: String,
+    pub nonce: Option<String>,
+    pub expires_at: i64,
+}
+
+impl PendingApprovalSnapshot {
+    #[must_use]
+    pub fn from_row(row: &ApprovalRow) -> Self {
+        Self {
+            kind: row.kind.clone(),
+            tool: row.tool.clone(),
+            env: row.env.clone(),
+            summary: row.summary.clone(),
+            target_digest: row.target_digest.clone(),
+            nonce: row.nonce.clone(),
+            expires_at: row.expires_at,
+        }
+    }
+
+    #[must_use]
+    pub fn matches(&self, row: &ApprovalRow) -> bool {
+        self.kind == row.kind
+            && self.tool == row.tool
+            && self.env == row.env
+            && self.summary == row.summary
+            && self.target_digest == row.target_digest
+            && self.nonce == row.nonce
+            && self.expires_at == row.expires_at
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +84,87 @@ pub struct ApprovalService {
     pub(super) keys: Arc<RwLock<KeySet>>,
     pub(super) bindings: Option<Arc<BindingsStore>>,
     pub(super) seq: AtomicU64,
+    pub(super) notify: tokio::sync::Notify,
+}
+
+impl ApprovalService {
+    fn next_id(&self) -> String {
+        let n = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        format!("apr-{n}")
+    }
+
+    #[must_use]
+    pub fn to_detail(row: &ApprovalRow) -> ApprovalDetailView {
+        let grant = row
+            .grant_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<PresenceGrant>(raw).ok());
+        ApprovalDetailView {
+            id: row.id.clone(),
+            kind: row.kind.clone(),
+            business_key: row.business_key.clone(),
+            actor: row.actor.clone(),
+            tool: row.tool.clone(),
+            env: row.env.clone(),
+            summary: row.summary.clone(),
+            target_digest: row.target_digest.clone(),
+            nonce: row.nonce.clone(),
+            status: row.status.clone(),
+            created_at: row.created_at,
+            expires_at: row.expires_at,
+            resolved_at: row.resolved_at,
+            resolved_by: row.resolved_by.clone(),
+            grant,
+            consumed_at: row.consumed_at,
+        }
+    }
+
+    pub async fn enqueue(&self, input: NewApproval) -> Result<(ApprovalRow, bool), ApprovalError> {
+        let now = now_unix();
+        let ttl = input.ttl_secs.clamp(1, 1800);
+        let mut business_key = input.business_key;
+        if input.kind == ApprovalKind::DestructiveToolCall && business_key.is_none() {
+            if let Ok(Some(existing)) = self
+                .db
+                .find_pending_approval_by_digest(&input.target_digest, now)
+                .await
+            {
+                return Ok((existing, false));
+            }
+        }
+        let mut id = self.next_id();
+        for _ in 0..32 {
+            if self.db.get_approval(&id).await.ok().flatten().is_none() {
+                break;
+            }
+            id = self.next_id();
+        }
+        if input.kind != ApprovalKind::DestructiveToolCall && business_key.is_none() {
+            business_key = Some(format!("auto:{id}"));
+        }
+        let row = ApprovalRow {
+            id,
+            kind: input.kind.as_str().to_owned(),
+            business_key,
+            actor: input.actor,
+            tool: input.tool,
+            env: input.env,
+            summary: input.summary,
+            target_digest: input.target_digest,
+            nonce: input.nonce,
+            status: "pending".to_owned(),
+            created_at: now,
+            expires_at: now.saturating_add(ttl),
+            ..Default::default()
+        };
+        self.db
+            .enqueue_approval(row)
+            .await
+            .map_err(|err| match err {
+                coffer_infra::sqlite::DbError::ApprovalQueueFull => ApprovalError::QueueFull,
+                other => ApprovalError::Storage(other.to_string()),
+            })
+    }
 }
 
 /// Daemon-side notifier port implemented by channel runtimes and desktop UI.
@@ -102,3 +224,7 @@ pub fn now_unix() -> i64 {
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+#[path = "approval_security_tests.rs"]
+mod tests;

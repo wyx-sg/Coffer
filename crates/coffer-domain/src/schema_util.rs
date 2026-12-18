@@ -11,18 +11,22 @@ pub(crate) fn pattern_matches(pattern: &str, text: &str) -> bool {
     if let Some(rest) = pattern.strip_prefix("^(?!")
         && let Some(end) = rest.find(')')
     {
-        let inner = &rest[..end];
-        let tail = &rest[end + 1..];
+        let Some(inner) = rest.get(..end) else {
+            return false;
+        };
+        let Some(tail) = rest.get(end + 1..) else {
+            return false;
+        };
         let inner_pat = inner.strip_suffix('$').unwrap_or(inner);
-        let negated = Regex::new(&format!("^(?:{inner_pat})$"))
-            .map(|re| re.is_match(text))
-            .unwrap_or(false);
-        let tail_ok = Regex::new(&format!("^(?:{tail})"))
-            .map(|re| re.is_match(text))
-            .unwrap_or(true);
-        return !negated && tail_ok;
+        let Ok(negated_re) = Regex::new(&format!("^(?:{inner_pat})$")) else {
+            return false;
+        };
+        let Ok(tail_re) = Regex::new(&format!("^(?:{tail})")) else {
+            return false;
+        };
+        return !negated_re.is_match(text) && tail_re.is_match(text);
     }
-    true
+    false
 }
 
 pub(crate) fn json_equal(a: &Value, b: &Value) -> bool {
@@ -58,7 +62,7 @@ pub(crate) fn type_matches(name: &str, value: &Value) -> bool {
             }
             _ => false,
         },
-        _ => true,
+        _ => false,
     }
 }
 
@@ -78,4 +82,28 @@ pub(crate) fn resolve_ref<'a>(root: &'a Value, reference: &str) -> Option<&'a Va
         };
     }
     Some(node)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn invalid_patterns_fail_closed() {
+        assert!(!pattern_matches("([unterminated", "anything"));
+        assert!(!pattern_matches("^(?!([unterminated)x", "anything"));
+        assert!(!pattern_matches("^(?![0-9]+$)([unterminated", "abc"));
+        assert!(pattern_matches("^[a-z]+$", "abc"));
+        assert!(!pattern_matches("^[a-z]+$", "123"));
+    }
+
+    #[test]
+    fn unknown_schema_types_fail_closed() {
+        assert!(!type_matches("mystery", &json!("x")));
+        assert!(type_matches("integer", &json!(1)));
+        assert!(!type_matches("integer", &json!(1.5)));
+        assert!(type_matches("object", &json!({})));
+        assert!(!type_matches("array", &json!({})));
+    }
 }

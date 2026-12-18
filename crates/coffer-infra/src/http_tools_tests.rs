@@ -1,0 +1,145 @@
+use axum::Router;
+use axum::body::Body;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::get;
+
+use super::*;
+use coffer_app::http_tool_policy::{LoadedHttpTool, loaded_tool};
+use coffer_domain::HttpToolGroup;
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "coffer-http-tools-{name}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn loaded(raw: &str) -> LoadedHttpTool {
+    let group = HttpToolGroup::parse_toml(raw).unwrap();
+    let (env_name, env_cfg) = group.resolve_env(Some("test")).unwrap();
+    loaded_tool(
+        &group,
+        &env_name,
+        &env_cfg,
+        vec!["test".to_owned()],
+        &group.tool[0],
+    )
+}
+
+fn stores(dir: &std::path::Path) -> (SecretStore, BindingsStore) {
+    let secrets =
+        SecretStore::new(dir.join("secrets"), b"test-master-key-32-bytes-1234567").unwrap();
+    let bindings =
+        BindingsStore::new(dir.join("policy"), b"test-master-key-32-bytes-1234567").unwrap();
+    (secrets, bindings)
+}
+
+#[test]
+fn mask_secrets_masks_values_of_at_least_eight_bytes() {
+    let masked = mask_secrets(
+        "token=super-secret-value short=abc",
+        &[b"super-secret-value".to_vec(), b"abc".to_vec()],
+    );
+    assert!(!masked.contains("super-secret-value"));
+    assert!(masked.contains("***"));
+    assert!(masked.contains("short=abc"));
+}
+
+#[tokio::test]
+async fn execute_rejects_host_header_before_network() {
+    let dir = temp_dir("host-header");
+    let (secrets, bindings) = stores(&dir);
+    let tool = loaded(
+        r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "http://127.0.0.1:9"
+headers = { "Host" = "evil.example" }
+
+[[tool]]
+name = "ping"
+method = "GET"
+path = "/ping"
+description = "Ping"
+"#,
+    );
+    let err = execute_http_tool(&tool, None, &serde_json::json!({}), &secrets, &bindings)
+        .await
+        .err()
+        .unwrap();
+    assert!(err.to_string().contains("Host header"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn response_body_masks_injected_secret_values() {
+    let secret = "super-secret-token-value";
+    let app = Router::new().route(
+        "/echo",
+        get(|| async {
+            Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"echo":"super-secret-token-value","nested":["super-secret-token-value"]}"#,
+                ))
+                .unwrap()
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let base_url = format!("http://{addr}");
+    let raw = format!(
+        r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "{base_url}"
+secret_headers = {{ "X-Token" = "secret://api-key" }}
+
+[[tool]]
+name = "echo"
+method = "GET"
+path = "/echo"
+description = "Echo"
+"#
+    );
+    let dir = temp_dir("mask-response");
+    let (secrets, bindings) = stores(&dir);
+    secrets.set("api-key", secret.as_bytes()).unwrap();
+    bindings
+        .grant(
+            "api-key",
+            &coffer_app::secret_policy::http_tool_target("demo", "test", &base_url),
+        )
+        .unwrap();
+    let tool = loaded(&raw);
+    let (env_name, status, output) =
+        execute_http_tool(&tool, None, &serde_json::json!({}), &secrets, &bindings)
+            .await
+            .unwrap();
+    assert_eq!(env_name, "test");
+    assert_eq!(status, 200);
+    let text = output.to_string();
+    assert!(!text.contains(secret));
+    assert_eq!(output["echo"], "***");
+    assert_eq!(output["nested"][0], "***");
+    server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
@@ -19,7 +19,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 
-use crate::proxy_headers::{is_hop_by_hop, is_loopback_host};
+use crate::proxy_headers::{connection_header_names, is_hop_by_hop, is_loopback_host};
 use crate::sqlite::{ProxyUsageRecord, RunsDb};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,6 +60,8 @@ impl ProxyState {
             config: RwLock::new(Arc::new(config)),
             client: reqwest::Client::builder()
                 .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(30))
                 .build()
                 .unwrap_or_default(),
             usage_sink,
@@ -183,9 +185,11 @@ async fn handle_proxy(
     };
 
     let mut out_req = state.client.request(method, &target_url).body(req_bytes);
+    let nominated = connection_header_names(&headers);
     for (name, val) in &headers {
         let lower = name.as_str().to_ascii_lowercase();
         if is_hop_by_hop(&lower)
+            || nominated.contains(&lower)
             || matches!(
                 lower.as_str(),
                 "host"
@@ -234,11 +238,13 @@ async fn handle_proxy(
     };
 
     let status = upstream.status();
+    let response_nominated = connection_header_names(upstream.headers());
     let mut resp_builder = Response::builder()
         .status(status)
         .header("x-coffer-trace", &trace_id);
     for (name, val) in upstream.headers() {
-        if is_hop_by_hop(&name.as_str().to_ascii_lowercase()) {
+        let lower = name.as_str().to_ascii_lowercase();
+        if is_hop_by_hop(&lower) || response_nominated.contains(&lower) {
             continue;
         }
         if let (Ok(hn), Ok(hv)) = (

@@ -4,11 +4,17 @@
 //! - imported backup keys preserved with prior-fingerprint suffix item
 
 #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
-use std::fs;
-#[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+#[cfg(all(
+    any(debug_assertions, feature = "e2e"),
+    not(all(target_os = "macos", feature = "macos-privileged"))
+))]
+use std::{fs, path::Path};
 
-#[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+#[cfg(all(
+    any(debug_assertions, feature = "e2e"),
+    not(all(target_os = "macos", feature = "macos-privileged"))
+))]
 use rand::RngCore;
 use thiserror::Error;
 use zeroize::Zeroizing;
@@ -113,7 +119,10 @@ fn debug_key_path(paths: &CofferPaths) -> PathBuf {
     paths.local_dir().join("master.key")
 }
 
-#[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+#[cfg(all(
+    any(debug_assertions, feature = "e2e"),
+    not(all(target_os = "macos", feature = "macos-privileged"))
+))]
 fn load_or_create_debug_key(
     key_path: &Path,
 ) -> Result<(Zeroizing<[u8; 32]>, MasterKeyOrigin), MasterKeyError> {
@@ -124,12 +133,57 @@ fn load_or_create_debug_key(
     }
     let mut key = Zeroizing::new([0u8; 32]);
     rand::rngs::OsRng.fill_bytes(key.as_mut_slice());
-    if let Some(parent) = key_path.parent() {
+    write_private_atomic(key_path, encode_hex_key(&key).as_bytes())?;
+    Ok((key, MasterKeyOrigin::FileDebugKey))
+}
+
+#[cfg(all(
+    any(debug_assertions, feature = "e2e"),
+    not(all(target_os = "macos", feature = "macos-privileged"))
+))]
+fn random_suffix() -> String {
+    use std::fmt::Write as _;
+    let mut bytes = [0u8; 8];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let mut out = String::with_capacity(16);
+    for byte in bytes {
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+#[cfg(all(
+    any(debug_assertions, feature = "e2e"),
+    not(all(target_os = "macos", feature = "macos-privileged"))
+))]
+fn write_private_atomic(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(key_path, encode_hex_key(&key))?;
-    set_0600(key_path);
-    Ok((key, MasterKeyOrigin::FileDebugKey))
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("file");
+    let tmp = path.with_file_name(format!("{file_name}.{}.tmp", random_suffix()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    if let Err(err) = file.write_all(content) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 /// Persist a new master key (debug file or macOS Keychain), preserving any previous key
@@ -155,34 +209,26 @@ pub fn store_master_key(
     }
     #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
     {
-        if let Some(prev) = previous_key {
-            let backup = paths.local_dir().join(format!(
-                "master.key.prev.{}",
-                coffer_domain::master_key_fingerprint(prev)
-            ));
-            fs::write(&backup, encode_hex_key(prev))?;
-            set_0600(&backup);
+        #[cfg(any(debug_assertions, feature = "e2e"))]
+        {
+            if let Some(prev) = previous_key {
+                let backup = paths.local_dir().join(format!(
+                    "master.key.prev.{}",
+                    coffer_domain::master_key_fingerprint(prev)
+                ));
+                write_private_atomic(&backup, encode_hex_key(prev).as_bytes())?;
+            }
+            let key_path = debug_key_path(paths);
+            write_private_atomic(&key_path, encode_hex_key(new_key).as_bytes())?;
+            Ok(())
         }
-        let key_path = debug_key_path(paths);
-        if let Some(parent) = key_path.parent() {
-            fs::create_dir_all(parent)?;
+        #[cfg(not(any(debug_assertions, feature = "e2e")))]
+        {
+            let _ = (paths, new_key, previous_key);
+            Err(MasterKeyError::KeychainUnavailable(
+                "run `Coffer.app --daemon` for signed Keychain master key storage".to_owned(),
+            ))
         }
-        fs::write(&key_path, encode_hex_key(new_key))?;
-        set_0600(&key_path);
-        Ok(())
-    }
-}
-
-#[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
-fn set_0600(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
     }
 }
 
@@ -196,5 +242,24 @@ mod tests {
         let key = decode_hex_key(hex).unwrap();
         assert_eq!(encode_hex_key(&key), hex);
         assert!(decode_hex_key("short").is_err());
+    }
+
+    #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+    #[test]
+    fn private_atomic_write_is_0600_and_replaces_without_leftover_temp() {
+        let dir = std::env::temp_dir().join(format!("coffer-mkey-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("master.key");
+        write_private_atomic(&path, b"one").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        write_private_atomic(&path, b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

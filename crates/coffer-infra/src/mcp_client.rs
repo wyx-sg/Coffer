@@ -1,25 +1,34 @@
 //! Lightweight custom MCP JSON-RPC 2.0 transport (stdio & Streamable HTTP)
 //! with `COFFER_TOOL_SESSION` lease isolation and idle TTL reclamation.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::process::Stdio;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use coffer_domain::{RequestState, RiskLevel};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::Mutex;
 
 use crate::bindings_store::BindingsStore;
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
-use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 pub use crate::mcp_tool_parse::parse_mcp_tool;
 use crate::secret_store::SecretStore;
-use coffer_app::secret_policy::mcp_target;
+
+const DEFAULT_RPC_TIMEOUT_SECS: u64 = 60;
+const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
+const DENIED_ENV_EXACT: &[&str] = &[
+    "PATH",
+    "NODE_OPTIONS",
+    "RUBYOPT",
+    "PERL5OPT",
+    "BASH_ENV",
+    "ENV",
+    "IFS",
+];
+const DENIED_ENV_PREFIXES: &[&str] = &["DYLD_", "LD_", "PYTHON"];
 
 #[derive(Debug, Error)]
 pub enum McpTransportError {
@@ -38,6 +47,32 @@ pub enum McpTransportError {
     BindingRequired { secret: String, target: String },
 }
 
+fn transport(state: RequestState, message: impl Into<String>) -> McpTransportError {
+    McpTransportError::Transport {
+        state,
+        message: message.into(),
+    }
+}
+
+fn is_denied_env_key(key: &str) -> bool {
+    DENIED_ENV_EXACT.contains(&key)
+        || DENIED_ENV_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+        || STRIPPED_PROXY_ENV_VARS
+            .iter()
+            .any(|var| var.eq_ignore_ascii_case(key))
+}
+
+fn rpc_timeout() -> Duration {
+    let secs = ["COFFER_MCP_CALL_TIMEOUT_SECS", "COFFER_MCP_TIMEOUT_SECS"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_RPC_TIMEOUT_SECS);
+    Duration::from_secs(secs.max(1))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscoveredMcpTool {
     pub server: String,
@@ -54,18 +89,29 @@ pub struct StdioMcpProcess {
     stdout: BufReader<ChildStdout>,
     next_id: u64,
     last_used: Instant,
+    dead: bool,
+    timeout_override: Option<Duration>,
 }
 
 impl StdioMcpProcess {
+    #[allow(clippy::too_many_arguments)]
     pub async fn spawn(
         command: &str,
         args: &[String],
-        env_map: &std::collections::BTreeMap<String, String>,
+        env_map: &BTreeMap<String, String>,
         secrets: &SecretStore,
         bindings: &BindingsStore,
         target: &str,
         log_path: Option<&std::path::Path>,
     ) -> Result<Self, McpTransportError> {
+        for key in env_map.keys() {
+            if is_denied_env_key(key) {
+                return Err(transport(
+                    RequestState::NotSent,
+                    format!("environment variable '{key}' is not allowed for stdio MCP servers"),
+                ));
+            }
+        }
         let mut cmd = Command::new(command);
         cmd.args(args)
             .stdin(Stdio::piped())
@@ -76,10 +122,15 @@ impl StdioMcpProcess {
                 Stdio::null()
             })
             .kill_on_drop(true);
-        let mut secret_patterns: Vec<Vec<u8>> = Vec::new();
-        for var in STRIPPED_PROXY_ENV_VARS {
-            cmd.env_remove(var);
+        for (key, _) in std::env::vars_os() {
+            if let Some(name) = key.to_str()
+                && name != "PATH"
+                && is_denied_env_key(name)
+            {
+                cmd.env_remove(name);
+            }
         }
+        let mut secret_patterns: Vec<Vec<u8>> = Vec::new();
         for (k, v) in env_map {
             if let Some(name) = v.strip_prefix("secret://") {
                 if !bindings.is_bound(name, target) {
@@ -90,20 +141,22 @@ impl StdioMcpProcess {
                 }
                 let bytes = secrets
                     .get(name)
-                    .map_err(|e| McpTransportError::Transport {
-                        state: RequestState::NotSent,
-                        message: e.to_string(),
-                    })?;
+                    .map_err(|e| transport(RequestState::NotSent, e.to_string()))?;
                 secret_patterns.push(bytes.to_vec());
                 cmd.env(k, String::from_utf8_lossy(&bytes).as_ref());
             } else {
                 cmd.env(k, v);
             }
         }
+        for var in STRIPPED_PROXY_ENV_VARS {
+            cmd.env_remove(var);
+        }
 
-        let mut child = cmd.spawn().map_err(|e| McpTransportError::Transport {
-            state: RequestState::NotSent,
-            message: format!("failed to spawn '{command}': {e}"),
+        let mut child = cmd.spawn().map_err(|e| {
+            transport(
+                RequestState::NotSent,
+                format!("failed to spawn '{command}': {e}"),
+            )
         })?;
         if let Some(log_path) = log_path
             && let Some(stderr) = child.stderr.take()
@@ -117,17 +170,11 @@ impl StdioMcpProcess {
         let stdin = child
             .stdin
             .take()
-            .ok_or_else(|| McpTransportError::Transport {
-                state: RequestState::NotSent,
-                message: "child stdin unavailable".to_owned(),
-            })?;
+            .ok_or_else(|| transport(RequestState::NotSent, "child stdin unavailable"))?;
         let stdout = child
             .stdout
             .take()
-            .ok_or_else(|| McpTransportError::Transport {
-                state: RequestState::NotSent,
-                message: "child stdout unavailable".to_owned(),
-            })?;
+            .ok_or_else(|| transport(RequestState::NotSent, "child stdout unavailable"))?;
 
         let mut proc = Self {
             child,
@@ -135,9 +182,21 @@ impl StdioMcpProcess {
             stdout: BufReader::new(stdout),
             next_id: 1,
             last_used: Instant::now(),
+            dead: false,
+            timeout_override: None,
         };
         proc.initialize().await?;
         Ok(proc)
+    }
+
+    #[must_use]
+    pub fn is_dead(&self) -> bool {
+        self.dead
+    }
+
+    #[must_use]
+    pub(crate) fn should_reclaim(&self, idle_ttl: Duration) -> bool {
+        self.dead || self.last_used.elapsed() > idle_ttl
     }
 
     async fn initialize(&mut self) -> Result<(), McpTransportError> {
@@ -152,8 +211,14 @@ impl StdioMcpProcess {
             )
             .await?;
         let notif = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n";
-        let _ = self.stdin.write_all(notif.as_bytes()).await;
-        let _ = self.stdin.flush().await;
+        self.stdin
+            .write_all(notif.as_bytes())
+            .await
+            .map_err(|e| transport(RequestState::SentUnknown, format!("stdio write error: {e}")))?;
+        self.stdin
+            .flush()
+            .await
+            .map_err(|e| transport(RequestState::SentUnknown, format!("stdio flush error: {e}")))?;
         Ok(())
     }
 
@@ -194,7 +259,6 @@ impl StdioMcpProcess {
     }
 
     async fn rpc_call(&mut self, method: &str, params: Value) -> Result<Value, McpTransportError> {
-        self.last_used = Instant::now();
         let id = self.next_id;
         self.next_id += 1;
         let payload = format!(
@@ -205,52 +269,65 @@ impl StdioMcpProcess {
                 "method": method,
                 "params": params,
             }))
-            .map_err(|e| McpTransportError::Transport {
-                state: RequestState::NotSent,
-                message: e.to_string(),
-            })?
+            .map_err(|e| transport(RequestState::NotSent, e.to_string()))?
         );
-
-        // Once bytes enter the OS pipe, any subsequent failure is conservatively `SentUnknown`.
-        self.stdin
-            .write_all(payload.as_bytes())
-            .await
-            .map_err(|e| McpTransportError::Transport {
-                state: RequestState::SentUnknown,
-                message: format!("stdio write error: {e}"),
-            })?;
-        self.stdin
-            .flush()
-            .await
-            .map_err(|e| McpTransportError::Transport {
-                state: RequestState::SentUnknown,
-                message: format!("stdio flush error: {e}"),
-            })?;
-
-        let mut line = String::new();
-        let n =
-            self.stdout
-                .read_line(&mut line)
+        let timeout = self.timeout_override.unwrap_or_else(rpc_timeout);
+        let call = async {
+            // Once bytes enter the OS pipe, any subsequent failure is conservatively `SentUnknown`.
+            self.stdin
+                .write_all(payload.as_bytes())
                 .await
-                .map_err(|e| McpTransportError::Transport {
-                    state: RequestState::SentUnknown,
-                    message: format!("stdio read error: {e}"),
+                .map_err(|e| {
+                    transport(RequestState::SentUnknown, format!("stdio write error: {e}"))
                 })?;
-        if n == 0 {
-            return Err(McpTransportError::Transport {
-                state: RequestState::SentUnknown,
-                message: "upstream MCP server closed stdout".to_owned(),
-            });
-        }
-        let resp: Value =
-            serde_json::from_str(&line).map_err(|e| McpTransportError::Transport {
-                state: RequestState::SentUnknown,
-                message: format!("invalid JSON-RPC response: {e}"),
+            self.stdin.flush().await.map_err(|e| {
+                transport(RequestState::SentUnknown, format!("stdio flush error: {e}"))
             })?;
-        if let Some(err) = resp.get("error") {
-            return Err(McpTransportError::RpcError(err.to_string()));
+            loop {
+                let Some(line) = read_bounded_line(&mut self.stdout, MAX_RPC_LINE_BYTES).await?
+                else {
+                    return Err(transport(
+                        RequestState::SentUnknown,
+                        "upstream MCP server closed stdout",
+                    ));
+                };
+                if line.is_empty() {
+                    continue;
+                }
+                let resp: Value = serde_json::from_slice(&line).map_err(|e| {
+                    transport(
+                        RequestState::SentUnknown,
+                        format!("invalid JSON-RPC response: {e}"),
+                    )
+                })?;
+                if resp.get("id").and_then(Value::as_u64) != Some(id) {
+                    continue;
+                }
+                if let Some(err) = resp.get("error") {
+                    return Err(McpTransportError::RpcError(err.to_string()));
+                }
+                return Ok(resp.get("result").cloned().unwrap_or(Value::Null));
+            }
+        };
+        let result = match tokio::time::timeout(timeout, call).await {
+            Ok(result) => result,
+            Err(_) => Err(transport(
+                RequestState::SentUnknown,
+                format!("mcp stdio call timed out after {}s", timeout.as_secs()),
+            )),
+        };
+        match result {
+            Ok(value) => {
+                self.last_used = Instant::now();
+                Ok(value)
+            }
+            Err(err) => {
+                if matches!(&err, McpTransportError::Transport { .. }) {
+                    self.dead = true;
+                }
+                Err(err)
+            }
         }
-        Ok(resp.get("result").cloned().unwrap_or(Value::Null))
     }
 
     pub async fn terminate(&mut self) {
@@ -258,110 +335,46 @@ impl StdioMcpProcess {
     }
 }
 
-type LeaseMap = HashMap<(String, String), Arc<Mutex<StdioMcpProcess>>>;
-
-/// Session-keyed pool for stateful upstream MCP subprocesses (`COFFER_TOOL_SESSION`).
-pub struct McpSessionPool {
-    leases: Mutex<LeaseMap>,
-    idle_ttl: Duration,
-    logs_root: Option<std::path::PathBuf>,
-}
-
-impl McpSessionPool {
-    #[must_use]
-    pub fn new(idle_ttl: Duration) -> Self {
-        Self {
-            leases: Mutex::new(HashMap::new()),
-            idle_ttl,
-            logs_root: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_logs_root(mut self, logs_root: std::path::PathBuf) -> Self {
-        self.logs_root = Some(logs_root);
-        self
-    }
-
-    pub async fn get_or_spawn(
-        &self,
-        session_id: &str,
-        cfg: &McpServerConfig,
-        secrets: &SecretStore,
-        bindings: &BindingsStore,
-    ) -> Result<Arc<Mutex<StdioMcpProcess>>, McpTransportError> {
-        let key = (session_id.to_owned(), cfg.name.clone());
-        {
-            let guard = self.leases.lock().await;
-            if let Some(existing) = guard.get(&key) {
-                return Ok(Arc::clone(existing));
-            }
-        }
-        let McpTransportConfig::Stdio { command, args, env } = &cfg.transport else {
-            return Err(McpTransportError::Transport {
-                state: RequestState::NotSent,
-                message: "HTTP MCP servers do not use stdio session pool".to_owned(),
-            });
-        };
-        let log_path = self.logs_root.as_ref().map(|root| {
-            crate::logging::upstream_log_path(
-                &crate::paths::CofferPaths::new(root.parent().unwrap_or(root).to_path_buf()),
-                &cfg.name,
-            )
-        });
-        let target = mcp_target(&cfg.name, &cfg.transport);
-        let proc = Arc::new(Mutex::new(
-            StdioMcpProcess::spawn(
-                command,
-                args,
-                env,
-                secrets,
-                bindings,
-                &target,
-                log_path.as_deref(),
-            )
-            .await?,
-        ));
-        let mut guard = self.leases.lock().await;
-        guard.insert(key, Arc::clone(&proc));
-        Ok(proc)
-    }
-
-    /// Terminate and remove every active stdio lease.
-    pub async fn terminate_all(&self) {
-        let mut guard = self.leases.lock().await;
-        let drained = std::mem::take(&mut *guard);
-        drop(guard);
-        for (_, proc) in drained {
-            let mut locked = proc.lock().await;
-            locked.terminate().await;
-        }
-    }
-
-    /// Reclaim idle leases older than `idle_ttl`.
-    pub async fn reclaim_idle(&self) -> usize {
-        let mut stale = Vec::new();
-        {
-            let mut guard = self.leases.lock().await;
-            let keys: Vec<_> = guard.keys().cloned().collect();
-            for key in keys {
-                let expired = guard
-                    .get(&key)
-                    .and_then(|entry| entry.try_lock().ok())
-                    .is_some_and(|proc| proc.last_used.elapsed() > self.idle_ttl);
-                if expired && let Some(removed) = guard.remove(&key) {
-                    stale.push(removed);
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max: usize,
+) -> Result<Option<Vec<u8>>, McpTransportError> {
+    let mut out = Vec::new();
+    loop {
+        let (consume_len, saw_newline) = {
+            let buf = reader.fill_buf().await.map_err(|e| {
+                transport(RequestState::SentUnknown, format!("stdio read error: {e}"))
+            })?;
+            if buf.is_empty() {
+                if out.is_empty() {
+                    return Ok(None);
                 }
+                return Ok(Some(out));
             }
+            let newline = buf.iter().position(|&b| b == b'\n');
+            let len = newline.unwrap_or(buf.len());
+            if out.len().saturating_add(len) > max {
+                return Err(transport(
+                    RequestState::SentUnknown,
+                    format!("stdio response line exceeded {max} bytes"),
+                ));
+            }
+            if let Some(chunk) = buf.get(..len) {
+                out.extend_from_slice(chunk);
+            }
+            (if newline.is_some() { len + 1 } else { len }, newline)
+        };
+        reader.consume(consume_len);
+        if saw_newline.is_some() {
+            if out.ends_with(b"\r") {
+                out.pop();
+            }
+            return Ok(Some(out));
         }
-        let count = stale.len();
-        for proc in stale {
-            let mut locked = proc.lock().await;
-            locked.terminate().await;
-        }
-        count
     }
 }
+
+pub use crate::mcp_http_pool::McpSessionPool;
 
 #[cfg(test)]
 #[path = "mcp_client_tests.rs"]

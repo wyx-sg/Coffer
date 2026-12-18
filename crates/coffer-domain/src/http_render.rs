@@ -86,7 +86,12 @@ fn substitute_env(
     Ok(out)
 }
 
-fn fill_holes(template: &str, args: &Value, encode: bool) -> Result<Option<String>, HttpToolError> {
+fn fill_holes(
+    template: &str,
+    args: &Value,
+    encode: bool,
+    reject_dot_segment: bool,
+) -> Result<Option<String>, HttpToolError> {
     let mut out = String::with_capacity(template.len());
     let mut pos = 0;
     while let Some(offset) = template.get(pos..).and_then(|rest| rest.find('{')) {
@@ -103,6 +108,11 @@ fn fill_holes(template: &str, args: &Value, encode: bool) -> Result<Option<Strin
                 return Ok(None);
             }
             let text = scalar(value.unwrap_or(&Value::Null));
+            if reject_dot_segment && matches!(text.trim(), "." | "..") {
+                return Err(HttpToolError::InvalidArguments(format!(
+                    "path parameter '{name}' must not be '.' or '..'"
+                )));
+            }
             if encode {
                 out.push_str(&percent_encode(&text, false));
             } else {
@@ -130,6 +140,14 @@ fn render_path(
     variables: &BTreeMap<String, String>,
 ) -> Result<String, HttpToolError> {
     let substituted = substitute_env(path_part, variables, |v| percent_encode(v, true))?;
+    if substituted
+        .split('/')
+        .any(|segment| matches!(segment.trim(), "." | ".."))
+    {
+        return Err(HttpToolError::InvalidArguments(
+            "path parameter values must not be '.' or '..'".to_owned(),
+        ));
+    }
     let mut missing = Vec::new();
     let mut pos = 0;
     while let Some(offset) = substituted.get(pos..).and_then(|rest| rest.find('{')) {
@@ -154,7 +172,7 @@ fn render_path(
         missing.dedup();
         return Err(HttpToolError::MissingPathParam(missing.join(", ")));
     }
-    fill_holes(&substituted, args, true)?
+    fill_holes(&substituted, args, true, true)?
         .ok_or_else(|| HttpToolError::MissingPathParam("unknown".to_owned()))
 }
 
@@ -191,7 +209,7 @@ fn render_query(
             }
             continue;
         }
-        let Some(filled) = fill_holes(&value, args, false)? else {
+        let Some(filled) = fill_holes(&value, args, false, false)? else {
             continue;
         };
         pairs.push(format!(
@@ -226,7 +244,7 @@ pub fn render_header_template(
     variables: &BTreeMap<String, String>,
 ) -> Result<Option<String>, HttpToolError> {
     let substituted = substitute_env(template, variables, |v| v.to_owned())?;
-    fill_holes(&substituted, args, false)
+    fill_holes(&substituted, args, false, false)
 }
 
 /// Render a JSON body template, distinguishing JSON strings from structural holes.

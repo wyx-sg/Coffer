@@ -102,6 +102,8 @@ pub async fn handle_upsert_mcp(
         );
     }
     state.mcp_cache.invalidate(&name);
+    state.mcp_stdio_pool.evict_server(&name).await;
+    state.mcp_http_pool.invalidate_server(&name).await;
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "mcp.upsert".to_owned(),
@@ -147,6 +149,8 @@ pub async fn handle_toggle_mcp(
         );
     }
     state.mcp_cache.invalidate(&name);
+    state.mcp_stdio_pool.evict_server(&name).await;
+    state.mcp_http_pool.invalidate_server(&name).await;
     Json(updated).into_response()
 }
 
@@ -185,6 +189,8 @@ pub async fn handle_delete_mcp(
         );
     }
     state.mcp_cache.invalidate(&name);
+    state.mcp_stdio_pool.evict_server(&name).await;
+    state.mcp_http_pool.invalidate_server(&name).await;
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "mcp.delete".to_owned(),

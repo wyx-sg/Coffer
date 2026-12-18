@@ -46,9 +46,7 @@ fn save_agent_tokens(local_dir: &Path, tokens: &BTreeMap<String, String>) -> io:
     })
     .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let path = tokens_path(local_dir);
-    fs::write(&path, encoded)?;
-    set_0600(&path);
-    Ok(())
+    write_private_atomic_file(&path, &encoded)
 }
 
 /// Rotate every stored agent proxy token, seeding the three projectable agents if none exist.
@@ -98,9 +96,7 @@ pub fn write_proxy_state(local_dir: &Path, state: &ProxyRuntimeState) -> io::Res
     let encoded = serde_json::to_vec_pretty(state)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let path = local_dir.join("proxy.json");
-    fs::write(&path, encoded)?;
-    set_0600(&path);
-    Ok(())
+    write_private_atomic_file(&path, &encoded)
 }
 
 pub fn clear_proxy_state(local_dir: &Path) {
@@ -127,16 +123,35 @@ pub fn default_listen_addr() -> String {
     }
 }
 
-fn set_0600(path: &Path) {
+/// Atomically write a `0600` private file via `create_new` + random temp rename.
+pub fn write_private_atomic_file(path: &Path, content: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("file");
+    let tmp = path.with_file_name(format!("{file_name}.{}.tmp", random_token_hex()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
+    let mut file = options.open(&tmp)?;
+    if let Err(err) = file.write_all(content) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
     }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -151,6 +166,17 @@ mod tests {
         let b = ensure_agent_token(&dir, "claude").unwrap();
         assert_eq!(a, b);
         assert_eq!(a.len(), 48);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join("proxy-tokens.json"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

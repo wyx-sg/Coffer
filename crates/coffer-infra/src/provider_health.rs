@@ -56,6 +56,7 @@ pub async fn probe_provider(entry: &ProviderEntry, api_key: &str) -> ProbeOutcom
     };
     let client = match reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(10))
         .build()
     {
@@ -190,4 +191,49 @@ pub async fn load_health_records(db: &RunsDb) -> Vec<ProviderHealthRecord> {
             },
         )
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::StatusCode;
+    use axum::response::Response;
+    use axum::routing::get;
+    use coffer_domain::ProviderHealthStatus;
+
+    #[tokio::test]
+    async fn probe_does_not_follow_redirects() {
+        let app = Router::new()
+            .route(
+                "/v1/models",
+                get(|| async {
+                    Response::builder()
+                        .status(StatusCode::SEE_OTHER)
+                        .header("location", "/ok")
+                        .body(Body::empty())
+                        .unwrap()
+                }),
+            )
+            .route("/ok", get(|| async { "ok" }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let entry = ProviderEntry {
+            name: "probe".to_owned(),
+            kind: ProviderKind::Openai,
+            base_url: format!("http://{addr}"),
+            secret: "secret://probe-key".to_owned(),
+            enabled: None,
+            models: Vec::new(),
+            model_windows: std::collections::BTreeMap::new(),
+        };
+        let outcome = probe_provider(&entry, "sk-test").await;
+        assert_eq!(outcome.status, ProviderHealthStatus::Unreachable);
+        assert!(outcome.message.contains("303"), "{}", outcome.message);
+        server.abort();
+    }
 }

@@ -38,6 +38,25 @@ fn path_values_cannot_change_path_or_query_and_queries_match_v1() {
 }
 
 #[test]
+fn path_parameters_reject_dot_segments() {
+    for value in [".", "..", " .. "] {
+        let err =
+            render_http_request_target("/items/{id}", &json!({"id": value}), &BTreeMap::new())
+                .unwrap_err();
+        assert!(matches!(err, HttpToolError::InvalidArguments(_)));
+        assert!(err.to_string().contains("'.' or '..'"));
+    }
+    let env_err = render_http_request_target(
+        "/{env:prefix}/items/{id}",
+        &json!({"id": "ok"}),
+        &vars(&[("prefix", "..")]),
+    )
+    .unwrap_err();
+    assert!(matches!(env_err, HttpToolError::InvalidArguments(_)));
+    assert!(render_path_template("/items/{id}", &json!({"id": "a/b"})).is_ok());
+}
+
+#[test]
 fn path_and_query_env_variables_are_substituted_and_encoded() {
     let target = render_http_request_target(
         "/{env:prefix}/items/{id}?env={env:env_name}",

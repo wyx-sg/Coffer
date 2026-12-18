@@ -1,6 +1,6 @@
 //! ApprovalService state machine: idempotent enqueue, resolve/grant signing, verify and consume.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, RwLock};
 
 use coffer_domain::KeySet;
@@ -10,8 +10,7 @@ use coffer_infra::sqlite::AuditRecord;
 use coffer_infra::sqlite_approvals::ApprovalRow;
 
 use crate::approvals::{
-    ApprovalDetailView, ApprovalError, ApprovalService, NewApproval, VerifyApprovalResponse,
-    now_unix,
+    ApprovalError, ApprovalService, PendingApprovalSnapshot, VerifyApprovalResponse, now_unix,
 };
 
 impl ApprovalService {
@@ -22,6 +21,7 @@ impl ApprovalService {
             keys,
             bindings: None,
             seq: AtomicU64::new(1),
+            notify: tokio::sync::Notify::new(),
         }
     }
 
@@ -31,85 +31,7 @@ impl ApprovalService {
         self
     }
 
-    fn next_id(&self) -> String {
-        let n = self.seq.fetch_add(1, Ordering::Relaxed);
-        format!("apr-{n}")
-    }
-
-    pub fn to_detail(row: &ApprovalRow) -> ApprovalDetailView {
-        let grant = row
-            .grant_json
-            .as_deref()
-            .and_then(|raw| serde_json::from_str::<PresenceGrant>(raw).ok());
-        ApprovalDetailView {
-            id: row.id.clone(),
-            kind: row.kind.clone(),
-            business_key: row.business_key.clone(),
-            actor: row.actor.clone(),
-            tool: row.tool.clone(),
-            env: row.env.clone(),
-            summary: row.summary.clone(),
-            target_digest: row.target_digest.clone(),
-            nonce: row.nonce.clone(),
-            status: row.status.clone(),
-            created_at: row.created_at,
-            expires_at: row.expires_at,
-            resolved_at: row.resolved_at,
-            resolved_by: row.resolved_by.clone(),
-            grant,
-            consumed_at: row.consumed_at,
-        }
-    }
-
-    pub async fn enqueue(&self, input: NewApproval) -> Result<(ApprovalRow, bool), ApprovalError> {
-        let now = now_unix();
-        let ttl = input.ttl_secs.clamp(1, 1800);
-        let mut business_key = input.business_key;
-        if input.kind == ApprovalKind::DestructiveToolCall && business_key.is_none() {
-            if let Ok(Some(existing)) = self
-                .db
-                .find_pending_approval_by_digest(&input.target_digest, now)
-                .await
-            {
-                return Ok((existing, false));
-            }
-        }
-        let mut id = self.next_id();
-        for _ in 0..32 {
-            if self.db.get_approval(&id).await.ok().flatten().is_none() {
-                break;
-            }
-            id = self.next_id();
-        }
-        if input.kind != ApprovalKind::DestructiveToolCall && business_key.is_none() {
-            business_key = Some(format!("auto:{id}"));
-        }
-        let row = ApprovalRow {
-            id,
-            kind: input.kind.as_str().to_owned(),
-            business_key,
-            actor: input.actor,
-            tool: input.tool,
-            env: input.env,
-            summary: input.summary,
-            target_digest: input.target_digest,
-            nonce: input.nonce,
-            status: "pending".to_owned(),
-            created_at: now,
-            expires_at: now.saturating_add(ttl),
-            ..Default::default()
-        };
-        self.db
-            .enqueue_approval(row)
-            .await
-            .map_err(|err| match err {
-                coffer_infra::sqlite::DbError::ApprovalQueueFull => ApprovalError::QueueFull,
-                other => ApprovalError::Storage(other.to_string()),
-            })
-    }
-
     pub async fn get(&self, id: &str) -> Result<Option<ApprovalRow>, ApprovalError> {
-        let _ = self.db.list_pending_approvals(now_unix()).await;
         self.db
             .get_approval(id)
             .await
@@ -128,6 +50,7 @@ impl ApprovalService {
         id: &str,
         approved: bool,
         resolved_by: &str,
+        expected: Option<&PendingApprovalSnapshot>,
     ) -> Result<ApprovalRow, ApprovalError> {
         let now = now_unix();
         let Some(row) = self
@@ -144,6 +67,11 @@ impl ApprovalService {
         if now > row.expires_at {
             let _ = self.db.list_pending_approvals(now).await;
             return Err(ApprovalError::Expired);
+        }
+        if let Some(snapshot) = expected
+            && !snapshot.matches(&row)
+        {
+            return Err(ApprovalError::PendingChanged);
         }
         let grant_json = if approved {
             let kind = ApprovalKind::parse(&row.kind).unwrap_or(ApprovalKind::ExternalR3);
@@ -172,13 +100,16 @@ impl ApprovalService {
         let Some(updated) = updated else {
             return Err(ApprovalError::Expired);
         };
+        self.notify.notify_waiters();
         if approved
             && updated.kind == ApprovalKind::SecretDestinationBinding.as_str()
             && let Some(bindings) = &self.bindings
             && !updated.env.is_empty()
             && !updated.tool.is_empty()
         {
-            let _ = bindings.grant(&updated.env, &updated.tool);
+            bindings
+                .grant(&updated.env, &updated.tool)
+                .map_err(|err| ApprovalError::Storage(err.to_string()))?;
         }
         let _ = self.db.record_audit(AuditRecord {
             actor: resolved_by.to_owned(),
@@ -338,7 +269,7 @@ impl ApprovalService {
         } else {
             format!("channel:{channel_actor}")
         };
-        self.resolve(id, approved, &actor).await
+        self.resolve(id, approved, &actor, None).await
     }
 
     pub async fn check_and_consume_for_call(
@@ -354,6 +285,9 @@ impl ApprovalService {
             .ok()
             .flatten()
             .ok_or_else(|| "approval not found".to_owned())?;
+        if row.kind != ApprovalKind::DestructiveToolCall.as_str() {
+            return Err("approval kind is not destructive_tool_call".to_owned());
+        }
         if row.status != "approved" {
             return Err("approval is not approved".to_owned());
         }
@@ -365,6 +299,38 @@ impl ApprovalService {
         }
         if now > row.expires_at {
             return Err("approval expired".to_owned());
+        }
+        let grant_json = row
+            .grant_json
+            .as_deref()
+            .ok_or_else(|| "approval grant is missing".to_owned())?;
+        let grant: PresenceGrant = serde_json::from_str(grant_json)
+            .map_err(|_| "approval grant is malformed".to_owned())?;
+        if grant.approval_id != row.id || grant.kind != ApprovalKind::DestructiveToolCall {
+            return Err("approval grant does not match approval row".to_owned());
+        }
+        if grant.nonce != row.nonce.as_deref().unwrap_or("") {
+            return Err("approval grant nonce mismatch".to_owned());
+        }
+        {
+            let keys = self
+                .keys
+                .read()
+                .map_err(|_| "approval key unavailable".to_owned())?;
+            verify_presence_grant(&keys, &grant, target_digest, now_secs_u64(now)).map_err(
+                |err| {
+                    match err {
+                        coffer_domain::GrantError::Expired => "approval grant expired",
+                        coffer_domain::GrantError::DigestMismatch => {
+                            "approval grant digest mismatch"
+                        }
+                        coffer_domain::GrantError::InvalidSignature => {
+                            "approval grant signature invalid"
+                        }
+                    }
+                    .to_owned()
+                },
+            )?;
         }
         match self.db.consume_approval_grant(id, now).await {
             Ok(true) => Ok(()),

@@ -77,11 +77,9 @@ pub async fn presence_gate(reason: &str) -> Result<(), Response> {
             "Finish or dismiss the existing Touch ID prompt, then retry",
         ));
     }
+    let _guard = BusyGuard;
     let reason = reason.to_owned();
-    let task = tokio::task::spawn_blocking(move || {
-        let _guard = BusyGuard;
-        evaluate_hardware_presence(&reason)
-    });
+    let task = tokio::task::spawn_blocking(move || evaluate_hardware_presence(&reason));
     let outcome = match tokio::time::timeout(presence_timeout(), task).await {
         Ok(Ok(outcome)) => outcome,
         Ok(Err(_)) => PresenceOutcome::Unavailable("presence check task failed".to_owned()),

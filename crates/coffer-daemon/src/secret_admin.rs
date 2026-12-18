@@ -251,6 +251,8 @@ pub async fn handle_revoke_secret_binding(
     match state.bindings.revoke(&name, &target) {
         Ok(()) => {
             crate::proxy_runtime::refresh_proxy_config(&state);
+            state.mcp_stdio_pool.terminate_all().await;
+            state.mcp_http_pool.invalidate_all().await;
             let _ = state.db.record_audit(AuditRecord {
                 actor: "ui".to_owned(),
                 action: "secret.binding_revoke".to_owned(),
