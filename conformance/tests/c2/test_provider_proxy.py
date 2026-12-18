@@ -51,6 +51,16 @@ def test_provider_health_probe_states(driver) -> None:
         assert payload["status"] == "reachable", payload
         assert payload["source"] == "check"
 
+        # Approval is bound to endpoint origin; editing base_url requires a new approval.
+        providers_file = driver.vault() / "providers.toml"
+        original_providers = providers_file.read_text()
+        providers_file.write_text(original_providers.replace(upstream.base_url, "http://127.0.0.1:9"))
+        req_before_move = len(upstream.requests)
+        moved = driver.cli("provider", "health", "corp", "--refresh", "--json").json()
+        assert moved["status"] == "pending_approval", moved
+        assert len(upstream.requests) == req_before_move
+        providers_file.write_text(original_providers)
+
         bad_add = driver.cli(
             "provider", "add",
             "--name", "badcorp", "--kind", "anthropic",

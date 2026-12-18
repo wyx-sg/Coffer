@@ -114,6 +114,8 @@ def test_stdio_mcp_unified_catalog_approval_and_no_replay(driver, isolated_home:
     )
     first_list = driver.cli("tools", "list", "--json")
     assert first_list.exit_code == 0, first_list.stderr
+    # Unapproved secret binding blocks discovery: the MCP process is never spawned.
+    assert _read_log(log_path) == []
     assert approve_pending_bindings(driver, secret="mcp_token")
     with _uds(driver) as http:
         refreshed = http.post("/v1/mcp/local/refresh")
@@ -223,6 +225,8 @@ def test_http_mcp_sse_secret_header_and_tool_session_reuse(driver, isolated_home
         )
         first_list = driver.cli("tools", "list", "--json")
         assert first_list.exit_code == 0, first_list.stderr
+        # No HTTP request (and no secret header) is sent before binding approval.
+        assert server.requests == [] and _read_log(log_path) == []
         assert approve_pending_bindings(driver, secret="http_token")
         with _uds(driver) as http:
             refreshed = http.post("/v1/mcp/remote/refresh")

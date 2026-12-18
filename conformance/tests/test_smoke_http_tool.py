@@ -83,6 +83,8 @@ def test_http_tool_dry_run_call_and_no_replay(driver) -> None:
         )
         assert pending.exit_code != 0
         assert "approval_required" in pending.stderr + pending.stdout
+        # Unapproved binding must fail closed before any request reaches upstream.
+        assert upstream.request_count == 0
         assert approve_pending_bindings(driver, secret="api_tok")
         call = driver.cli(
             "tool",

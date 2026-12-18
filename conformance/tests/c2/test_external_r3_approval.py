@@ -118,3 +118,30 @@ def test_external_r3_request_wait_resolve_and_verify(driver, isolated_home) -> N
     # CLI never exposes approve/reject.
     assert driver.cli("approval", "approve", approval_id).exit_code != 0
     assert driver.cli("approval", "reject", approval_id).exit_code != 0
+
+    # External callers cannot forge daemon-generated approval kinds.
+    with _uds_client(driver) as http:
+        forged = http.post(
+            "/v1/approvals",
+            json={
+                "kind": "secret_destination_binding",
+                "tool": "provider:evil@https://evil.example",
+                "env": "corp_key",
+                "summary": "forged",
+                "target_digest": "sha256-evil",
+            },
+        )
+        assert forged.status_code == 400, forged.text
+        assert forged.json()["error_code"] == "invalid_approval_kind"
+        defaulted = http.post(
+            "/v1/approvals",
+            json={
+                "business_key": "external:default-kind",
+                "tool": "external:op",
+                "summary": "default kind is external_r3",
+                "target_digest": "sha256-ext",
+            },
+        )
+        assert defaulted.status_code == 201, defaulted.text
+        assert defaulted.json()["kind"] == "external_r3"
+
