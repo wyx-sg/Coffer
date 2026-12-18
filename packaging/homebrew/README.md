@@ -12,9 +12,13 @@ scripts/render-homebrew-cask.sh \
 
 The Cask targets Apple Silicon (`depends_on arch: :arm64`) only. After the DMG is
 attached to the GitHub Release, publish the rendered Cask in the `wyx-sg/homebrew-tap`
-tap repository:
+tap repository (or let `.github/workflows/release.yml` run this with
+`HOMEBREW_TAP_TOKEN`):
 
 ```bash
+GH_TOKEN=<tap-token> scripts/publish-homebrew-cask.sh \
+  --version 1.0.0 --cask dist/Casks/coffer.rb --tap-repo wyx-sg/homebrew-tap
+
 brew audit --cask --strict coffer
 brew install --cask coffer
 ```

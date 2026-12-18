@@ -30,6 +30,8 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:-Developer ID Application: Coffer}"
   export APPLE_ID="${APPLE_ID:-dry-run@example.com}"
   export APPLE_APP_PASSWORD="${APPLE_APP_PASSWORD:-dry-run-password}"
+  export COFFER_UPDATER_PUBKEY="${COFFER_UPDATER_PUBKEY:-DRYRUN_UPDATER_PUBKEY}"
+  export TAURI_SIGNING_PRIVATE_KEY="${TAURI_SIGNING_PRIVATE_KEY:-DRYRUN_SIGNING_KEY}"
 fi
 if [[ -n "${APPLE_PROVISIONING_PROFILE:-}" && "$DRY_RUN" -eq 0 && ! -f "$APPLE_PROVISIONING_PROFILE" ]]; then
   echo "APPLE_PROVISIONING_PROFILE does not exist: $APPLE_PROVISIONING_PROFILE" >&2
@@ -48,11 +50,25 @@ if [[ -z "${NOTARYTOOL_KEYCHAIN_PROFILE:-}" ]] && [[ -z "${APPLE_ID:-}" || -z "$
   echo "notarization credentials required: set NOTARYTOOL_KEYCHAIN_PROFILE, or APPLE_ID + APPLE_APP_PASSWORD" >&2
   exit 2
 fi
+if [[ -z "${COFFER_UPDATER_PUBKEY:-}" ]]; then
+  echo "COFFER_UPDATER_PUBKEY is required (compile-time updater public key)" >&2
+  exit 2
+fi
+if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]] && [[ -z "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ]]; then
+  echo "TAURI_SIGNING_PRIVATE_KEY or TAURI_SIGNING_PRIVATE_KEY_PATH is required to sign updater archives" >&2
+  exit 2
+fi
 export COFFER_TEAM_ID="$APPLE_TEAM_ID"
+export COFFER_UPDATER_PUBKEY
 
 VERSION="$(awk '/^\[workspace.package\]/{f=1} f && /^version = / {gsub(/"/,"",$3); print $3; exit}' Cargo.toml)"
 if [[ -z "$VERSION" ]]; then
   echo "could not read workspace version from Cargo.toml" >&2
+  exit 1
+fi
+TAURI_VERSION="$(python3 -c 'import json; print(json.load(open("crates/coffer-desktop/src-tauri/tauri.conf.json"))["version"])')"
+if [[ "$VERSION" != "$TAURI_VERSION" ]]; then
+  echo "version mismatch: Cargo.toml=$VERSION tauri.conf.json=$TAURI_VERSION" >&2
   exit 1
 fi
 if [[ "$DRY_RUN" -eq 0 && "$(uname -m)" != "arm64" ]]; then
@@ -123,6 +139,24 @@ run codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
 notary_submit "$DMG"
 run xcrun stapler staple "$DMG"
 
+# Build the updater archive from the final stapled app, bind its signature to the
+# release version, and generate the Tauri latest.json manifest.
+UPDATE_ARCHIVE="$DIST/Coffer_${VERSION}_${TARGET}.app.tar.gz"
+UPDATE_SIG="$UPDATE_ARCHIVE.sig"
+run tar -czf "$UPDATE_ARCHIVE" -C "$(dirname "$APP")" "Coffer.app"
+run cargo tauri signer sign --app-version "$VERSION" "$UPDATE_ARCHIVE"
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  test -s "$UPDATE_SIG"
+fi
+UPDATER_URL="https://github.com/wyx-sg/Coffer/releases/download/v${VERSION}/$(basename "$UPDATE_ARCHIVE")"
+run python3 scripts/generate_latest_json.py \
+  --version "$VERSION" \
+  --signature-file "$UPDATE_SIG" \
+  --archive "$(basename "$UPDATE_ARCHIVE")" \
+  --url "$UPDATER_URL" \
+  --notes "Coffer ${VERSION}" \
+  --output "$DIST/latest.json"
+
 if [[ "$DRY_RUN" -eq 1 ]]; then
   scripts/verify-macos-release.sh --app "$APP" --dmg "$DMG" --team-id "$APPLE_TEAM_ID" --dry-run
   scripts/render-homebrew-cask.sh --version "$VERSION" --dmg "$DMG" --output "$DIST/Casks/coffer.rb" --dry-run
@@ -133,5 +167,5 @@ fi
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "dry-run complete: no build, signing, notarization, or files were produced"
 else
-  echo "release artifacts: $ZIP $DMG $DIST/Casks/coffer.rb"
+  echo "release artifacts: $ZIP $DMG $UPDATE_ARCHIVE $DIST/latest.json $DIST/Casks/coffer.rb"
 fi
