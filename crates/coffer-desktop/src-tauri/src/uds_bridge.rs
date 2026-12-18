@@ -27,6 +27,15 @@ pub fn valid_daemon_path(path: &str) -> bool {
         && !path.chars().any(char::is_control)
 }
 
+/// Sensitive routes the generic webview bridge must never proxy directly.
+#[must_use]
+pub fn sensitive_ui_path(path: &str) -> bool {
+    (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
+        || path == "/v1/secrets/key/export"
+        || path == "/v1/secrets/key/import"
+        || path == "/v1/secrets/resolve"
+}
+
 pub fn process_trace_id(fallback: u64) -> String {
     let raw = std::env::var("COFFER_TRACE_ID").ok();
     sanitize_trace_id(raw.as_deref(), fallback)
@@ -109,6 +118,9 @@ pub async fn daemon_request(
     if !allowed {
         return Err("unsupported method".to_owned());
     }
+    if sensitive_ui_path(&path) {
+        return Err("sensitive endpoint requires a dedicated Tauri command".to_owned());
+    }
     request(&method.to_ascii_uppercase(), &path, body, trace_id).await
 }
 
@@ -122,5 +134,15 @@ mod tests {
         assert!(!valid_daemon_path("https://evil.example/v1/status"));
         assert!(!valid_daemon_path("/v1/../secrets"));
         assert!(!valid_daemon_path("/v2/status"));
+    }
+
+    #[test]
+    fn blocks_sensitive_paths_from_generic_bridge() {
+        assert!(sensitive_ui_path("/v1/approvals/apr-1/resolve"));
+        assert!(sensitive_ui_path("/v1/secrets/key/export"));
+        assert!(sensitive_ui_path("/v1/secrets/key/import"));
+        assert!(sensitive_ui_path("/v1/secrets/resolve"));
+        assert!(!sensitive_ui_path("/v1/approvals"));
+        assert!(!sensitive_ui_path("/v1/status"));
     }
 }

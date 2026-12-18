@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::approvals::{
     ApprovalError, ApprovalService, NewApproval, PendingApprovalView, VerifyApprovalResponse,
+    now_unix,
 };
 use crate::{DaemonState, api_error};
 
@@ -204,6 +205,50 @@ pub async fn handle_resolve_approval(
     Path(id): Path<String>,
     Json(req): Json<ResolveApprovalRequest>,
 ) -> Response {
+    if req.approved {
+        let pending = match state.approvals.get(&id).await {
+            Ok(Some(row)) => row,
+            Ok(None) => {
+                return api_error(
+                    StatusCode::NOT_FOUND,
+                    "approval_not_found",
+                    format!("pending approval not found: {id}"),
+                    "Refresh pending approvals",
+                );
+            }
+            Err(err) => {
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "approvals_query_failed",
+                    err.to_string(),
+                    "Retry",
+                );
+            }
+        };
+        if pending.status != "pending" {
+            return api_error(
+                StatusCode::CONFLICT,
+                "approval_already_resolved",
+                format!("approval already resolved: {id}"),
+                "Query the approval status",
+            );
+        }
+        if now_unix() > pending.expires_at {
+            return api_error(
+                StatusCode::GONE,
+                "approval_expired",
+                format!("approval expired: {id}"),
+                "Submit a new approval request",
+            );
+        }
+        let reason = format!(
+            "Approve Coffer {}: {} ({}) — {}",
+            pending.kind, pending.tool, pending.env, pending.summary
+        );
+        if let Err(resp) = crate::presence::presence_gate(&reason).await {
+            return resp;
+        }
+    }
     let resolved_by = req.resolved_by.unwrap_or_else(|| "uds".to_owned());
     match state
         .approvals

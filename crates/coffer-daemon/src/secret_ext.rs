@@ -12,7 +12,6 @@ use coffer_domain::{
     preview_backup,
 };
 use coffer_infra::master_key::store_master_key;
-use coffer_infra::platform_security::{PresenceOutcome, evaluate_hardware_presence};
 use coffer_infra::sqlite::AuditRecord;
 use serde::{Deserialize, Serialize};
 
@@ -83,44 +82,6 @@ pub struct ImportResponse {
 pub struct KeyFingerprintResponse {
     pub fingerprint: String,
     pub security_tier: String,
-}
-
-fn presence_gate(reason: &str) -> Result<(), Response> {
-    #[cfg(not(debug_assertions))]
-    {
-        match evaluate_hardware_presence(reason) {
-            PresenceOutcome::Approved => Ok(()),
-            PresenceOutcome::Denied => Err(api_error(
-                StatusCode::FORBIDDEN,
-                "presence_denied",
-                "human presence verification was denied".to_owned(),
-                "Retry and complete Touch ID or system authentication",
-            )),
-            PresenceOutcome::Unavailable(message) => Err(api_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "presence_unavailable",
-                format!("human presence unavailable: {message}"),
-                "Run from a signed Coffer.app Aqua session or interactive tty",
-            )),
-        }
-    }
-    #[cfg(debug_assertions)]
-    {
-        if std::env::var("COFFER_REQUIRE_PRESENCE").ok().as_deref() == Some("1") {
-            match evaluate_hardware_presence(reason) {
-                PresenceOutcome::Approved => return Ok(()),
-                _ => {
-                    return Err(api_error(
-                        StatusCode::FORBIDDEN,
-                        "presence_denied",
-                        "human presence verification unavailable".to_owned(),
-                        "Complete Touch ID in Coffer.app",
-                    ));
-                }
-            }
-        }
-        Ok(())
-    }
 }
 
 pub async fn handle_resolve_secrets(
@@ -235,7 +196,7 @@ pub async fn handle_key_export(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<ExportRequest>,
 ) -> Response {
-    if let Err(resp) = presence_gate("Export encrypted master key backup") {
+    if let Err(resp) = crate::presence::presence_gate("Export encrypted master key backup").await {
         return resp;
     }
     let key = state.master_key_copy();
@@ -317,7 +278,7 @@ pub async fn handle_key_import(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<ImportRequest>,
 ) -> Response {
-    if let Err(resp) = presence_gate("Import encrypted master key backup") {
+    if let Err(resp) = crate::presence::presence_gate("Import encrypted master key backup").await {
         return resp;
     }
     let plaintext = match decrypt_backup(&req.backup, &req.passphrase) {

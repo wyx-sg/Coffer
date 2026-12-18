@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { api } from "../api";
+import { api, resolveApprovalWithPresence } from "../api";
 import type {
   PendingApproval,
   RemoteSessionItem,
@@ -39,12 +39,9 @@ export function MenuBarPopover({
   onToast: (msg: string, tone?: "ok" | "err") => void;
 }) {
   async function resolveApproval(id: string, approved: boolean) {
-    const res = await api(`/v1/approvals/${encodeURIComponent(id)}/resolve`, {
-      method: "POST",
-      body: JSON.stringify({ approved }),
-    });
+    const res = await resolveApprovalWithPresence(id, approved);
     if (res.ok) {
-      onToast(approved ? "Approved with Touch ID grant" : "Denied destructive call");
+      onToast(approved ? "Approved" : "Denied destructive call");
       await onRefresh();
     } else {
       onToast(res.error?.message ?? "Failed to resolve approval", "err");

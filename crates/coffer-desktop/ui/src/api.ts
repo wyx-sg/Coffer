@@ -33,6 +33,42 @@ export function newTraceId(): string {
     .join("");
 }
 
+export async function resolveApprovalWithPresence<T = { id: string; approved: boolean; status: string }>(
+  id: string,
+  approved: boolean,
+): Promise<ApiResult<T>> {
+  const invoke = tauriInvoke();
+  if (invoke) {
+    try {
+      const raw = (await invoke("resolve_approval_with_presence", {
+        id,
+        approved,
+      })) as { status?: number; body?: string } | undefined;
+      const status = raw?.status ?? 0;
+      const text = raw?.body ?? "";
+      const parsed = text ? JSON.parse(text) : undefined;
+      if (status < 200 || status >= 300) {
+        return { ok: false, status, error: parsed };
+      }
+      return { ok: true, status, data: parsed as T };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        error: {
+          error_code: "approval_resolve_failed",
+          message: err instanceof Error ? err.message : "Failed to resolve approval",
+          next_action: "Retry from the Coffer menu bar",
+        },
+      };
+    }
+  }
+  return api<T>(`/v1/approvals/${encodeURIComponent(id)}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ approved }),
+  });
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   const method = (init?.method ?? "GET").toUpperCase();
   const body = typeof init?.body === "string" ? init.body : undefined;
