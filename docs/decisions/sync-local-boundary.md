@@ -1,7 +1,7 @@
 # Sync Local-Only Boundaries and `backup/work.sql`
 
 - Date: 2026-12-18
-- Status: implemented (P0/P3 local-only path), knowledge remote split deferred to explicit user decision.
+- Status: implemented (P0/P3 local-only path); single Git repository per vault is the settled contract (`knowledge/` remote split is not planned).
 
 ## Decision
 
@@ -20,6 +20,6 @@
    everywhere needs a deletion-breaker review. `POST /v1/sync/excluded/allow-large` writes
    `allow_large` to `.coffer/sync.toml` and removes local-only excludes before a follow-up round.
 5. **No implicit remote or encryption boundary change.** The vault continues to sync as one Git
-   repository per `vault_id`. Splitting `knowledge/` onto a separate remote or an end-to-end encrypted
-   remote would change the sync contract and needs an explicit product/security decision; `local-only`
-   is the safe per-path escape hatch in the meantime.
+   repository per `vault_id`; splitting `knowledge/` onto a separate remote is not planned. An
+   end-to-end encrypted remote is also deferred/not planned for now; `local-only` remains the safe
+   per-path escape hatch.

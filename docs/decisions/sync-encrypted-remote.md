@@ -35,13 +35,12 @@
 - Acceptance gate: MVP sync conformance passes unchanged; a separate opt-in test covers
   setup with an encrypted helper and verifies the bare remote stores only ciphertext.
 
-### Phase 2 (per-area remotes, e.g. `knowledge/` isolation)
+### Phase 2 (per-area remotes, e.g. `knowledge/` isolation) — not planned
 
-- Split by store/area only if product/security explicitly asks for it: a second remote
-  for an area changes the single-`vault_id` merge/conflict/deletion-breaker contract and
-  needs its own history, machine descriptors and recovery flow.
-- Not implemented implicitly; `local-only` paths are the per-file alternative until a
-  decision is made.
+- Single Git repository per `vault_id` is the settled sync contract; splitting `knowledge/` or any
+  other area onto a separate remote is not planned.
+- Per-file `local-only` paths and `allow_large` excludes remain the escape hatch when content should
+  not leave a Mac.
 
 ## Non-Goals
 
