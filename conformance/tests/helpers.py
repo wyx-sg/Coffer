@@ -168,6 +168,55 @@ def approve_pending_bindings(
     return approved
 
 
+def complete_pairing_onboarding(first: Any, second: Any, bare: Path) -> None:
+    """Complete explicit SAS pairing for a freshly joined second Mac (v2 only)."""
+    if getattr(first, "name", None) != "v2":
+        return
+    requested = second.cli("sync", "pair", "--json")
+    assert requested.exit_code == 0, requested.stderr + requested.stdout
+    request_data = requested.json()
+    request_id = request_data["request_id"]
+    expected_code = request_data["codes"][0]["code"]
+
+    # Fetch-only: the request commit must not be merged or auto-trusted.
+    fetched = first.cli("sync", "now", "--json")
+    assert fetched.exit_code == 1, fetched.stderr + fetched.stdout
+    assert "unverified" in (fetched.stderr + fetched.stdout).lower()
+
+    listed = first.cli("sync", "pair", "--list", "--json")
+    assert listed.exit_code == 0, listed.stderr + listed.stdout
+    pending = listed.json()["requests"]
+    target = next(item for item in pending if item["request_id"] == request_id)
+    assert target["code"] == expected_code
+
+    approved = first.cli("sync", "approve", request_id, "--json")
+    assert approved.exit_code == 0, approved.stderr + approved.stdout
+    approved_data = approved.json()
+    assert approved_data["ok"] is True, approved_data
+    assert approved_data["code"] == expected_code
+    keyshare_path = str(approved_data["keyshare_path"])
+    assert keyshare_path.endswith(f"{request_id}.bin"), keyshare_path
+    tree = run_git(
+        ["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"],
+        cwd=bare.parent,
+    )
+    assert f".coffer/keyshares/{request_id}.bin" in tree
+    assert f".coffer/keyshares/{request_id}.request.json" not in tree
+
+    first_fp = first.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+    consumed = second.cli("sync", "now", "--json")
+    assert consumed.exit_code == 0, consumed.stderr + consumed.stdout
+    second_fp = second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+    assert second_fp == first_fp
+    status = second.cli("sync", "status", "--json").json()
+    assert status["key_state"] == "same"
+
+    res = first.cli("sync", "now", "--json")
+    assert res.exit_code == 0, res.stderr + res.stdout
+    res = second.cli("sync", "now", "--json")
+    assert res.exit_code == 0, res.stderr + res.stdout
+
+
 def run_git(args: list[str], cwd: Path, *, extra_env: dict[str, str] | None = None) -> str:
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),

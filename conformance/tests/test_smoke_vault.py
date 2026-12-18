@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from capabilities import requires
-from tests.helpers import run_git, seed_bare_remote
+from tests.helpers import complete_pairing_onboarding, run_git, seed_bare_remote
 
 
 @requires("core.status")
@@ -45,6 +45,7 @@ def test_vault_init_push_and_pull_via_bare_remote(
             joined = second.cli("sync", "join", str(bare), "--json")
             assert joined.exit_code == 0, joined.stderr
             assert (second.vault() / "notes" / "one.md").read_text() == "first note\n"
+            complete_pairing_onboarding(driver, second, bare)
             second_note = second.vault() / "notes" / "two.md"
             second_note.write_text("second note\n")
             pushed = second.cli("sync", "now", "--json")

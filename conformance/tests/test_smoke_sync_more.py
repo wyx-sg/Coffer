@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from capabilities import requires
-from tests.helpers import run_git
+from tests.helpers import complete_pairing_onboarding, run_git
 
 
 def _write(path: Path, text: str) -> None:
@@ -32,10 +32,7 @@ def _start_pair(driver, isolated_home: Path, home_factory, driver_factory, fake_
     second = second_cm.__enter__()
     joined = second.cli("sync", "join", str(bare), "--json")
     assert joined.exit_code == 0, joined.stderr
-    res = driver.cli("sync", "now", "--json")
-    assert res.exit_code == 0, res.stderr
-    res = second.cli("sync", "now", "--json")
-    assert res.exit_code == 0, res.stderr
+    complete_pairing_onboarding(driver, second, bare)
     return bare, second, second_cm
 
 
