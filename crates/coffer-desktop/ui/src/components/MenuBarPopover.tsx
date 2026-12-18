@@ -1,229 +1,252 @@
+import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowUpFromLine,
   Check,
   Copy,
   Fingerprint,
+  RefreshCw,
   ShieldCheck,
+  Terminal,
   X,
 } from "lucide-react";
 import { api, resolveApprovalWithPresence } from "../api";
-import type {
-  PendingApproval,
-  RemoteSessionItem,
-  StatusSnapshot,
-  ThemeMode,
-  UsageSummary,
-} from "../types";
+import { useToast } from "@/components/ui/toast";
+import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/AppUi";
 import { AgentBrandIcon, CofferEmblem } from "./BrandIcons";
-import { formatNumber } from "./UiPrimitives";
+import { copyText, formatNumber } from "@/lib/hooks";
+import type { PendingApproval, RemoteSessionItem, StatusSnapshot, UsageSummary } from "@/types";
+import { useResolvedTheme } from "@/theme";
 
-export function MenuBarPopover({
-  status,
-  usage,
+export function ApprovalInbox({
   approvals,
-  sessions,
-  theme,
-  onClose,
-  onRefresh,
-  onVaultPush,
-  onToast,
+  onResolved,
+  compact = false,
 }: {
-  status: StatusSnapshot | null;
-  usage: UsageSummary | null;
   approvals: PendingApproval[];
-  sessions: RemoteSessionItem[];
-  theme: ThemeMode;
-  onClose: () => void;
-  onRefresh: () => Promise<void>;
-  onVaultPush: () => Promise<void>;
-  onToast: (msg: string, tone?: "ok" | "err") => void;
+  onResolved: () => void;
+  compact?: boolean;
 }) {
-  async function resolveApproval(id: string, approved: boolean) {
-    const res = await resolveApprovalWithPresence(id, approved);
+  const { toast } = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function resolve(item: PendingApproval, approved: boolean) {
+    setBusy(item.id);
+    const res = await resolveApprovalWithPresence(item.id, approved);
+    setBusy(null);
     if (res.ok) {
-      onToast(approved ? "Approved" : "Denied destructive call");
-      await onRefresh();
+      toast.success(approved ? "Approved" : "Denied");
+      onResolved();
     } else {
-      onToast(res.error?.message ?? "Failed to resolve approval", "err");
+      toast.error(res.error?.message ?? "Failed to resolve approval", {
+        description: res.error?.next_action,
+      });
     }
   }
 
-  const totalTokens = (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
-  const cachePct = Math.min(100, Math.max(0, usage?.cache_hit_ratio_pct ?? 0));
-
+  if (approvals.length === 0) {
+    return (
+      <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-muted">
+        <ShieldCheck className="size-4 text-success" />
+        No pending approvals.
+      </div>
+    );
+  }
   return (
-    <div className="menubar-anchor" role="dialog" aria-label="Coffer Menu Bar">
-      {/* Header */}
-      <div className="card-row">
-        <div className="card-head" style={{ gap: 9 }}>
-          <CofferEmblem size={22} />
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", gap: 7 }}>
-              Coffer Control
-              <span
-                className={`status-dot ${status?.daemon_running ? "healthy" : "offline"}`}
-                title={status?.daemon_running ? "Daemon healthy" : "Daemon offline"}
-              />
-            </div>
-            <div className="card-sub mono" style={{ fontSize: 11 }}>
-              {status?.daemon_running ? `v${status.version} · Proxy :38471` : "Daemon offline"}
-            </div>
-          </div>
-        </div>
-        <button type="button" className="btn ghost icon-only" aria-label="Close menu bar" onClick={onClose}>
-          <X size={15} />
-        </button>
-      </div>
-
-      {/* Live Proxy Metrics */}
-      <div
-        style={{
-          padding: "10px 12px",
-          borderRadius: 12,
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          display: "flex",
-          flexDirection: "column",
-          gap: 7,
-        }}
-      >
-        <div className="card-row" style={{ fontSize: 12 }}>
-          <span style={{ color: "var(--text-muted)" }}>Today Proxy</span>
-          <span className="mono" style={{ fontWeight: 650 }}>
-            {formatNumber(totalTokens)} tok ·{" "}
-            <span style={{ color: "var(--emerald)" }}>{cachePct.toFixed(0)}% cache</span>
-          </span>
-        </div>
-        <div className="cache-bar-track">
-          <div className="cache-bar-fill" style={{ width: `${Math.max(cachePct, totalTokens > 0 ? 5 : 0)}%` }} />
-        </div>
-      </div>
-
-      {/* Touch ID Approval Inbox */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="card-row">
-          <span className="section-title" style={{ margin: 0 }}>
-            Approval Inbox ({approvals.length})
-          </span>
-          {approvals.length > 0 && <span className="badge amber">Touch ID Required</span>}
-        </div>
-
-        {approvals.length === 0 ? (
-          <div
-            style={{
-              padding: "12px",
-              borderRadius: 12,
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border)",
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              color: "var(--text-muted)",
-              fontSize: 12.5,
-            }}
-          >
-            <ShieldCheck size={16} style={{ color: "var(--emerald)" }} />
-            No pending destructive approvals.
-          </div>
-        ) : (
-          approvals.map((item) => (
-            <div key={item.id} className="approval-card">
-              <div style={{ display: "flex", gap: 11, alignItems: "flex-start", minWidth: 0 }}>
-                <div className="touchid-ring" aria-hidden="true">
-                  <Fingerprint size={18} />
-                </div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span className="mono" style={{ fontWeight: 700, fontSize: 12.5 }}>
-                      {item.tool}
-                    </span>
-                    <span className="badge amber">{item.env.toUpperCase()}</span>
-                  </div>
-                  <div
-                    className="mono wrap-anywhere"
-                    style={{
-                      fontSize: 11.5,
-                      color: "var(--text-secondary)",
-                      marginTop: 4,
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {item.summary}
-                  </div>
-                  <div className="mono wrap-anywhere" style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 4 }}>
-                    sha256: {item.target_digest.slice(0, 16)}…
-                  </div>
-                </div>
+    <div className="flex flex-col gap-2">
+      {approvals.slice(0, compact ? 3 : 6).map((item) => (
+        <div
+          key={item.id}
+          className="rounded-xl border border-border bg-surface-raised p-3 shadow-lifted"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
+              <Fingerprint className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mono-wrap text-xs font-bold text-text">{item.tool}</span>
+                {item.env ? <StatusPill tone="pending" label={item.env.toUpperCase()} /> : null}
               </div>
-              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  className="btn danger sm"
-                  onClick={() => resolveApproval(item.id, false)}
-                >
-                  Deny
-                </button>
-                <button
-                  type="button"
-                  className="btn primary sm"
-                  onClick={() => resolveApproval(item.id, true)}
-                >
-                  <Check size={13} /> Approve (Touch ID)
-                </button>
+              <div className="mono-wrap mt-1 text-xs leading-[1.45] text-text-muted">
+                {item.summary}
+              </div>
+              <div className="mono-wrap mt-1 text-2xs text-text-subtle">
+                {item.kind} · {item.target_digest.slice(0, 16)}…
               </div>
             </div>
-          ))
-        )}
-      </div>
-
-      {/* Recent Remote Sessions */}
-      {sessions.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span className="section-title" style={{ margin: 0 }}>
-            Recent Sessions
-          </span>
-          {sessions.slice(0, 3).map((s) => (
-            <div
-              key={s.id}
-              className="card-row"
-              style={{
-                padding: "8px 10px",
-                borderRadius: 10,
-                background: "var(--bg-surface)",
-                border: "1px solid var(--border)",
-              }}
+          </div>
+          <div className="mt-2.5 flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy === item.id}
+              onClick={() => void resolve(item, false)}
             >
-              <div className="card-head" style={{ gap: 8 }}>
-                <AgentBrandIcon agentId={s.agent} theme={theme} size={16} />
-                <span style={{ fontSize: 12.5, fontWeight: 500 }} className="wrap-anywhere">
-                  {s.title || s.native_session_id}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => {
-                  const cmd = `coffer resume ${s.id}`;
-                  navigator.clipboard?.writeText(cmd).catch(() => {});
-                  onToast(`Copied: ${cmd}`);
-                }}
-              >
-                <Copy size={12} />
-              </button>
-            </div>
-          ))}
+              Deny
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy === item.id}
+              onClick={() => void resolve(item, true)}
+            >
+              <Check /> Approve
+            </Button>
+          </div>
         </div>
-      )}
-
-      {/* Footer Actions */}
-      <div className="card-row" style={{ paddingTop: 6, borderTop: "1px solid var(--border)" }}>
-        <span className="card-sub mono" style={{ fontSize: 11 }}>
-          {status?.secret_count ?? 0} encrypted secrets
-        </span>
-        <button type="button" className="btn sm" onClick={onVaultPush}>
-          <ArrowUpFromLine size={12} /> Vault Push
-        </button>
-      </div>
+      ))}
     </div>
   );
 }
+
+export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
+  const { toast } = useToast();
+  const resolvedTheme = useResolvedTheme();
+  const [status, setStatus] = useState<StatusSnapshot | null>(null);
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [sessions, setSessions] = useState<RemoteSessionItem[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const [s, u, a, sess] = await Promise.all([
+      api<StatusSnapshot>("/v1/status"),
+      api<UsageSummary>("/v1/usage?window=today"),
+      api<{ pending: PendingApproval[] }>("/v1/approvals"),
+      api<{ sessions: RemoteSessionItem[] }>("/v1/sessions?limit=3"),
+    ]);
+    if (s.ok && s.data) setStatus(s.data);
+    if (u.ok && u.data) setUsage(u.data);
+    if (a.ok && a.data) setApprovals(a.data.pending ?? []);
+    if (sess.ok && sess.data) setSessions((sess.data.sessions ?? []).slice(0, 3));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), 6000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  const totalTokens = (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0) + (usage?.cache_read_tokens ?? 0);
+  const cachePct = Math.min(100, Math.max(0, usage?.cache_hit_ratio_pct ?? 0));
+
+  async function resume(session: RemoteSessionItem) {
+    const cmd =
+      session.agent === "claude"
+        ? `claude --resume ${session.native_session_id}`
+        : session.agent === "codex"
+          ? `codex resume ${session.native_session_id}`
+          : `gemini --resume ${session.native_session_id}`;
+    const ok = await copyText(`cd ${session.cwd} && ${cmd}`);
+    toast.success(ok ? "Resume command copied" : "Copy failed");
+  }
+
+  return (
+    <div
+      className="flex h-full w-full flex-col gap-3 overflow-y-auto bg-surface/95 p-3 text-text"
+      role="dialog"
+      aria-label="Coffer Menu Bar"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <CofferEmblem size={22} />
+          <div>
+            <div className="flex items-center gap-1.5 text-sm font-bold">
+              Coffer Control
+              <span
+                className={`size-2 rounded-full ${status?.daemon_running ? "bg-success" : "bg-danger"}`}
+                title={status?.daemon_running ? "Daemon healthy" : "Daemon offline"}
+              />
+            </div>
+            <div className="font-mono text-2xs text-text-subtle">
+              {status?.daemon_running ? `v${status.version} · ${status.proxy?.bound_addr ?? "proxy"}` : "Daemon offline"}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button size="icon-sm" variant="ghost" aria-label="Refresh" onClick={() => void refresh()}>
+            <RefreshCw className={busy ? "animate-spin" : ""} />
+          </Button>
+          {onClose ? (
+            <Button size="icon-sm" variant="ghost" aria-label="Close menu bar" onClick={onClose}>
+              <X />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-surface-raised p-3">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-text-muted">Today Proxy</span>
+          <span className="font-mono font-label">
+            {formatNumber(totalTokens)} tok ·{" "}
+            <span className="text-success">{cachePct.toFixed(0)}% cache</span>
+          </span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-sunken">
+          <div
+            className="h-full rounded-full bg-accent transition-all"
+            style={{ width: `${Math.max(cachePct, totalTokens > 0 ? 5 : 0)}%` }}
+          />
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+            Approval Inbox ({approvals.length})
+          </span>
+          {approvals.length > 0 ? <StatusPill tone="pending" label="Touch ID required" /> : null}
+        </div>
+        <ApprovalInbox approvals={approvals} onResolved={() => void refresh()} compact />
+      </div>
+
+      {sessions.length > 0 ? (
+        <div>
+          <div className="mb-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+            Recent conversations
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {sessions.map((session) => (
+              <div
+                key={session.id}
+                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-2.5 py-2"
+              >
+                <AgentBrandIcon agentId={session.agent} theme={resolvedTheme} size={16} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-medium">{session.title || session.native_session_id}</div>
+                  <div className="truncate text-2xs text-text-subtle">
+                    {session.place?.channel_name ?? session.source}
+                  </div>
+                </div>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title="Copy resume command"
+                  aria-label="Copy resume command"
+                  onClick={() => void resume(session)}
+                >
+                  <Terminal />
+                </Button>
+              </div>
+            ))}
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-2 w-full justify-center text-text-muted"
+            onClick={() => {
+              const text = sessions
+                .map((s) => `${s.id}  ${s.title}  (${s.cwd})`)
+                .join("\n");
+              void copyText(text).then((ok) => toast.success(ok ? "Sessions copied" : "Copy failed"));
+            }}
+          >
+            <Copy /> Copy recent sessions
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export const MenuBarPopover = MenuBarPanel;

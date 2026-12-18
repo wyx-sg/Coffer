@@ -1,0 +1,353 @@
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import {
+  BookOpen,
+  Bot,
+  ChevronRight,
+  Command,
+  KeyRound,
+  LayoutGrid,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+  Wrench,
+} from "lucide-react";
+import { api } from "@/api";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ApprovalInbox } from "@/components/MenuBarPopover";
+import { CofferEmblem } from "@/components/BrandIcons";
+import { StatusPill, toneForStatus } from "@/components/AppUi";
+import { copyText, navigate, useHashLocation } from "@/lib/hooks";
+import { AgentBrandIcon } from "@/components/BrandIcons";
+import { useResolvedTheme, useSetThemePreference } from "@/theme";
+import { AgentsPage } from "@/pages/AgentsPage";
+import { ToolsPage } from "@/pages/ToolsPage";
+import { SkillsPage } from "@/pages/SkillsPage";
+import { KnowledgePage } from "@/pages/KnowledgePage";
+import { SecretsPage } from "@/pages/SecretsPage";
+import { ProvidersPage } from "@/pages/ProvidersPage";
+import { ChannelsPage } from "@/pages/ChannelsPage";
+import { SyncPage } from "@/pages/SyncPage";
+import { SettingsPage } from "@/pages/SettingsPage";
+import type { PendingApproval, RemoteSessionItem, StatusSnapshot } from "@/types";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: import("lucide-react").LucideIcon;
+  key: string;
+}
+
+const NAV: NavItem[] = [
+  { to: "/agents", label: "Agents", icon: Bot, key: "agents" },
+  { to: "/tools", label: "Tools", icon: Wrench, key: "tools" },
+  { to: "/skills", label: "Skills", icon: Sparkles, key: "skills" },
+  { to: "/knowledge", label: "Knowledge", icon: BookOpen, key: "knowledge" },
+  { to: "/secrets", label: "Secrets", icon: KeyRound, key: "secrets" },
+  { to: "/providers", label: "Providers", icon: LayoutGrid, key: "providers" },
+  { to: "/channels", label: "Channels", icon: MessageSquare, key: "channels" },
+];
+
+function decodePart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+function renderRoute(pathname: string): ReactNode {
+  const parts = pathname.split("/").filter(Boolean).map(decodePart);
+  const [root, a, b] = parts;
+  if (!root || root === "agents") return <AgentsPage agentId={a} />;
+  if (root === "tools") {
+    if (a === "mcp" && b) return <ToolsPage mcpName={b} />;
+    if (a === "http" && b) return <ToolsPage httpGroup={b} />;
+    return <ToolsPage />;
+  }
+  if (root === "skills") return <SkillsPage skillName={a} />;
+  if (root === "knowledge") return <KnowledgePage collection={a === "c" ? b : undefined} />;
+  if (root === "secrets") return <SecretsPage secretName={a} />;
+  if (root === "providers") return <ProvidersPage providerName={a} />;
+  if (root === "channels") return <ChannelsPage channelUid={a} />;
+  if (root === "sync") return <SyncPage />;
+  if (root === "settings") return <SettingsPage section={a} />;
+  return (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+      <div className="text-sm font-label">Page not found</div>
+      <Button size="sm" onClick={() => navigate("/agents")}>Go to Agents</Button>
+    </div>
+  );
+}
+
+export function AppShell() {
+  const { pathname } = useHashLocation();
+  const theme = useResolvedTheme();
+  const setTheme = useSetThemePreference();
+  const [status, setStatus] = useState<StatusSnapshot | null>(null);
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState("");
+  const [paletteObjects, setPaletteObjects] = useState<{ label: string; sub: string; to: string }[]>([]);
+  const [sessions, setSessions] = useState<RemoteSessionItem[]>([]);
+
+  const refreshHeader = useCallback(async () => {
+    const [s, a] = await Promise.all([
+      api<StatusSnapshot>("/v1/status"),
+      api<{ pending: PendingApproval[] }>("/v1/approvals"),
+    ]);
+    if (s.ok && s.data) setStatus(s.data);
+    if (a.ok && a.data) setApprovals(a.data.pending ?? []);
+  }, []);
+
+  useEffect(() => {
+    void refreshHeader();
+    const timer = setInterval(() => void refreshHeader(), 6000);
+    return () => clearInterval(timer);
+  }, [refreshHeader]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!paletteOpen) return;
+    void (async () => {
+      const [tools, secrets, skills, providers, channels] = await Promise.all([
+        api<{ tools: { name: string; description: string; group: string }[] }>("/v1/tools"),
+        api<{ items: { name: string }[] }>("/v1/secrets/details"),
+        api<{ skills: { name: string; description: string }[] }>("/v1/skills"),
+        api<{ providers: { name: string; kind: string }[] }>("/v1/providers"),
+        api<{ channels: { uid: string; name: string }[] }>("/v1/channels"),
+      ]);
+      const objects: { label: string; sub: string; to: string }[] = [];
+      for (const tool of tools.data?.tools ?? []) objects.push({ label: tool.name, sub: `Tool · ${tool.group}`, to: `/tools/http/${encodeURIComponent(tool.group)}` });
+      for (const secret of secrets.data?.items ?? []) objects.push({ label: secret.name, sub: "Secret", to: `/secrets/${encodeURIComponent(secret.name)}` });
+      for (const skill of skills.data?.skills ?? []) objects.push({ label: skill.name, sub: "Skill", to: `/skills/${encodeURIComponent(skill.name)}` });
+      for (const provider of providers.data?.providers ?? []) objects.push({ label: provider.name, sub: `Provider · ${provider.kind}`, to: `/providers/${encodeURIComponent(provider.name)}` });
+      for (const channel of channels.data?.channels ?? []) objects.push({ label: channel.name, sub: "Channel", to: `/channels/${encodeURIComponent(channel.uid)}` });
+      setPaletteObjects(objects);
+    })();
+  }, [paletteOpen]);
+
+  if (pathname === "/menubar") {
+    return <MenuBarWindow />;
+  }
+
+  const activeKey = pathname.split("/").filter(Boolean)[0] ?? "agents";
+  const channelAttention = status?.channel_attention?.length ?? 0;
+  const dotFor = (key: string) => {
+    if (key === "channels" && channelAttention > 0) return true;
+    if (key === "providers" && status?.proxy?.status === "degraded") return true;
+    return false;
+  };
+
+  const paletteActions = [
+    { label: "Sync all agents", sub: "Action", run: async () => { await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) }); navigate("/agents"); } },
+    { label: "Vault: Push now", sub: "Action", run: async () => { await api("/v1/vault/push", { method: "POST", body: "{}" }); } },
+    { label: "Copy proxy URL", sub: "Action", run: async () => { await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`); } },
+    { label: "Copy diagnostics", sub: "Action", run: async () => { await copyText(JSON.stringify(status ?? {}, null, 2)); } },
+    { label: "Toggle theme", sub: "Action", run: async () => { setTheme(theme === "dark" ? "light" : "dark"); } },
+    ...NAV.map((item) => ({ label: item.label, sub: "Page", run: async () => navigate(item.to) })),
+    { label: "Sync", sub: "Page", run: async () => navigate("/sync") },
+    { label: "Settings", sub: "Page", run: async () => navigate("/settings/general") },
+  ];
+  const q = paletteQuery.trim().toLowerCase();
+  const filteredActions = paletteActions.filter((action) => !q || `${action.label} ${action.sub}`.toLowerCase().includes(q)).slice(0, 8);
+  const filteredObjects = paletteObjects.filter((object) => !q || `${object.label} ${object.sub}`.toLowerCase().includes(q)).slice(0, 10);
+
+  return (
+    <TooltipProvider>
+      <div className="flex h-[100vh] overflow-hidden bg-surface text-text">
+        <aside className="app-sidebar flex w-[200px] shrink-0 flex-col">
+          <div className="titlebar-drag h-[38px] shrink-0" />
+          <div className="flex items-center gap-2 px-4 pb-3 pt-1">
+            <CofferEmblem size={22} />
+            <span className="text-md font-bold tracking-[-0.01em]">Coffer</span>
+          </div>
+          <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5" aria-label="Primary">
+            {NAV.map((item) => {
+              const active = activeKey === item.key;
+              return (
+                <button
+                  key={item.to}
+                  type="button"
+                  onClick={() => navigate(item.to)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors duration-fast ${
+                    active
+                      ? "bg-surface-selected font-label text-text"
+                      : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
+                  }`}
+                >
+                  <item.icon className={`size-[15px] shrink-0 ${active ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {dotFor(item.key) ? <span className="size-1.5 rounded-full bg-warning" aria-label="Needs attention" /> : null}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="border-t border-border px-2.5 py-2">
+            <button
+              type="button"
+              onClick={() => navigate("/settings/service")}
+              className="mb-1 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-2xs text-text-muted hover:bg-surface-hover"
+            >
+              <span className={`size-1.5 rounded-full ${status?.daemon_running ? "bg-success" : "bg-danger"}`} />
+              {status?.daemon_running ? "Daemon running" : "Daemon offline"}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/sync")}
+              className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors ${
+                activeKey === "sync" ? "bg-surface-selected font-label text-text" : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
+              }`}
+            >
+              <RefreshCw className={`size-[15px] ${activeKey === "sync" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+              <span className="flex-1 truncate">Sync</span>
+              <span className="text-2xs text-text-subtle">Git</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/settings/general")}
+              className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors ${
+                activeKey === "settings" ? "bg-surface-selected font-label text-text" : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
+              }`}
+            >
+              <Settings className={`size-[15px] ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+              Settings
+            </button>
+          </div>
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="titlebar-drag flex h-[38px] shrink-0 items-center justify-end gap-2 border-b border-border-subtle bg-surface/80 px-4 backdrop-blur">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="titlebar-no-drag flex h-7 w-[200px] items-center gap-2 rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text-subtle hover:bg-surface-hover"
+            >
+              <Search className="size-3.5" />
+              <span className="flex-1 text-left">Search…</span>
+              <Command className="size-3" /> K
+            </button>
+            {approvals.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setApprovalsOpen(true)}
+                className="titlebar-no-drag flex h-7 items-center gap-1.5 rounded-md bg-warning-soft px-2.5 text-xs font-label text-warning hover:brightness-[0.98]"
+              >
+                {approvals.length} Approval{approvals.length === 1 ? "" : "s"}
+                <ChevronRight className="size-3" />
+              </button>
+            ) : null}
+          </header>
+          <main className="min-h-0 flex-1 overflow-y-auto px-7 py-5">
+            <div className="mx-auto max-w-[1120px]">
+              {status && !status.daemon_running ? (
+                <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+                  <div className="text-lg font-bold">Coffer daemon isn't running</div>
+                  <div className="max-w-[420px] text-xs text-text-muted">Start Coffer.app or run `coffer daemon` in a terminal, then retry.</div>
+                  <Button size="sm" onClick={() => void refreshHeader()}>Retry</Button>
+                </div>
+              ) : (
+                renderRoute(pathname)
+              )}
+            </div>
+          </main>
+        </div>
+
+        <Dialog open={approvalsOpen} onOpenChange={setApprovalsOpen}>
+          <DialogContent className="max-w-[520px] max-h-[82vh] overflow-y-auto">
+            <DialogHeader><DialogTitle>Approval inbox</DialogTitle></DialogHeader>
+            <ApprovalInbox approvals={approvals} onResolved={() => void refreshHeader()} />
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
+          <DialogContent className="max-w-[560px] p-0">
+            <DialogHeader className="sr-only"><DialogTitle>Command palette</DialogTitle></DialogHeader>
+            <div className="p-3">
+              <Input
+                autoFocus
+                value={paletteQuery}
+                onChange={(e) => setPaletteQuery(e.target.value)}
+                placeholder="Search pages, objects and actions…"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && filteredActions[0] && filteredObjects.length === 0) {
+                    void filteredActions[0].run();
+                    setPaletteOpen(false);
+                  }
+                  if (event.key === "Enter" && filteredObjects[0] && filteredActions.length === 0) {
+                    navigate(filteredObjects[0].to);
+                    setPaletteOpen(false);
+                  }
+                }}
+              />
+              <div className="mt-2 max-h-[420px] overflow-y-auto">
+                {filteredObjects.length > 0 ? (
+                  <div className="mb-2">
+                    <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Objects</div>
+                    {filteredObjects.map((object) => (
+                      <button
+                        key={`${object.to}:${object.label}`}
+                        type="button"
+                        onClick={() => { navigate(object.to); setPaletteOpen(false); }}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-hover"
+                      >
+                        <span className="truncate font-label">{object.label}</span>
+                        <span className="ml-auto text-2xs text-text-muted">{object.sub}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div>
+                  <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Actions & pages</div>
+                  {filteredActions.map((action) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      onClick={() => { void action.run().finally(() => setPaletteOpen(false)); }}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-hover"
+                    >
+                      <span className="font-label">{action.label}</span>
+                      <span className="ml-auto text-2xs text-text-muted">{action.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function MenuBarWindow() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  if (!ready) return null;
+  return (
+    <div className="h-[100vh] w-[100vw] overflow-hidden bg-surface text-text">
+      <MenuBarWrapper />
+    </div>
+  );
+}
+
+import { MenuBarPanel } from "@/components/MenuBarPopover";
+function MenuBarWrapper() {
+  return <MenuBarPanel />;
+}

@@ -187,3 +187,62 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
     };
   }
 }
+
+
+export async function revealSecretWithPresence<T = { name: string; value: string; expires_in_seconds: number }>(
+  name: string,
+): Promise<ApiResult<T>> {
+  const invoke = tauriInvoke();
+  if (!invoke) {
+    return {
+      ok: false,
+      status: 0,
+      error: {
+        error_code: "presence_unavailable",
+        message: "Reveal requires the signed Coffer.app with Touch ID",
+        next_action: "Open Coffer.app and retry",
+      },
+    };
+  }
+  try {
+    const raw = (await invoke("reveal_secret_with_presence", { name })) as
+      | { status?: number; body?: string }
+      | undefined;
+    const status = raw?.status ?? 0;
+    const text = raw?.body ?? "";
+    const parsed = parseJsonBody(text);
+    if (!parsed.ok) {
+      return { ok: false, status, error: nonJsonError(status, parsed.raw) };
+    }
+    if (status < 200 || status >= 300) {
+      return {
+        ok: false,
+        status,
+        error:
+          parsed.value && typeof parsed.value === "object"
+            ? (parsed.value as { error_code: string; message: string; next_action?: string })
+            : nonJsonError(status, text),
+      };
+    }
+    return { ok: true, status, data: parsed.value as T };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error: {
+        error_code: "reveal_failed",
+        message: err instanceof Error ? err.message : "Failed to reveal secret",
+        next_action: "Retry from Coffer.app",
+      },
+    };
+  }
+}
+
+
+export async function invokeTauri<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const invoke = tauriInvoke();
+  if (!invoke) {
+    throw new Error("Tauri IPC bridge is not available in this build");
+  }
+  return (await invoke(cmd, args)) as T;
+}

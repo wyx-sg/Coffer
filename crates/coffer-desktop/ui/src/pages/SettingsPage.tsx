@@ -1,389 +1,509 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  GitBranch,
-  Moon,
+  Copy,
+  Database,
+  Download,
+  ExternalLink,
+  FileText,
+  Info,
+  KeyRound,
+  Lock,
+  Monitor,
   RefreshCw,
-  Rocket,
+  Server,
   ShieldCheck,
-  SlidersHorizontal,
-  Sun,
   Trash2,
+  Upload,
 } from "lucide-react";
-import { api } from "../api";
-import type {
-  AgentStatusItem,
-  ExperimentItem,
-  ServiceStatus,
-  StatusSnapshot,
-  ThemeMode,
-  UpdateCheckResult,
-  VaultGitStatus,
-} from "../types";
-import { AgentBrandIcon } from "../components/BrandIcons";
+import { api, invokeTauri } from "@/api";
+import { useToast } from "@/components/ui/toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Segmented } from "@/components/ui/segmented";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import {
+  ConfirmDialog,
+  DetailSection,
+  ErrorCallout,
+  FormRow,
+  PageHeader,
+  PathLine,
+  StatusPill,
+} from "@/components/AppUi";
+import { copyText, formatBytes, formatEpoch, navigate, useApi } from "@/lib/hooks";
+import { getLanguage, setLanguage, useTranslation, type Language } from "@/i18n";
+import { useSetThemePreference, useThemePreference, type ThemePreference } from "@/theme";
+import type { DbStatus, ProviderEntry, SecretSummaryItem, ServiceStatus, StatusSnapshot, UsageSummary, VaultGitStatus } from "@/types";
 
-export function SettingsPage({
-  status,
-  agents,
-  vaultGit,
-  theme,
-  onSetTheme,
-  onSyncAgents,
-  onVaultPush,
-  onVaultPull,
-  onRefresh,
-  onToast,
-}: {
-  status: StatusSnapshot | null;
-  agents: AgentStatusItem[];
-  vaultGit: VaultGitStatus;
-  theme: ThemeMode;
-  onSetTheme: (mode: ThemeMode) => void;
-  onSyncAgents: () => Promise<void>;
-  onVaultPush: () => Promise<void>;
-  onVaultPull: () => Promise<void>;
-  onRefresh: () => Promise<void>;
-  onToast: (msg: string, tone?: "ok" | "err") => void;
-}) {
-  const [remoteUrl, setRemoteUrl] = useState(vaultGit.remote_url);
+const SECTIONS = [
+  { id: "general", label: "General", icon: Monitor },
+  { id: "security", label: "Security", icon: ShieldCheck },
+  { id: "backup", label: "Backup & data", icon: Database },
+  { id: "service", label: "Service", icon: Server },
+  { id: "about", label: "About", icon: Info },
+] as const;
+
+export function SettingsPage({ section }: { section?: string }) {
+  const active = SECTIONS.find((item) => item.id === section)?.id ?? "general";
+  return (
+    <div>
+      <PageHeader title="Settings" subtitle="Appearance, security, backup, local service and about Coffer." />
+      <div className="flex gap-6">
+        <nav className="w-[150px] shrink-0" aria-label="Settings sections">
+          <div className="flex flex-col gap-0.5">
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(`/settings/${item.id}`)}
+                className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors ${
+                  active === item.id
+                    ? "bg-surface-selected font-label text-text"
+                    : "font-book text-text-muted hover:bg-surface-hover hover:text-text"
+                }`}
+              >
+                <item.icon className="size-3.5" />
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+        <div className="min-w-0 flex-1">
+          {active === "general" ? <GeneralSettings /> : null}
+          {active === "security" ? <SecuritySettings /> : null}
+          {active === "backup" ? <BackupSettings /> : null}
+          {active === "service" ? <ServiceSettings /> : null}
+          {active === "about" ? <AboutSettings /> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-4 rounded-xl border border-border bg-surface-raised p-4">
+      <div className="mb-3 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{title}</div>
+      <div className="grid gap-3">{children}</div>
+    </section>
+  );
+}
+
+function GeneralSettings() {
+  const { language, t } = useTranslation();
+  const theme = useThemePreference();
+  const setTheme = useSetThemePreference();
+  const [editor, setEditor] = useState(() => localStorage.getItem("coffer.editor") ?? "system");
+  const [terminal, setTerminal] = useState(() => localStorage.getItem("coffer.terminal") ?? "Terminal");
+  const [notifyChannels, setNotifyChannels] = useState(() => localStorage.getItem("coffer.notify.channels") !== "0");
+  const [notifyDaemon, setNotifyDaemon] = useState(() => localStorage.getItem("coffer.notify.daemon") !== "0");
+  const [notifyExternal, setNotifyExternal] = useState(() => localStorage.getItem("coffer.notify.external") !== "0");
+  const persist = (key: string, value: string) => {
+    try { localStorage.setItem(key, value); } catch { /* ignore */ }
+  };
+  return (
+    <div>
+      <Card title="Appearance">
+        <div className="flex items-center justify-between gap-4">
+          <div><div className="text-xs font-label">Theme</div><div className="text-2xs text-text-muted">System follows macOS appearance.</div></div>
+          <Segmented
+            label="Theme"
+            value={theme}
+            options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]}
+            onChange={(value) => setTheme(value as ThemePreference)}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div><div className="text-xs font-label">Language</div><div className="text-2xs text-text-muted">English and 简体中文.</div></div>
+          <Segmented
+            label="Language"
+            value={language}
+            options={[{ value: "en", label: "English" }, { value: "zh", label: "简体中文" }]}
+            onChange={(value) => setLanguage(value as Language)}
+          />
+        </div>
+      </Card>
+      <Card title="Open with">
+        <FormRow label="Editor">
+          <Select value={editor} onValueChange={(value) => { setEditor(value); persist("coffer.editor", value); }}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {["system", "VS Code", "Cursor", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? "System default" : item}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </FormRow>
+        <FormRow label="Terminal" hint="Used by Resume in terminal.">
+          <Select value={terminal} onValueChange={(value) => { setTerminal(value); persist("coffer.terminal", value); }}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {["Terminal", "iTerm2", "Ghostty", "Warp", "WezTerm", "kitty"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </FormRow>
+      </Card>
+      <Card title="Notifications">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div><div className="font-label">Approvals</div><div className="text-2xs text-text-muted">Always on — required for Touch ID approval prompts.</div></div>
+          <StatusPill tone="pending" label="Always on" />
+        </div>
+        {[
+          { label: "Channel disconnects", value: notifyChannels, set: setNotifyChannels, key: "coffer.notify.channels" },
+          { label: "Daemon stopped", value: notifyDaemon, set: setNotifyDaemon, key: "coffer.notify.daemon" },
+          { label: "External alerts", value: notifyExternal, set: setNotifyExternal, key: "coffer.notify.external" },
+        ].map((item) => (
+          <div key={item.key} className="flex items-center justify-between gap-3 text-xs">
+            <span>{item.label}</span>
+            <Switch checked={item.value} onCheckedChange={(checked) => { item.set(checked); persist(item.key, checked ? "1" : "0"); }} />
+          </div>
+        ))}
+        <div className="text-2xs text-text-muted">{t("nav.settings")} · macOS notification permissions are managed by the system.</div>
+      </Card>
+    </div>
+  );
+}
+
+function SecuritySettings() {
+  const { toast } = useToast();
+  const status = useApi<StatusSnapshot>("/v1/status");
+  const fingerprint = useApi<{ fingerprint: string; security_tier: string }>("/v1/secrets/key/fingerprint");
+  const details = useApi<{ items: SecretSummaryItem[] }>("/v1/secrets/details");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [passphrase, setPassphrase] = useState("");
+  const [passphrase2, setPassphrase2] = useState("");
+  const [outPath, setOutPath] = useState("");
+  const [backupText, setBackupText] = useState("");
+  const [importPass, setImportPass] = useState("");
   const [busy, setBusy] = useState(false);
-  const [serviceStatus, setServiceStatus] = useState<ServiceStatus | null>(null);
-  const [experiments, setExperiments] = useState<ExperimentItem[]>([]);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const localProcess = (details.data?.items ?? []).filter((item) => item.bound_targets.includes("local_process"));
 
-  useEffect(() => {
-    setRemoteUrl(vaultGit.remote_url);
-  }, [vaultGit.remote_url]);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const [serviceRes, expRes] = await Promise.all([
-        api<ServiceStatus>("/v1/service/login"),
-        api<{ experiments: ExperimentItem[] }>("/v1/config/experiments"),
-      ]);
-      if (!active) return;
-      if (serviceRes.ok && serviceRes.data) setServiceStatus(serviceRes.data);
-      if (expRes.ok && expRes.data) setExperiments(expRes.data.experiments);
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  async function saveRemote(e: React.FormEvent) {
-    e.preventDefault();
+  async function exportBackup() {
+    if (passphrase.length < 8 || passphrase !== passphrase2) {
+      toast.error("Passphrase must be at least 8 characters and match");
+      return;
+    }
     setBusy(true);
-    const res = await api<VaultGitStatus>("/v1/vault/git/remote", {
-      method: "POST",
-      body: JSON.stringify({ remote_url: remoteUrl.trim() }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      onToast(res.error?.message ?? "Failed to update Git remote", "err");
-      return;
+    try {
+      const res = await invokeTauri<{ ok?: boolean; backup?: string; fingerprint?: string; written_path?: string }>("export_key_with_presence", {
+        passphrase,
+        out: outPath.trim() || null,
+        force: false,
+      });
+      if (res?.written_path) toast.success(`Backup written to ${res.written_path}`);
+      else if (res?.backup) {
+        await copyText(res.backup);
+        toast.success("Encrypted backup copied to clipboard — store it safely");
+      } else toast.success("Backup exported");
+      setExportOpen(false);
+      setPassphrase("");
+      setPassphrase2("");
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setBusy(false);
     }
-    onToast(remoteUrl.trim() ? "Configured vault origin remote" : "Cleared vault origin remote");
-    await onRefresh();
   }
 
-  async function toggleService() {
-    if (!serviceStatus) return;
+  async function importBackup() {
+    if (!backupText.trim() || !importPass) {
+      toast.error("Paste the .cfk backup JSON and enter the passphrase");
+      return;
+    }
     setBusy(true);
-    const res = await api<ServiceStatus>("/v1/service/login", {
-      method: "POST",
-      body: JSON.stringify({ enabled: !serviceStatus.installed }),
-    });
-    setBusy(false);
-    if (!res.ok || !res.data) {
-      onToast(res.error?.message ?? "Failed to update LaunchAgent", "err");
-      return;
+    try {
+      const res = await invokeTauri<{ fingerprint?: string; replaced?: boolean; readable_count?: number; locked_refs?: string[] }>("import_key_with_presence", {
+        passphrase: importPass,
+        backup: backupText.trim(),
+      });
+      toast.success("Master key imported", {
+        description: `fingerprint ${res?.fingerprint ?? ""} · ${res?.readable_count ?? 0} secrets readable${res?.locked_refs?.length ? ` · ${res.locked_refs.length} locked` : ""}`,
+      });
+      setImportOpen(false);
+      setBackupText("");
+      setImportPass("");
+    } catch (err) {
+      toast.error("Import failed", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setBusy(false);
     }
-    setServiceStatus(res.data);
-    onToast(res.data.installed ? "Daemon will start at login" : "LaunchAgent removed");
-  }
-
-  async function checkForUpdates() {
-    const invoke = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> } }).__TAURI_INTERNALS__?.invoke;
-    if (invoke) {
-      try {
-        const result = (await invoke("update_check", {})) as UpdateCheckResult;
-        setUpdateResult(result);
-        onToast(result.available ? `Update available: ${result.latest_version}` : "Coffer is up to date");
-        return;
-      } catch (err) {
-        onToast(err instanceof Error ? err.message : "Update check failed", "err");
-        return;
-      }
-    }
-    setUpdateResult({
-      configured: false,
-      current_version: status?.version ?? "dev",
-      latest_version: null,
-      available: false,
-      status: "not_configured",
-    });
-    onToast("Update check is only configured in signed release builds");
-  }
-
-  async function toggleExperiment(item: ExperimentItem) {
-    const res = await api<ExperimentItem>(
-      `/v1/config/experiments/${encodeURIComponent(item.key)}`,
-      { method: "POST", body: JSON.stringify({ enabled: !item.enabled }) },
-    );
-    if (!res.ok || !res.data) {
-      onToast(res.error?.message ?? "Failed to update experiment", "err");
-      return;
-    }
-    const updated = res.data;
-    setExperiments((list) => list.map((entry) => (entry.key === updated.key ? updated : entry)));
-    onToast(`${updated.key} ${updated.enabled ? "enabled" : "disabled"}`);
-  }
-
-  async function dryRunUninstall() {
-    onToast("Preview clean uninstall with `coffer uninstall --dry-run`; vault is preserved unless --purge-vault");
   }
 
   return (
-    <div className="page-container">
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">Connected Local Agents</h2>
-          <button type="button" className="btn primary sm" onClick={onSyncAgents}>
-            <RefreshCw size={13} /> Sync All Agents
-          </button>
+    <div>
+      <ErrorCallout error={status.error ?? fingerprint.error} onRetry={() => void fingerprint.reload()} />
+      <Card title="Security tier">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-label">{status.data?.security_tier ?? "—"}</div>
+            <div className="text-2xs text-text-muted">macos-hardened uses signed Coffer.app Keychain + Touch ID; headless tiers never fall back to plaintext keys.</div>
+          </div>
+          <StatusPill tone={status.data?.security_tier === "macos-hardened" ? "ok" : "warn"} label={status.data?.security_tier === "macos-hardened" ? "Hardened" : "Limited"} />
         </div>
-        <div className="card-grid">
-          {agents.map((agent) => (
-            <div key={agent.id} className="card interactive">
-              <div className="card-row">
-                <div className="card-head">
-                  <div className="icon-tile">
-                    <AgentBrandIcon agentId={agent.id} theme={theme} size={22} />
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="card-title">{agent.display_name}</h3>
-                    <p className="card-sub mono">{agent.skills_dir}</p>
-                  </div>
-                </div>
-              </div>
-              <div className="meta-line">
-                <span className={`badge ${agent.installed ? "emerald" : ""}`}>
-                  {agent.installed ? "Detected" : "Not Installed"}
-                </span>
-                {agent.installed && (
-                  <span className="badge accent">
-                    {agent.synced_skills} skill{agent.synced_skills === 1 ? "" : "s"} symlinked
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
+        <div className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-text-muted">
+          Approvals: Touch ID is required for destructive calls, new secret destinations, reveals and risk downgrades. This can't be turned off in signed builds.
         </div>
-      </section>
+      </Card>
+      <Card title="Master key">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="text-2xs text-text-subtle">Fingerprint</div>
+            <div className="font-mono text-sm font-label">{fingerprint.data?.fingerprint ?? "—"}</div>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void copyText(fingerprint.data?.fingerprint ?? "").then((ok) => toast.success(ok ? "Fingerprint copied" : "Copy failed"))}><Copy /> Copy</Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}><Download /> Export backup… (.cfk)</Button>
+          <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><Upload /> Import backup…</Button>
+        </div>
+        <div className="text-2xs text-text-muted">Exports are bound to the 12-hex fingerprint and protected by an Argon2id-derived passphrase. Store the file and passphrase separately.</div>
+      </Card>
+      <Card title="Local process access">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-label">{localProcess.length} secret(s) readable by any local process via `coffer run`</div>
+            <div className="text-2xs text-text-muted">Approving a local_process binding lets any process on this Mac resolve that secret with `coffer run`.</div>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => navigate("/secrets")}>Open Secrets</Button>
+        </div>
+      </Card>
 
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">
-            <GitBranch size={13} /> Vault Git Backup
-          </h2>
-          <span className={`badge ${vaultGit.initialized ? "emerald" : ""}`}>
-            {vaultGit.initialized ? "Git Initialized" : "Local Only"}
-          </span>
+      <ConfirmDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        title="Export encrypted master key backup"
+        description="Creates a .cfk backup. The daemon asks for Touch ID before exporting."
+        confirmLabel="Export backup"
+        destructive={false}
+        onConfirm={() => void exportBackup()}
+      >
+        <div className="grid gap-3">
+          <FormRow label="Passphrase (≥ 8 chars)"><PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} /></FormRow>
+          <FormRow label="Confirm passphrase"><PasswordInput value={passphrase2} onChange={(e) => setPassphrase2(e.target.value)} /></FormRow>
+          <FormRow label="Output file path (optional)"><Input value={outPath} onChange={(e) => setOutPath(e.target.value)} placeholder="/Users/me/coffer-master-key.cfk" className="font-mono text-xs" /></FormRow>
         </div>
-        <div className="card">
-          <form onSubmit={saveRemote} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div className="field">
-              <label className="field-label">Private Git Remote URL (origin)</label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input
-                  className="input mono"
-                  placeholder="git@github.com:you/coffer-vault.git"
-                  value={remoteUrl}
-                  onChange={(e) => setRemoteUrl(e.target.value)}
-                />
-                <button type="submit" className="btn" disabled={busy}>
-                  Save Remote
-                </button>
-              </div>
-            </div>
-            <div className="card-row" style={{ paddingTop: 4 }}>
-              <span className="card-sub mono">
-                Vault path: {status?.home_dir ?? "~/.coffer-v2"}/vault
-              </span>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="btn sm" onClick={onVaultPull}>
-                  <ArrowDownToLine size={13} /> Vault Pull
-                </button>
-                <button type="button" className="btn primary sm" onClick={onVaultPush}>
-                  <ArrowUpFromLine size={13} /> Vault Push
-                </button>
-              </div>
-            </div>
-          </form>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Import encrypted master key backup"
+        description="Imports a .cfk backup after Touch ID confirmation. Previous keys are preserved for recovery."
+        confirmLabel="Import backup"
+        onConfirm={() => void importBackup()}
+      >
+        <div className="grid gap-3">
+          <FormRow label="Backup JSON (.cfk contents)"><Input value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder="Paste .cfk JSON or use Copy from backup file" className="font-mono text-xs" /></FormRow>
+          <FormRow label="Passphrase"><PasswordInput value={importPass} onChange={(e) => setImportPass(e.target.value)} /></FormRow>
         </div>
-      </section>
+      </ConfirmDialog>
+    </div>
+  );
+}
 
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">
-            <Rocket size={13} /> Startup & Updates
-          </h2>
-        </div>
-        <div className="card-stack">
-          <div className="card">
-            <div className="card-row">
-              <div>
-                <h3 className="card-title">Start daemon at login</h3>
-                <p className="card-sub mono">
-                  {serviceStatus
-                    ? `${serviceStatus.label} · ${serviceStatus.installed ? "installed" : "not installed"}`
-                    : "Loading LaunchAgent status..."}
-                </p>
-              </div>
-              <button type="button" className="btn sm" disabled={busy || !serviceStatus} onClick={toggleService}>
-                {serviceStatus?.installed ? "Uninstall LaunchAgent" : "Install LaunchAgent"}
-              </button>
-            </div>
+function BackupSettings() {
+  const { toast } = useToast();
+  const git = useApi<VaultGitStatus>("/v1/vault/git");
+  const db = useApi<DbStatus>("/v1/db/status");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div>
+      <ErrorCallout error={git.error ?? db.error} onRetry={() => void git.reload()} />
+      <Card title="Vault Git backup">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div className="min-w-0">
+            <div className="text-2xs text-text-subtle">Remote</div>
+            <div className="mono-wrap break-all">{git.data?.remote_url || "Not configured"}</div>
           </div>
-          <div className="card">
-            <div className="card-row">
-              <div>
-                <h3 className="card-title">Updates</h3>
-                <p className="card-sub mono">
-                  {updateResult
-                    ? `${updateResult.status} · current ${updateResult.current_version}`
-                    : `current ${status?.version ?? "dev"} · signed Ed25519 verification`}
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="btn sm" onClick={checkForUpdates}>
-                  Check for Updates
-                </button>
-                {updateResult?.available && (
-                  <button
-                    type="button"
-                    className="btn primary sm"
-                    onClick={async () => {
-                      if (!window.confirm("Download and install the signed update, then restart Coffer?")) return;
-                      const invoke = (
-                        window as unknown as {
-                          __TAURI_INTERNALS__?: {
-                            invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
-                          };
-                        }
-                      ).__TAURI_INTERNALS__?.invoke;
-                      if (!invoke) {
-                        onToast("Update install requires the signed Coffer.app bundle", "err");
-                        return;
-                      }
-                      try {
-                        const message = (await invoke("update_install", { yes: true })) as string;
-                        onToast(message);
-                      } catch (err) {
-                        onToast(err instanceof Error ? err.message : "Update install failed", "err");
-                      }
-                    }}
-                  >
-                    Download & Restart
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <Button size="sm" variant="outline" onClick={() => navigate("/sync")}>Open Sync</Button>
         </div>
-      </section>
+        <div className="text-2xs text-text-muted">Full multi-machine sync, remote configuration and new-machine onboarding live on the Sync page.</div>
+      </Card>
+      <Card title="Local database">
+        <div className="grid gap-2 text-xs sm:grid-cols-3">
+          <div><div className="text-2xs text-text-subtle">runs.db</div><div>{formatBytes(db.data?.size_bytes ?? 0)}</div></div>
+          <div><div className="text-2xs text-text-subtle">Schema</div><div>v{db.data?.schema_version ?? "—"} / v{db.data?.supported_version ?? "—"}</div></div>
+          <div><div className="text-2xs text-text-subtle">Backups</div><div>{db.data?.backups?.length ?? 0} kept · latest {formatEpoch(db.data?.backups?.[0]?.created_at)}</div></div>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-fit"
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            const res = await api<{ path: string }>("/v1/db/backup", { method: "POST", body: "{}" });
+            setBusy(false);
+            if (res.ok) { toast.success("Backup created", { description: res.data?.path }); await db.reload(); }
+            else toast.error(res.error?.message ?? "Backup failed");
+          }}
+        >
+          <Database /> Back up now
+        </Button>
+      </Card>
+      <Card title="Vault folder">
+        <PathLine value={`${"~/.coffer"}/vault`} />
+        <div className="text-2xs text-text-muted">Open the vault in Finder or your editor to inspect Markdown, TOML and encrypted secret files.</div>
+      </Card>
+    </div>
+  );
+}
 
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">
-            <SlidersHorizontal size={13} /> Experiments
-          </h2>
+function ServiceSettings() {
+  const { toast } = useToast();
+  const status = useApi<StatusSnapshot>("/v1/status");
+  const service = useApi<ServiceStatus>("/v1/service/login");
+  const [busy, setBusy] = useState(false);
+  async function toggleLogin(enabled: boolean) {
+    setBusy(true);
+    const res = await api<ServiceStatus>("/v1/service/login", { method: "POST", body: JSON.stringify({ enabled }) });
+    setBusy(false);
+    if (res.ok) {
+      toast.success(enabled ? "Start at login enabled" : "Start at login disabled");
+      await service.reload();
+    } else toast.error(res.error?.message ?? "Service update failed", { description: res.error?.next_action });
+  }
+  return (
+    <div>
+      <ErrorCallout error={status.error ?? service.error} onRetry={() => void service.reload()} />
+      <Card title="Daemon">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-label">Running · v{status.data?.version ?? "—"}</div>
+            <div className="mono-wrap text-text-muted">socket ~/.coffer/run/daemon.sock</div>
+          </div>
+          <StatusPill tone={status.data?.daemon_running ? "ok" : "error"} label={status.data?.daemon_running ? "Running" : "Stopped"} />
         </div>
-        <div className="card-stack">
-          {experiments.length === 0 ? (
-            <div className="card">
-              <p className="card-sub">No experiment flags loaded.</p>
-            </div>
-          ) : (
-            experiments.map((item) => (
-              <div key={item.key} className="card">
-                <div className="card-row">
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="card-title mono">{item.key}</h3>
-                    <p className="card-sub">{item.summary}</p>
-                  </div>
-                  <button type="button" className="btn sm" onClick={() => toggleExperiment(item)}>
-                    {item.enabled ? "Disable" : "Enable"}
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
+      </Card>
+      <Card title="Start at login">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-label">{service.data?.label ?? "LaunchAgent"}</div>
+            <div className="text-text-muted">Installed: {service.data?.installed ? "Yes" : "No"} · Loaded: {service.data?.loaded ? "Yes" : "No"}</div>
+            <div className="mono-wrap text-2xs text-text-subtle">{service.data?.plist_path}</div>
+          </div>
+          <Switch checked={service.data?.installed ?? false} disabled={busy} onCheckedChange={(checked) => void toggleLogin(checked)} />
         </div>
-      </section>
+      </Card>
+      <Card title="Proxy">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-label">{status.data?.proxy?.bound_addr ?? "127.0.0.1"}</div>
+            <div className="text-text-muted">Managed proxy routes provider keys without exposing them to agents.</div>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => navigate("/providers")}>Providers</Button>
+        </div>
+      </Card>
+      <Card title="Logs">
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => void copyText(service.data?.log_path ?? "~/.coffer/logs/daemon.log").then((ok) => toast.success(ok ? "Log path copied" : "Copy failed"))}><FileText /> Copy daemon log path</Button>
+          <Button size="sm" variant="outline" onClick={() => void copyText("coffer log --daemon --since 1h --json").then((ok) => toast.success(ok ? "Command copied" : "Copy failed"))}><Copy /> Copy log command</Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
 
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">Appearance & Security</h2>
+function AboutSettings() {
+  const { toast } = useToast();
+  const status = useApi<StatusSnapshot>("/v1/status");
+  const fingerprint = useApi<{ fingerprint: string }>("/v1/secrets/key/fingerprint");
+  const [update, setUpdate] = useState<{ configured: boolean; current_version: string; latest_version?: string | null; available: boolean; status: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [uninstallOpen, setUninstallOpen] = useState(false);
+  const [purgeVault, setPurgeVault] = useState(false);
+  const [uninstallReport, setUninstallReport] = useState<unknown>(null);
+
+  async function checkUpdates() {
+    setBusy(true);
+    try {
+      const res = await invokeTauri<typeof update>("update_check", {});
+      setUpdate(res);
+      toast.success(res?.available ? `Update available: ${res.latest_version}` : "Up to date");
+    } catch (err) {
+      toast.info("Updater unavailable in browser mode", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runUninstall(dryRun: boolean) {
+    setBusy(true);
+    try {
+      const report = await invokeTauri("uninstall_coffer", { purgeVault, dryRun });
+      setUninstallReport(report);
+      if (dryRun) toast.success("Dry-run report ready");
+      else toast.success("Uninstall completed");
+    } catch (err) {
+      toast.error("Uninstall failed", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function copyDiagnostics() {
+    const payload = JSON.stringify({
+      version: status.data?.version,
+      home_dir: status.data?.home_dir,
+      security_tier: status.data?.security_tier,
+      daemon_running: status.data?.daemon_running,
+      proxy: status.data?.proxy,
+      master_key_fingerprint: fingerprint.data?.fingerprint,
+      ts: new Date().toISOString(),
+    }, null, 2);
+    void copyText(payload).then((ok) => toast.success(ok ? "Diagnostics copied" : "Copy failed"));
+  }
+
+  return (
+    <div>
+      <Card title="Coffer">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="text-md font-bold">Coffer {status.data?.version ?? "1.0.0-alpha.1"}</div>
+            <div className="text-text-muted">MIT-licensed local-first AI agent infrastructure.</div>
+          </div>
+          <StatusPill tone="ok" label="MIT" />
         </div>
-        <div className="card-stack">
-          <div className="card">
-            <div className="card-row">
-              <div>
-                <h3 className="card-title">Theme</h3>
-                <p className="card-sub">Warm Stone light and Obsidian dark native macOS surfaces.</p>
-              </div>
-              <div className="env-segmented">
-                <button
-                  type="button"
-                  className={`env-seg-btn ${theme === "light" ? "active" : ""}`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
-                  onClick={() => onSetTheme("light")}
-                >
-                  <Sun size={12} /> Light
-                </button>
-                <button
-                  type="button"
-                  className={`env-seg-btn ${theme === "dark" ? "active" : ""}`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
-                  onClick={() => onSetTheme("dark")}
-                >
-                  <Moon size={12} /> Dark
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="card">
-            <div className="card-row">
-              <div className="card-head">
-                <div className="icon-tile">
-                  <ShieldCheck size={18} style={{ color: "var(--emerald)" }} />
-                </div>
-                <div>
-                  <h3 className="card-title">Security Tier</h3>
-                  <p className="card-sub mono">{status?.security_tier ?? "dev_ephemeral"}</p>
-                  <p className="card-sub">Audit history lives in SQLite; inspect with `coffer log`.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="card">
-            <div className="card-row">
-              <div>
-                <h3 className="card-title">Clean Uninstall</h3>
-                <p className="card-sub">
-                  Removes daemon, hosts and agent configs; preserves vault and master key unless explicitly purged.
-                </p>
-              </div>
-              <button type="button" className="btn danger sm" onClick={dryRunUninstall}>
-                <Trash2 size={13} /> Uninstall...
-              </button>
-            </div>
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <a className="inline-flex h-control-sm items-center gap-1.5 rounded-md border border-border bg-surface-raised px-2 text-xs font-label hover:bg-surface-hover" href="https://github.com/wyx-sg/Coffer" target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Source</a>
+          <Button size="sm" variant="outline" onClick={copyDiagnostics}><Copy /> Copy diagnostics</Button>
         </div>
-      </section>
+      </Card>
+      <Card title="Updates">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-label">{update ? update.status : "Not checked"}</div>
+            <div className="text-2xs text-text-muted">{update?.available ? `${update.latest_version} is available` : "Signed in-app updates verify archives with the compile-time public key."}</div>
+          </div>
+          <Button size="sm" variant="outline" loading={busy} onClick={() => void checkUpdates()}><RefreshCw /> Check now</Button>
+        </div>
+      </Card>
+      <Card title="Danger zone">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
+          <div className="text-xs text-text-muted">Remove LaunchAgent, host links/entries and machine residue; vault is preserved unless explicitly purged.</div>
+          <Button size="sm" variant="danger" onClick={() => { setUninstallReport(null); setUninstallOpen(true); }}><Trash2 /> Uninstall Coffer…</Button>
+        </div>
+      </Card>
+
+      <ConfirmDialog
+        open={uninstallOpen}
+        onOpenChange={setUninstallOpen}
+        title="Uninstall Coffer"
+        description="Dry-run first lists everything that will be removed and preserved, including unsyncing all agent hosts."
+        confirmLabel={uninstallReport ? "Run uninstall" : "Dry-run preview"}
+        destructive={!!uninstallReport}
+        onConfirm={() => (uninstallReport ? runUninstall(false) : runUninstall(true))}
+      >
+        <div className="grid gap-3">
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={purgeVault} onChange={(e) => setPurgeVault(e.target.checked)} />
+            Also delete my vault (secrets, skills, knowledge) — requires type-to-confirm + Touch ID
+          </label>
+          {uninstallReport ? (
+            <pre className="mono-wrap max-h-[220px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 text-2xs">{JSON.stringify(uninstallReport, null, 2)}</pre>
+          ) : null}
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

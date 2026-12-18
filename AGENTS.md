@@ -17,11 +17,11 @@ Enforced at compile time by Cargo dependencies + `[workspace.lints.clippy]`:
 |---|---|---|
 | `crates/coffer-domain` | Pure types, crypto framing, BM25, risk policy rules | `#![forbid(unsafe_code)]`; no `std::fs`, `std::net`, `std::process`, `std::env`, or wall clock |
 | `crates/coffer-ipc` | Wire contracts shared by daemon, CLI, and desktop | Pure serde structs; zero Tauri/WebKit deps |
-| `crates/coffer-app` | Use-cases, supervisors, gateway orchestration | No bare `tokio::spawn` (use `supervisor`); no `#[cfg(target_os)]` |
-| `crates/coffer-infra` | SQLite WAL (single writer), UDS, MCP transport, `git` CLI, OS keychain/Touch ID | Only layer allowed to touch OS/platform `#[cfg(target_os)]` |
+| `crates/coffer-app` | Use-cases, supervisor and provider projection ports | No bare `tokio::spawn` (use `supervisor`); no `#[cfg(target_os)]`; spawn lint currently enforced here only |
+| `crates/coffer-infra` | SQLite WAL (single writer), UDS, MCP transport, `git` CLI, OS keychain/Touch ID, plus current orchestration modules (channel engine, skill/kb governance, migrations, HTTP/MCP adapters) | Only layer allowed to touch OS/platform `#[cfg(target_os)]`; orchestration migration to `coffer-app` is an explicit backlog (M12) |
 | `crates/coffer-daemon` | Axum HTTP/1.1 + SSE over UDS (`~/.coffer/run/daemon.sock`, dir `0700`) | WebKit-free library so `make verify-fast` stays `< 30s` |
 | `crates/coffer-cli` | Zero-Keychain-entitlement `coffer` CLI + `coffer tool` + `coffer mcp-shim` | Zero Keychain access; `approve`/`reject` forbidden on macOS Tier 1 |
-| `crates/coffer-desktop` | Tauri 2 shell (`Coffer.app`), Menu Bar + 6-page UI, `LAContext` Touch ID | Excluded from Cargo `default-members` and `make verify-fast` |
+| `crates/coffer-desktop` | Tauri 2 shell (`Coffer.app`), Menu Bar panel + 7 object pages (`Agents · Tools · Skills · Knowledge · Secrets · Providers · Channels`) + footer `Sync`/`Settings`, v1 design-system React UI, `LAContext` Touch ID | Excluded from Cargo `default-members` and `make verify-fast` |
 
 ## 3. Non-Negotiable Engineering Rules
 

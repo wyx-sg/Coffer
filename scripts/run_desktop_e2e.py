@@ -40,6 +40,8 @@ def create_fixture(home: Path) -> None:
     ):
         (vault / rel).mkdir(parents=True, exist_ok=True)
     (coffer_home / "local").mkdir(parents=True, exist_ok=True)
+    for rel in (".claude", ".codex"):
+        (home / rel).mkdir(parents=True, exist_ok=True)
     (vault / "skills" / "demo-skill" / "SKILL.md").write_text(
         "---\nname: demo-skill\ndescription: Demo skill for review\n---\n\n# demo-skill\n"
     )
@@ -274,9 +276,6 @@ def main() -> int:
         sys.stderr.write(result.stderr)
         if result.returncode != 0:
             raise RuntimeError(f"Playwright e2e failed with exit code {result.returncode}")
-        experiments = (coffer_home / "local" / "experiments.toml").read_text()
-        if "proxy_task_path_routing = true" not in experiments:
-            raise RuntimeError("experiment toggle was not persisted to local/experiments.toml")
         ok = True
         return 0
     except Exception as exc:

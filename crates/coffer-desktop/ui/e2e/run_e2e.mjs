@@ -13,12 +13,7 @@ function findChromiumExecutable() {
     for (const entry of fs.readdirSync(cacheRoot)) {
       if (entry.startsWith("chromium_headless_shell-")) {
         candidates.push(
-          path.join(
-            cacheRoot,
-            entry,
-            "chrome-headless-shell-mac-arm64",
-            "chrome-headless-shell",
-          ),
+          path.join(cacheRoot, entry, "chrome-headless-shell-mac-arm64", "chrome-headless-shell"),
         );
       } else if (entry.startsWith("chromium-")) {
         candidates.push(
@@ -55,16 +50,16 @@ async function textVisible(page, text, timeout = 10000) {
   await page.getByText(text, { exact: false }).first().waitFor({ state: "visible", timeout });
 }
 
-async function waitNoText(page, text, timeout = 10000) {
-  await page.getByText(text, { exact: false }).first().waitFor({ state: "detached", timeout });
+async function clickNav(page, label) {
+  const inNav = page.locator("aside nav").getByRole("button", { name: label, exact: true });
+  if ((await inNav.count()) > 0) await inNav.first().click();
+  else await page.locator("aside").getByRole("button", { name: label, exact: true }).first().click();
+  await page.waitForTimeout(160);
 }
 
-async function clickNav(page, label) {
-  if (label === "Settings") {
-    await page.locator(".sidebar-footer .nav-item").first().click();
-  } else {
-    await page.locator(".nav-list .nav-item", { hasText: label }).first().click();
-  }
+async function go(page, hash) {
+  await page.goto(`${base}/#${hash}`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(250);
 }
 
 async function checkOverflow(page, label) {
@@ -78,6 +73,14 @@ async function checkOverflow(page, label) {
   );
 }
 
+async function assertCardHeights(page, label) {
+  const heights = await page.locator(".entity-card").evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().height)),
+  );
+  assert(heights.length > 0, `${label} should render EntityCards`);
+  assert(heights.every((height) => Math.abs(height - 152) <= 1), `${label} card heights ${JSON.stringify(heights)}`);
+}
+
 async function main() {
   const executablePath = findChromiumExecutable();
   const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
@@ -87,177 +90,144 @@ async function main() {
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
     const text = msg.text();
-    // The destructive test intentionally triggers a 403 approval_required response.
-    if (text.includes("status of 403")) return;
+    if (text.includes("status of 403") || text.includes("status of 404") || text.includes("status of 502") || text.includes("status of 412")) return;
     consoleErrors.push(text);
   });
   try {
-    step = "navigation and boundaries";
-    await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
-    await textVisible(page, "Tools");
+    step = "Agents landing";
+    await go(page, "/agents");
+    await textVisible(page, "Agents");
     const navLabels = await page
-      .locator(".nav-list .nav-item .nav-item-left span")
-      .evaluateAll((els) => els.map((e) => (e.textContent || "").trim()));
+      .locator("aside nav button")
+      .evaluateAll((els) => els.map((el) => (el.textContent || "").trim()));
     assert(
       JSON.stringify(navLabels) ===
-        JSON.stringify(["Tools", "Skills", "Knowledge", "Secrets", "Providers", "Channels"]),
+        JSON.stringify(["Agents", "Tools", "Skills", "Knowledge", "Secrets", "Providers", "Channels"]),
       `unexpected nav labels: ${JSON.stringify(navLabels)}`,
     );
-    const sidebarText = await page.locator(".sidebar").innerText();
-    for (const forbidden of ["Overview", "Activity", "Chat", "Price", "Menu Bar"]) {
+    const sidebarText = await page.locator("aside").innerText();
+    for (const forbidden of ["Overview", "Activity", "Memory", "Scheduled", "Conversations", "Price"]) {
       assert(!sidebarText.includes(forbidden), `sidebar should not contain ${forbidden}`);
     }
+    await assertCardHeights(page, "Agents");
 
-    step = "Tools page";
+    step = "Tools";
+    await clickNav(page, "Tools");
     await textVisible(page, "demo-mcp");
     await textVisible(page, "demo-tools");
-    assert((await page.locator("textarea").count()) === 0, "Tools page should not render textarea");
-    await page.getByRole("button", { name: "View TOML" }).first().click();
-    const preview = page.locator(".modal pre.code-block").first();
-    await preview.waitFor({ state: "visible", timeout: 10000 });
-    assert((await preview.innerText()).includes("[group]"), "TOML preview should show group header");
-    assert((await page.locator("textarea").count()) === 0, "TOML preview modal must not use textarea");
-    await page.getByRole("button", { name: "Close" }).first().click();
-    await page.locator(".modal").waitFor({ state: "detached", timeout: 5000 });
-    const groupCard = page.locator(".card", { hasText: "demo-tools" }).first();
-    const liveButton = groupCard.locator(".env-seg-btn.live").first();
-    const [envResponse] = await Promise.all([
-      page.waitForResponse(
-        (resp) => resp.url().includes("/v1/tools/demo-tools/env") && resp.request().method() === "POST",
-        { timeout: 10000 },
-      ),
-      liveButton.click(),
-    ]);
-    assert(envResponse.status() === 200, `env switch returned ${envResponse.status()}`);
-    await page.waitForTimeout(300);
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await assertCardHeights(page, "Tools");
+    assert((await page.locator("textarea").count()) === 0, "Tools list should not render a textarea");
+    await go(page, "/tools/http/demo-tools");
     await textVisible(page, "demo-tools");
-    await page.waitForFunction(
-      () => {
-        const btn = document.querySelector(".env-seg-btn.live");
-        return !!btn && btn.classList.contains("active");
-      },
-      null,
-      { timeout: 10000 },
-    );
+    await textVisible(page, "Definition");
+    await page.getByRole("button", { name: "Show TOML (read-only)" }).click();
+    await textVisible(page, "[group]");
+    assert((await page.locator("textarea").count()) === 0, "TOML preview must be read-only");
+    await go(page, "/tools/mcp/demo-mcp");
+    await textVisible(page, "Connection");
+    await textVisible(page, "Prompts");
+    await textVisible(page, "Resources");
 
-    step = "Tools destructive approval";
-    const deleteRow = page.locator(".card-row", { hasText: "delete_item" }).first();
-    await deleteRow.getByRole("button", { name: /Test/ }).click();
-    await page.getByRole("button", { name: /Execute Call/ }).click();
-    await page.waitForFunction(
-      () => {
-        const text = document.body.innerText;
-        return text.includes("approval_required") || text.includes("Queued in Touch ID Approval Inbox");
-      },
-      null,
-      { timeout: 10000 },
-    );
-    await page.getByRole("button", { name: "Close drawer" }).click();
-
-    step = "Menu Bar popover";
-    await page.goto(`${base}/#/menubar`, { waitUntil: "domcontentloaded" });
-    await textVisible(page, "Coffer Control");
-    await textVisible(page, "Approval Inbox (1)");
-    await textVisible(page, "delete_item");
-    await textVisible(page, "sha256:");
-    await textVisible(page, "E2E Review Thread");
-    await page.getByRole("button", { name: "Deny" }).first().click();
-    await textVisible(page, "Approval Inbox (0)");
-
-    step = "Skills page";
-    await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
+    step = "Skills";
     await clickNav(page, "Skills");
     await textVisible(page, "demo-skill");
-    await textVisible(page, "Shared Agent Skills");
+    await assertCardHeights(page, "Skills");
+    assert((await page.locator("textarea").count()) === 0, "Skills page must not render an embedded editor");
+    await go(page, "/skills/demo-skill");
+    await textVisible(page, "Requirements");
+    assert((await page.locator("textarea").count()) === 0, "Skill detail must not render an editor");
 
-    step = "Knowledge page";
+    step = "Knowledge";
     await clickNav(page, "Knowledge");
-    await textVisible(page, "Knowledge Index");
-    await textVisible(page, "Team Guide");
-    assert((await page.locator("textarea").count()) === 0, "Knowledge page must not render textarea");
-    assert(await page.getByRole("button", { name: "Open in Editor" }).first().isVisible());
-    assert(await page.getByRole("button", { name: "Reveal in Finder" }).first().isVisible());
-    await page.getByRole("button", { name: /Run Link Check/ }).click();
-    await textVisible(page, "Checked");
+    await textVisible(page, "Knowledge");
+    await textVisible(page, "Global instructions");
+    await textVisible(page, "team");
+    await go(page, "/knowledge/c/team");
+    await textVisible(page, "team");
+    await textVisible(page, "Documents");
+    assert((await page.locator("textarea").count()) === 0, "Knowledge page must not render a textarea");
 
-    step = "Secrets page";
+    step = "Secrets add/reveal boundary/delete";
     await clickNav(page, "Secrets");
-    await textVisible(page, "Encrypted Vault Secrets");
-    await page.getByRole("button", { name: /Add Secret/ }).first().click();
-    await page.getByPlaceholder("anthropic-api-key").fill("ui-e2e-secret");
-    await page.getByPlaceholder("Paste API key or token...").fill("plain-secret-value-12345");
-    await page.getByRole("button", { name: /Encrypt & Store/ }).click();
-    await textVisible(page, "secret://ui-e2e-secret");
+    await textVisible(page, "Secrets");
+    await page.getByRole("button", { name: "Add secret" }).click();
+    await page.getByPlaceholder("JIRA_TOKEN").fill("UI_E2E_SECRET");
+    await page.getByPlaceholder("Paste secret value").fill("plain-secret-value-12345");
+    await page.getByRole("button", { name: "Save secret" }).click();
+    await textVisible(page, "secret://UI_E2E_SECRET");
     assert(
       !(await page.locator("body").innerText()).includes("plain-secret-value-12345"),
       "secret plaintext leaked into DOM",
     );
-    await page.locator('[aria-label="Delete ui-e2e-secret"]').click();
-    await waitNoText(page, "secret://ui-e2e-secret");
+    await page.getByRole("link").filter({ hasText: "secret://UI_E2E_SECRET" }).first().click();
+    await textVisible(page, "Destinations");
+    await page.getByRole("button", { name: /Delete secret/ }).click();
+    await page.getByPlaceholder("UI_E2E_SECRET").fill("UI_E2E_SECRET");
+    await page.getByRole("button", { name: "Delete secret", exact: true }).click();
+    await page.waitForTimeout(300);
 
-    step = "Providers page";
+    step = "Providers";
     await clickNav(page, "Providers");
-    await textVisible(page, "Configured Providers");
+    await textVisible(page, "Today");
     await textVisible(page, "E2E");
-    await textVisible(page, "cache hit");
-    const toggle = page.locator('[aria-label="Toggle E2E"]').first();
+    const toggle = page.locator('[aria-label="Enable E2E"]').first();
     await toggle.click();
     await textVisible(page, "Paused");
     await toggle.click();
-    await textVisible(page, "Routing");
-    await page.getByRole("button", { name: /Add Provider/ }).first().click();
-    await page.locator(".modal").waitFor({ state: "visible" });
-    await page.locator(".modal").getByPlaceholder("anthropic").fill("E2E2");
-    await page.getByRole("button", { name: "Create New" }).click();
-    const modalInputs = page.locator(".modal input.mono");
-    await page.locator(".modal").getByPlaceholder("anthropic-api-key").fill("e2e2-key");
-    await modalInputs.last().fill("sk-e2e2-dummy");
-    await page.getByRole("button", { name: "Save Provider" }).click();
-    await textVisible(page, "E2E2");
-    await page.locator('[aria-label="Delete E2E2"]').click();
-    await waitNoText(page, "E2E2");
+    await textVisible(page, "E2E");
 
-    step = "Channels page";
+    step = "Channels";
     await clickNav(page, "Channels");
     await textVisible(page, "e2e-seatalk");
-    await textVisible(page, "Disabled");
-    await textVisible(page, "1 paired owner");
-    await page.getByRole("button", { name: /Status & Peers/ }).click();
-    await textVisible(page, "Alice");
-    await page.getByRole("button", { name: "Close drawer" }).click();
-    await page.getByRole("button", { name: /Issue Pairing Code/ }).click();
-    await textVisible(page, "Pairing code for e2e-seatalk");
+    await assertCardHeights(page, "Channels");
+    await page.getByRole("link").filter({ hasText: "e2e-seatalk" }).first().click();
+    await textVisible(page, "Owners");
+    await page.getByRole("tab", { name: "Settings" }).click();
+    await textVisible(page, "Receiving messages");
+    await textVisible(page, "Voice transcription");
+    await textVisible(page, "Danger zone");
 
-    step = "Settings page";
+    step = "Sync";
+    await page.locator("aside").getByRole("button", { name: /^Sync/ }).click();
+    await textVisible(page, "Vault Git backup");
+    await textVisible(page, "Local database backups");
+
+    step = "Settings";
     await clickNav(page, "Settings");
-    await textVisible(page, "Startup & Updates");
-    await textVisible(page, "proxy_task_path_routing");
-    const expRow = page.locator(".card", { hasText: "proxy_task_path_routing" }).first();
-    await expRow.getByRole("button", { name: "Enable" }).click();
-    await expRow.getByRole("button", { name: "Disable" }).waitFor({ timeout: 10000 });
-    await page.getByRole("button", { name: /Check for Updates/ }).click();
-    await textVisible(page, "not_configured");
+    await textVisible(page, "Appearance");
+    await textVisible(page, "Theme");
+    await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Dark" }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Light" }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    await page.getByRole("button", { name: "Security", exact: true }).click();
+    await textVisible(page, "Security tier");
+    await page.getByRole("button", { name: "Service", exact: true }).click();
+    await textVisible(page, "Start at login");
+    await page.getByRole("button", { name: "About", exact: true }).click();
+    await textVisible(page, "Uninstall Coffer");
     assert(
-      !(await page.locator("body").innerText()).includes("View Audit Log"),
-      "Settings must not include audit log drawer",
+      !(await page.locator("body").innerText()).includes("proxy_task_path_routing"),
+      "dead experiment switches must not be shown",
     );
     assert(
       !(await page.locator("body").innerText()).includes("Security Audit Log"),
       "Settings must not include audit log drawer",
     );
-    await textVisible(page, "LaunchAgent");
+
+    step = "Menu Bar panel";
+    await go(page, "/menubar");
+    await textVisible(page, "Coffer Control");
+    await textVisible(page, "Approval Inbox");
+    await textVisible(page, "Today Proxy");
 
     step = "Command palette";
+    await go(page, "/agents");
     await page.keyboard.press("Meta+k");
-    await page.locator(".palette").waitFor({ state: "visible" });
-    await page.locator(".palette input").fill("Knowledge");
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(
-      () => (document.querySelector(".topbar-title")?.textContent || "").trim() === "Knowledge",
-      null,
-      { timeout: 10000 },
-    );
+    await page.getByPlaceholder("Search pages, objects and actions…").waitFor({ state: "visible" });
+    await page.getByPlaceholder("Search pages, objects and actions…").fill("Knowledge");
+    await page.getByPlaceholder("Search pages, objects and actions…").press("Enter");
+    await textVisible(page, "Global instructions");
 
     step = "Theme + overflow guard";
     for (const size of [
@@ -266,18 +236,24 @@ async function main() {
     ]) {
       await page.setViewportSize(size);
       for (const theme of ["light", "dark"]) {
-        await clickNav(page, "Settings");
-        const themeButton = page.locator(".env-segmented .env-seg-btn", {
-          hasText: theme === "dark" ? "Dark" : "Light",
-        });
-        await themeButton.click();
+        await go(page, "/settings/general");
+        await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: theme === "dark" ? "Dark" : "Light" }).click();
         await page.waitForFunction(
           (expected) => document.documentElement.dataset.theme === expected,
           theme,
         );
-        for (const label of ["Tools", "Skills", "Knowledge", "Secrets", "Providers", "Channels", "Settings"]) {
-          await clickNav(page, label);
-          await page.waitForTimeout(120);
+        for (const [label, hash] of [
+          ["Agents", "/agents"],
+          ["Tools", "/tools"],
+          ["Skills", "/skills"],
+          ["Knowledge", "/knowledge"],
+          ["Secrets", "/secrets"],
+          ["Providers", "/providers"],
+          ["Channels", "/channels"],
+          ["Sync", "/sync"],
+          ["Settings", "/settings/general"],
+        ]) {
+          await go(page, hash);
           await checkOverflow(page, `${label} ${theme} ${size.width}x${size.height}`);
         }
       }

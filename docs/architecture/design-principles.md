@@ -4,40 +4,43 @@ Coffer's UI/UX bar matches flagship native macOS developer tools: **Linear, Thin
 
 ## 1. Calm Control Center (Menu Bar First)
 
-- **Zero-window by default.** 90% of daily interaction lives in the macOS Menu Bar popover: live Daemon/Proxy health, today's token & cache-hit ratio, the Approval Inbox, and 1-click resume for recent remote sessions.
-- The main window opens only when you want spatial overview or quick management — never to nag you with KPI dashboards or notification banners.
+- **Zero-window by default.** 90% of daily interaction lives in the macOS Menu Bar anchored panel: live Daemon/Proxy health, today's token & cache-hit ratio, the Approval Inbox, and 1-click copy of resume commands for recent channel conversations (latest 3).
+- The main window opens only when you want spatial overview or management — never to nag you with KPI dashboards, onboarding marketing cards, or notification banners.
 
 ## 2. Trust Surface Over CRUD Forms
 
-- Because coding agents and your editor handle authoring (`*.toml`, `*.md`), `Coffer.app` does not bury you in multi-tab form builders.
-- The highest-craft UI in Coffer is the **Approval Card** (Touch ID for `destructive` tool calls, new `secret://` destination bindings, and agent proposals). It displays exact canonical targets and parameter digests (`jira:delete_issue (live) · key: "PROD-402"`) with bank-grade clarity and zero ambiguity.
+- The highest-craft UI in Coffer is the **Approval Card**. It displays the daemon-computed canonical target/kind/secret and parameter digest (`secret_destination_binding`, `provider:corp@https://gw.example.com:443`, `jira:delete_issue (live)`, `sha256:…`) with bank-grade clarity and zero ambiguity; it never renders client-supplied approval summaries.
+- Signed builds never expose a global kill-switch for approvals. Touch ID/presence gates destructive calls, new secret destinations, reveals, key export/import and risk downgrades.
 
 ## 3. Semantic Purity in Navigation
 
 - Never cram unrelated concepts into `A & B` sidebar items.
-- The main window has **6 single-word destinations** plus **`Settings` pinned at the bottom**:
-  - `Tools` — MCP servers & declarative Custom HTTP tools (`test | LIVE` environment pills, risk badges, `Edit TOML`)
-  - `Skills` — Shared agent skills and `coffer-guide` status
-  - `Knowledge` — Pure Markdown docs index and 1-click external editor handoff
-  - `Secrets` — `secret://` encrypted references, destination bindings, and Touch ID reveal
-  - `Providers` — Anthropic / OpenAI / Gemini proxy routing and live token/cache metrics
-  - `Channels` — Telegram & external channel bridge status
-  - `Settings` (pinned bottom) — Connected local agents (Claude Code, Codex, Gemini), Vault Git backup (`Push / Pull / .cfk`), appearance, and general preferences.
-- Empty `Tools` state shows a clean, dismissible **First-Run Onboarding** card to connect detected local agents in one click.
+- The main window has **7 single-word object destinations** in the sidebar:
+  - `Agents` — five fixed hosts (Claude Code, Codex, Antigravity, Cursor, OpenCode): cards, model/provider projection, and per-host Skills / MCP servers / channel-only Sessions (including adopt of agent-owned skills and MCP entries)
+  - `Tools` — MCP servers (tools, prompts, resources, logs) and declarative HTTP tool groups (`test | LIVE`, read-only TOML, minimal Test drawer); per-tool enable switch, risk override (upgrades immediate, downgrades via `policy_downgrade` approval) and per-agent reach
+  - `Skills` — card library, Requirements banner/drawer, Import, Unmanaged adopt, History/rollback; no embedded SKILL.md editor or standalone CLIs page
+  - `Knowledge` — Global instructions fixed card, collection cards and collection document views with external-editor handoff, link checks, search test and tidy prompt
+  - `Secrets` — encrypted `secret://` cards with readable labels, destinations/bindings, revoke, replace, presence-gated reveal and delete
+  - `Providers` — proxy telemetry bar (today's basic usage), provider cards, health probes, endpoint/model IDs and projection usage
+  - `Channels` — channel cards, minimal Add dialog, Overview (owners, pairing, send test, all channel conversations) and full Settings form for `ChannelConfig`
+- The footer pins `Sync` (multi-machine vault sync page with status/machines/history/conflicts; Git transport + Coffer policy) and `Settings` (`General`, `Security`, `Backup & data`, `Service`, `About`).
+- No Overview, Conversations, Memory, Scheduled Tasks, Activity, standalone CLIs, or generic bulk-admin pages. Empty states are concise and contextual; no duplicated first-run onboarding cards.
 
 ## 4. Visual Craft, Brand Identity & Tactile Motion
 
-- **Flagship macOS craft — never a bare wrapper**: Frosted vibrancy sidebar (`backdrop-filter` glassmorphism), multi-layered soft card elevation, specular hairline borders, balanced warm-stone light and obsidian dark themes, generous breathing room, and crisp SF Pro / Inter typographic hierarchy.
-- **Dedicated Brand Avatars & Custom Iconography**: Every agent (**Claude Code**, **Codex**, **Gemini**), model provider (**Anthropic**, **OpenAI**, **Google Gemini**, custom gateways), channel (**Telegram**, external bridges), and tool group renders with its own crisp, recognizable vector avatar/emblem inside crafted cards — never generic monochrome placeholder boxes.
-- **Purposeful Motion & Micro-Interactions**: Spring-eased popover/modal entrances (`cubic-bezier(0.16, 1, 0.3, 1)`), smooth segmented environment pill transitions (`test | LIVE`), subtle card hover elevation & border glow, live status pulse on active Daemon/Proxy health dots, and a tactile Touch ID fingerprint animation on the Approval Card.
-- **Keyboard-first**: `⌘K` command palette reaches any tool toggle, environment switch (`test | LIVE`), `Vault Push`, or page jump in under two keystrokes.
-- **Zero noisy clutter**: No fake KPI charts, no rainbow gradients, no unrequested notification badges. Color is reserved strictly for semantic clarity (emerald = healthy, amber = `LIVE` / approval required, red = destructive / error).
+- **Flagship macOS craft — never a bare wrapper**: token-only Warm Stone light / Obsidian dark themes, frosted sidebar material, soft elevation and specular hairlines, generous breathing room, and concise Figtree / JetBrains Mono typography. UI aims for polish and clarity, never a crude utilitarian table.
+- **Unified Card System**: card pages use fixed 152px `EntityCard` grids (2 columns when wide, 1 narrow) with consistent icon tile, title/pill, mono subtitle, 2×2 labelled rows and footer actions; skeletons and empty states share the same geometry. Entities: 7 Agents/Tools/Skills/Secrets/Providers/Channels-style objects, collections and sessions lists use consistent status vocabulary (`ok/info/pending/warn/error/off/absent`).
+- **Dedicated Brand Avatars & Custom Iconography**: official SVG brand marks for supported agents (Claude Code, Codex, Antigravity, Cursor, OpenCode), model providers (Anthropic, OpenAI, Gemini), and channels (Telegram, SeaTalk) — never generic monochrome placeholder boxes.
+- **Purposeful Motion & Micro-Interactions**: spring-eased popover/modal entrances (`cubic-bezier(0.16, 1, 0.3, 1)`), smooth `test | LIVE` transitions, subtle card hover elevation, live health pulse dots, and reduced-motion fallbacks.
+- **Keyboard-first**: `⌘K` command palette searches objects/actions/pages; `⌘F` focuses page search; Esc unwinds search then blur; destructive actions, LIVE switches and approvals are never executed from `⌘K`.
+- **Zero noisy clutter**: no fake KPI charts, no rainbow gradients, no price tables, no unrequested notification badges. Color is reserved strictly for semantic clarity.
 
 ## 5. Frontend Craft & Engineering Standards (Non-Negotiable)
 
-1. **Token-Only Theming & Typography**: Every surface, border, text, and semantic tint must come from CSS design tokens (Warm Stone light + Obsidian dark); zero hardcoded hex colors inside components. Bundle `Figtree` and `JetBrains Mono` locally with `tabular-nums` for metrics, timestamps, and digests.
-2. **Native macOS Materiality & Safe Areas**: Use frosted vibrancy (`backdrop-filter`) on sidebars, drawers, and popovers, multi-layered soft elevation with 1px specular hairline borders, and reserve top sidebar inset for macOS traffic lights.
-3. **Official Brand Vector Assets**: Render Anthropic, OpenAI/Codex, Claude, Gemini, Antigravity, and Telegram using the official light/dark SVG assets in `src/assets/brand/` — never hand-drawn crude SVGs or generic monochrome icon boxes.
-4. **Zero Fake Cards or Doc Stubs**: Never render read-only placeholder text like `"configured via *.toml"` or `"Drop .md files into..."`. Every page must perform real CRUD, toggle, or sync mutations against the Rust daemon and persist to `~/.coffer/vault/`.
-5. **Tactile Motion & Overflow Discipline**: Use spring easing (`cubic-bezier(0.16, 1, 0.3, 1)`), respect `prefers-reduced-motion`, animate `test | LIVE` pills, live daemon breathing dots, and Touch ID fingerprint pulses. Long URLs, command strings, and SHA digests must wrap safely (`overflow-wrap: anywhere` / `break-all`) with zero horizontal overflow.
-6. **Visual Bar & Real Browser Gate**: Visual polish must clearly surpass legacy `v0.x`. Every major UI change must be verified live against the real Rust daemon in a browser across all 6 pages, Settings, Menu Bar popover, dark mode, and `⌘K`.
+1. **Token-Only Theming & Typography**: every surface, border, text, and semantic tint comes from CSS design tokens (Warm Stone light + Obsidian dark); zero hardcoded hex colors inside components. Bundle `Figtree` and `JetBrains Mono` locally with `tabular-nums` for metrics, timestamps, and digests.
+2. **Native macOS Materiality & Safe Areas**: frosted vibrancy on sidebars/drawers/popovers, 1px specular hairlines, reserved top sidebar inset for macOS traffic lights, 200px sidebar with title bar.
+3. **Official Brand Vector Assets**: render agent/provider/channel marks from bundled official light/dark SVG assets in `src/assets/brand/`.
+4. **Zero Fake Cards or Doc Stubs**: never render read-only placeholder text like `"configured via *.toml"` instead of configuration. Product configuration forms (Agents model projection, Tools policy/reach, Channels settings, Providers, Secrets, Settings) perform real daemon mutations; only declarative content files (HTTP tool TOML, SKILL.md, knowledge Markdown, global.md) hand off to external editors.
+5. **Overflow, A11y & i18n Discipline**: long URLs, commands and digests wrap safely (`overflow-wrap: anywhere`/`break-all`) with no page horizontal overflow; cards are keyboard reachable; dialogs trap focus and return focus; UI supports English and 简体中文 and System/Light/Dark theme.
+6. **Error & Safety Contracts**: errors show `error_code`, message, `next_action`, and Copy diagnostics; configuration writes carry revisions with 409 conflict handling; LIVE switches, deletes and destructive actions require explicit confirmation; API errors never masquerade as daemon unreachable on non-JSON bodies.
+7. **Visual Bar & Real Browser Gate**: every major UI change must be verified live against the real Rust daemon via `make verify-e2e` across all pages, Settings, Menu Bar, dark mode, both window sizes, and `⌘K`.

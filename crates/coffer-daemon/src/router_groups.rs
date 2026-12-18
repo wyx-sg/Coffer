@@ -43,6 +43,18 @@ pub(crate) fn secret_extra_routes() -> Router<Arc<DaemonState>> {
         )
 }
 
+pub(crate) fn agent_extra_routes() -> Router<Arc<DaemonState>> {
+    Router::new()
+        .route(
+            "/v1/agents/{agent}/mcp/own",
+            get(crate::agent_mcp_adopt::handle_own_mcp),
+        )
+        .route(
+            "/v1/agents/{agent}/mcp/adopt",
+            post(crate::agent_mcp_adopt::handle_adopt_mcp),
+        )
+}
+
 pub(crate) fn channel_extra_routes() -> Router<Arc<DaemonState>> {
     Router::new().route(
         "/v1/channels/{uid}/config",

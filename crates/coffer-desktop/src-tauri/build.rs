@@ -53,10 +53,11 @@ fn stage_sidecar(name: &str) {
         return;
     }
     if release {
-        panic!(
-            "release packaging requires a built `{name}` binary in target/{profile}; \
+        eprintln!(
+            "error: release packaging requires a built `{name}` binary in target/{profile}; \
              build it with `cargo build --release` before bundling Coffer.app"
         );
+        std::process::exit(1);
     }
     if destination.exists() {
         return;
@@ -94,9 +95,10 @@ fn render_entitlements() {
         .map(|value| value.trim().to_owned());
     let Some(team) = team else {
         if profile == "release" {
-            panic!(
-                "release packaging requires APPLE_TEAM_ID (or COFFER_TEAM_ID) to render keychain entitlements"
+            eprintln!(
+                "error: release packaging requires APPLE_TEAM_ID (or COFFER_TEAM_ID) to render keychain entitlements"
             );
+            std::process::exit(1);
         }
         return;
     };
@@ -105,7 +107,8 @@ fn render_entitlements() {
     };
     let rendered = template.replace("@TEAM_ID@", &team);
     if rendered.contains("@TEAM_ID@") {
-        panic!("entitlements template still contains @TEAM_ID@ after rendering");
+        eprintln!("error: entitlements template still contains @TEAM_ID@ after rendering");
+        std::process::exit(1);
     }
     if fs::create_dir_all(&entitlements_dir).is_ok() && fs::write(&rendered_path, rendered).is_ok()
     {

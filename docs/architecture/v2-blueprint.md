@@ -1,63 +1,50 @@
 # Coffer v2 Architecture & Implementation Blueprint
 
 > **Purpose**: Self-contained architectural specification, scope boundary, security model, and honest implementation status for engineers and AI agents continuing or reviewing the Coffer `v2` (`v1.0.0`) refactor.
-> **Normative Specs**: Behavioral contracts live in `openspec/specs/*/spec.md` (8 specs, 29 requirements, each `<= 400` chars). Lasting rules live in [principles.md](./principles.md) and [design-principles.md](./design-principles.md).
+> **Normative Specs**: Behavioral contracts live in `openspec/specs/*/spec.md`; lasting rules live in [principles.md](./principles.md) and [design-principles.md](./design-principles.md).
 
-## 1. Product Scope (14-Feature Audit Outcome)
+## 1. Product Scope
 
 ### Explicitly Removed (Do Not Re-Introduce)
 - Browser-hosted Web UI (no TCP control plane, no `index.html` token injection)
-- Memory subsystem (`Pull, not push` has zero exceptions)
-- Multi-machine real-time sync (`round_engine`, ORT three-way merge, 72-file sync UI) → replaced by `coffer vault push / pull / init --from <git-url>`
-- Per-agent Scope / Reach matrix → replaced by a single global `enabled: bool`
-- Activity / log dashboard UI → replaced by SQLite audit table + `coffer log`
-- Overview KPI dashboard & Attention banners → replaced by macOS Menu Bar + `coffer status`
-- Full 6-agent disk session indexer → replaced by `remote_sessions` table + `coffer resume`
-- Usage charts & currency price tables → replaced by raw token / cache / TTFT telemetry + `coffer usage`
-- Scheduled cron tasks
-- Knowledge Confluence importer, `markitdown`, and built-in Markdown editor → replaced by plain `~/.coffer/vault/knowledge/*.md` + `coffer-guide` TOC
-- Custom Tools visual form builder → replaced by declarative `~/.coffer/vault/http-tools/*.toml` with `[env.test]` / `[env.live]`
-- Proprietary SeaTalk integration in the open-source core → replaced by generic `ExternalChannelBridge` stdin/stdout NDJSON plugin protocol
-- Standalone `AgentsPage` and `CLIsPage` → folded into `Settings` for **Claude Code, Codex, and Gemini**
+- Overview dashboard, Conversations page, Memory subsystem, Scheduled Tasks, Activity/log dashboard, standalone CLIs page, generic bulk-admin workbenches, usage charts/price tables
+- Per-agent global resource matrix; replaced by per-tool agent Reach plus global resource toggles
+- Planned 72-file v1 sync workbench; replaced by dedicated `/sync` page backed by Git transport + Coffer policy (design: `plans/v2-multi-machine-sync-design.md`)
+- Knowledge Confluence importer/`markitdown` and built-in Markdown/SKILL.md editors → plain files + external editor/agent handoff
+- Custom Tools visual form builder → declarative `vault/http-tools/*.toml` with `test | LIVE` environments
+- Secret plaintext scanning UI (user decision 2026-12-18) and shell reveal; secrets are encrypted single-value entries with readable labels
 
 ### Core Pillars (What Ships in `v1.0.0`)
-1. **Tools Gateway**: Upstream MCP (stdio / Streamable HTTP) + Declarative TOML Custom HTTP Tools (`test | LIVE`), CJK BM25 two-hop discovery (`coffer tool search` returns Top-3 + schemas), `coffer tool call --stdin --dry-run`, thin optional `coffer mcp-shim`, HMAC-sealed fail-closed risk policy (`read` / `write` / `destructive`), and explicit `request_state` (`not_sent | sent_unknown | completed`).
-2. **Secrets Boundary**: `secret://<name>` encrypted with `XChaCha20-Poly1305` + `HKDF-SHA256` (`K_secret_v2`, `K_grant_v2`, `K_seal_v2`) + AAD `"CF2\x01" || u32_be(len(ref)) || ref_bytes`. Physical privilege split on macOS (`Coffer.app` sole holder of `keychain-access-groups` & `LAContext` Touch ID; `coffer` CLI / `mcp-shim` / `coffer-proxy` carry zero Keychain entitlements).
-3. **Zero-Copy Local LLM Proxy**: Byte-passthrough HTTP/1.1 + SSE streaming on `127.0.0.1:38471` for Anthropic, OpenAI, and Gemini with unconditional `Origin` rejection, loopback `Host` check, and sideband SSE token/cache/TTFT parsing.
-4. **Shared Context & Git Backup**: Non-invasive skill symlinking for Claude Code, Codex, and Gemini + generated `coffer-guide` skill + `coffer vault push / pull / init --from`.
-5. **Calm Control Center Desktop App + 100%-Parity CLI**: Menu Bar popover (live health, Touch ID Approval Inbox, recent remote sessions) + 6 single-word sidebar tabs (`Tools`, `Skills`, `Knowledge`, `Secrets`, `Providers`, `Channels`) + bottom-pinned `Settings` + `⌘K` palette.
+1. **Tools Gateway**: upstream MCP (stdio / Streamable HTTP) with tools, prompts and resources plus declarative TOML Custom HTTP Tools (`test | LIVE`), CJK BM25 two-hop discovery, `coffer tool call --stdin --dry-run`, thin `coffer mcp-shim` with agent identity, sealed per-tool enable/risk/reach policy, `policy_downgrade` approvals, and explicit `request_state` (`not_sent | sent_unknown | completed`).
+2. **Secrets Boundary**: `secret://<name>` encrypted with `XChaCha20-Poly1305` + `HKDF-SHA256` + AAD; single-value secrets with optional local labels; daemon-generated canonical destination bindings (`provider:<name>@origin`, `mcp:<name>:…`, `http:<group>:<env>@origin`, `local_process`) approved via Touch ID; macOS signed bundle is sole Keychain/LAContext holder; zero-Keychain CLI/proxy/shim.
+3. **Zero-Copy Local LLM Proxy**: byte-passthrough streaming on `127.0.0.1:38471` (debug 38472) with Origin rejection, strict loopback Host validation, hop-by-hop header filtering, provider health probes, hot config swap, token rotation and basic usage telemetry.
+4. **Five Local Agent Hosts**: declarative manifest for Claude Code, Codex, Antigravity, Cursor, OpenCode — skill symlinks, `coffer-guide`, MCP gateway entry (with `--agent` identity), global instructions blocks, provider projection and Agent-owned skills/MCP adoption.
+5. **Calm Control Center Desktop App + Parity CLI**: Menu Bar panel (health, today usage, Approval Inbox, recent 3 channel conversations) + 7 object sidebar pages (`Agents · Tools · Skills · Knowledge · Secrets · Providers · Channels`) + footer `Sync` and `Settings`; shared `EntityCard` system; keychain-free CLI with full command parity; `coffer mcp|tools|skill rm|channel show/enable/disable/set|secret show/bindings/revoke|proxy token --rotate|resume --channel`.
 
 ## 2. Crate Layering & Enforced Invariants
 
-| Crate | Hard Boundary |
+| Crate | Responsibility & Hard Boundary |
 |---|---|
-| `crates/coffer-domain` | `#![forbid(unsafe_code)]`; `clippy.toml` bans `std::fs`, `std::net`, `std::process`, `std::env`, wall clock |
+| `crates/coffer-domain` | Pure types, crypto framing, BM25, policy/render/schema logic; `#![forbid(unsafe_code)]`; `clippy.toml` bans `std::fs`, `std::net`, `std::process`, `std::env`, wall clock |
 | `crates/coffer-ipc` | Pure serde wire contracts shared by daemon, CLI, desktop |
-| `crates/coffer-app` | Use-cases; `clippy.toml` bans bare `tokio::spawn` and `std::thread::spawn` |
-| `crates/coffer-infra` | Only core crate allowed `#[cfg(target_os)]` (enforced by `scripts/check_platform_cfg.py`) |
-| `crates/coffer-daemon` | Axum HTTP/1.1 over UDS (`~/.coffer/run/daemon.sock`, dir `0700`); WebKit-free in `default-members` |
+| `crates/coffer-app` | Use-cases, supervisor, ports, provider projection interfaces; `clippy.toml` bans bare `tokio::spawn` and `std::thread::spawn` |
+| `crates/coffer-infra` | OS/platform adapters plus current orchestration modules (channel engine, skills/knowledge governance, migrations, secret stores, MCP clients, sync helpers); only crate allowed `#[cfg(target_os)]` (enforced by `scripts/check_platform_cfg.py`) |
+| `crates/coffer-daemon` | Axum HTTP/1.1 + SSE over UDS (`~/.coffer/run/daemon.sock`, dir `0700`); single-instance flock + v1-layout guard; WebKit-free library |
 | `crates/coffer-cli` | Zero-Keychain-entitlement `coffer` CLI + `coffer tool` + `coffer mcp-shim` |
-| `crates/coffer-desktop` | Excluded from Cargo `default-members` & `make verify-fast`; Tauri 2 shell + React UI |
+| `crates/coffer-desktop` | Tauri 2 shell (`Coffer.app`) + React UI with v1 design tokens/Radix primitives; excluded from `make verify-fast` |
 
-Global `[workspace.lints.clippy]` denies `unwrap_used`, `expect_used`, `panic`, `indexing_slicing`, `await_holding_lock`, `clone_on_ref_ptr`, `cognitive_complexity`. `scripts/check_file_sizes.py` enforces `<= 400` lines per `.rs` file. `deny.toml` blocks GPL/AGPL transitive dependencies.
+`coffer-infra` still carries substantial orchestration that originally targeted `coffer-app` (review M12); treat that as an honest migration backlog (move use-cases incrementally into `coffer-app` with app-layer tests), not as a completed boundary. Global `[workspace.lints.clippy]` denies `unwrap_used`, `expect_used`, `panic`, `indexing_slicing`, `await_holding_lock`, `clone_on_ref_ptr`, `cognitive_complexity`; scripts enforce `<=400` lines per Rust file, spec structure/400-char requirements and platform-cfg isolation; `deny.toml` blocks GPL/AGPL dependencies.
 
-## 3. Honest Implementation Status & Remaining Work for Future Agents
+## 3. Honest Implementation Status
 
-### Completed & Verified on `v2`
-- MIT constitution, design principles, English-only docs, 8 OpenSpec contracts, Rust workspace & CI (`make verify-fast` `< 2s` incremental, 30 unit + async integration tests).
-- `XChaCha20-Poly1305` + `HKDF-SHA256` + `CF2\x01` AAD + HMAC-sealed `PolicyStore` + `PresenceGrant` signing/verification.
-- Single-writer SQLite WAL (`runs.db`: `audit_log`, `proxy_usage`, `remote_sessions`).
-- HTTP/1.1-over-UDS Daemon + dev loopback bridge (`--dev-http`, `debug_assertions` only) + live Approval Inbox (`/v1/approvals`).
-- Declarative TOML multi-env Custom HTTP tools (`GET /v1/tools`, `POST /v1/tools/group`, `POST /v1/tools/search`, `POST /v1/tools/call`, `POST /v1/tools/{group}/env`) + CJK BM25 + `--dry-run` redaction + `request_state`.
-- Lightweight stdio MCP transport & `McpSessionPool` (`crates/coffer-infra/src/mcp_client.rs`, `mcp_config.rs`) + thin `coffer mcp-shim`.
-- Zero-copy streaming proxy (`crates/coffer-infra/src/proxy.rs`) + Anthropic/OpenAI/Gemini sideband SSE token/cache parser (`sse_usage.rs`) + `providers.toml` loader.
-- Non-invasive reconciler for Claude Code / Codex / Gemini + `coffer-guide` generator + `git` CLI vault backup + Telegram client / `ExternalChannelBridge` NDJSON runner / `agent_runner`.
-- Black-box Rust `evals/rust_v2_eval.py` (285 tools / 89 queries, `p50 ~16ms`, `98.7%` 5-turn cost savings vs Full MCP).
-- Live-wired Calm Control Center React UI (`crates/coffer-desktop/ui`) connected to real daemon endpoints.
+### Verified on `v2`
+- **Security review fixes C1–C5, M1–M11, M13**: Touch ID presence gate on approval resolve, sensitive Tauri bridge routes and reveal/key export/import (dedicated Tauri presence commands), fail-closed signed peer verification with `dev.coffer.desktop` bundle ID; canonical secret destination bindings enforced across providers, MCP stdio/HTTP and HTTP tools; keychain migration refuses overwriting existing keys; v1-compatible HTTP tool rendering/schema validation/timeouts; external approvals restricted to `external_r3`; honest local-process wording; per-tool policy usage; daemon single-instance lock + v1-layout guard; safe migration targets + symlink preservation; release sidecar/entitlements fail-closed packaging and bundled CLI check; notification dedup TTL/cap + SSE keepalive/heartbeat; presence spawn_blocking + single-flight + timeout/rate limit; upstream log rotation + separate launchd log; token-free PresenceGate dead code cleanup.
+- **Backend feature set**: five-host manifest/status/sync/unsync/global instructions; provider health/projection/binding; channel engine (Telegram/SeaTalk optional/external bridge), pairing/owner gate/persistent conversations/commands/threads/coalescing/held queue/media; skill import/adopt/check/drift/history/rollback; knowledge collections/lint/four-signal search/global instructions; MCP tools/prompts/resources + per-tool policy/reach/risk approvals; secret detail/usage/revoke/reveal; channel full-config revisions + channel-scoped sessions; usage window=today; proxy token rotate; CLI parity commands listed above.
+- **Desktop UI**: rebuilt on v1 design tokens/Radix/Tailwind system with 7 object pages + footer `Sync`/`Settings`, fixed-height `EntityCard` grids, page search, `⌘K` palette, English/简体中文, System/Light/Dark themes, Menu Bar panel with Approval Inbox, and Playwright E2E across routes/themes/window sizes.
+- **Knowledge & Sync专项设计**: delivered reports in `plans/v2-knowledge-ui-design.md` and `plans/v2-multi-machine-sync-design.md`; Sync basic Git page + safe artifact boundaries implemented; full round engine/conflict records/plaintext block/rollback protection remain the next implementation milestone.
 
-### Remaining Work Before `v1.0.0` GA (Reviewer & Next-Agent Checklist)
-1. **macOS Hardware Security Integration**: Replace dev ephemeral key in `coffer-daemon` with real `Security.framework` Keychain access inside signed `Coffer.app --daemon`, wire `LAContext` Touch ID dialog into `/v1/approvals/{id}/resolve`, and implement `LOCAL_PEERTOKEN` + `SecCodeCheckValidity` client-to-daemon attestation on macOS signed builds.
-2. **Unified MCP + HTTP Catalog**: Wire `McpSessionPool` tool discovery & invocation directly into `/v1/tools`, `/v1/tools/search`, and `/v1/tools/call` alongside Custom HTTP TOML tools, and tune BM25 `Recall@3` from `69.7%` toward `>= 85%`.
-3. **Daemon-Managed `coffer-proxy` Subprocess**: Spawn zero-entitlement `coffer-proxy` from `coffer-daemon` with anonymous `socketpair()` key push + `kqueue EVFILT_PROC NOTE_EXIT` / `PR_SET_PDEATHSIG` auto-exit.
-4. **Native Tauri 2 Shell & Flagship UI Craft Polish**: Wire Tauri 2 Rust crate (`tauri` dependency, macOS Menu Bar tray icon, native window management, UDS proxy commands) into `crates/coffer-desktop/src-tauri/`, elevate all 6 pages + Menu Bar to Apple Design Award / Raycast / Linear visual craft (dedicated SVG brand avatars for Claude Code / Codex / Gemini / Anthropic / OpenAI / Telegram / tool groups, glassmorphic vibrancy, spring-eased micro-animations, tactile Touch ID card effects, and rich crafted cards — never bare wireframe wrappers), and add Playwright E2E tests against `--e2e-tcp-port`.
-5. **Stage 4 Release (Requires Apple Developer Account)**: Developer ID signing + notarization (`Coffer.app` / `.dmg`), `brew install --cask coffer` + 4-target native CLI binaries, and switching `main` to `v2` for `v1.0.0`.
+### Remaining Work Before `v1.0.0` GA
+1. **Knowledge report gaps**: doc metadata API (collection/sources/frontmatter/aliases/mtime/lint), Preview drawer, duplicate-create 409 and trash semantics, legacy `verified:` migration, Global instructions status alignment (`synced/outdated/missing/malformed/unsupported`), Problems aggregation.
+2. **Sync MVP from design**: Git transport + policy round engine (auto-commit, fetch/merge-tree, newer-wins conflicts with retained history, plaintext secret blocking including known values, mass-deletion breaker, remote rollback refusal, machine descriptors, join preview, `.cfk` key flow, sync audit, sanitized remote URLs), `/sync` conflict/history/setup subpages and `coffer sync` CLI.
+3. **Layering debt M12**: move use-case orchestration from `coffer-infra`/daemon handlers toward `coffer-app`; expand app-layer tests; remove remaining dead experiment flags or wire them (M3 open decision).
+4. **Release operations**: Developer ID signing/notarization and DMG verification with Apple Developer credentials, Homebrew Cask + 4-target CLI artifacts, final real v1→v2 cutover requires explicit user approval (§5.4).

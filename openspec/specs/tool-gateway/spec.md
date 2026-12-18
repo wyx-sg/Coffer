@@ -22,3 +22,6 @@ Every tool invocation response SHALL include `request_state` (`not_sent`, `sent_
 
 ### Requirement: Presence-grant redemption for destructive tools
 A destructive tool call SHALL enqueue a digest-bound `DestructiveToolCall` approval (reusing pending digests) and return `403 approval_required`. Execution SHALL require an approved `--approval-id` matching the call digest, not expired, atomically consumed once to prevent replay, and audited. Policy-downgrade approvals SHALL preserve the sealed observed-risk baseline.
+
+### Requirement: MCP prompts, resources and per-tool policy controls
+The daemon SHALL list/invoke upstream MCP prompts and read resources, store per-tool enable switches, risk overrides and per-agent reach in the sealed policy store, hide disabled/disallowed tools from search, refuse disabled calls, apply risk upgrades immediately and route risk downgrades through `policy_downgrade` approval.

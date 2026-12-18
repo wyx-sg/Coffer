@@ -75,6 +75,7 @@ pub async fn handle_get_skill(
     }
 }
 
+#[allow(dead_code)]
 pub async fn handle_save_skill(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SaveSkillRequest>,

@@ -5,6 +5,7 @@
 pub mod agent_config_io;
 pub mod agent_manifest;
 pub mod agent_mcp_inject;
+pub mod agent_mcp_scan;
 pub mod agent_runner;
 mod agent_status;
 pub mod agent_sync;

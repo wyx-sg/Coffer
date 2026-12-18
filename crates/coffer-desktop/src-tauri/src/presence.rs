@@ -2,6 +2,7 @@
 //! gate and remains the sole holder of signing keys.
 
 use crate::uds_bridge::{self, DaemonProxyResponse};
+use serde_json::Value;
 
 #[tauri::command]
 pub async fn reveal_secret_with_presence(name: String) -> Result<DaemonProxyResponse, String> {
@@ -42,4 +43,47 @@ pub async fn resolve_approval_with_presence(
         None,
     )
     .await
+}
+
+#[tauri::command]
+pub async fn export_key_with_presence(
+    passphrase: String,
+    out: Option<String>,
+    force: bool,
+) -> Result<Value, String> {
+    let body = serde_json::json!({
+        "passphrase": passphrase,
+        "out": out,
+        "force": force,
+    })
+    .to_string();
+    let response = uds_bridge::request("POST", "/v1/secrets/key/export", Some(body), None).await?;
+    let json_body = serde_json::from_str::<Value>(&response.body).unwrap_or(Value::Null);
+    if !(200..300).contains(&response.status) {
+        return Err(json_body
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("key export failed")
+            .to_owned());
+    }
+    Ok(json_body)
+}
+
+#[tauri::command]
+pub async fn import_key_with_presence(passphrase: String, backup: String) -> Result<Value, String> {
+    let body = serde_json::json!({
+        "passphrase": passphrase,
+        "backup": backup,
+    })
+    .to_string();
+    let response = uds_bridge::request("POST", "/v1/secrets/key/import", Some(body), None).await?;
+    let json_body = serde_json::from_str::<Value>(&response.body).unwrap_or(Value::Null);
+    if !(200..300).contains(&response.status) {
+        return Err(json_body
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("key import failed")
+            .to_owned());
+    }
+    Ok(json_body)
 }

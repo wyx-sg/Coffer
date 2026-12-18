@@ -1,5 +1,6 @@
 //! WebKit-free HTTP/1.1 + SSE over Unix Domain Socket daemon library.
 
+mod agent_mcp_adopt;
 mod agents_routes;
 mod approval_handlers;
 mod approval_service;

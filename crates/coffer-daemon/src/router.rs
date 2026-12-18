@@ -185,11 +185,7 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/agents/{id}/toggle",
             post(crate::agents_routes::handle_toggle),
         )
-        .route(
-            "/v1/skills",
-            get(crate::skills_routes::handle_list_skills)
-                .post(crate::vault_content::handle_save_skill),
-        )
+        .route("/v1/skills", get(crate::skills_routes::handle_list_skills))
         .route(
             "/v1/skills/import",
             post(crate::skills_routes::handle_import_skill),
@@ -273,6 +269,7 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             delete(channel_handlers::handle_remove_channel),
         )
         .merge(crate::router_groups::channel_extra_routes())
+        .merge(crate::router_groups::agent_extra_routes())
         .route(
             "/v1/channels/{uid}/status",
             get(channel_handlers::handle_channel_status),
