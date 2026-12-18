@@ -13,6 +13,8 @@ use coffer_ipc::{DryRunPreview, ToolSummary};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::binding_targets::http_tool_target;
+use crate::bindings_store::BindingsStore;
 use crate::secret_store::{SecretStore, SecretStoreError};
 
 #[derive(Debug, Error)]
@@ -30,6 +32,8 @@ pub enum HttpExecError {
         state: RequestState,
         message: String,
     },
+    #[error("secret binding required for secret://{secret} → {target}")]
+    BindingRequired { secret: String, target: String },
 }
 
 #[derive(Debug, Clone)]
@@ -219,10 +223,33 @@ pub async fn execute_http_tool(
     override_env: Option<&str>,
     args: &Value,
     secrets: &SecretStore,
+    bindings: &BindingsStore,
 ) -> Result<(String, u16, Value), HttpExecError> {
     let (env_name, env_cfg) = tool
         .group
         .resolve_env(override_env.or(Some(tool.active_env.as_str())))?;
+    let target = http_tool_target(&tool.group.group.name, &env_name, &env_cfg.base_url);
+    let mut secret_names = Vec::new();
+    if let Some(auth) = &env_cfg.auth {
+        secret_names.push(
+            auth.secret_ref()
+                .map_err(HttpToolError::from)?
+                .name()
+                .to_owned(),
+        );
+    }
+    for secret in env_cfg.secret_headers.values() {
+        let secret_ref = coffer_domain::SecretRef::parse(secret).map_err(HttpToolError::from)?;
+        secret_names.push(secret_ref.name().to_owned());
+    }
+    for secret_name in secret_names {
+        if !bindings.is_bound(&secret_name, &target) {
+            return Err(HttpExecError::BindingRequired {
+                secret: secret_name,
+                target: target.clone(),
+            });
+        }
+    }
     let rendered_path = render_path_template(&tool.def.path, args)?;
     let url = format!(
         "{}/{}",

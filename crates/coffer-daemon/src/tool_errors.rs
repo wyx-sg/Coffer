@@ -121,5 +121,12 @@ fn mcp_error_impl(err: McpTransportError, risk: RiskLevel) -> Response {
             RequestState::SentUnknown,
             "Do NOT auto-retry writes; refresh tools for read-only discovery",
         ),
+        McpTransportError::BindingRequired { secret, target } => tool_error(
+            StatusCode::FORBIDDEN,
+            "approval_required",
+            format!("secret://{secret} is not bound to {target}"),
+            RequestState::NotSent,
+            "Approve the SecretDestinationBinding request in Coffer, then retry",
+        ),
     }
 }

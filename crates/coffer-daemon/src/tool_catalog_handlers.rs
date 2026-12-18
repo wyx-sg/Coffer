@@ -34,12 +34,20 @@ async fn discover_mcp_server(
     if let Some(tools) = state.mcp_cache.get_fresh(&cfg.name) {
         return Ok(tools);
     }
+    let binding_ids = crate::secret_bindings::ensure_bindings(
+        state,
+        &crate::secret_bindings::mcp_binding_requests(cfg),
+    )
+    .await;
+    if !binding_ids.is_empty() {
+        return Err(format!("approval_required: {}", binding_ids.join(",")));
+    }
     let fut = async {
         match &cfg.transport {
             McpTransportConfig::Stdio { .. } => {
                 let proc = state
                     .mcp_stdio_pool
-                    .get_or_spawn("__catalog__", cfg, &state.secrets)
+                    .get_or_spawn("__catalog__", cfg, &state.secrets, &state.bindings)
                     .await
                     .map_err(|e| e.to_string())?;
                 let mut guard = proc.lock().await;
@@ -48,7 +56,7 @@ async fn discover_mcp_server(
             McpTransportConfig::Http { .. } => {
                 let sess = state
                     .mcp_http_pool
-                    .get_or_connect("__catalog__", cfg, &state.secrets)
+                    .get_or_connect("__catalog__", cfg, &state.secrets, &state.bindings)
                     .await
                     .map_err(|e| e.to_string())?;
                 let mut guard = sess.lock().await;

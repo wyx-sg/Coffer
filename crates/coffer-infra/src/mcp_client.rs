@@ -14,6 +14,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
 
+use crate::binding_targets::mcp_target;
+use crate::bindings_store::BindingsStore;
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 use crate::secret_store::SecretStore;
@@ -31,6 +33,8 @@ pub enum McpTransportError {
     AuthRejected(String),
     #[error("mcp session expired: {0}")]
     SessionExpired(String),
+    #[error("secret binding required for secret://{secret} → {target}")]
+    BindingRequired { secret: String, target: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +61,8 @@ impl StdioMcpProcess {
         args: &[String],
         env_map: &std::collections::BTreeMap<String, String>,
         secrets: &SecretStore,
+        bindings: &BindingsStore,
+        target: &str,
         log_path: Option<&std::path::Path>,
     ) -> Result<Self, McpTransportError> {
         let mut cmd = Command::new(command);
@@ -75,6 +81,12 @@ impl StdioMcpProcess {
         }
         for (k, v) in env_map {
             if let Some(name) = v.strip_prefix("secret://") {
+                if !bindings.is_bound(name, target) {
+                    return Err(McpTransportError::BindingRequired {
+                        secret: name.to_owned(),
+                        target: target.to_owned(),
+                    });
+                }
                 let bytes = secrets
                     .get(name)
                     .map_err(|e| McpTransportError::Transport {
@@ -267,6 +279,7 @@ impl McpSessionPool {
         session_id: &str,
         cfg: &McpServerConfig,
         secrets: &SecretStore,
+        bindings: &BindingsStore,
     ) -> Result<Arc<Mutex<StdioMcpProcess>>, McpTransportError> {
         let key = (session_id.to_owned(), cfg.name.clone());
         {
@@ -287,8 +300,18 @@ impl McpSessionPool {
                 &cfg.name,
             )
         });
+        let target = mcp_target(&cfg.name, &cfg.transport);
         let proc = Arc::new(Mutex::new(
-            StdioMcpProcess::spawn(command, args, env, secrets, log_path.as_deref()).await?,
+            StdioMcpProcess::spawn(
+                command,
+                args,
+                env,
+                secrets,
+                bindings,
+                &target,
+                log_path.as_deref(),
+            )
+            .await?,
         ));
         let mut guard = self.leases.lock().await;
         guard.insert(key, Arc::clone(&proc));
@@ -370,26 +393,5 @@ pub fn parse_mcp_tool(server_name: &str, raw: &Value) -> Option<DiscoveredMcpToo
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unmarked_mcp_tool_defaults_to_write_and_annotations_classify_correctly() {
-        let unmarked = parse_mcp_tool("srv", &json!({"name": "run"})).unwrap();
-        assert_eq!(unmarked.risk, RiskLevel::Write);
-
-        let ro = parse_mcp_tool(
-            "srv",
-            &json!({"name": "get", "annotations": {"readOnlyHint": true}}),
-        )
-        .unwrap();
-        assert_eq!(ro.risk, RiskLevel::Read);
-
-        let del = parse_mcp_tool(
-            "srv",
-            &json!({"name": "drop", "annotations": {"destructiveHint": true, "readOnlyHint": true}}),
-        )
-        .unwrap();
-        assert_eq!(del.risk, RiskLevel::Destructive);
-    }
-}
+#[path = "mcp_client_tests.rs"]
+mod tests;

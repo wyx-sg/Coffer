@@ -13,6 +13,7 @@ import pytest
 
 from capabilities import requires
 from fakes.model_provider import FakeModelProvider
+from tests.helpers import approve_pending_bindings
 
 
 def _wait_proxy_ready(driver, timeout: float = 8.0) -> dict:
@@ -43,6 +44,7 @@ def test_provider_health_probe_states(driver) -> None:
             "--model", "deepseek-v3", "--json",
         )
         assert added.exit_code == 0, added.stderr
+        assert approve_pending_bindings(driver, secret="corp_key")
         good = driver.cli("provider", "health", "corp", "--refresh", "--json")
         assert good.exit_code == 0, good.stderr
         payload = good.json()
@@ -56,6 +58,7 @@ def test_provider_health_probe_states(driver) -> None:
             "--secret", "bad_key", "--secret-value", bad_key, "--json",
         )
         assert bad_add.exit_code == 0, bad_add.stderr
+        assert approve_pending_bindings(driver, secret="bad_key")
         rejected = driver.cli("provider", "health", "badcorp", "--refresh", "--json").json()
         assert rejected["status"] == "key_rejected", rejected
         assert good_key not in json.dumps(rejected)
@@ -97,6 +100,7 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
             "--model", "deepseek-v3", "--model", "deepseek-lite", "--json",
         )
         assert added.exit_code == 0, added.stderr
+        assert approve_pending_bindings(driver, secret="corp_key")
 
         claude_dir = isolated_home / ".claude"
         claude_dir.mkdir(parents=True, exist_ok=True)
@@ -217,6 +221,7 @@ def test_managed_proxy_streams_with_injected_key_and_hot_swaps(driver) -> None:
             "--model", "deepseek-v3", "--json",
         )
         assert added.exit_code == 0, added.stderr
+        assert approve_pending_bindings(driver, secret="corp_key")
         token = driver.cli("proxy", "token", "--agent", "claude").stdout.strip()
         assert token
 
@@ -269,6 +274,7 @@ def test_managed_proxy_streams_with_injected_key_and_hot_swaps(driver) -> None:
             "--model", "gpt-4o", "--json",
         )
         assert added2.exit_code == 0, added2.stderr
+        assert approve_pending_bindings(driver, secret="corp2_key")
         time.sleep(0.3)
         chat = client.post(
             f"http://{bound_addr}/corp2/v1/chat/completions",

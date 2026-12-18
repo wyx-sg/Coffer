@@ -7,7 +7,7 @@ import secrets
 
 from capabilities import requires
 from fakes.http_tool_server import FakeHttpToolServer
-from tests.helpers import register_http_tool_group
+from tests.helpers import approve_pending_bindings, register_http_tool_group
 
 
 @requires("core.http_tools", "gateway.dry_run")
@@ -73,6 +73,17 @@ def test_http_tool_dry_run_call_and_no_replay(driver) -> None:
         assert token not in dry.stdout + dry.stderr
         assert upstream.request_count == 0
 
+        pending = driver.cli(
+            "tool",
+            "call",
+            "billing:get_item",
+            "--args",
+            json.dumps({"id": "42"}),
+            "--json",
+        )
+        assert pending.exit_code != 0
+        assert "approval_required" in pending.stderr + pending.stdout
+        assert approve_pending_bindings(driver, secret="api_tok")
         call = driver.cli(
             "tool",
             "call",

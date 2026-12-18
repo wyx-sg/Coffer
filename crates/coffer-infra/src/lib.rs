@@ -8,6 +8,7 @@ pub mod agent_mcp_inject;
 pub mod agent_runner;
 mod agent_status;
 pub mod agent_sync;
+pub mod binding_targets;
 pub mod bindings_store;
 pub mod channel_bridge;
 pub mod channel_engine;

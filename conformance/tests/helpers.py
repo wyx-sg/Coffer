@@ -132,6 +132,42 @@ def register_http_tool_group(
             )
 
 
+def approve_pending_bindings(
+    driver: Any,
+    *,
+    secret: str | None = None,
+    target_prefix: str | None = None,
+) -> list[str]:
+    """Approve pending SecretDestinationBinding rows over the v2 UDS control plane."""
+    if getattr(driver, "name", None) != "v2":
+        return []
+    import httpx
+
+    sock = driver.vault().parent / "run" / "daemon.sock"
+    transport = httpx.HTTPTransport(uds=str(sock))
+    approved: list[str] = []
+    with httpx.Client(transport=transport, base_url="http://localhost", timeout=10.0) as http:
+        listed = http.get("/v1/approvals")
+        listed.raise_for_status()
+        for item in listed.json().get("pending", []):
+            if item.get("kind") != "secret_destination_binding":
+                continue
+            if secret is not None and item.get("env") != secret:
+                continue
+            if target_prefix is not None and not str(item.get("tool", "")).startswith(target_prefix):
+                continue
+            resolved = http.post(
+                f"/v1/approvals/{item['id']}/resolve",
+                json={"approved": True, "resolved_by": "conformance"},
+            )
+            if resolved.status_code != 200:
+                raise AssertionError(
+                    f"approve binding {item!r} failed: {resolved.status_code} {resolved.text}"
+                )
+            approved.append(str(item["id"]))
+    return approved
+
+
 def run_git(args: list[str], cwd: Path, *, extra_env: dict[str, str] | None = None) -> str:
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),

@@ -309,7 +309,10 @@ fn collect_secret_bindings(
         for p in providers {
             map.entry(p.secret)
                 .or_default()
-                .push(format!("provider:{}", p.name));
+                .push(coffer_infra::binding_targets::provider_target(
+                    &p.name,
+                    &p.base_url,
+                ));
         }
     }
     if let Ok(channels) = load_channels_config(vault_dir)

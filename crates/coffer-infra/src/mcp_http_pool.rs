@@ -7,6 +7,8 @@ use std::time::Duration;
 use coffer_domain::RequestState;
 use tokio::sync::Mutex;
 
+use crate::binding_targets::mcp_target;
+use crate::bindings_store::BindingsStore;
 use crate::mcp_client::McpTransportError;
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
 use crate::mcp_http::HttpMcpSession;
@@ -34,6 +36,7 @@ impl HttpMcpSessionPool {
         session_id: &str,
         cfg: &McpServerConfig,
         secrets: &SecretStore,
+        bindings: &BindingsStore,
     ) -> Result<Arc<Mutex<HttpMcpSession>>, McpTransportError> {
         let key = (session_id.to_owned(), cfg.name.clone());
         {
@@ -48,8 +51,9 @@ impl HttpMcpSessionPool {
                 message: "stdio MCP servers do not use HTTP session pool".to_owned(),
             });
         };
+        let target = mcp_target(&cfg.name, &cfg.transport);
         let session = Arc::new(Mutex::new(
-            HttpMcpSession::connect(url, headers, secrets).await?,
+            HttpMcpSession::connect(url, headers, secrets, bindings, &target).await?,
         ));
         let mut guard = self.leases.lock().await;
         guard.insert(key, Arc::clone(&session));

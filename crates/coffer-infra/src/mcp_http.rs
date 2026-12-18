@@ -8,6 +8,8 @@ use coffer_domain::RequestState;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 
+use crate::binding_targets::secret_names_in;
+use crate::bindings_store::BindingsStore;
 use crate::mcp_client::{DiscoveredMcpTool, McpTransportError, parse_mcp_tool};
 use crate::secret_store::SecretStore;
 
@@ -27,7 +29,19 @@ impl HttpMcpSession {
         url: &str,
         headers: &std::collections::BTreeMap<String, String>,
         secrets: &SecretStore,
+        bindings: &BindingsStore,
+        target: &str,
     ) -> Result<Self, McpTransportError> {
+        for raw in headers.values() {
+            for name in secret_names_in(raw) {
+                if !bindings.is_bound(&name, target) {
+                    return Err(McpTransportError::BindingRequired {
+                        secret: name,
+                        target: target.to_owned(),
+                    });
+                }
+            }
+        }
         let client = reqwest::Client::builder()
             .no_proxy()
             .connect_timeout(Duration::from_secs(30))

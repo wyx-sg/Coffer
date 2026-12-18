@@ -14,6 +14,7 @@ import httpx
 
 from capabilities import requires
 from fakes.mcp_server import FakeHttpMcpServer
+from tests.helpers import approve_pending_bindings
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_SCRIPT = REPO_ROOT / "conformance" / "fakes" / "mcp_server.py"
@@ -111,6 +112,12 @@ def test_stdio_mcp_unified_catalog_approval_and_no_replay(driver, isolated_home:
         'description = "Find a customer"\n'
         'input_schema = { type = "object", properties = { phone_number = { type = "string", description = "手机号" } }, required = ["phone_number"] }\n'
     )
+    first_list = driver.cli("tools", "list", "--json")
+    assert first_list.exit_code == 0, first_list.stderr
+    assert approve_pending_bindings(driver, secret="mcp_token")
+    with _uds(driver) as http:
+        refreshed = http.post("/v1/mcp/local/refresh")
+        assert refreshed.status_code == 200, refreshed.text
     listed = driver.cli("tools", "list", "--json")
     assert listed.exit_code == 0, listed.stderr
     names = {t["name"] for t in listed.json()["tools"]}
@@ -214,6 +221,12 @@ def test_http_mcp_sse_secret_header_and_tool_session_reuse(driver, isolated_home
             f"url = {_toml_str(server.base_url + '/mcp')}\n"
             '[server.headers]\nAuthorization = "Bearer secret://http_token"\n'
         )
+        first_list = driver.cli("tools", "list", "--json")
+        assert first_list.exit_code == 0, first_list.stderr
+        assert approve_pending_bindings(driver, secret="http_token")
+        with _uds(driver) as http:
+            refreshed = http.post("/v1/mcp/remote/refresh")
+            assert refreshed.status_code == 200, refreshed.text
         listed = driver.cli("tools", "list", "--json")
         assert listed.exit_code == 0, listed.stderr
         assert any(t["name"] == "remote:read_remote" for t in listed.json()["tools"])

@@ -130,7 +130,14 @@ def test_log_cli_audit_daemon_mcp_filters(driver, isolated_home: Path) -> None:
         f"PYTHONPATH = {json.dumps(str(REPO_ROOT))}\n"
         'MCP_TOKEN = "secret://mcp_token"\n'
     )
+    from tests.helpers import approve_pending_bindings
+
+    warm = driver.cli("tools", "list", "--json")
+    assert warm.exit_code == 0, warm.stderr
+    assert approve_pending_bindings(driver, secret="mcp_token")
     with _uds(driver) as http:
+        refreshed = http.post("/v1/mcp/local/refresh")
+        assert refreshed.status_code == 200, refreshed.text
         called = http.post(
             "/v1/tools/call",
             headers={"X-Coffer-Trace": "mcp-trace-1"},
@@ -230,6 +237,9 @@ def test_proxy_usage_by_task_and_header_stripping(driver) -> None:
             "--model", "deepseek-v3", "--json",
         )
         assert added.exit_code == 0, added.stderr
+        from tests.helpers import approve_pending_bindings
+
+        assert approve_pending_bindings(driver, secret="corp_key")
         token = driver.cli("proxy", "token", "--agent", "claude").stdout.strip()
         assert token
         upstream.enqueue_response(input_tokens=11, output_tokens=7, cache_read_tokens=3, cache_write_tokens=2)

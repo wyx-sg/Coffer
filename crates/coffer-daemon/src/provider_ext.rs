@@ -221,18 +221,23 @@ pub async fn handle_project_provider(
         .secret
         .strip_prefix("secret://")
         .unwrap_or(&provider.secret);
-    if !state
-        .bindings
-        .is_bound(secret_name, &format!("provider:{}", provider.name))
-    {
+    let target = coffer_infra::binding_targets::provider_target(&provider.name, &provider.base_url);
+    if !state.bindings.is_bound(secret_name, &target) {
+        let summary = format!(
+            "Allow secret://{secret_name} to be sent to provider '{}' at {}",
+            provider.name,
+            coffer_infra::binding_targets::canonical_origin(&provider.base_url)
+        );
+        let _ =
+            crate::secret_bindings::ensure_binding(&state, secret_name, &target, &summary).await;
         return api_error(
             StatusCode::FORBIDDEN,
             "secret_binding_required",
             format!(
-                "secret '{secret_name}' is not bound to provider '{}'",
+                "secret '{secret_name}' is not bound to provider '{}' ({target})",
                 provider.name
             ),
-            "Re-save the provider to confirm its secret binding",
+            "Approve the secret destination binding in Coffer, then retry",
         );
     }
     refresh_proxy_tokens_and_routes(&state);

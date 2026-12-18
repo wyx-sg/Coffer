@@ -174,11 +174,11 @@ impl ApprovalService {
         };
         if approved
             && updated.kind == ApprovalKind::SecretDestinationBinding.as_str()
-            && updated.tool == "local_process"
+            && let Some(bindings) = &self.bindings
+            && !updated.env.is_empty()
+            && !updated.tool.is_empty()
         {
-            if let Some(bindings) = &self.bindings {
-                let _ = bindings.grant(&updated.env, "local_process");
-            }
+            let _ = bindings.grant(&updated.env, &updated.tool);
         }
         let _ = self.db.record_audit(AuditRecord {
             actor: resolved_by.to_owned(),

@@ -101,17 +101,6 @@ pub async fn handle_upsert_provider(
             );
         }
     };
-    if let Err(err) = state
-        .bindings
-        .grant(parsed_ref.name(), &format!("provider:{name}"))
-    {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "secret_binding_failed",
-            err.to_string(),
-            "Check ~/.coffer/local/policy permissions",
-        );
-    }
     let entry = ProviderEntry {
         name: name.clone(),
         kind: req.kind,
@@ -134,6 +123,20 @@ pub async fn handle_upsert_provider(
             "Check vault permissions",
         );
     }
+    let binding_target = coffer_infra::binding_targets::provider_target(&name, &entry.base_url);
+    let binding_summary = format!(
+        "Allow secret://{} to be sent to provider '{}' at {}",
+        parsed_ref.name(),
+        name,
+        coffer_infra::binding_targets::canonical_origin(&entry.base_url)
+    );
+    let _ = crate::secret_bindings::ensure_binding(
+        &state,
+        parsed_ref.name(),
+        &binding_target,
+        &binding_summary,
+    )
+    .await;
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "provider.upsert".to_owned(),

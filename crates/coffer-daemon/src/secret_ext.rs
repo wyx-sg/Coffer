@@ -133,7 +133,7 @@ pub async fn handle_resolve_secrets(
                     tool: "local_process".to_owned(),
                     env: name.clone(),
                     summary: format!(
-                        "Allow secret://{name} to be injected into `{}` in {}",
+                        "Allow secret://{name} to be read by any local process via `coffer run` (requested by `{}` in {})",
                         req.argv0, req.cwd
                     ),
                     target_digest: digest,
