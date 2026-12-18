@@ -8,10 +8,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use coffer_domain::RequestState;
-use coffer_infra::reconciler;
-use coffer_ipc::{
-    AgentErrorEnvelope, AuditLogResponse, KnowledgeListResponse, RemoteSessionListResponse,
-};
+use coffer_ipc::{AgentErrorEnvelope, AuditLogResponse, RemoteSessionListResponse};
 use serde::Deserialize;
 
 use crate::DaemonState;
@@ -106,13 +103,6 @@ pub async fn handle_sessions(
             Json(RemoteSessionListResponse { sessions }).into_response()
         }
         Err(err) => err_resp("sessions_query_failed", err.to_string()),
-    }
-}
-
-pub async fn handle_knowledge(State(state): State<Arc<DaemonState>>) -> Response {
-    match reconciler::list_knowledge_docs(&state.paths.knowledge_dir()) {
-        Ok(docs) => Json(KnowledgeListResponse { docs }).into_response(),
-        Err(err) => err_resp("knowledge_list_failed", err.to_string()),
     }
 }
 

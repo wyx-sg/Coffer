@@ -255,6 +255,7 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         .merge(crate::router_groups::channel_extra_routes())
         .merge(crate::router_groups::agent_extra_routes())
         .merge(crate::router_groups::knowledge_routes())
+        .merge(crate::router_groups::preferences_routes())
         .merge(crate::router_groups::sync_routes())
         .route(
             "/v1/channels/{uid}/status",

@@ -70,6 +70,9 @@ def test_knowledge_create_only_trash_metadata_and_lint_groups(
         assert again.json()["error_code"] == "knowledge_exists"
         assert doc_path.read_text() == original
 
+        # Legacy collection listing shape was removed; /v1/knowledge is write-only.
+        legacy_list = http.get("/v1/knowledge")
+        assert legacy_list.status_code == 405
         # Old full-write POST now requires a conflict guard.
         guard = http.post("/v1/knowledge", json={"path": rel, "content": "overwrite\n"})
         assert guard.status_code == 400

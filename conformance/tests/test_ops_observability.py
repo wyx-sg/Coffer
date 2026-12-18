@@ -304,26 +304,14 @@ def test_proxy_usage_by_task_and_header_stripping(driver) -> None:
 def test_experiments_registry_fail_closed(driver) -> None:
     listed = driver.cli("config", "experiment", "list", "--json")
     assert listed.exit_code == 0, listed.stderr
-    experiments = {e["key"]: e for e in listed.json()["experiments"]}
-    assert "proxy_task_path_routing" in experiments
-    assert all(not e["enabled"] and not e["overridden"] for e in experiments.values())
-    assert "auto_backup_runs_db" not in experiments
+    assert listed.json()["experiments"] == []
 
     enabled = driver.cli("config", "experiment", "enable", "proxy_task_path_routing", "--json")
-    assert enabled.exit_code == 0, enabled.stderr
-    assert enabled.json()["enabled"] is True and enabled.json()["overridden"] is True
-    exp_path = _daemon_home(driver) / "local" / "experiments.toml"
-    assert exp_path.exists()
+    assert enabled.exit_code != 0
+    error = json.loads(enabled.stderr.strip().splitlines()[-1])
+    assert error["error_code"] == "unknown_experiment"
+    assert not (_daemon_home(driver) / "local" / "experiments.toml").exists()
     assert not (driver.vault() / "experiments.toml").exists()
-    assert stat.S_IMODE(os.stat(exp_path).st_mode) == 0o600
-    assert "proxy_task_path_routing = true" in exp_path.read_text()
-
-    disabled = driver.cli("config", "experiment", "disable", "proxy_task_path_routing", "--json")
-    assert disabled.exit_code == 0 and disabled.json()["enabled"] is False
-    reset = driver.cli("config", "experiment", "reset", "proxy_task_path_routing", "--json")
-    assert reset.exit_code == 0
-    assert reset.json()["enabled"] is False and reset.json()["overridden"] is False
-    assert "proxy_task_path_routing" not in exp_path.read_text()
 
     unknown = driver.cli("config", "experiment", "enable", "auto_backup_runs_db", "--json")
     assert unknown.exit_code != 0
@@ -333,13 +321,35 @@ def test_experiments_registry_fail_closed(driver) -> None:
     with _uds(driver) as http:
         api_list = http.get("/v1/config/experiments")
         assert api_list.status_code == 200
-        assert any(e["key"] == "proxy_task_path_routing" for e in api_list.json()["experiments"])
-        updated = http.post(
+        assert api_list.json()["experiments"] == []
+        bad = http.post(
             "/v1/config/experiments/proxy_task_path_routing", json={"enabled": True}
         )
-        assert updated.status_code == 200 and updated.json()["enabled"] is True
-        bad = http.post("/v1/config/experiments/nope", json={"enabled": True})
         assert bad.status_code == 400 and bad.json()["error_code"] == "unknown_experiment"
+
+
+@requires("core.status")
+def test_preferences_server_persistence_and_validation(driver) -> None:
+    with _uds(driver) as http:
+        initial = http.get("/v1/preferences")
+        assert initial.status_code == 200, initial.text
+        assert initial.json() == {"editor": "system", "terminal": "Terminal"}
+        updated = http.put("/v1/preferences", json={"editor": "Zed", "terminal": "iTerm2"})
+        assert updated.status_code == 200, updated.text
+        assert updated.json() == {"editor": "Zed", "terminal": "iTerm2"}
+        fetched = http.get("/v1/preferences")
+        assert fetched.json() == {"editor": "Zed", "terminal": "iTerm2"}
+        partial = http.put("/v1/preferences", json={"terminal": "Ghostty"})
+        assert partial.status_code == 200
+        assert partial.json() == {"editor": "Zed", "terminal": "Ghostty"}
+        bad = http.put("/v1/preferences", json={"editor": "bad\nvalue"})
+        assert bad.status_code == 400
+        assert bad.json()["error_code"] == "invalid_preferences"
+    prefs_path = _daemon_home(driver) / "local" / "preferences.toml"
+    assert prefs_path.exists()
+    assert stat.S_IMODE(os.stat(prefs_path).st_mode) == 0o600
+    assert 'editor = "Zed"' in prefs_path.read_text()
+    assert not (driver.vault() / "preferences.toml").exists()
 
 
 @requires("core.status")

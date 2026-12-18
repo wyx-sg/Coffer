@@ -107,20 +107,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_closed_persists_overrides_and_rejects_unknown() {
+    fn registry_is_empty_and_rejects_dead_flag_requests() {
         let dir = std::env::temp_dir().join(format!("coffer-exp-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let listed = list_experiments(&dir);
-        assert!(listed.experiments.iter().all(|e| !e.enabled));
-        let updated = set_experiment(&dir, "proxy_task_path_routing", Some(true)).unwrap();
-        assert!(updated.enabled && updated.overridden);
-        assert!(is_experiment_enabled(&dir, "proxy_task_path_routing"));
-        let reset = set_experiment(&dir, "proxy_task_path_routing", None).unwrap();
-        assert!(!reset.enabled && !reset.overridden);
+        assert!(listed.experiments.is_empty());
+        assert!(matches!(
+            set_experiment(&dir, "proxy_task_path_routing", Some(true)),
+            Err(ExperimentError::Unknown(_))
+        ));
         assert!(matches!(
             set_experiment(&dir, "auto_backup_runs_db", Some(true)),
             Err(ExperimentError::Unknown(_))
         ));
+        assert!(!is_experiment_enabled(&dir, "proxy_task_path_routing"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

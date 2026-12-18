@@ -51,11 +51,7 @@ import type {
 } from "@/types";
 
 function preferredEditor(): string {
-  try {
-    return localStorage.getItem("coffer.editor") ?? "system";
-  } catch {
-    return "system";
-  }
+  return "preferred";
 }
 
 function useOpenVault() {

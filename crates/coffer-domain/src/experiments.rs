@@ -8,20 +8,7 @@ pub struct ExperimentSpec {
     pub requires_restart: bool,
 }
 
-pub const EXPERIMENTS: &[ExperimentSpec] = &[
-    ExperimentSpec {
-        key: "proxy_task_path_routing",
-        summary: "Route /t/<task_id>/<provider>/... proxy paths for task attribution",
-        default_enabled: false,
-        requires_restart: false,
-    },
-    ExperimentSpec {
-        key: "seatalk_voice_transcribe",
-        summary: "Enable explicit voice transcription for SeaTalk voice messages",
-        default_enabled: false,
-        requires_restart: false,
-    },
-];
+pub const EXPERIMENTS: &[ExperimentSpec] = &[];
 
 #[must_use]
 pub fn find_experiment(key: &str) -> Option<&'static ExperimentSpec> {
@@ -33,9 +20,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_defaults_closed_and_rejects_unknown() {
-        assert!(EXPERIMENTS.iter().all(|spec| !spec.default_enabled));
-        assert!(find_experiment("proxy_task_path_routing").is_some());
+    fn registry_contains_no_dead_flags() {
+        assert!(EXPERIMENTS.is_empty());
+        assert!(find_experiment("proxy_task_path_routing").is_none());
+        assert!(find_experiment("seatalk_voice_transcribe").is_none());
         assert!(find_experiment("auto_backup_runs_db").is_none());
     }
 }

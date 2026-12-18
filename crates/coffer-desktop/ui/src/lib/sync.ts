@@ -5,11 +5,7 @@ import { getLanguage, tr } from "@/i18n";
 import { localizeDaemonText } from "@/lib/api/errors";
 
 export function preferredEditor(): string {
-  try {
-    return localStorage.getItem("coffer.editor") ?? "system";
-  } catch {
-    return "system";
-  }
+  return "preferred";
 }
 
 export async function openVaultRel(

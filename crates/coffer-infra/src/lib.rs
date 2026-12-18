@@ -60,6 +60,7 @@ pub mod parent_death;
 pub mod paths;
 pub mod platform_security;
 pub mod policy_store;
+pub mod preferences;
 pub mod provider_health;
 pub mod provider_projector;
 mod provider_projector_hosts;

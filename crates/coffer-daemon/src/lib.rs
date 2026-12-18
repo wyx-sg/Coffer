@@ -16,6 +16,7 @@ mod mcp_invocation;
 mod mcp_providers;
 mod notifications;
 mod ops_routes;
+mod preferences_routes;
 mod presence;
 mod provider_ext;
 mod provider_reconcile;
@@ -46,7 +47,6 @@ mod tools;
 mod tools_builtins;
 mod trace_layer;
 mod vault_content;
-
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 

@@ -1,8 +1,10 @@
 //! Application orchestration layer (use-cases & supervised task boundaries).
 
 pub mod channel;
+pub mod preferences;
 pub mod provider_projector;
 pub mod supervisor;
+pub mod sync_doctor;
 
 use coffer_domain::SecurityTier;
 use coffer_ipc::StatusSnapshot;

@@ -164,6 +164,9 @@ def _build_fixture(source: Path) -> tuple[bytes, dict[str, str], dict[str, bytes
     kb.mkdir(parents=True, exist_ok=True)
     (kb / "README.md").write_text("# Team\n")
     (kb / "doc.md").write_text("# Team Doc\n\nUseful knowledge.\n")
+    (kb / "legacy.md").write_text(
+        "---\ntitle: Legacy\nverified: 2026-12-01\n---\n# Legacy\n\nOld field.\n"
+    )
 
     whitelist = {
         "instructions/global.md": b"workflow global rules\n",
@@ -266,7 +269,7 @@ def test_migrate_from_v1_fixture_roundtrip(driver, isolated_home: Path, driver_f
     assert report["counts"]["channels"] == 1
     assert report["counts"]["channel_peers"] == 1
     assert report["counts"]["skills"] >= 1
-    assert report["counts"]["knowledge_docs"] == 2
+    assert report["counts"]["knowledge_docs"] == 3
     assert report["counts"]["active_threads_imported"] >= 1
 
     # Secret files are v2 CF2 frames; no dead metadata.toml; report has labels, never values.
@@ -340,6 +343,9 @@ def test_migrate_from_v1_fixture_roundtrip(driver, isolated_home: Path, driver_f
     assert (target / "vault" / "knowledge" / "team" / "doc.md").read_bytes() == (
         source / "vault" / "knowledge" / "team" / "doc.md"
     ).read_bytes()
+    migrated_legacy = (target / "vault" / "knowledge" / "team" / "legacy.md").read_text()
+    assert "verified_at: 2026-12-01" in migrated_legacy
+    assert "\nverified:" not in migrated_legacy
 
     # runs.db V4 with imported active thread bindings.
     db = sqlite3.connect(target / "runs.db")

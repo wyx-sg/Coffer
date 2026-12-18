@@ -59,12 +59,19 @@ pub(crate) fn agent_extra_routes() -> Router<Arc<DaemonState>> {
         )
 }
 
+pub(crate) fn preferences_routes() -> Router<Arc<DaemonState>> {
+    Router::new().route(
+        "/v1/preferences",
+        get(crate::preferences_routes::handle_get_preferences)
+            .put(crate::preferences_routes::handle_update_preferences),
+    )
+}
+
 pub(crate) fn knowledge_routes() -> Router<Arc<DaemonState>> {
     Router::new()
         .route(
             "/v1/knowledge",
-            get(crate::routes::handle_knowledge)
-                .post(crate::knowledge_admin::handle_save_knowledge_doc)
+            post(crate::knowledge_admin::handle_save_knowledge_doc)
                 .delete(crate::knowledge_admin::handle_delete_knowledge_doc),
         )
         .route(

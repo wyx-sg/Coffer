@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Copy,
   Database,
@@ -97,16 +97,42 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 function GeneralSettings() {
   const { language } = useTranslation();
+  const { toast } = useToast();
   const theme = useThemePreference();
   const setTheme = useSetThemePreference();
-  const [editor, setEditor] = useState(() => localStorage.getItem("coffer.editor") ?? "system");
-  const [terminal, setTerminal] = useState(() => localStorage.getItem("coffer.terminal") ?? "Terminal");
+  const prefsApi = useApi<{ editor: string; terminal: string }>("/v1/preferences");
+  const [editor, setEditor] = useState("system");
+  const [terminal, setTerminal] = useState("Terminal");
   const [notifyChannels, setNotifyChannels] = useState(() => localStorage.getItem("coffer.notify.channels") !== "0");
   const [notifyDaemon, setNotifyDaemon] = useState(() => localStorage.getItem("coffer.notify.daemon") !== "0");
   const [notifyExternal, setNotifyExternal] = useState(() => localStorage.getItem("coffer.notify.external") !== "0");
+  useEffect(() => {
+    if (prefsApi.data) {
+      setEditor(prefsApi.data.editor);
+      setTerminal(prefsApi.data.terminal);
+    }
+  }, [prefsApi.data]);
   const persist = (key: string, value: string) => {
     try { localStorage.setItem(key, value); } catch { /* ignore */ }
   };
+  async function savePreferences(next: { editor?: string; terminal?: string }) {
+    const payload = { editor: next.editor ?? editor, terminal: next.terminal ?? terminal };
+    if (next.editor !== undefined) setEditor(payload.editor);
+    if (next.terminal !== undefined) setTerminal(payload.terminal);
+    const res = await api<{ editor: string; terminal: string }>("/v1/preferences", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    if (res.ok && res.data) {
+      setEditor(res.data.editor);
+      setTerminal(res.data.terminal);
+    } else {
+      toast.error(res.error?.message ?? tr("Could not save preferences"), {
+        description: res.error?.next_action,
+      });
+      await prefsApi.reload();
+    }
+  }
   return (
     <div>
       <Card title={tr("Appearance")}>
@@ -131,7 +157,7 @@ function GeneralSettings() {
       </Card>
       <Card title={tr("Open with")}>
         <FormRow label={tr("Editor")}>
-          <Select value={editor} onValueChange={(value) => { setEditor(value); persist("coffer.editor", value); }}>
+          <Select value={editor} onValueChange={(value) => void savePreferences({ editor: value })}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {["system", "VS Code", "Cursor", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? tr("System default") : item}</SelectItem>)}
@@ -139,7 +165,7 @@ function GeneralSettings() {
           </Select>
         </FormRow>
         <FormRow label={tr("Terminal")} hint={tr("Used by Resume in terminal.")}>
-          <Select value={terminal} onValueChange={(value) => { setTerminal(value); persist("coffer.terminal", value); }}>
+          <Select value={terminal} onValueChange={(value) => void savePreferences({ terminal: value })}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {["Terminal", "iTerm2", "Ghostty", "Warp", "WezTerm", "kitty"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}

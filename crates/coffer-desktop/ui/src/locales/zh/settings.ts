@@ -127,4 +127,5 @@ export const zhSettings: Record<string, string> = {
   "Run uninstall": "执行卸载",
   "Dry-run preview": "预览",
   "Also delete my vault (secrets, skills, knowledge) — requires type-to-confirm + Touch ID": "同时删除我的保管库（密钥、技能、知识）——需要输入确认并验证 Touch ID",
+  "Could not save preferences": "无法保存偏好设置",
 };

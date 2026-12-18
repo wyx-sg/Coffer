@@ -7,6 +7,7 @@ use serde_json::Value;
 pub mod channel;
 pub mod kb_types;
 pub mod ops_types;
+pub mod preferences_types;
 pub mod skill_kb_types;
 pub mod sync_pair_types;
 pub mod sync_types;
@@ -19,6 +20,7 @@ pub use channel::{
 };
 pub use kb_types::*;
 pub use ops_types::*;
+pub use preferences_types::*;
 pub use skill_kb_types::*;
 pub use sync_pair_types::*;
 pub use sync_types::*;
@@ -231,11 +233,6 @@ pub struct SkillListResponse {
 pub struct KnowledgeDocItem {
     pub path: String,
     pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KnowledgeListResponse {
-    pub docs: Vec<KnowledgeDocItem>,
 }
 
 #[cfg(test)]

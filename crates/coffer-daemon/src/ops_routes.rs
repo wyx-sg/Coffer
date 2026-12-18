@@ -233,10 +233,22 @@ pub async fn handle_os_open_file(
             "Only files under ~/.coffer/vault/ can be opened",
         );
     }
+    let requested_editor = req
+        .editor
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("preferred"));
+    let editor_value = if req.reveal {
+        None
+    } else if let Some(editor) = requested_editor {
+        Some(editor.to_owned())
+    } else {
+        Some(coffer_infra::preferences::read_preferences(&state.paths.local_dir()).editor)
+    };
     if let Err(err) = os_open::open_path_with_options(
         &canonical_path,
         req.reveal,
-        req.editor.as_deref(),
+        editor_value.as_deref(),
         req.line,
     ) {
         return api_error(
