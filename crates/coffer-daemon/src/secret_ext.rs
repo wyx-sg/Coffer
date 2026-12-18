@@ -1,9 +1,7 @@
 //! Secret resolution (`coffer run`) and encrypted master key backup handlers.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
+use std::{fs, path::Path, sync::Arc};
 
 use axum::Json;
 use axum::extract::State;
@@ -165,20 +163,23 @@ pub async fn handle_resolve_secrets(
                 &format!("{}:{}", req.argv0, req.cwd),
                 &serde_json::json!({ "secret": name }),
             );
-            let approval = state.approvals.enqueue(NewApproval {
-                kind: ApprovalKind::SecretDestinationBinding,
-                business_key: Some(format!("binding:{name}:local_process")),
-                actor: "uds".to_owned(),
-                tool: "local_process".to_owned(),
-                env: name.clone(),
-                summary: format!(
-                    "Allow secret://{name} to be injected into `{}` in {}",
-                    req.argv0, req.cwd
-                ),
-                target_digest: digest,
-                nonce: None,
-                ttl_secs: 300,
-            });
+            let approval = state
+                .approvals
+                .enqueue(NewApproval {
+                    kind: ApprovalKind::SecretDestinationBinding,
+                    business_key: Some(format!("binding:{name}:local_process")),
+                    actor: "uds".to_owned(),
+                    tool: "local_process".to_owned(),
+                    env: name.clone(),
+                    summary: format!(
+                        "Allow secret://{name} to be injected into `{}` in {}",
+                        req.argv0, req.cwd
+                    ),
+                    target_digest: digest,
+                    nonce: None,
+                    ttl_secs: 300,
+                })
+                .await;
             if let Ok((row, _)) = approval {
                 ids.push(row.id);
             }

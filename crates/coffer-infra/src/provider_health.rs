@@ -128,7 +128,7 @@ pub fn resolve_probe_key(
 }
 
 /// Persist a probe/observation result in `runs.db` V3 `provider_health`.
-pub fn store_health_record(db: &RunsDb, record: &ProviderHealthRecord) -> bool {
+pub async fn store_health_record(db: &RunsDb, record: &ProviderHealthRecord) -> bool {
     db.upsert_provider_health(
         &record.provider,
         record.status.as_str(),
@@ -138,16 +138,18 @@ pub fn store_health_record(db: &RunsDb, record: &ProviderHealthRecord) -> bool {
         record.latency_ms,
         &record.message,
     )
+    .await
     .is_ok()
 }
 
 /// Record proxy usage in `runs.db` and apply passive health observation (only 2xx/401/403/connect errors).
-pub fn record_usage_and_observe_health(db: &RunsDb, record: crate::sqlite::ProxyUsageRecord) {
+pub async fn record_usage_and_observe_health(db: &RunsDb, record: crate::sqlite::ProxyUsageRecord) {
     let status_code = u16::try_from(record.status_code).ok();
     let connect_error = record.connect_error;
     let provider = record.provider.clone();
     let _ = db.record_usage(record);
     let previous = load_health_records(db)
+        .await
         .into_iter()
         .find(|r| r.provider == provider);
     let Some(status) = classify_request_observation(status_code, connect_error) else {
@@ -171,12 +173,13 @@ pub fn record_usage_and_observe_health(db: &RunsDb, record: crate::sqlite::Proxy
         None,
         message,
     );
-    store_health_record(db, &observed);
+    store_health_record(db, &observed).await;
 }
 
 /// Load cached provider health records from `runs.db`.
-pub fn load_health_records(db: &RunsDb) -> Vec<ProviderHealthRecord> {
+pub async fn load_health_records(db: &RunsDb) -> Vec<ProviderHealthRecord> {
     db.load_provider_health()
+        .await
         .unwrap_or_default()
         .into_iter()
         .filter_map(

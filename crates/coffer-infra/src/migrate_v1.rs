@@ -219,12 +219,14 @@ fn execute_migration(
     let reach = read_reach(source_abs);
     let (providers, skip_p) = convert_providers(source_abs, &target_vault, map, reach.as_ref())
         .map_err(MigrateError::Failed)?;
-    let (mcp_servers, skip_m) = convert_mcp(source_abs, &target_vault, map, reach.as_ref())
-        .map_err(MigrateError::Failed)?;
+    let (mcp_servers, exported_http_tools, skip_m) =
+        convert_mcp(source_abs, &target_vault, map, reach.as_ref())
+            .map_err(MigrateError::Failed)?;
     let (channels, channel_peers) =
         convert_channels(source_abs, &target_local, map).map_err(MigrateError::Failed)?;
     let http_tools = copy_http_tools(&source_vault(source_abs), &target_vault, map)
-        .map_err(MigrateError::Failed)?;
+        .map_err(MigrateError::Failed)?
+        + exported_http_tools;
     skipped.extend(skip_p);
     skipped.extend(skip_m);
     let _ = copy_tree_clean(

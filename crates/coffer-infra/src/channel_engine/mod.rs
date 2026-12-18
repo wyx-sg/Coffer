@@ -85,7 +85,7 @@ impl ChannelManager {
         Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
     }
 
-    fn build_adapter(
+    async fn build_adapter(
         &self,
         config: &ChannelConfig,
         health: &HealthCell,
@@ -106,6 +106,7 @@ impl ChannelManager {
                     self.paths.media_dir(&config.uid),
                     Some(self.db.clone()),
                 )
+                .await
                 .map_err(|err| (ChannelHealthState::Rejected, err))?;
                 Ok(Arc::new(adapter))
             }
@@ -187,7 +188,7 @@ impl ChannelManager {
                 HealthCell::new(ChannelHealthState::Stopped, "channel disabled")
             };
             let adapter = if config.enabled {
-                match self.build_adapter(&config, &health) {
+                match self.build_adapter(&config, &health).await {
                     Ok(adapter) => Some(adapter),
                     Err((state, detail)) => {
                         health.set(state, detail);

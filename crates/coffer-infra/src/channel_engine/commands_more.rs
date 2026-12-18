@@ -8,7 +8,8 @@ use super::session_state::persist_binding;
 impl EngineRuntime {
     pub(super) async fn cmd_resume(&mut self, inbound: &InboundMessage, arg: Option<String>) {
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         let uid = self.config.uid.clone();
         let db = self.db.clone();
         let was_closed = self
@@ -29,6 +30,7 @@ impl EngineRuntime {
         let history = self
             .db
             .list_thread_history(&uid, &key.0, &key.1)
+            .await
             .unwrap_or_default();
         match arg {
             None => {
@@ -67,6 +69,7 @@ impl EngineRuntime {
                 match self
                     .db
                     .load_conversation(&chosen.conversation_id)
+                    .await
                     .ok()
                     .flatten()
                 {
@@ -104,7 +107,8 @@ impl EngineRuntime {
             return;
         }
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         let mut ids: Vec<String> = self
             .state
             .sessions
@@ -114,6 +118,7 @@ impl EngineRuntime {
         let recent = self
             .db
             .recent_channel_replies(&self.config.uid, &inbound.chat_id, 1)
+            .await
             .unwrap_or_default();
         if ids.is_empty() {
             if let Some(row) = recent.first() {
@@ -199,7 +204,8 @@ impl EngineRuntime {
 
     pub(super) async fn cmd_close(&mut self, inbound: &InboundMessage) {
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         let is_parallel = self
             .state
             .sessions

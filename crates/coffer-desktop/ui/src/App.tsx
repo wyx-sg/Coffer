@@ -17,7 +17,8 @@ import {
 import { api } from "./api";
 import type {
   AgentStatusItem,
-  ChannelsConfig,
+  ChannelSummary,
+  SkillSummary,
   KnowledgeDocItem,
   McpServerConfig,
   NavPage,
@@ -66,14 +67,10 @@ export function App() {
   const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([]);
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [secrets, setSecrets] = useState<SecretDetailItem[]>([]);
-  const [skills, setSkills] = useState<string[]>([]);
+  const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [docs, setDocs] = useState<KnowledgeDocItem[]>([]);
   const [agents, setAgents] = useState<AgentStatusItem[]>([]);
-  const [skillAgents, setSkillAgents] = useState<Record<string, string[]>>({});
-  const [channels, setChannels] = useState<ChannelsConfig>({
-    telegram: { enabled: false, bot_token_secret: "", allowed_chat_ids: [] },
-    bridge: [],
-  });
+  const [channels, setChannels] = useState<ChannelSummary[]>([]);
   const [sessions, setSessions] = useState<RemoteSessionItem[]>([]);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
@@ -120,10 +117,10 @@ export function App() {
       api<{ servers: McpServerConfig[] }>("/v1/mcp"),
       api<{ providers: ProviderEntry[] }>("/v1/providers"),
       api<{ items: SecretDetailItem[] }>("/v1/secrets/details"),
-      api<{ skills: string[] }>("/v1/skills"),
+      api<{ skills: SkillSummary[] }>("/v1/skills"),
       api<{ docs: KnowledgeDocItem[] }>("/v1/knowledge"),
-      api<{ agents: AgentStatusItem[]; skill_agents: Record<string, string[]> }>("/v1/agents"),
-      api<ChannelsConfig>("/v1/channels"),
+      api<{ agents: AgentStatusItem[]; skill_drift: unknown[]; global_md: unknown }>("/v1/agents"),
+      api<{ channels: ChannelSummary[] }>("/v1/channels"),
       api<{ sessions: RemoteSessionItem[] }>("/v1/sessions"),
       api<UsageSummary>("/v1/usage"),
       api<{ pending: PendingApproval[] }>("/v1/approvals"),
@@ -139,9 +136,8 @@ export function App() {
     if (kbRes.ok && kbRes.data) setDocs(kbRes.data.docs);
     if (agentsRes.ok && agentsRes.data) {
       setAgents(agentsRes.data.agents);
-      setSkillAgents(agentsRes.data.skill_agents);
     }
-    if (chanRes.ok && chanRes.data) setChannels(chanRes.data);
+    if (chanRes.ok && chanRes.data) setChannels(chanRes.data.channels);
     if (sessRes.ok && sessRes.data) setSessions(sessRes.data.sessions);
     if (usageRes.ok && usageRes.data) setUsage(usageRes.data);
     if (apprRes.ok && apprRes.data) setApprovals(apprRes.data.pending);
@@ -205,7 +201,7 @@ export function App() {
     secrets: secrets.length,
     skills: skills.length,
     knowledge: docs.length,
-    channels: (channels.telegram.enabled ? 1 : 0) + channels.bridge.length,
+    channels: channels.length,
   };
 
   const paletteActions = useMemo<PaletteAction[]>(() => {
@@ -445,7 +441,6 @@ export function App() {
             <SkillsPage
               skills={skills}
               agents={agents}
-              skillAgents={skillAgents}
               theme={theme}
               onRefresh={refreshAll}
               onSyncAgents={syncAgents}
@@ -458,7 +453,6 @@ export function App() {
           {page === "channels" && (
             <ChannelsPage
               channels={channels}
-              secrets={secrets}
               sessions={sessions}
               theme={theme}
               onRefresh={refreshAll}

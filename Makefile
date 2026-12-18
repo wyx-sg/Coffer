@@ -29,13 +29,16 @@ deny:
 verify: verify-fast deny
 
 verify-desktop:
+	cargo build -p coffer-proxy --bin coffer-proxy
 	npm --prefix crates/coffer-desktop/ui run build
 	cargo clippy -p coffer-desktop --all-targets -- -D warnings
 	cargo test -p coffer-desktop
 
 verify-e2e:
 	cargo build -p coffer-daemon -p coffer-cli --features e2e
-	@if test -f crates/coffer-desktop/ui/e2e/package.json; then npm --prefix crates/coffer-desktop/ui/e2e test; else echo "SKIP: desktop e2e suite not installed"; fi
+	@if test ! -d crates/coffer-desktop/ui/node_modules; then npm --prefix crates/coffer-desktop/ui ci --prefer-offline --no-audit --no-fund; fi
+	@if test ! -d crates/coffer-desktop/ui/e2e/node_modules; then npm --prefix crates/coffer-desktop/ui/e2e ci --prefer-offline --no-audit --no-fund; fi
+	python3 scripts/run_desktop_e2e.py
 
 # Black-box conformance suites (not part of verify-fast; see conformance/README.md)
 conformance-v2:

@@ -43,7 +43,7 @@ pub struct TelegramAdapter {
 }
 
 impl TelegramAdapter {
-    pub fn new(
+    pub async fn new(
         config: ChannelConfig,
         token: String,
         health: HealthCell,
@@ -61,10 +61,11 @@ impl TelegramAdapter {
             .unwrap_or_else(|| DEFAULT_TELEGRAM_BASE.to_owned())
             .trim_end_matches('/')
             .to_owned();
-        let next_update = db
-            .as_ref()
-            .and_then(|db| db.load_poll_offset(&config.uid).ok().flatten())
-            .map_or(0, |last| last.saturating_add(1));
+        let next_update = match db.as_ref() {
+            Some(db) => db.load_poll_offset(&config.uid).await.ok().flatten(),
+            None => None,
+        }
+        .map_or(0, |last| last.saturating_add(1));
         Ok(Self {
             config,
             token,

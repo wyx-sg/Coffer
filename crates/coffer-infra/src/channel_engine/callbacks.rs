@@ -18,7 +18,8 @@ impl EngineRuntime {
             callback.thread_id.clone()
         };
         let key = (callback.chat_id.clone(), thread_key);
-        self.ensure_session(&key, callback.chat_kind, &callback.thread_id);
+        self.ensure_session(&key, callback.chat_kind, &callback.thread_id)
+            .await;
         if let Some(model_id) = callback.data.strip_prefix("model:") {
             let id = model_id.trim().to_owned();
             if id.is_empty() {

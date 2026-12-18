@@ -1,7 +1,7 @@
 use super::*;
 
-#[test]
-fn single_writer_records_audit_usage_and_sessions() {
+#[tokio::test]
+async fn single_writer_records_audit_usage_and_sessions() {
     let dir = std::env::temp_dir().join(format!("coffer-db-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -15,7 +15,7 @@ fn single_writer_records_audit_usage_and_sessions() {
         detail: String::new(),
     })
     .unwrap();
-    assert_eq!(db.list_audit(10).unwrap().len(), 1);
+    assert_eq!(db.list_audit(10).await.unwrap().len(), 1);
 
     db.record_usage(ProxyUsageRecord {
         provider: "anthropic".to_owned(),
@@ -32,7 +32,7 @@ fn single_writer_records_audit_usage_and_sessions() {
         trace_id: "trace-test".to_owned(),
     })
     .unwrap();
-    let summary = db.usage_summary().unwrap();
+    let summary = db.usage_summary().await.unwrap();
     assert_eq!(summary.requests, 1);
     assert!((summary.cache_hit_ratio_pct - 80.0).abs() < 0.01);
 
@@ -48,7 +48,7 @@ fn single_writer_records_audit_usage_and_sessions() {
     })
     .unwrap();
     assert_eq!(
-        db.list_sessions(5).unwrap()[0].native_session_id,
+        db.list_sessions(5).await.unwrap()[0].native_session_id,
         "sess-abc"
     );
 

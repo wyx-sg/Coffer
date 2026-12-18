@@ -1,6 +1,6 @@
 //! `runs.db` V3 approvals persistence (single-writer commands).
 
-use std::sync::mpsc;
+use tokio::sync::oneshot;
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -70,15 +70,15 @@ pub type HealthTuple = (String, String, i64, i64, String, Option<i64>, String);
 pub(crate) enum ApprovalCommand {
     Enqueue {
         row: Box<ApprovalRow>,
-        reply: mpsc::Sender<Result<(ApprovalRow, bool), DbError>>,
+        reply: oneshot::Sender<Result<(ApprovalRow, bool), DbError>>,
     },
     Get {
         id: String,
-        reply: mpsc::Sender<Result<Option<ApprovalRow>, DbError>>,
+        reply: oneshot::Sender<Result<Option<ApprovalRow>, DbError>>,
     },
     ListPending {
         now: i64,
-        reply: mpsc::Sender<Result<Vec<ApprovalRow>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<ApprovalRow>, DbError>>,
     },
     Resolve {
         id: String,
@@ -86,17 +86,17 @@ pub(crate) enum ApprovalCommand {
         resolved_by: String,
         grant_json: Option<String>,
         now: i64,
-        reply: mpsc::Sender<Result<Option<ApprovalRow>, DbError>>,
+        reply: oneshot::Sender<Result<Option<ApprovalRow>, DbError>>,
     },
     Consume {
         id: String,
         now: i64,
-        reply: mpsc::Sender<Result<bool, DbError>>,
+        reply: oneshot::Sender<Result<bool, DbError>>,
     },
     FindPendingByDigest {
         digest: String,
         now: i64,
-        reply: mpsc::Sender<Result<Option<ApprovalRow>, DbError>>,
+        reply: oneshot::Sender<Result<Option<ApprovalRow>, DbError>>,
     },
     UpsertHealth {
         provider: String,
@@ -106,10 +106,10 @@ pub(crate) enum ApprovalCommand {
         source: String,
         latency_ms: Option<i64>,
         message: String,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     LoadHealth {
-        reply: mpsc::Sender<Result<Vec<HealthTuple>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<HealthTuple>, DbError>>,
     },
 }
 

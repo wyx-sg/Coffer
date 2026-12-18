@@ -41,10 +41,28 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "macOS": {
       "entitlements": "../entitlements/coffer.entitlements.in",
       "minimumSystemVersion": "13.0"
+    },
+    "externalBin": [
+      "binaries/coffer-proxy"
+    ],
+    "resources": [
+      "resources/bridges"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/wyx-sg/Coffer/releases/latest/download/latest.json"
+      ],
+      "pubkey": "",
+      "requireSignedVersion": true
     }
   }
 }

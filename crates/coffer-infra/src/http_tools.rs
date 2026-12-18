@@ -7,7 +7,7 @@ use std::path::Path;
 use coffer_domain::http_tool::effective_tool_risk;
 use coffer_domain::{
     HttpAuthConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup, RequestState, RiskLevel,
-    render_path_template,
+    render_json_template, render_path_template, render_plain_template,
 };
 use coffer_ipc::{DryRunPreview, ToolSummary};
 use serde_json::Value;
@@ -168,6 +168,12 @@ pub fn build_dry_run_preview(
         rendered_path.trim_start_matches('/')
     );
     let mut headers = Vec::new();
+    for (name, value) in &env_cfg.headers {
+        headers.push((name.clone(), render_plain_template(value, args)));
+    }
+    for (name, value) in &tool.def.headers {
+        headers.push((name.clone(), render_plain_template(value, args)));
+    }
     if let Some(auth) = &env_cfg.auth {
         match auth {
             HttpAuthConfig::Bearer { secret } => {
@@ -181,9 +187,20 @@ pub fn build_dry_run_preview(
             }
         }
     }
+    for (name, secret) in &env_cfg.secret_headers {
+        headers.push((name.clone(), format!("[REDACTED {secret}]")));
+    }
     let body = match tool.def.method {
         HttpMethod::Get | HttpMethod::Head => None,
-        _ => Some(args.clone()),
+        _ => {
+            if let Some(template) = &tool.def.body_template {
+                serde_json::from_str(&render_json_template(template, args))
+                    .ok()
+                    .or_else(|| Some(Value::String(render_json_template(template, args))))
+            } else {
+                Some(args.clone())
+            }
+        }
     };
     Ok((
         env_name,
@@ -241,8 +258,31 @@ pub async fn execute_http_tool(
             HttpAuthConfig::Header { header, .. } => req.header(header, secret_str.as_ref()),
         };
     }
+    for (header, value) in &env_cfg.headers {
+        req = req.header(header, render_plain_template(value, args));
+    }
+    for (header, value) in &tool.def.headers {
+        req = req.header(header, render_plain_template(value, args));
+    }
+    for (header, secret) in &env_cfg.secret_headers {
+        let secret_ref = coffer_domain::SecretRef::parse(secret).map_err(HttpToolError::from)?;
+        let secret_bytes = secrets.get(secret_ref.name())?;
+        let secret_str = String::from_utf8_lossy(&secret_bytes);
+        let prefix = env_cfg
+            .auth_prefixes
+            .get(header)
+            .map(|p| format!("{p} "))
+            .unwrap_or_default();
+        req = req.header(header, format!("{prefix}{secret_str}"));
+    }
     if !matches!(tool.def.method, HttpMethod::Get | HttpMethod::Head) {
-        req = req.json(args);
+        if let Some(template) = &tool.def.body_template {
+            req = req
+                .header("content-type", "application/json")
+                .body(render_json_template(template, args));
+        } else {
+            req = req.json(args);
+        }
     }
 
     let resp = req.send().await.map_err(|e| {

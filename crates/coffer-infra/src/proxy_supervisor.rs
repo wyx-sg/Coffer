@@ -198,7 +198,7 @@ async fn supervisor_loop(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 async fn run_child_session(
     bin: &PathBuf,
     initial_config: ProxyRuntimeConfig,
@@ -292,7 +292,7 @@ async fn run_child_session(
                         });
                     }
                     Some(Ok(ProxyEvent::Usage(record))) => {
-                        crate::provider_health::record_usage_and_observe_health(db, record);
+                        crate::provider_health::record_usage_and_observe_health(db, record).await;
                     }
                     Some(Err(message)) => {
                         reader_supervisor.shutdown_all().await;

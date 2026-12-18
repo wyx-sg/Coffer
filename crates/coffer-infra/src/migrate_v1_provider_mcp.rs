@@ -280,13 +280,14 @@ pub fn convert_mcp(
     target_vault: &Path,
     map: &RefMap,
     reach: Option<&Value>,
-) -> Result<(usize, Vec<String>), String> {
+) -> Result<(usize, usize, Vec<String>), String> {
     let dir = source.join("vault/resources/mcp_server");
     if !dir.exists() {
-        return Ok((0, Vec::new()));
+        return Ok((0, 0, Vec::new()));
     }
     let pref_dir = source.join("vault/state/mcp-preferences");
     let mut servers = Vec::new();
+    let mut exported_http_tools = 0usize;
     let mut skipped = Vec::new();
     let mut files: Vec<_> = fs::read_dir(&dir)
         .map_err(|e| format!("read mcp dir: {e}"))?
@@ -319,12 +320,6 @@ pub fn convert_mcp(
                 }
             })
             .to_ascii_lowercase();
-        let Some(transport) = parse_transport_node(&name, node, &kind, map)? else {
-            skipped.push(format!(
-                "mcp/{stem}: unsupported transport type `{kind}` (not migrated)"
-            ));
-            continue;
-        };
         let pref_enabled = fs::read_to_string(pref_dir.join(format!("{stem}.json")))
             .ok()
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
@@ -334,6 +329,26 @@ pub fn convert_mcp(
             .or(pref_enabled)
             .or_else(|| json_bool(&value, &["enabled"]))
             .unwrap_or(true);
+        if kind == "http_api" {
+            if crate::migrate_v1_http_api::convert_http_api(
+                &name,
+                &value,
+                map,
+                target_vault,
+                enabled,
+            )? {
+                exported_http_tools += 1;
+            } else {
+                skipped.push(format!("mcp/{stem}: http_api conversion skipped"));
+            }
+            continue;
+        }
+        let Some(transport) = parse_transport_node(&name, node, &kind, map)? else {
+            skipped.push(format!(
+                "mcp/{stem}: unsupported transport type `{kind}` (not migrated)"
+            ));
+            continue;
+        };
         let disabled = value
             .get("disabled_tools")
             .and_then(Value::as_array)
@@ -351,5 +366,5 @@ pub fn convert_mcp(
         });
     }
     save_mcp_servers(target_vault, &servers).map_err(|e| e.to_string())?;
-    Ok((servers.len(), skipped))
+    Ok((servers.len(), exported_http_tools, skipped))
 }

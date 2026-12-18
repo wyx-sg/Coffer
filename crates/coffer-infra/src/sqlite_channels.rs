@@ -124,7 +124,7 @@ pub struct ThreadHistoryRow {
 }
 
 impl RunsDb {
-    pub fn load_thread_binding(
+    pub async fn load_thread_binding(
         &self,
         channel_uid: &str,
         chat_id: &str,
@@ -141,32 +141,35 @@ impl RunsDb {
             thread_id,
             reply,
         })
+        .await
     }
 
     pub fn save_thread_binding(&self, row: ThreadBindingRow) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::SaveThreadBinding { row, reply })
+        self.send_nowait(|reply| DbCommand::SaveThreadBinding { row, reply })
     }
 
-    pub fn load_conversation(&self, id: &str) -> Result<Option<ConversationRow>, DbError> {
+    pub async fn load_conversation(&self, id: &str) -> Result<Option<ConversationRow>, DbError> {
         let conversation_id = id.to_owned();
         self.send(|reply| DbCommand::LoadConversation {
             conversation_id,
             reply,
         })
+        .await
     }
 
     pub fn save_conversation(&self, row: ConversationRow) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::SaveConversation { row, reply })
+        self.send_nowait(|reply| DbCommand::SaveConversation { row, reply })
     }
 
-    pub fn load_poll_offset(&self, channel_uid: &str) -> Result<Option<i64>, DbError> {
+    pub async fn load_poll_offset(&self, channel_uid: &str) -> Result<Option<i64>, DbError> {
         let channel_uid = channel_uid.to_owned();
         self.send(|reply| DbCommand::LoadPollOffset { channel_uid, reply })
+            .await
     }
 
     pub fn save_poll_offset(&self, channel_uid: &str, last_update_id: i64) -> Result<(), DbError> {
         let channel_uid = channel_uid.to_owned();
-        self.send(|reply| DbCommand::SavePollOffset {
+        self.send_nowait(|reply| DbCommand::SavePollOffset {
             channel_uid,
             last_update_id,
             reply,
@@ -174,10 +177,10 @@ impl RunsDb {
     }
 
     pub fn record_channel_reply(&self, row: ChannelReplyRow) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::RecordReply { row, reply })
+        self.send_nowait(|reply| DbCommand::RecordReply { row, reply })
     }
 
-    pub fn recent_channel_replies(
+    pub async fn recent_channel_replies(
         &self,
         channel_uid: &str,
         chat_id: &str,
@@ -190,13 +193,14 @@ impl RunsDb {
             limit,
             reply,
         })
+        .await
     }
 
     pub fn insert_thread_history(&self, row: ThreadHistoryRow) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::InsertThreadHistory { row, reply })
+        self.send_nowait(|reply| DbCommand::InsertThreadHistory { row, reply })
     }
 
-    pub fn list_thread_history(
+    pub async fn list_thread_history(
         &self,
         channel_uid: &str,
         chat_id: &str,
@@ -213,14 +217,15 @@ impl RunsDb {
             thread_id,
             reply,
         })
+        .await
     }
 
     pub fn delete_channel_data(&self, channel_uid: &str) -> Result<(), DbError> {
         let channel_uid = channel_uid.to_owned();
-        self.send(|reply| DbCommand::DeleteChannelData { channel_uid, reply })
+        self.send_nowait(|reply| DbCommand::DeleteChannelData { channel_uid, reply })
     }
 
-    pub fn place_for_conversation(
+    pub async fn place_for_conversation(
         &self,
         conversation_id: &str,
     ) -> Result<Option<PlaceRow>, DbError> {
@@ -229,9 +234,10 @@ impl RunsDb {
             conversation_id,
             reply,
         })
+        .await
     }
 
-    pub fn load_thread_cursor(
+    pub async fn load_thread_cursor(
         &self,
         channel_uid: &str,
         chat_id: &str,
@@ -251,6 +257,7 @@ impl RunsDb {
             conversation_id,
             reply,
         })
+        .await
     }
 
     pub fn save_thread_cursor(
@@ -269,7 +276,7 @@ impl RunsDb {
             conversation_id.to_owned(),
             last_message_id.to_owned(),
         );
-        self.send(|reply| DbCommand::SaveThreadCursor {
+        self.send_nowait(|reply| DbCommand::SaveThreadCursor {
             channel_uid,
             chat_id,
             thread_id,
@@ -287,8 +294,8 @@ impl RunsDb {
 mod tests {
     use super::*;
 
-    #[test]
-    fn v2_migration_creates_tables_and_cascade_delete_clears_channel() {
+    #[tokio::test]
+    async fn v2_migration_creates_tables_and_cascade_delete_clears_channel() {
         let dir = std::env::temp_dir().join(format!("coffer-chdb-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -304,6 +311,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             db.load_thread_binding("ch-1", "42", "")
+                .await
                 .unwrap()
                 .unwrap()
                 .active_conversation_id
@@ -311,7 +319,7 @@ mod tests {
             Some("conv-1")
         );
         db.save_poll_offset("ch-1", 99).unwrap();
-        assert_eq!(db.load_poll_offset("ch-1").unwrap(), Some(99));
+        assert_eq!(db.load_poll_offset("ch-1").await.unwrap(), Some(99));
         db.save_conversation(ConversationRow {
             conversation_id: "conv-1".to_owned(),
             channel_uid: "ch-1".to_owned(),
@@ -323,6 +331,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             db.load_conversation("conv-1")
+                .await
                 .unwrap()
                 .unwrap()
                 .native_session_id,
@@ -337,7 +346,13 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        assert_eq!(db.recent_channel_replies("ch-1", "42", 5).unwrap().len(), 1);
+        assert_eq!(
+            db.recent_channel_replies("ch-1", "42", 5)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
         db.insert_thread_history(ThreadHistoryRow {
             channel_uid: "ch-1".to_owned(),
             chat_id: "42".to_owned(),
@@ -346,11 +361,22 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        assert_eq!(db.list_thread_history("ch-1", "42", "").unwrap().len(), 1);
+        assert_eq!(
+            db.list_thread_history("ch-1", "42", "")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
         db.delete_channel_data("ch-1").unwrap();
-        assert!(db.load_thread_binding("ch-1", "42", "").unwrap().is_none());
-        assert!(db.load_poll_offset("ch-1").unwrap().is_none());
-        assert!(db.load_conversation("conv-1").unwrap().is_none());
+        assert!(
+            db.load_thread_binding("ch-1", "42", "")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(db.load_poll_offset("ch-1").await.unwrap().is_none());
+        assert!(db.load_conversation("conv-1").await.unwrap().is_none());
         db.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }

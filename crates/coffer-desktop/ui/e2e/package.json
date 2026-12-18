@@ -1,0 +1,12 @@
+{
+  "name": "coffer-desktop-e2e",
+  "version": "1.0.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run_e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

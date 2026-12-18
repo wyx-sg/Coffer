@@ -35,6 +35,7 @@ pub mod migrate_v1;
 pub mod migrate_v1_channels;
 pub mod migrate_v1_copy;
 pub mod migrate_v1_fernet;
+pub mod migrate_v1_http_api;
 pub mod migrate_v1_inputs;
 pub mod migrate_v1_legacy_threads;
 pub mod migrate_v1_provider_mcp;

@@ -140,6 +140,7 @@ pub async fn handle_call_tool(
                 if let Err(message) = state
                     .approvals
                     .check_and_consume_for_call(approval_id, &call_digest_hex)
+                    .await
                 {
                     return tool_error(
                         StatusCode::FORBIDDEN,
@@ -157,7 +158,8 @@ pub async fn handle_call_tool(
                     &env_name,
                     &summary,
                     &call_digest_hex,
-                );
+                )
+                .await;
             }
             RiskLevel::Destructive
         }

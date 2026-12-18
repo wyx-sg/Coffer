@@ -197,6 +197,7 @@ impl ChannelManager {
         let (uid, chat_id, thread_id, chat_kind) = self
             .db
             .place_for_conversation(conversation_id)
+            .await
             .ok()
             .flatten()?;
         let controls = self.controls.read().await;

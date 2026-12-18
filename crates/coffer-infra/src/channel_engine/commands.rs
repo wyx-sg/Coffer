@@ -40,7 +40,8 @@ impl EngineRuntime {
 
     async fn cmd_new(&mut self, inbound: &InboundMessage, agent_arg: Option<String>) {
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         let agent_override = agent_arg.and_then(|raw| {
             let first = raw.split_whitespace().next().unwrap_or("").to_lowercase();
             if matches!(first.as_str(), "claude" | "codex" | "gemini") {
@@ -138,7 +139,8 @@ impl EngineRuntime {
                 }
             }
         } else {
-            self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+            self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+                .await;
             if let Some(result) = self.stop_one(&key) {
                 stopped.push(result);
             }
@@ -167,7 +169,8 @@ impl EngineRuntime {
 
     async fn cmd_status(&mut self, inbound: &InboundMessage) {
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         let (agent, model, cwd, session_id, queue, running, closed) = {
             let Some(session) = self.state.sessions.get(&key) else {
                 return;
@@ -214,7 +217,8 @@ impl EngineRuntime {
 
     async fn cmd_model(&mut self, inbound: &InboundMessage, model_arg: Option<String>) {
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         if let Some(raw) = model_arg {
             let id = raw
                 .split_whitespace()
@@ -259,7 +263,8 @@ impl EngineRuntime {
 
     async fn cmd_dir(&mut self, inbound: &InboundMessage, dir_arg: Option<String>) {
         let key = self.session_key_for(inbound);
-        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id);
+        self.ensure_session(&key, inbound.chat_kind, &inbound.thread_id)
+            .await;
         match dir_arg {
             None => {
                 let text = if self.config.directories.is_empty() {

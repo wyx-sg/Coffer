@@ -82,7 +82,7 @@ pub(crate) fn save_bindings_file(path: &Path, store: &AgentProviderStore) -> std
 
 pub async fn handle_list_health(State(state): State<Arc<DaemonState>>) -> Response {
     Json(ProviderHealthListResponse {
-        health: load_health_records(&state.db),
+        health: load_health_records(&state.db).await,
     })
     .into_response()
 }
@@ -103,7 +103,7 @@ pub async fn handle_get_health(
             ),
         };
     }
-    match cached_health(&state, &name) {
+    match cached_health(&state, &name).await {
         Some(record) => Json(record).into_response(),
         None => api_error(
             StatusCode::NOT_FOUND,

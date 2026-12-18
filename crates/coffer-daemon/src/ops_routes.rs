@@ -91,12 +91,16 @@ pub async fn handle_logs_mcp(
     };
     let limit = q.limit.unwrap_or(30).clamp(1, 500);
     let trace = trace_filter(&q);
-    match state.db.list_mcp_invocations(
-        limit,
-        trace,
-        since,
-        q.server.clone().filter(|s| !s.trim().is_empty()),
-    ) {
+    match state
+        .db
+        .list_mcp_invocations(
+            limit,
+            trace,
+            since,
+            q.server.clone().filter(|s| !s.trim().is_empty()),
+        )
+        .await
+    {
         Ok(entries) => Json(McpInvocationListResponse { entries }).into_response(),
         Err(err) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -250,7 +254,7 @@ pub async fn handle_usage_query(
         .as_deref()
         .is_some_and(|v| matches!(v, "true" | "1" | "yes"));
     if !by_task {
-        return match state.db.usage_summary() {
+        return match state.db.usage_summary().await {
             Ok(summary) => Json(summary).into_response(),
             Err(err) => api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -276,7 +280,7 @@ pub async fn handle_usage_query(
         .or(q.task)
         .map(|raw| sanitize_task_id(Some(&raw)).unwrap_or_default())
         .filter(|s| !s.is_empty());
-    match state.db.usage_by_task(since, task_id) {
+    match state.db.usage_by_task(since, task_id).await {
         Ok(tasks) => Json(coffer_ipc::UsageByTaskResponse { tasks }).into_response(),
         Err(err) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

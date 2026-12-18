@@ -256,6 +256,10 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             get(channel_handlers::handle_channel_status),
         )
         .route(
+            "/v1/channels/{uid}/toggle",
+            post(channel_handlers::handle_toggle_channel),
+        )
+        .route(
             "/v1/channels/{uid}/pair",
             post(channel_handlers::handle_issue_pairing),
         )

@@ -5,10 +5,12 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
 
+use tokio::sync::oneshot;
+
 use coffer_ipc::{
     AuditLogEntry, McpInvocationEntry, RemoteSessionItem, TaskUsageSummary, UsageSummary,
 };
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -89,107 +91,107 @@ pub(crate) enum DbCommand {
     RecordAudit {
         record: AuditRecord,
         trace_id: String,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     ListAudit {
         limit: i64,
         trace_id: Option<String>,
         since: Option<i64>,
-        reply: mpsc::Sender<Result<Vec<AuditLogEntry>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<AuditLogEntry>, DbError>>,
     },
     RecordUsage {
         record: ProxyUsageRecord,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     UsageSummary {
-        reply: mpsc::Sender<Result<UsageSummary, DbError>>,
+        reply: oneshot::Sender<Result<UsageSummary, DbError>>,
     },
     UsageByTask {
         since: Option<i64>,
         task_id: Option<String>,
-        reply: mpsc::Sender<Result<Vec<TaskUsageSummary>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<TaskUsageSummary>, DbError>>,
     },
     RecordMcpInvocation {
         record: McpInvocationRecord,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     ListMcpInvocations {
         limit: i64,
         trace_id: Option<String>,
         since: Option<i64>,
         server: Option<String>,
-        reply: mpsc::Sender<Result<Vec<McpInvocationEntry>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<McpInvocationEntry>, DbError>>,
     },
     UpsertSession {
         session: RemoteSessionItem,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     ListSessions {
         limit: i64,
-        reply: mpsc::Sender<Result<Vec<RemoteSessionItem>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<RemoteSessionItem>, DbError>>,
     },
     LoadThreadBinding {
         channel_uid: String,
         chat_id: String,
         thread_id: String,
-        reply: mpsc::Sender<Result<Option<ThreadBindingRow>, DbError>>,
+        reply: oneshot::Sender<Result<Option<ThreadBindingRow>, DbError>>,
     },
     SaveThreadBinding {
         row: ThreadBindingRow,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     LoadConversation {
         conversation_id: String,
-        reply: mpsc::Sender<Result<Option<ConversationRow>, DbError>>,
+        reply: oneshot::Sender<Result<Option<ConversationRow>, DbError>>,
     },
     SaveConversation {
         row: ConversationRow,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     LoadPollOffset {
         channel_uid: String,
-        reply: mpsc::Sender<Result<Option<i64>, DbError>>,
+        reply: oneshot::Sender<Result<Option<i64>, DbError>>,
     },
     SavePollOffset {
         channel_uid: String,
         last_update_id: i64,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     RecordReply {
         row: ChannelReplyRow,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     RecentReplies {
         channel_uid: String,
         chat_id: String,
         limit: i64,
-        reply: mpsc::Sender<Result<Vec<ChannelReplyRow>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<ChannelReplyRow>, DbError>>,
     },
     InsertThreadHistory {
         row: ThreadHistoryRow,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     ListThreadHistory {
         channel_uid: String,
         chat_id: String,
         thread_id: String,
-        reply: mpsc::Sender<Result<Vec<ThreadHistoryRow>, DbError>>,
+        reply: oneshot::Sender<Result<Vec<ThreadHistoryRow>, DbError>>,
     },
     DeleteChannelData {
         channel_uid: String,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     Approval(crate::sqlite_approvals::ApprovalCommand),
     PlaceForConversation {
         conversation_id: String,
-        reply: mpsc::Sender<PlaceQueryResult>,
+        reply: oneshot::Sender<PlaceQueryResult>,
     },
     LoadThreadCursor {
         channel_uid: String,
         chat_id: String,
         thread_id: String,
         conversation_id: String,
-        reply: mpsc::Sender<Result<Option<(String, i64)>, DbError>>,
+        reply: oneshot::Sender<Result<Option<(String, i64)>, DbError>>,
     },
     SaveThreadCursor {
         channel_uid: String,
@@ -198,7 +200,7 @@ pub(crate) enum DbCommand {
         conversation_id: String,
         last_message_id: String,
         last_message_at: i64,
-        reply: mpsc::Sender<Result<(), DbError>>,
+        reply: oneshot::Sender<Result<(), DbError>>,
     },
     Shutdown,
 }
@@ -235,31 +237,44 @@ impl RunsDb {
         Ok(Self { tx })
     }
 
-    pub(crate) fn send<T>(
+    pub(crate) async fn send<T>(
         &self,
-        build: impl FnOnce(mpsc::Sender<Result<T, DbError>>) -> DbCommand,
+        build: impl FnOnce(oneshot::Sender<Result<T, DbError>>) -> DbCommand,
     ) -> Result<T, DbError> {
-        let (reply_tx, reply_rx) = mpsc::channel();
+        let (reply_tx, reply_rx) = oneshot::channel();
         self.tx
             .send(build(reply_tx))
             .map_err(|_| DbError::WriterClosed)?;
-        reply_rx.recv().map_err(|_| DbError::WriterClosed)?
+        reply_rx.await.map_err(|_| DbError::WriterClosed)?
+    }
+
+    /// Queue a write command without waiting for the writer thread reply.
+    /// FIFO ordering on the command channel still guarantees subsequent reads
+    /// observe the write once queued.
+    pub(crate) fn send_nowait<T>(
+        &self,
+        build: impl FnOnce(oneshot::Sender<Result<T, DbError>>) -> DbCommand,
+    ) -> Result<(), DbError> {
+        let (reply_tx, _reply_rx) = oneshot::channel();
+        self.tx
+            .send(build(reply_tx))
+            .map_err(|_| DbError::WriterClosed)
     }
 
     pub fn record_audit(&self, record: AuditRecord) -> Result<(), DbError> {
         let trace_id = crate::trace_context::current_trace();
-        self.send(|reply| DbCommand::RecordAudit {
+        self.send_nowait(|reply| DbCommand::RecordAudit {
             record,
             trace_id,
             reply,
         })
     }
 
-    pub fn list_audit(&self, limit: i64) -> Result<Vec<AuditLogEntry>, DbError> {
-        self.list_audit_filtered(limit, None, None)
+    pub async fn list_audit(&self, limit: i64) -> Result<Vec<AuditLogEntry>, DbError> {
+        self.list_audit_filtered(limit, None, None).await
     }
 
-    pub fn list_audit_filtered(
+    pub async fn list_audit_filtered(
         &self,
         limit: i64,
         trace_id: Option<String>,
@@ -271,17 +286,18 @@ impl RunsDb {
             since,
             reply,
         })
+        .await
     }
 
     pub fn record_usage(&self, record: ProxyUsageRecord) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::RecordUsage { record, reply })
+        self.send_nowait(|reply| DbCommand::RecordUsage { record, reply })
     }
 
-    pub fn usage_summary(&self) -> Result<UsageSummary, DbError> {
-        self.send(|reply| DbCommand::UsageSummary { reply })
+    pub async fn usage_summary(&self) -> Result<UsageSummary, DbError> {
+        self.send(|reply| DbCommand::UsageSummary { reply }).await
     }
 
-    pub fn usage_by_task(
+    pub async fn usage_by_task(
         &self,
         since: Option<i64>,
         task_id: Option<String>,
@@ -291,13 +307,14 @@ impl RunsDb {
             task_id,
             reply,
         })
+        .await
     }
 
     pub fn record_mcp_invocation(&self, record: McpInvocationRecord) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::RecordMcpInvocation { record, reply })
+        self.send_nowait(|reply| DbCommand::RecordMcpInvocation { record, reply })
     }
 
-    pub fn list_mcp_invocations(
+    pub async fn list_mcp_invocations(
         &self,
         limit: i64,
         trace_id: Option<String>,
@@ -311,14 +328,16 @@ impl RunsDb {
             server,
             reply,
         })
+        .await
     }
 
     pub fn upsert_session(&self, session: RemoteSessionItem) -> Result<(), DbError> {
-        self.send(|reply| DbCommand::UpsertSession { session, reply })
+        self.send_nowait(|reply| DbCommand::UpsertSession { session, reply })
     }
 
-    pub fn list_sessions(&self, limit: i64) -> Result<Vec<RemoteSessionItem>, DbError> {
+    pub async fn list_sessions(&self, limit: i64) -> Result<Vec<RemoteSessionItem>, DbError> {
         self.send(|reply| DbCommand::ListSessions { limit, reply })
+            .await
     }
 
     pub fn shutdown(&self) {
@@ -363,27 +382,6 @@ pub(crate) fn writer_query_sessions(
     limit: i64,
 ) -> Result<Vec<RemoteSessionItem>, DbError> {
     query_sessions(conn, limit)
-}
-
-pub(crate) fn insert_audit(
-    conn: &Connection,
-    record: &AuditRecord,
-    trace_id: &str,
-) -> Result<(), DbError> {
-    conn.execute(
-        "INSERT INTO audit_log (actor, action, target, outcome, detail, trace_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![
-            record.actor,
-            record.action,
-            record.target,
-            record.outcome,
-            record.detail,
-            trace_id
-        ],
-    )
-    .map(|_| ())
-    .map_err(DbError::from)
 }
 
 #[cfg(test)]

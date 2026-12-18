@@ -192,3 +192,7 @@ evals/captured/
 # The per-stage timings `make verify` writes — local only.
 .coffer-verify.timings
 /target/
+# --- Coffer v2 desktop build staging ---
+/crates/coffer-desktop/src-tauri/binaries/*
+!/crates/coffer-desktop/src-tauri/binaries/.gitkeep
+/crates/coffer-desktop/src-tauri/gen/

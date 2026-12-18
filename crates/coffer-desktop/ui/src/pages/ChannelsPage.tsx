@@ -1,104 +1,90 @@
-import { useEffect, useState } from "react";
-import { Copy, Plug, Plus, Radio, Terminal, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Copy, Radio, RefreshCw, ShieldCheck, Terminal, Users } from "lucide-react";
 import { api } from "../api";
 import type {
-  ChannelsConfig,
+  ChannelPeer,
+  ChannelStatus,
+  ChannelSummary,
+  PairingIssue,
   RemoteSessionItem,
-  SecretDetailItem,
   ThemeMode,
 } from "../types";
-import { AgentBrandIcon, TelegramBrandIcon } from "../components/BrandIcons";
-import { formatRelativeTs, Modal, ToggleSwitch } from "../components/UiPrimitives";
+import { AgentBrandIcon } from "../components/BrandIcons";
+import { Drawer, formatRelativeTs, ToggleSwitch } from "../components/UiPrimitives";
 
 export function ChannelsPage({
   channels,
-  secrets,
   sessions,
   theme,
   onRefresh,
   onToast,
 }: {
-  channels: ChannelsConfig;
-  secrets: SecretDetailItem[];
+  channels: ChannelSummary[];
   sessions: RemoteSessionItem[];
   theme: ThemeMode;
   onRefresh: () => Promise<void>;
   onToast: (msg: string, tone?: "ok" | "err") => void;
 }) {
-  const [tgEnabled, setTgEnabled] = useState(channels.telegram.enabled);
-  const [tgSecret, setTgSecret] = useState(channels.telegram.bot_token_secret);
-  const [tgChats, setTgChats] = useState(channels.telegram.allowed_chat_ids.join(", "));
-  const [bridgeModal, setBridgeModal] = useState(false);
-  const [bridgeName, setBridgeName] = useState("");
-  const [bridgeCmd, setBridgeCmd] = useState("");
-  const [bridgeArgs, setBridgeArgs] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ uid: string; data: ChannelStatus } | null>(null);
+  const [pairing, setPairing] = useState<PairingIssue | null>(null);
 
-  useEffect(() => {
-    setTgEnabled(channels.telegram.enabled);
-    setTgSecret(channels.telegram.bot_token_secret);
-    setTgChats(channels.telegram.allowed_chat_ids.join(", "));
-  }, [channels]);
-
-  async function saveTelegram(nextEnabled = tgEnabled) {
-    setBusy(true);
-    const allowed_chat_ids = tgChats
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const res = await api("/v1/channels/telegram", {
+  async function toggleChannel(channel: ChannelSummary) {
+    setBusyUid(channel.uid);
+    const res = await api(`/v1/channels/${encodeURIComponent(channel.uid)}/toggle`, {
       method: "POST",
-      body: JSON.stringify({
-        enabled: nextEnabled,
-        bot_token_secret: tgSecret.trim(),
-        allowed_chat_ids,
-      }),
+      body: "{}",
     });
-    setBusy(false);
+    setBusyUid(null);
     if (!res.ok) {
-      onToast(res.error?.message ?? "Failed to save Telegram config", "err");
+      onToast(res.error?.message ?? "Failed to toggle channel", "err");
       return;
     }
-    setTgEnabled(nextEnabled);
-    onToast("Saved Telegram configuration to vault/channels.toml");
+    onToast(`${channel.name} ${channel.enabled ? "disabled" : "enabled"}`);
     await onRefresh();
   }
 
-  async function saveBridge(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    const res = await api("/v1/channels/bridges", {
-      method: "POST",
-      body: JSON.stringify({
-        name: bridgeName.trim(),
-        enabled: true,
-        command: bridgeCmd.trim(),
-        args: bridgeArgs.trim() ? bridgeArgs.trim().split(/\s+/) : [],
-      }),
-    });
-    setBusy(false);
+  async function restartChannel(channel: ChannelSummary) {
+    setBusyUid(channel.uid);
+    const res = await api<{ ok: boolean; detail: string }>(
+      `/v1/channels/${encodeURIComponent(channel.uid)}/restart`,
+      { method: "POST", body: "{}" },
+    );
+    setBusyUid(null);
     if (!res.ok) {
-      onToast(res.error?.message ?? "Failed to save bridge", "err");
+      onToast(res.error?.message ?? "Failed to restart channel", "err");
       return;
     }
-    setBridgeModal(false);
-    setBridgeName("");
-    setBridgeCmd("");
-    setBridgeArgs("");
-    onToast(`Saved External Channel Bridge "${bridgeName.trim()}"`);
+    onToast(res.data?.detail ?? `Restarted ${channel.name}`);
     await onRefresh();
   }
 
-  async function deleteBridge(name: string) {
-    const res = await api(`/v1/channels/bridges/${encodeURIComponent(name)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      onToast(`Removed bridge "${name}"`);
-      await onRefresh();
-    } else {
-      onToast(res.error?.message ?? "Failed to remove bridge", "err");
+  async function issuePairing(channel: ChannelSummary) {
+    setBusyUid(channel.uid);
+    const res = await api<PairingIssue>(
+      `/v1/channels/${encodeURIComponent(channel.uid)}/pair`,
+      { method: "POST", body: "{}" },
+    );
+    setBusyUid(null);
+    if (!res.ok || !res.data) {
+      onToast(res.error?.message ?? "Failed to issue pairing code", "err");
+      return;
     }
+    setPairing(res.data);
+    onToast(`Pairing code issued for ${channel.name}`);
+  }
+
+  async function openStatus(channel: ChannelSummary) {
+    setBusyUid(channel.uid);
+    const res = await api<ChannelStatus>(
+      `/v1/channels/${encodeURIComponent(channel.uid)}/status`,
+    );
+    setBusyUid(null);
+    if (!res.ok || !res.data) {
+      onToast(res.error?.message ?? "Failed to load channel status", "err");
+      return;
+    }
+    setStatus({ uid: channel.uid, data: res.data });
   }
 
   function copyResume(session: RemoteSessionItem) {
@@ -107,159 +93,181 @@ export function ChannelsPage({
     onToast(`Copied: ${cmd}`);
   }
 
+  const activeStatus = status?.data ?? null;
+
   return (
     <div className="page-container">
-      {/* Telegram Channel Card */}
       <section>
         <div className="section-head">
           <h2 className="section-title">
-            <Radio size={13} /> Outbound Telegram Bot
+            <Radio size={13} /> Channels ({channels.length})
           </h2>
-        </div>
-
-        <div className="card">
-          <div className="card-row" style={{ marginBottom: 14 }}>
-            <div className="card-head">
-              <div className="icon-tile">
-                <TelegramBrandIcon size={22} />
-              </div>
-              <div>
-                <h3 className="card-title">Telegram</h3>
-                <p className="card-sub">
-                  Outbound-only Bot API adapter — zero inbound ports, encrypted <span className="mono">secret://</span> token.
-                </p>
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span className={`badge ${tgEnabled ? "emerald" : ""}`}>
-                {tgEnabled ? "Enabled" : "Disabled"}
-              </span>
-              <ToggleSwitch
-                checked={tgEnabled}
-                onChange={() => saveTelegram(!tgEnabled)}
-                label="Toggle Telegram channel"
-                disabled={busy}
-              />
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: 12,
-            }}
-          >
-            <div className="field">
-              <label className="field-label">Bot Token Secret (secret://)</label>
-              <input
-                list="secret-uri-options"
-                className="input mono"
-                placeholder="secret://telegram-bot-token"
-                value={tgSecret}
-                onChange={(e) => setTgSecret(e.target.value)}
-              />
-              <datalist id="secret-uri-options">
-                {secrets.map((s) => (
-                  <option key={s.uri} value={s.uri} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label className="field-label">Allowed Chat IDs (comma-separated)</label>
-              <input
-                className="input mono"
-                placeholder="123456789"
-                value={tgChats}
-                onChange={(e) => setTgChats(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
-            <button
-              type="button"
-              className="btn primary sm"
-              disabled={busy}
-              onClick={() => saveTelegram(tgEnabled)}
-            >
-              Save Telegram Config
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* External Channel Bridges */}
-      <section>
-        <div className="section-head">
-          <h2 className="section-title">
-            <Plug size={13} /> External Channel Bridges ({channels.bridge.length})
-          </h2>
-          <button type="button" className="btn primary sm" onClick={() => setBridgeModal(true)}>
-            <Plus size={14} /> Add Bridge Plugin
+          <button type="button" className="btn sm" onClick={() => void onRefresh()}>
+            <RefreshCw size={13} /> Refresh
           </button>
         </div>
 
-        {channels.bridge.length === 0 ? (
+        {channels.length === 0 ? (
           <div className="empty-card">
-            <Plug size={22} style={{ color: "var(--text-muted)" }} />
-            <div className="card-title">No external channel bridges attached</div>
-            <p className="card-sub">
-              Connect any IM platform via stdin/stdout NDJSON bridge plugins in <span className="mono">vault/channels.toml</span>.
-            </p>
-            <button type="button" className="btn sm" onClick={() => setBridgeModal(true)}>
-              <Plus size={13} /> Add Bridge Plugin
-            </button>
+            <Radio size={22} style={{ color: "var(--text-muted)" }} />
+            <div>
+              <div className="card-title">No chat channels configured</div>
+              <p className="card-sub">
+                Configure Telegram, SeaTalk or external bridges via <span className="mono">coffer channel add</span>.
+              </p>
+            </div>
           </div>
         ) : (
-          <div className="card-grid">
-            {channels.bridge.map((b) => (
-              <div key={b.name} className="card interactive">
-                <div className="card-row">
-                  <div className="card-head">
-                    <div className="icon-tile">
-                      <Plug size={17} style={{ color: "var(--accent-text)" }} />
+          <div className="card-stack">
+            {channels.map((channel) => {
+              const healthy = channel.health_state === "healthy" || channel.health_state === "connected";
+              return (
+                <div key={channel.uid} className="card">
+                  <div className="card-row">
+                    <div className="card-head">
+                      <div className="icon-tile">
+                        <Radio size={18} style={{ color: "var(--accent-text)" }} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <h3 className="card-title">{channel.name}</h3>
+                        <p className="card-sub mono wrap-anywhere">
+                          {channel.channel_type} · {channel.uid}
+                        </p>
+                        <p className="card-sub">
+                          {channel.health_detail || (channel.enabled ? channel.health_state : "channel disabled")}
+                        </p>
+                      </div>
                     </div>
-                    <div style={{ minWidth: 0 }}>
-                      <h3 className="card-title">{b.name}</h3>
-                      <p className="card-sub mono">
-                        {b.command} {b.args.join(" ")}
-                      </p>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span className={`badge ${channel.enabled ? "emerald" : ""}`}>
+                        {channel.enabled ? "Enabled" : "Disabled"}
+                      </span>
+                      <span className={`badge ${healthy ? "emerald" : channel.enabled ? "amber" : ""}`}>
+                        {channel.health_state}
+                      </span>
+                      <ToggleSwitch
+                        checked={channel.enabled}
+                        onChange={() => toggleChannel(channel)}
+                        label={`Toggle ${channel.name}`}
+                        disabled={busyUid === channel.uid}
+                      />
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    aria-label={`Delete bridge ${b.name}`}
-                    onClick={() => deleteBridge(b.name)}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  <div className="card-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <span className="badge accent">
+                        <Users size={11} /> {channel.paired_owners} paired owner{channel.paired_owners === 1 ? "" : "s"}
+                      </span>
+                      <span className="badge">local/channels.toml</span>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busyUid === channel.uid}
+                        onClick={() => openStatus(channel)}
+                      >
+                        <ShieldCheck size={13} /> Status & Peers
+                      </button>
+                      <button
+                        type="button"
+                        className="btn primary sm"
+                        disabled={busyUid === channel.uid}
+                        onClick={() => issuePairing(channel)}
+                      >
+                        Issue Pairing Code
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busyUid === channel.uid}
+                        onClick={() => restartChannel(channel)}
+                      >
+                        Restart
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="meta-line">
-                  <span className="badge accent">NDJSON stdin/stdout</span>
-                  <span className={`badge ${b.enabled ? "emerald" : ""}`}>
-                    {b.enabled ? "Active" : "Paused"}
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Recent Remote Sessions */}
+      {pairing && (
+        <div className="card" style={{ padding: "14px 16px" }}>
+          <div className="card-row">
+            <div>
+              <div className="card-title">Pairing code for {pairing.channel_uid}</div>
+              <div className="mono" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 2 }}>
+                {pairing.code}
+              </div>
+              <p className="card-sub">
+                Expires {formatRelativeTs(pairing.expires_at)} · send this code in a DM to the bot.
+              </p>
+            </div>
+            <button type="button" className="btn ghost sm" onClick={() => setPairing(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeStatus && (
+        <Drawer
+          title={`${activeStatus.name} status`}
+          subtitle={`${activeStatus.channel_type} · ${activeStatus.health_state}`}
+          onClose={() => setStatus(null)}
+        >
+          <p className="card-sub">{activeStatus.health_detail}</p>
+          <div className="meta-line">
+            <span className={`badge ${activeStatus.enabled ? "emerald" : ""}`}>
+              {activeStatus.enabled ? "Enabled" : "Disabled"}
+            </span>
+            <span className="badge">{activeStatus.people.length} paired</span>
+          </div>
+          {activeStatus.diagnostics.length > 0 && (
+            <div className="field">
+              <label className="field-label">Diagnostics</label>
+              <pre className="code-block mono">{activeStatus.diagnostics.join("\n")}</pre>
+            </div>
+          )}
+          <div className="field">
+            <label className="field-label">Paired People</label>
+            {activeStatus.people.length === 0 ? (
+              <p className="card-sub">No paired people yet. Issue a pairing code and DM the bot.</p>
+            ) : (
+              <div className="card-stack" style={{ gap: 8 }}>
+                {activeStatus.people.map((peer: ChannelPeer) => (
+                  <div key={`${peer.chat_id}-${peer.sender_id}`} className="card" style={{ padding: "10px 12px" }}>
+                    <div className="card-row">
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{peer.display_name || peer.sender_id}</div>
+                        <div className="card-sub mono">
+                          chat {peer.chat_id} · sender {peer.sender_id}
+                        </div>
+                      </div>
+                      <span className="badge emerald">Owner</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Drawer>
+      )}
+
       <section>
         <div className="section-head">
           <h2 className="section-title">
             <Terminal size={13} /> Recent Remote Sessions ({sessions.length})
           </h2>
         </div>
-
         {sessions.length === 0 ? (
           <div className="card" style={{ padding: "18px 20px" }}>
             <p className="card-sub" style={{ margin: 0 }}>
-              No remote sessions recorded yet. Sessions launched via Telegram or an external bridge appear here with 1-click <span className="mono">coffer resume</span>.
+              No remote sessions recorded yet. Conversations started in Telegram, SeaTalk or bridges appear here with 1-click{" "}
+              <span className="mono">coffer resume</span>.
             </p>
           </div>
         ) : (
@@ -287,54 +295,6 @@ export function ChannelsPage({
           </div>
         )}
       </section>
-
-      {bridgeModal && (
-        <Modal
-          title="Add External Channel Bridge"
-          subtitle="Spawns a local NDJSON stdin/stdout bridge plugin configured in vault/channels.toml"
-          onClose={() => setBridgeModal(false)}
-        >
-          <form onSubmit={saveBridge} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div className="field">
-              <label className="field-label">Bridge Name</label>
-              <input
-                className="input"
-                placeholder="slack-bridge"
-                value={bridgeName}
-                onChange={(e) => setBridgeName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label className="field-label">Executable Command</label>
-              <input
-                className="input mono"
-                placeholder="/usr/local/bin/coffer-bridge-slack"
-                value={bridgeCmd}
-                onChange={(e) => setBridgeCmd(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label className="field-label">Arguments (optional, space-separated)</label>
-              <input
-                className="input mono"
-                placeholder="--stdio"
-                value={bridgeArgs}
-                onChange={(e) => setBridgeArgs(e.target.value)}
-              />
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn ghost" onClick={() => setBridgeModal(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn primary" disabled={busy}>
-                Save Bridge
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 }

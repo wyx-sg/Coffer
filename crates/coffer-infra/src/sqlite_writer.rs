@@ -6,7 +6,7 @@ use coffer_ipc::RemoteSessionItem;
 use rusqlite::{Connection, params};
 
 use crate::sqlite::{
-    DbCommand, DbError, McpInvocationRecord, ProxyUsageRecord, insert_audit, writer_query_audit,
+    AuditRecord, DbCommand, DbError, McpInvocationRecord, ProxyUsageRecord, writer_query_audit,
     writer_query_mcp_invocations, writer_query_sessions, writer_query_usage,
     writer_query_usage_by_task,
 };
@@ -183,6 +183,27 @@ fn handle_command(conn: &Connection, cmd: DbCommand) {
         DbCommand::Approval(cmd) => crate::sqlite_approvals::handle_writer(conn, cmd),
         DbCommand::Shutdown => {}
     }
+}
+
+pub(crate) fn insert_audit(
+    conn: &Connection,
+    record: &AuditRecord,
+    trace_id: &str,
+) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO audit_log (actor, action, target, outcome, detail, trace_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            record.actor,
+            record.action,
+            record.target,
+            record.outcome,
+            record.detail,
+            trace_id
+        ],
+    )
+    .map(|_| ())
+    .map_err(DbError::from)
 }
 
 fn insert_usage(conn: &Connection, record: &ProxyUsageRecord) -> Result<(), DbError> {

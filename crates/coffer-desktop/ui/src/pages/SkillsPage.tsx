@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BookOpen, Eye, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../api";
-import type { AgentStatusItem, ThemeMode } from "../types";
+import type { AgentStatusItem, SkillSummary, ThemeMode } from "../types";
 import { AgentBrandIcon } from "../components/BrandIcons";
 import { Drawer, Modal } from "../components/UiPrimitives";
 
@@ -20,15 +20,13 @@ description: Structured local code review checklist for pull requests.
 export function SkillsPage({
   skills,
   agents,
-  skillAgents,
   theme,
   onRefresh,
   onSyncAgents,
   onToast,
 }: {
-  skills: string[];
+  skills: SkillSummary[];
   agents: AgentStatusItem[];
-  skillAgents: Record<string, string[]>;
   theme: ThemeMode;
   onRefresh: () => Promise<void>;
   onSyncAgents: () => Promise<void>;
@@ -136,9 +134,17 @@ export function SkillsPage({
           </div>
         ) : (
           <div className="card-grid">
-            {skills.map((skill) => {
-              const syncedIds = skillAgents[skill] ?? [];
+            {skills.map((summary) => {
+              const skill = summary.name;
+              const syncedIds = agents
+                .filter((a) => a.installed && a.synced_skills > 0)
+                .map((a) => a.id);
               const isGuide = skill === "coffer-guide";
+              const requires = summary.requires ?? { commands: [], secrets: [], tools: [] };
+              const requiresCount =
+                (requires.commands?.length ?? 0) +
+                (requires.secrets?.length ?? 0) +
+                (requires.tools?.length ?? 0);
               return (
                 <div key={skill} className="card interactive">
                   <div className="card-row">
@@ -178,9 +184,42 @@ export function SkillsPage({
                         ))}
                       </div>
                     )}
+                    {requiresCount > 0 && (
+                      <span className="badge accent" title={[
+                        requires.commands?.length ? `commands: ${requires.commands.join(", ")}` : "",
+                        requires.secrets?.length ? `secrets: ${requires.secrets.join(", ")}` : "",
+                        requires.tools?.length ? `tools: ${requires.tools.join(", ")}` : "",
+                      ].filter(Boolean).join(" · ")}>
+                        requires: {requiresCount}
+                      </span>
+                    )}
+                    {summary.valid ? (
+                      <span className="badge emerald">valid</span>
+                    ) : (
+                      <span className="badge crimson">invalid</span>
+                    )}
+                    {!summary.enabled && <span className="badge amber">disabled</span>}
                   </div>
 
                   <div className="card-row" style={{ marginTop: 14, justifyContent: "flex-end", gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={async () => {
+                        const res = await api(`/v1/skills/${encodeURIComponent(skill)}/toggle`, {
+                          method: "POST",
+                          body: JSON.stringify({ enabled: !summary.enabled }),
+                        });
+                        if (!res.ok) {
+                          onToast(res.error?.message ?? "Failed to toggle skill", "err");
+                          return;
+                        }
+                        onToast(`${skill} ${summary.enabled ? "disabled" : "enabled"}`);
+                        await onRefresh();
+                      }}
+                    >
+                      {summary.enabled ? "Disable" : "Enable"}
+                    </button>
                     <button type="button" className="btn sm" onClick={() => openSkill(skill)}>
                       <Eye size={13} /> {isGuide ? "Preview" : "Inspect / Edit"}
                     </button>

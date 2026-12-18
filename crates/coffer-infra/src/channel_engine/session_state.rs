@@ -136,7 +136,7 @@ impl EngineRuntime {
         }
     }
 
-    pub(super) fn ensure_session(
+    pub(super) async fn ensure_session(
         &mut self,
         key: &(String, String),
         chat_kind: ChatKind,
@@ -152,12 +152,16 @@ impl EngineRuntime {
         let binding = self
             .db
             .load_thread_binding(&uid, &key.0, &key.1)
+            .await
             .ok()
             .flatten();
-        let active_conv = binding
+        let active_conv = match binding
             .as_ref()
             .and_then(|b| b.active_conversation_id.as_deref())
-            .and_then(|id| self.db.load_conversation(id).ok().flatten());
+        {
+            Some(id) => self.db.load_conversation(id).await.ok().flatten(),
+            None => None,
+        };
         let mut session = SessionState::new(chat_kind, platform_thread_id.to_owned());
         if let Some(binding) = binding {
             if let Some(kind) = binding.chat_kind.as_deref().and_then(ChatKind::parse) {
@@ -248,7 +252,8 @@ impl EngineRuntime {
         let Some(last) = messages.last().cloned() else {
             return;
         };
-        self.ensure_session(key, last.chat_kind, &last.thread_id);
+        self.ensure_session(key, last.chat_kind, &last.thread_id)
+            .await;
         let closed = self
             .state
             .sessions

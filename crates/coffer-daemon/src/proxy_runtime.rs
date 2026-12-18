@@ -68,8 +68,9 @@ pub fn refresh_proxy_config(state: &DaemonState) {
     });
 }
 
-pub fn cached_health(state: &DaemonState, provider: &str) -> Option<ProviderHealthRecord> {
+pub async fn cached_health(state: &DaemonState, provider: &str) -> Option<ProviderHealthRecord> {
     load_health_records(&state.db)
+        .await
         .into_iter()
         .find(|r| r.provider == provider)
 }
@@ -83,7 +84,7 @@ pub async fn probe_provider_by_name(
         return Err(format!("provider not found: {name}"));
     };
     let now = now_unix();
-    let previous = cached_health(state, name);
+    let previous = cached_health(state, name).await;
     let secret_name = entry
         .secret
         .strip_prefix("secret://")
@@ -125,7 +126,7 @@ pub async fn probe_provider_by_name(
             ),
         }
     };
-    store_health_record(&state.db, &record);
+    store_health_record(&state.db, &record).await;
     Ok(record)
 }
 

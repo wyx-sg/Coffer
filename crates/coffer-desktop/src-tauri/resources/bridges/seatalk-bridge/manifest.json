@@ -1,0 +1,6 @@
+{
+  "bridge": "seatalk",
+  "mode": "native-rust",
+  "crate": "coffer-channel-seatalk",
+  "compatible_v1_layout": true
+}

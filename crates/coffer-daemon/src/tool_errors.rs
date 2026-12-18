@@ -13,38 +13,42 @@ use crate::DaemonState;
 use crate::approvals::NewApproval;
 use crate::tools::tool_error;
 
-pub(crate) fn approval_required_response(
+pub(crate) async fn approval_required_response(
     state: &Arc<DaemonState>,
     tool: &UnifiedTool,
     env_name: &str,
     method_url: &str,
     digest: &str,
 ) -> Response {
-    approval_required_impl(state, tool, env_name, method_url, digest)
+    approval_required_impl(state, tool, env_name, method_url, digest).await
 }
 
 pub(crate) fn mcp_error_response(err: McpTransportError, risk: RiskLevel) -> Response {
     mcp_error_impl(err, risk)
 }
 
-fn approval_required_impl(
+async fn approval_required_impl(
     state: &Arc<DaemonState>,
     tool: &UnifiedTool,
     env_name: &str,
     method_url: &str,
     digest: &str,
 ) -> Response {
-    let sign = match state.approvals.enqueue(NewApproval {
-        kind: ApprovalKind::DestructiveToolCall,
-        business_key: None,
-        actor: "uds".to_owned(),
-        tool: tool.uid.clone(),
-        env: env_name.to_owned(),
-        summary: method_url.to_owned(),
-        target_digest: digest.to_owned(),
-        nonce: None,
-        ttl_secs: 300,
-    }) {
+    let sign = match state
+        .approvals
+        .enqueue(NewApproval {
+            kind: ApprovalKind::DestructiveToolCall,
+            business_key: None,
+            actor: "uds".to_owned(),
+            tool: tool.uid.clone(),
+            env: env_name.to_owned(),
+            summary: method_url.to_owned(),
+            target_digest: digest.to_owned(),
+            nonce: None,
+            ttl_secs: 300,
+        })
+        .await
+    {
         Ok((row, _)) => row,
         Err(err) => {
             return tool_error(

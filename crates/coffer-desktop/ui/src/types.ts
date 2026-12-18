@@ -130,27 +130,61 @@ export interface AgentStatusItem {
   synced_skills: number;
 }
 
-export interface TelegramChannelConfig {
-  enabled: boolean;
-  bot_token_secret: string;
-  allowed_chat_ids: string[];
-}
-
-export interface ExternalBridgeConfig {
+export interface ChannelSummary {
+  uid: string;
   name: string;
+  channel_type: string;
   enabled: boolean;
-  command: string;
-  args: string[];
+  health_state: string;
+  health_detail: string;
+  paired_owners: number;
 }
 
-export interface ChannelsConfig {
-  telegram: TelegramChannelConfig;
-  bridge: ExternalBridgeConfig[];
+export interface ChannelPeer {
+  chat_id: string;
+  sender_id: string;
+  display_name: string;
+  paired_at: number;
+}
+
+export interface ChannelStatus {
+  uid: string;
+  name: string;
+  channel_type: string;
+  enabled: boolean;
+  health_state: string;
+  health_detail: string;
+  diagnostics: string[];
+  people: ChannelPeer[];
+  attention: unknown[];
+}
+
+export interface PairingIssue {
+  channel_uid: string;
+  code: string;
+  expires_at: number;
 }
 
 export interface VaultGitStatus {
   initialized: boolean;
   remote_url: string;
+}
+
+export interface SkillRequiresSummary {
+  commands: string[];
+  secrets: string[];
+  tools: string[];
+}
+
+export interface SkillSummary {
+  name: string;
+  description: string;
+  enabled: boolean;
+  layer?: string;
+  phase?: string;
+  requires: SkillRequiresSummary;
+  valid: boolean;
+  warnings: string[];
 }
 
 export interface ExperimentItem {

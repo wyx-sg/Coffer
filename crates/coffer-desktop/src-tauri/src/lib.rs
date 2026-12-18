@@ -27,6 +27,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = window.hide();
             }
             health_watch::spawn(app.handle().clone());
+            updater::spawn_post_upgrade_selfcheck(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

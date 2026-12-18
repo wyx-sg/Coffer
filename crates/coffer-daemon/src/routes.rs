@@ -45,7 +45,7 @@ pub async fn handle_audit(
         }
         _ => None,
     };
-    match state.db.list_audit_filtered(limit, trace, since) {
+    match state.db.list_audit_filtered(limit, trace, since).await {
         Ok(entries) => Json(AuditLogResponse { entries }).into_response(),
         Err(err) => err_resp("audit_query_failed", err.to_string()),
     }
@@ -56,7 +56,7 @@ pub async fn handle_sessions(
     Query(q): Query<LimitQuery>,
 ) -> Response {
     let limit = q.limit.unwrap_or(10).clamp(1, 50);
-    match state.db.list_sessions(limit) {
+    match state.db.list_sessions(limit).await {
         Ok(mut sessions) => {
             for session in &mut sessions {
                 if session.place.is_none() {

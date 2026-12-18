@@ -78,6 +78,12 @@ pub struct HttpEnvConfig {
     pub auth: Option<HttpAuthConfig>,
     #[serde(default)]
     pub require_confirm: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secret_headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub auth_prefixes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +106,10 @@ pub struct HttpToolDef {
     pub risk: Option<RiskLevel>,
     #[serde(default)]
     pub input_schema: Option<Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -160,6 +170,9 @@ impl HttpToolGroup {
                 base_url,
                 auth: self.group.auth.clone(),
                 require_confirm: false,
+                headers: BTreeMap::new(),
+                secret_headers: BTreeMap::new(),
+                auth_prefixes: BTreeMap::new(),
             },
         ))
     }
@@ -203,6 +216,59 @@ pub fn render_path_template(path: &str, args: &Value) -> Result<String, HttpTool
         }
     }
     Ok(out)
+}
+
+/// Render `{key}` placeholders in a free-text template (e.g. headers) using string forms.
+#[must_use]
+pub fn render_plain_template(template: &str, args: &Value) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut chars = template.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '{' {
+            let mut key = String::new();
+            for next in chars.by_ref() {
+                if next == '}' {
+                    break;
+                }
+                key.push(next);
+            }
+            match args.get(&key) {
+                Some(Value::String(s)) => out.push_str(s),
+                Some(Value::Number(n)) => out.push_str(&n.to_string()),
+                Some(Value::Bool(b)) => out.push_str(if *b { "true" } else { "false" }),
+                Some(other) => out.push_str(&other.to_string()),
+                None => {}
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Render a JSON body template whose `{key}` placeholders are unquoted argument values.
+#[must_use]
+pub fn render_json_template(template: &str, args: &Value) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut chars = template.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '{' {
+            let mut key = String::new();
+            for next in chars.by_ref() {
+                if next == '}' {
+                    break;
+                }
+                key.push(next);
+            }
+            match args.get(&key) {
+                Some(value) => out.push_str(&value.to_string()),
+                None => out.push_str("null"),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

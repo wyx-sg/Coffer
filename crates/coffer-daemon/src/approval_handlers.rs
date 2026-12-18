@@ -76,7 +76,7 @@ pub struct VerifyApprovalRequest {
 // -- HTTP handlers ------------------------------------------------------------
 
 pub async fn handle_list_approvals(State(state): State<Arc<DaemonState>>) -> Response {
-    match state.approvals.list_pending() {
+    match state.approvals.list_pending().await {
         Ok(rows) => Json(ApprovalListResponse {
             pending: rows
                 .into_iter()
@@ -118,7 +118,7 @@ pub async fn handle_create_approval(
         nonce: req.nonce,
         ttl_secs: req.ttl_secs.unwrap_or(300),
     };
-    match state.approvals.enqueue(input) {
+    match state.approvals.enqueue(input).await {
         Ok((row, created)) => {
             let view = ApprovalService::to_detail(&row);
             let status = if created {
@@ -147,7 +147,7 @@ pub async fn handle_get_approval(
     State(state): State<Arc<DaemonState>>,
     Path(id): Path<String>,
 ) -> Response {
-    match state.approvals.get(&id) {
+    match state.approvals.get(&id).await {
         Ok(Some(row)) => Json(ApprovalService::to_detail(&row)).into_response(),
         Ok(None) => api_error(
             StatusCode::NOT_FOUND,
@@ -172,7 +172,7 @@ pub async fn handle_wait_approval(
     let timeout = query.timeout_secs.unwrap_or(60).clamp(1, 1800);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
     loop {
-        match state.approvals.get(&id) {
+        match state.approvals.get(&id).await {
             Ok(Some(row)) => {
                 if row.status != "pending" || std::time::Instant::now() >= deadline {
                     return Json(ApprovalService::to_detail(&row)).into_response();
@@ -205,7 +205,11 @@ pub async fn handle_resolve_approval(
     Json(req): Json<ResolveApprovalRequest>,
 ) -> Response {
     let resolved_by = req.resolved_by.unwrap_or_else(|| "uds".to_owned());
-    match state.approvals.resolve(&id, req.approved, &resolved_by) {
+    match state
+        .approvals
+        .resolve(&id, req.approved, &resolved_by)
+        .await
+    {
         Ok(row) => {
             let detail = ApprovalService::to_detail(&row);
             Json(ResolveApprovalResponse {
@@ -263,13 +267,18 @@ pub async fn handle_verify_approval(
         })
         .into_response();
     };
-    Json(state.approvals.verify(
-        &id,
-        &grant,
-        &req.target_digest,
-        req.nonce.as_deref(),
-        req.consume,
-    ))
+    Json(
+        state
+            .approvals
+            .verify(
+                &id,
+                &grant,
+                &req.target_digest,
+                req.nonce.as_deref(),
+                req.consume,
+            )
+            .await,
+    )
     .into_response()
 }
 

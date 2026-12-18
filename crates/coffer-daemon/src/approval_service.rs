@@ -61,7 +61,7 @@ impl ApprovalService {
         }
     }
 
-    pub fn enqueue(&self, input: NewApproval) -> Result<(ApprovalRow, bool), ApprovalError> {
+    pub async fn enqueue(&self, input: NewApproval) -> Result<(ApprovalRow, bool), ApprovalError> {
         let now = now_unix();
         let ttl = input.ttl_secs.clamp(1, 1800);
         let mut business_key = input.business_key;
@@ -69,13 +69,14 @@ impl ApprovalService {
             if let Ok(Some(existing)) = self
                 .db
                 .find_pending_approval_by_digest(&input.target_digest, now)
+                .await
             {
                 return Ok((existing, false));
             }
         }
         let mut id = self.next_id();
         for _ in 0..32 {
-            if self.db.get_approval(&id).ok().flatten().is_none() {
+            if self.db.get_approval(&id).await.ok().flatten().is_none() {
                 break;
             }
             id = self.next_id();
@@ -98,26 +99,31 @@ impl ApprovalService {
             expires_at: now.saturating_add(ttl),
             ..Default::default()
         };
-        self.db.enqueue_approval(row).map_err(|err| match err {
-            coffer_infra::sqlite::DbError::ApprovalQueueFull => ApprovalError::QueueFull,
-            other => ApprovalError::Storage(other.to_string()),
-        })
+        self.db
+            .enqueue_approval(row)
+            .await
+            .map_err(|err| match err {
+                coffer_infra::sqlite::DbError::ApprovalQueueFull => ApprovalError::QueueFull,
+                other => ApprovalError::Storage(other.to_string()),
+            })
     }
 
-    pub fn get(&self, id: &str) -> Result<Option<ApprovalRow>, ApprovalError> {
-        let _ = self.db.list_pending_approvals(now_unix());
+    pub async fn get(&self, id: &str) -> Result<Option<ApprovalRow>, ApprovalError> {
+        let _ = self.db.list_pending_approvals(now_unix()).await;
         self.db
             .get_approval(id)
+            .await
             .map_err(|e| ApprovalError::Storage(e.to_string()))
     }
 
-    pub fn list_pending(&self) -> Result<Vec<ApprovalRow>, ApprovalError> {
+    pub async fn list_pending(&self) -> Result<Vec<ApprovalRow>, ApprovalError> {
         self.db
             .list_pending_approvals(now_unix())
+            .await
             .map_err(|e| ApprovalError::Storage(e.to_string()))
     }
 
-    pub fn resolve(
+    pub async fn resolve(
         &self,
         id: &str,
         approved: bool,
@@ -127,6 +133,7 @@ impl ApprovalService {
         let Some(row) = self
             .db
             .get_approval(id)
+            .await
             .map_err(|e| ApprovalError::Storage(e.to_string()))?
         else {
             return Err(ApprovalError::NotFound(id.to_owned()));
@@ -135,7 +142,7 @@ impl ApprovalService {
             return Err(ApprovalError::AlreadyResolved);
         }
         if now > row.expires_at {
-            let _ = self.db.list_pending_approvals(now);
+            let _ = self.db.list_pending_approvals(now).await;
             return Err(ApprovalError::Expired);
         }
         let grant_json = if approved {
@@ -160,6 +167,7 @@ impl ApprovalService {
         let updated = self
             .db
             .resolve_approval(id, approved, resolved_by, grant_json, now)
+            .await
             .map_err(|e| ApprovalError::Storage(e.to_string()))?;
         let Some(updated) = updated else {
             return Err(ApprovalError::Expired);
@@ -186,7 +194,7 @@ impl ApprovalService {
         Ok(updated)
     }
 
-    pub fn verify(
+    pub async fn verify(
         &self,
         id: &str,
         grant: &PresenceGrant,
@@ -195,7 +203,7 @@ impl ApprovalService {
         consume: bool,
     ) -> VerifyApprovalResponse {
         let now = now_unix();
-        let row = self.db.get_approval(id).ok().flatten();
+        let row = self.db.get_approval(id).await.ok().flatten();
         let Some(row) = row else {
             return invalid("not_found", None, "missing", 0, false);
         };
@@ -288,7 +296,7 @@ impl ApprovalService {
             return invalid(reason, row.business_key, &status, row.expires_at, false);
         }
         if consume {
-            match self.db.consume_approval_grant(id, now) {
+            match self.db.consume_approval_grant(id, now).await {
                 Ok(true) => VerifyApprovalResponse {
                     valid: true,
                     reason: None,
@@ -318,7 +326,7 @@ impl ApprovalService {
     }
 
     #[allow(dead_code)]
-    pub fn resolve_from_channel(
+    pub async fn resolve_from_channel(
         &self,
         id: &str,
         approved: bool,
@@ -330,14 +338,19 @@ impl ApprovalService {
         } else {
             format!("channel:{channel_actor}")
         };
-        self.resolve(id, approved, &actor)
+        self.resolve(id, approved, &actor).await
     }
 
-    pub fn check_and_consume_for_call(&self, id: &str, target_digest: &str) -> Result<(), String> {
+    pub async fn check_and_consume_for_call(
+        &self,
+        id: &str,
+        target_digest: &str,
+    ) -> Result<(), String> {
         let now = now_unix();
         let row = self
             .db
             .get_approval(id)
+            .await
             .ok()
             .flatten()
             .ok_or_else(|| "approval not found".to_owned())?;
@@ -353,7 +366,7 @@ impl ApprovalService {
         if now > row.expires_at {
             return Err("approval expired".to_owned());
         }
-        match self.db.consume_approval_grant(id, now) {
+        match self.db.consume_approval_grant(id, now).await {
             Ok(true) => Ok(()),
             _ => Err("approval grant already consumed or expired".to_owned()),
         }

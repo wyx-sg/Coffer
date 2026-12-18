@@ -46,7 +46,7 @@ pub use crypto::{
 };
 pub use http_tool::{
     HttpAuthConfig, HttpEnvConfig, HttpMethod, HttpToolDef, HttpToolError, HttpToolGroup,
-    render_path_template,
+    render_json_template, render_path_template, render_plain_template,
 };
 pub use key_backup::{
     Argon2Params, BackupEnvelope, BackupError, BackupPreview, create_backup, decrypt_backup,

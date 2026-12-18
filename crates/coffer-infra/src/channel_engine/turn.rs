@@ -242,7 +242,8 @@ impl EngineRuntime {
                 native_session_id,
                 ..
             } => {
-                self.persist_conversation_update(&key, &running.context, &native_session_id);
+                self.persist_conversation_update(&key, &running.context, &native_session_id)
+                    .await;
                 if !running.is_rewrite {
                     let decision = should_rewrite(&reply_text);
                     let queue_empty = self
@@ -273,7 +274,7 @@ impl EngineRuntime {
         }
     }
 
-    fn persist_conversation_update(
+    async fn persist_conversation_update(
         &mut self,
         key: &(String, String),
         context: &TurnContextData,
@@ -282,6 +283,7 @@ impl EngineRuntime {
         let Some(mut conv) = self
             .db
             .load_conversation(&context.conversation_id)
+            .await
             .ok()
             .flatten()
         else {

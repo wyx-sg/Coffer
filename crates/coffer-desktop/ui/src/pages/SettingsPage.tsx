@@ -257,9 +257,39 @@ export function SettingsPage({
                     : `current ${status?.version ?? "dev"} · signed Ed25519 verification`}
                 </p>
               </div>
-              <button type="button" className="btn sm" onClick={checkForUpdates}>
-                Check for Updates
-              </button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="btn sm" onClick={checkForUpdates}>
+                  Check for Updates
+                </button>
+                {updateResult?.available && (
+                  <button
+                    type="button"
+                    className="btn primary sm"
+                    onClick={async () => {
+                      if (!window.confirm("Download and install the signed update, then restart Coffer?")) return;
+                      const invoke = (
+                        window as unknown as {
+                          __TAURI_INTERNALS__?: {
+                            invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+                          };
+                        }
+                      ).__TAURI_INTERNALS__?.invoke;
+                      if (!invoke) {
+                        onToast("Update install requires the signed Coffer.app bundle", "err");
+                        return;
+                      }
+                      try {
+                        const message = (await invoke("update_install", { yes: true })) as string;
+                        onToast(message);
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : "Update install failed", "err");
+                      }
+                    }}
+                  >
+                    Download & Restart
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

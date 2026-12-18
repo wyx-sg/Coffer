@@ -60,6 +60,46 @@ pub async fn handle_remove_channel(
     }
 }
 
+pub async fn handle_toggle_channel(
+    State(state): State<Arc<DaemonState>>,
+    AxumPath(target): AxumPath<String>,
+) -> Response {
+    let local = state.paths.local_dir();
+    let mut channels = match coffer_infra::channel_store::load_channels(&local) {
+        Ok(list) => list,
+        Err(err) => {
+            return channel_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "channel_load_failed",
+                err.to_string(),
+                "Check local/channels.toml",
+            );
+        }
+    };
+    let Some(cfg) = channels
+        .iter_mut()
+        .find(|c| c.uid == target || c.name == target)
+    else {
+        return channel_error(
+            StatusCode::NOT_FOUND,
+            "channel_not_found",
+            format!("channel not found: {target}"),
+            "Run `coffer channel list --json`",
+        );
+    };
+    cfg.enabled = !cfg.enabled;
+    let updated = cfg.clone();
+    match state.channels.upsert_channel(updated).await {
+        Ok(summary) => Json(summary).into_response(),
+        Err(message) => channel_error(
+            StatusCode::BAD_REQUEST,
+            "channel_invalid",
+            message,
+            "Check the channel configuration fields",
+        ),
+    }
+}
+
 pub async fn handle_channel_status(
     State(state): State<Arc<DaemonState>>,
     AxumPath(target): AxumPath<String>,

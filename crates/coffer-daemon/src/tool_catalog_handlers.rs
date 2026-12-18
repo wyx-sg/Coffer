@@ -163,7 +163,7 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
                 let before = doc.observed_risk.get(&tool.uid).copied();
                 if let Some(baseline) = observe_upstream_risk(doc, &tool.uid, tool.declared_risk) {
                     tool.declared_risk = baseline;
-                    enqueue_policy_downgrade(state, &tool.uid, baseline);
+                    enqueue_policy_downgrade(state, &tool.uid, baseline).await;
                 }
                 if doc.observed_risk.get(&tool.uid).copied() != before {
                     policy_dirty = true;
@@ -178,26 +178,29 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
     Ok(catalog)
 }
 
-fn enqueue_policy_downgrade(state: &Arc<DaemonState>, uid: &str, baseline: RiskLevel) {
+async fn enqueue_policy_downgrade(state: &Arc<DaemonState>, uid: &str, baseline: RiskLevel) {
     let digest = coffer_domain::canonical_call_digest(
         uid,
         "risk_baseline",
         &json!({ "baseline": baseline.as_str() }),
     );
-    let result = state.approvals.enqueue(NewApproval {
-        kind: ApprovalKind::PolicyDowngrade,
-        business_key: Some(format!("downgrade:{uid}:{}", baseline.as_str())),
-        actor: "gateway".to_owned(),
-        tool: uid.to_owned(),
-        env: "default".to_owned(),
-        summary: format!(
-            "Upstream risk annotation downgraded for {uid}; preserving {} until confirmed",
-            baseline.as_str()
-        ),
-        target_digest: digest,
-        nonce: None,
-        ttl_secs: 1800,
-    });
+    let result = state
+        .approvals
+        .enqueue(NewApproval {
+            kind: ApprovalKind::PolicyDowngrade,
+            business_key: Some(format!("downgrade:{uid}:{}", baseline.as_str())),
+            actor: "gateway".to_owned(),
+            tool: uid.to_owned(),
+            env: "default".to_owned(),
+            summary: format!(
+                "Upstream risk annotation downgraded for {uid}; preserving {} until confirmed",
+                baseline.as_str()
+            ),
+            target_digest: digest,
+            nonce: None,
+            ttl_secs: 1800,
+        })
+        .await;
     if let Ok((row, created)) = result
         && created
     {
