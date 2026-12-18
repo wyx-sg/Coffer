@@ -14,7 +14,9 @@ coffer-app = { path = "../coffer-app" }
 coffer-channel-seatalk = { path = "../coffer-channel-seatalk", optional = true }
 coffer-domain = { path = "../coffer-domain" }
 coffer-ipc = { path = "../coffer-ipc" }
+ed25519-dalek.workspace = true
 futures-util = "0.3"
+hpke.workspace = true
 libc.workspace = true
 rand.workspace = true
 reqwest.workspace = true
@@ -31,6 +33,7 @@ unicode-normalization.workspace = true
 zip.workspace = true
 tar.workspace = true
 flate2.workspace = true
+x25519-dalek.workspace = true
 
 [features]
 default = ["seatalk"]

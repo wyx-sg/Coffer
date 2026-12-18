@@ -350,4 +350,6 @@ export const zhSync: Record<string, string> = {
   "chore(sync): local changes": "chore(sync): 本地改动",
   "chore(sync): merge remote changes": "chore(sync): 合并远端改动",
   "chore(sync): join vault": "chore(sync): 加入保管库",
+  "Unverified changes": "未验证的改动",
+  "Remote commits are not signed by a trusted machine.": "远端提交未由受信任的机器签名。",
 };

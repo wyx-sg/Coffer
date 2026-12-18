@@ -96,6 +96,17 @@ pub enum SyncCommand {
         #[arg(long)]
         history: bool,
     },
+    /// Request pairing with another Mac (or list/consume keyshares)
+    Pair {
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        consume: bool,
+    },
+    /// Approve a pairing request and share the vault key with a 6-digit SAS check
+    Approve { id: String },
+    /// Rotate the vault master key and re-encrypt all local secrets
+    RotateKey,
 }
 
 #[derive(Subcommand)]
@@ -268,5 +279,10 @@ pub async fn run_sync_cmd(
             use_synced,
         } => crate::sync_cmd_extra::join(paths, json, url, dry_run, keep_local, use_synced).await,
         SyncCommand::Scan { history } => crate::sync_cmd_extra::scan(paths, json, history).await,
+        SyncCommand::Pair { list, consume } => {
+            crate::sync_pair_cmd::pair(paths, json, list, consume).await
+        }
+        SyncCommand::Approve { id } => crate::sync_pair_cmd::approve(paths, json, id).await,
+        SyncCommand::RotateKey => crate::sync_pair_cmd::rotate_key(paths, json).await,
     }
 }

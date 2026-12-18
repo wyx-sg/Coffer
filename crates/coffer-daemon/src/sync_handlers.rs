@@ -31,10 +31,10 @@ pub(crate) fn sync_error_response(err: SyncError) -> Response {
         | "conflict_undo_unavailable"
         | "hold_not_found"
         | "machine_not_found"
-        | "commit_not_found" => StatusCode::NOT_FOUND,
-        "sync_head_changed" | "remote_not_empty" | "remote_moved" | "vault_id_mismatch" => {
-            StatusCode::CONFLICT
-        }
+        | "commit_not_found"
+        | "pair_request_not_found" => StatusCode::NOT_FOUND,
+        "sync_head_changed" | "remote_not_empty" | "remote_moved" | "vault_id_mismatch"
+        | "unverified_changes" => StatusCode::CONFLICT,
         "sync_auth_failed" => StatusCode::UNAUTHORIZED,
         "sync_remote_unreachable" | "sync_offline" => StatusCode::BAD_GATEWAY,
         "sync_not_configured" | "join_plan_expired" | "join_plan_mismatch" => {
@@ -145,12 +145,13 @@ pub async fn handle_run(
 ) -> Response {
     let lock = Arc::clone(&state.sync_lock);
     let _guard = lock.lock().await;
+    let dry_run = req.dry_run;
     let result = blocking(&state, move |paths, secrets, fp| {
         round::run_round(&paths, &secrets, &fp, &req)
     })
     .await;
     match result {
-        Ok(response) => {
+        Ok(mut response) => {
             let target = response.round.id.clone();
             record_sync_audit(
                 &state,
@@ -160,6 +161,13 @@ pub async fn handle_run(
                 response.round.detail.clone(),
             );
             record_sync_round_db(&state, &response.round, &response.files).await;
+            if !dry_run && response.round.status != "error" {
+                match crate::sync_pair_handlers::auto_consume_keyshare(&state).await {
+                    Ok(Some(followup)) => response.status = followup.status,
+                    Ok(None) => {}
+                    Err(_) => {}
+                }
+            }
             Json::<SyncRunResponse>(response).into_response()
         }
         Err(response) => response,

@@ -33,6 +33,7 @@ const ZH_ERROR_CODE_MESSAGES: Record<string, string> = {
   sync_not_a_file: "目标不是普通文件",
   sync_unsafe_path: "路径不安全",
   remote_rewritten: "远端历史被改写",
+  unverified_changes: "远端包含未验证的提交",
   remote_too_new: "远端使用的 Coffer 版本更新",
   remote_vault_meta_invalid: "远端的 vault.toml 格式无效",
   vault_id_mismatch: "远端属于另一个 Coffer 保管库",

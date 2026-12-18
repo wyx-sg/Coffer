@@ -25,6 +25,7 @@ mod skill_cmd_common;
 mod sync_cmd;
 mod sync_cmd_extra;
 mod sync_cmd_local;
+mod sync_pair_cmd;
 mod tool_cmd;
 mod uds_client;
 

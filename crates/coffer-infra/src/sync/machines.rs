@@ -130,5 +130,6 @@ pub fn forget(
     fs::remove_file(&path).map_err(|err| {
         SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
     })?;
+    let _ = crate::sync::trust::untrust_machine(paths, machine_id);
     Ok(list(paths, local_key_fingerprint))
 }

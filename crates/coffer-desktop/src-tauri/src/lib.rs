@@ -18,6 +18,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             presence::reveal_secret_with_presence,
             presence::export_key_with_presence,
             presence::import_key_with_presence,
+            presence::approve_pair_with_presence,
             updater::update_check,
             updater::update_install,
             uninstall::uninstall_coffer

@@ -1,0 +1,196 @@
+"""Sync P2/P3: signed commits, pairing SAS + HPKE keyshare, key rotation."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import httpx
+
+from capabilities import requires
+from tests.helpers import run_git
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def _bare(isolated_home: Path) -> Path:
+    bare = isolated_home / "remote.git"
+    run_git(["init", "--bare", str(bare)], cwd=isolated_home)
+    return bare
+
+
+def _uds(driver):
+    sock = driver.vault().parent / "run" / "daemon.sock"
+    return httpx.Client(
+        transport=httpx.HTTPTransport(uds=str(sock)),
+        base_url="http://localhost",
+        timeout=20.0,
+    )
+
+
+@requires("sync.mvp")
+def test_sync_signed_commits_and_unverified_stop(
+    driver, isolated_home: Path
+) -> None:
+    bare = _bare(isolated_home)
+    assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0
+    _write(driver.vault() / "knowledge" / "team" / "README.md", "# Team\n")
+    res = driver.cli("sync", "now", "--json")
+    assert res.exit_code == 0, res.stderr
+    descriptor_dir = driver.vault() / ".coffer" / "machines"
+    descriptors = list(descriptor_dir.glob("*.toml"))
+    assert descriptors
+    descriptor_text = descriptors[0].read_text()
+    assert "device_pubkey = \"ssh-ed25519 " in descriptor_text
+    assert "pairing_pubkey = \"" in descriptor_text
+    trusted = driver.vault().parent / "local" / "sync" / "trusted.toml"
+    assert trusted.exists()
+    assert "ssh-ed25519 " in trusted.read_text()
+
+    commit = run_git(
+        ["--git-dir", str(bare), "cat-file", "commit", "main"], cwd=isolated_home
+    )
+    assert "-----BEGIN SSH SIGNATURE-----" in commit
+
+    attacker = isolated_home / "attacker"
+    run_git(["clone", "-b", "main", str(bare), str(attacker)], cwd=isolated_home)
+    run_git(["config", "user.name", "Mallory"], cwd=attacker)
+    run_git(["config", "user.email", "mallory@example.com"], cwd=attacker)
+    _write(attacker / "knowledge" / "team" / "evil.md", "unsigned change\n")
+    run_git(["add", "."], cwd=attacker)
+    run_git(["commit", "-m", "unsigned malicious commit"], cwd=attacker)
+    run_git(["push", "origin", "HEAD:main"], cwd=attacker)
+
+    blocked = driver.cli("sync", "now", "--json")
+    assert blocked.exit_code == 1
+    assert "unverified" in (blocked.stderr + blocked.stdout).lower()
+    status = driver.cli("sync", "status", "--json").json()
+    assert any(item["kind"] == "unverified" for item in status["needs_you"])
+    assert status["state"] == "remote_error"
+
+
+@requires("sync.mvp")
+def test_sync_pairing_sas_hpke_keyshare_consumed(
+    driver, isolated_home: Path, home_factory, driver_factory, fake_agents
+) -> None:
+    bare = _bare(isolated_home)
+    assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0
+    _write(driver.vault() / "knowledge" / "team" / "README.md", "# Team\n")
+    secret_value = "pairing-secret-value-123456"
+    assert driver.cli(
+        "secret", "set", "pair_secret", "--stdin", "--json", stdin=secret_value
+    ).exit_code == 0
+    assert driver.cli("sync", "now", "--json").exit_code == 0
+    fp_first = driver.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+
+    second_home = home_factory()
+    second_cm = driver_factory.start(second_home, extra_env=fake_agents.env_vars)
+    second = second_cm.__enter__()
+    try:
+        joined = second.cli("sync", "join", str(bare), "--json")
+        assert joined.exit_code == 0, joined.stderr
+        assert joined.json()["status"]["key_state"] == "differs"
+        assert driver.cli("sync", "now", "--json").exit_code == 0
+
+        fp_second = second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+        assert fp_second != fp_first
+        requested = second.cli("sync", "pair", "--json")
+        assert requested.exit_code == 0, requested.stderr + requested.stdout
+        data = requested.json()
+        request_id = data["request_id"]
+        assert data["ok"] is True
+        assert data["codes"], data
+        expected_code = data["codes"][0]["code"]
+        assert re.fullmatch(r"\d{6}", expected_code)
+
+        fetched = driver.cli("sync", "now", "--json")
+        assert fetched.exit_code == 0, fetched.stderr + fetched.stdout
+        listed = driver.cli("sync", "pair", "--list", "--json")
+        assert listed.exit_code == 0, listed.stderr
+        pending = listed.json()["requests"]
+        target = next(item for item in pending if item["request_id"] == request_id)
+        assert target["code"] == expected_code
+
+        approved = driver.cli("sync", "approve", request_id, "--json")
+        assert approved.exit_code == 0, approved.stderr + approved.stdout
+        approved_json = approved.json()
+        assert approved_json["code"] == expected_code
+        keyshare_rel = f".coffer/keyshares/{request_id}.bin"
+        assert keyshare_rel in approved_json["keyshare_path"] or Path(
+            approved_json["keyshare_path"]
+        ).name == f"{request_id}.bin"
+        tree = run_git(
+            ["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"],
+            cwd=isolated_home,
+        )
+        assert keyshare_rel in tree
+        assert f".coffer/keyshares/{request_id}.request.json" not in tree
+        trusted_first = (driver.vault().parent / "local" / "sync" / "trusted.toml").read_text()
+        assert request_id in trusted_first
+
+        consumed = second.cli("sync", "now", "--json")
+        assert consumed.exit_code == 0, consumed.stderr + consumed.stdout
+        assert (
+            second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+            == fp_first
+        )
+        status = second.cli("sync", "status", "--json").json()
+        assert status["key_state"] == "same"
+        assert not any(item["kind"] == "key_differs" for item in status["needs_you"])
+        assert not (second.vault() / ".coffer" / "keyshares" / f"{request_id}.bin").exists()
+        tree = run_git(
+            ["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"],
+            cwd=isolated_home,
+        )
+        assert keyshare_rel not in tree
+        trusted_second = (second.vault().parent / "local" / "sync" / "trusted.toml").read_text()
+        assert "ssh-ed25519 " in trusted_second
+        with _uds(second) as http:
+            revealed = http.post("/v1/secrets/pair_secret/reveal", json={})
+            assert revealed.status_code == 200, revealed.text
+            assert revealed.json()["value"] == secret_value
+    finally:
+        second_cm.__exit__(None, None, None)
+
+
+@requires("sync.mvp")
+def test_sync_rotate_key_reencrypts_secrets_and_updates_metadata(
+    driver, isolated_home: Path
+) -> None:
+    bare = _bare(isolated_home)
+    assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0
+    _write(driver.vault() / "knowledge" / "team" / "README.md", "# Team\n")
+    secret_value = "rotate-secret-value-654321"
+    assert driver.cli(
+        "secret", "set", "rotate_secret", "--stdin", "--json", stdin=secret_value
+    ).exit_code == 0
+    old_fp = driver.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+    assert driver.cli("sync", "now", "--json").exit_code == 0
+
+    rotated = driver.cli("sync", "rotate-key", "--json")
+    assert rotated.exit_code == 0, rotated.stderr + rotated.stdout
+    data = rotated.json()
+    assert data["ok"] is True
+    assert data["previous_fingerprint"] == old_fp
+    assert data["fingerprint"] != old_fp
+    assert data["secrets_reencrypted"] >= 1
+    new_fp = data["fingerprint"]
+    assert driver.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"] == new_fp
+    meta_text = (driver.vault() / ".coffer" / "vault.toml").read_text()
+    assert f'key_fingerprint = "{new_fp}"' in meta_text
+    machine_text = next((driver.vault() / ".coffer" / "machines").glob("*.toml")).read_text()
+    assert f'key_fingerprint = "{new_fp}"' in machine_text
+    status = driver.cli("sync", "status", "--json").json()
+    assert status["key_state"] == "same"
+    with _uds(driver) as http:
+        revealed = http.post("/v1/secrets/rotate_secret/reveal", json={})
+        assert revealed.status_code == 200, revealed.text
+        assert revealed.json()["value"] == secret_value
+    # The follow-up round pushed the rotated metadata.
+    remote_meta = run_git(
+        ["--git-dir", str(bare), "show", "main:.coffer/vault.toml"], cwd=isolated_home
+    )
+    assert f'key_fingerprint = "{new_fp}"' in remote_meta

@@ -34,6 +34,7 @@ mod sync_config_handlers;
 mod sync_conflict_handlers;
 mod sync_doctor;
 mod sync_handlers;
+mod sync_pair_handlers;
 mod sync_scheduler;
 mod tool_catalog_handlers;
 mod tool_errors;

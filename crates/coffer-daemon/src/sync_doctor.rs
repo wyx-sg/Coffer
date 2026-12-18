@@ -68,6 +68,12 @@ pub(crate) async fn doctor_checks(state: &Arc<DaemonState>) -> Vec<Value> {
             "The remote's history was rewritten; Coffer stopped syncing",
             Some("Inspect the remote repository before resuming"),
         )),
+        Some("unverified_changes") => checks.push(check(
+            "sync_unverified",
+            "error",
+            "Remote commits are not signed by a trusted machine",
+            Some("Inspect the remote history or trust the machine via pairing before syncing"),
+        )),
         Some("sync_auth_failed") => checks.push(check(
             "sync_auth_failed",
             "error",

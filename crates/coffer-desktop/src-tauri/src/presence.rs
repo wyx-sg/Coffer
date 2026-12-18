@@ -70,6 +70,35 @@ pub async fn export_key_with_presence(
 }
 
 #[tauri::command]
+pub async fn approve_pair_with_presence(id: String) -> Result<Value, String> {
+    if id.is_empty()
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains("..")
+        || id.contains('?')
+        || id.contains('#')
+    {
+        return Err("invalid pairing request id".to_owned());
+    }
+    let response = uds_bridge::request(
+        "POST",
+        &format!("/v1/sync/pair/{id}/approve"),
+        Some("{}".to_owned()),
+        None,
+    )
+    .await?;
+    let json_body = serde_json::from_str::<Value>(&response.body).unwrap_or(Value::Null);
+    if !(200..300).contains(&response.status) {
+        return Err(json_body
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("pairing approval failed")
+            .to_owned());
+    }
+    Ok(json_body)
+}
+
+#[tauri::command]
 pub async fn import_key_with_presence(passphrase: String, backup: String) -> Result<Value, String> {
     let body = serde_json::json!({
         "passphrase": passphrase,

@@ -205,6 +205,9 @@ export function localizeNeedsYouItem(item: SyncNeedsYouItem): SyncNeedsYouItem {
     detail = item.detail === "Coffer stopped syncing so nothing is lost."
       ? tr("Coffer stopped syncing so nothing is lost.")
       : localizeDaemonText(item.detail);
+  } else if (item.kind === "unverified") {
+    title = tr("Unverified changes");
+    detail = localizeDaemonText(item.detail);
   } else if (item.kind === "last_error") {
     const code = item.title.replace(/^Sync error · /, "");
     title = tr("Sync error · {code}", { code });

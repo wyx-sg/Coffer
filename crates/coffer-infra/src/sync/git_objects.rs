@@ -256,6 +256,7 @@ pub fn commit_staged(vault: &Path, message: &str) -> Result<Option<String>, GitE
             "-c",
             "user.email=coffer@local",
             "commit",
+            "-S",
             "-m",
             message,
         ],
@@ -276,6 +277,7 @@ pub fn commit_tree(
         "-c".to_owned(),
         "user.email=coffer@local".to_owned(),
         "commit-tree".to_owned(),
+        "-S".to_owned(),
         tree.to_owned(),
     ];
     for parent in parents {

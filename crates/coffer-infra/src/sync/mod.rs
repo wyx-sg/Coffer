@@ -9,12 +9,16 @@ pub mod git_merge;
 pub mod git_objects;
 pub mod history;
 pub mod holds;
+pub mod identity;
 pub mod join;
 pub mod join_local;
 pub mod machines;
+pub mod pair;
+mod pair_codec;
 pub mod records;
 pub mod remote;
 pub mod restore;
+pub mod rotate;
 pub mod round;
 pub mod round_apply;
 pub mod round_files;
@@ -24,6 +28,8 @@ pub mod round_settle;
 pub mod scan;
 pub mod state;
 pub mod status;
+pub mod trust;
+pub mod verify;
 
 /// Structured sync error mapped to the daemon error envelope.
 #[derive(Debug, Clone, PartialEq, Eq)]

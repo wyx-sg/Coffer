@@ -8,6 +8,7 @@ pub mod channel;
 pub mod kb_types;
 pub mod ops_types;
 pub mod skill_kb_types;
+pub mod sync_pair_types;
 pub mod sync_types;
 pub mod sync_types_ops;
 pub use channel::{
@@ -19,6 +20,7 @@ pub use channel::{
 pub use kb_types::*;
 pub use ops_types::*;
 pub use skill_kb_types::*;
+pub use sync_pair_types::*;
 pub use sync_types::*;
 pub use sync_types_ops::*;
 

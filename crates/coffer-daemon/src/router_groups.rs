@@ -200,4 +200,24 @@ pub(crate) fn sync_routes() -> Router<Arc<DaemonState>> {
             post(crate::sync_config_handlers::handle_keep_local),
         )
         .route("/v1/sync/scan", post(crate::sync_handlers::handle_scan))
+        .route(
+            "/v1/sync/pair",
+            get(crate::sync_pair_handlers::handle_pair_list),
+        )
+        .route(
+            "/v1/sync/pair/request",
+            post(crate::sync_pair_handlers::handle_pair_request),
+        )
+        .route(
+            "/v1/sync/pair/consume",
+            post(crate::sync_pair_handlers::handle_pair_consume),
+        )
+        .route(
+            "/v1/sync/pair/{id}/approve",
+            post(crate::sync_pair_handlers::handle_pair_approve),
+        )
+        .route(
+            "/v1/sync/rotate-key",
+            post(crate::sync_pair_handlers::handle_rotate_key),
+        )
 }

@@ -88,6 +88,11 @@ pub fn fetch_remote(
             ));
         }
     }
+    crate::sync::verify::verify_remote_commits(
+        paths,
+        state.last_seen_remote_tip.as_deref(),
+        &remote_tip,
+    )?;
     if let Some(entry) = git::ls_tree_path(&vault, &remote_tip, ".coffer/vault.toml")
         .map_err(round_settle::git_err)?
     {

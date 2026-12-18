@@ -174,7 +174,21 @@ pub fn compute_status(
         });
     }
     if let Some(code) = state.last_error_code.as_deref() {
-        if !matches!(code, "remote_rewritten") {
+        if code == "unverified_changes" {
+            needs_you.push(SyncNeedsYouItem {
+                id: "unverified".to_owned(),
+                kind: "unverified".to_owned(),
+                severity: "error".to_owned(),
+                title: "Unverified changes".to_owned(),
+                detail: state.last_error_detail.clone().unwrap_or_else(|| {
+                    "Remote commits are not signed by a trusted machine.".to_owned()
+                }),
+                path: None,
+                paths: Vec::new(),
+                line: None,
+                actions: vec!["diagnostics".to_owned()],
+            });
+        } else if !matches!(code, "remote_rewritten") {
             needs_you.push(SyncNeedsYouItem {
                 id: "last_error".to_owned(),
                 kind: "last_error".to_owned(),
@@ -220,6 +234,7 @@ pub fn compute_status(
                 | "remote_too_new"
                 | "vault_id_mismatch"
                 | "sync_git_missing"
+                | "unverified_changes"
         )
     ) {
         "remote_error"

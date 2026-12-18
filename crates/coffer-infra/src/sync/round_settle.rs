@@ -121,6 +121,7 @@ pub fn preflight(
             "Check permissions on ~/.coffer/vault/.coffer/machines",
         )
     })?;
+    crate::sync::identity::prepare_signing(paths, &vault, &machine.machine_id)?;
     let key_state = if local_key_fingerprint == meta.key_fingerprint {
         "same"
     } else {

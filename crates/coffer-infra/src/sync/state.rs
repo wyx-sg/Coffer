@@ -1,3 +1,4 @@
+pub use super::identity::ensure_self_machine;
 use crate::paths::CofferPaths;
 use coffer_domain::sync_layout::{DEFAULT_MAX_FILE_SIZE, parse_size_bytes};
 use coffer_ipc::{SyncLastRound, SyncRemoteInfo};
@@ -239,6 +240,10 @@ pub struct MachineFile {
     pub key_fingerprint: String,
     #[serde(default)]
     pub last_sync_at: i64,
+    #[serde(default)]
+    pub device_pubkey: String,
+    #[serde(default)]
+    pub pairing_pubkey: String,
 }
 
 pub fn machines_dir(vault: &Path) -> PathBuf {
@@ -279,28 +284,6 @@ pub fn list_machines(vault: &Path) -> Vec<MachineFile> {
         .collect();
     machines.sort_by(|a, b| a.machine_id.cmp(&b.machine_id));
     machines
-}
-
-pub fn ensure_self_machine(
-    paths: &CofferPaths,
-    state: &mut SyncLocalState,
-    local_key_fingerprint: &str,
-) -> Result<MachineFile, String> {
-    let machine_id = ensure_machine_id(paths, state);
-    let vault = paths.vault_dir();
-    if let Some(existing) = read_machine(&vault, &machine_id) {
-        return Ok(existing);
-    }
-    let machine = MachineFile {
-        machine_id,
-        name: default_machine_name(),
-        platform: platform_string(),
-        coffer_version: env!("CARGO_PKG_VERSION").to_owned(),
-        key_fingerprint: local_key_fingerprint.to_owned(),
-        last_sync_at: 0,
-    };
-    write_machine(&vault, &machine)?;
-    Ok(machine)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

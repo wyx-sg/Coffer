@@ -280,8 +280,20 @@ pub fn join(
         .count();
     git::set_head_branch_to_commit(&vault, &plan.branch, &rev).map_err(git_err)?;
     let mut local_state = state::load_state(paths);
-    let _machine = state::ensure_self_machine(paths, &mut local_state, local_key_fingerprint)
+    let machine = state::ensure_self_machine(paths, &mut local_state, local_key_fingerprint)
         .map_err(|err| SyncError::new("sync_machine_failed", err, "Check vault permissions"))?;
+    crate::sync::identity::prepare_signing(paths, &vault, &machine.machine_id)?;
+    for remote_machine in state::list_machines(&vault) {
+        if remote_machine.machine_id != machine.machine_id
+            && !remote_machine.device_pubkey.trim().is_empty()
+        {
+            let _ = crate::sync::trust::trust_machine(
+                paths,
+                &remote_machine.machine_id,
+                &remote_machine.device_pubkey,
+            );
+        }
+    }
     crate::sync::state::ensure_managed_gitignore(&vault, &config.exclude)
         .map_err(|err| SyncError::new("sync_gitignore_failed", err, "Check vault permissions"))?;
     let mut large_paths: Vec<String> = not_synced.iter().map(|f| f.path.clone()).collect();
