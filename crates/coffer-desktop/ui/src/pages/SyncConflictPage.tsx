@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, Copy, Edit3, FileText, RefreshCw, ShieldAlert } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, DetailHeader, ErrorCallout, PathLine, StatusPill } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, navigate, useApi } from "@/lib/hooks";
 import { openVaultRel } from "@/lib/sync";
+import { localizeDaemonText } from "@/lib/api/errors";
 import type { SyncConflictDetailResponse, SyncStatusResponse } from "@/types";
 
 export function SyncConflictPage({ id }: { id: string }) {
@@ -32,12 +34,14 @@ export function SyncConflictPage({ id }: { id: string }) {
       body: "{}",
     });
     if (res.ok) {
-      toast.success("Restored the current version", {
-        description: "The conflict record is open again for review.",
+      toast.success(tr("Restored the current version"), {
+        description: tr("The conflict record is open again for review."),
       });
       navigate(`/sync/conflicts/${encodeURIComponent(id)}`);
     } else {
-      toast.error(res.error?.message ?? "Undo failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Undo failed"), {
+        description: localizeDaemonText(res.error?.next_action),
+      });
     }
   }
 
@@ -50,19 +54,19 @@ export function SyncConflictPage({ id }: { id: string }) {
     setBusy(null);
     if (res.ok) {
       if (choice === "other") {
-        toast.success("Used other version", { undo: () => void undoOther() });
+        toast.success(tr("Used other version"), { undo: () => void undoOther() });
       } else {
         toast.success(
           choice === "keep"
-            ? "Kept current version"
+            ? tr("Kept current version")
             : choice === "delete"
-              ? "File deleted"
-              : "Marked resolved",
+              ? tr("File deleted")
+              : tr("Marked resolved"),
         );
       }
       navigate("/sync");
     } else {
-      toast.error(res.error?.message ?? "Resolve failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Resolve failed"), { description: res.error?.next_action });
     }
   }
 
@@ -75,10 +79,10 @@ export function SyncConflictPage({ id }: { id: string }) {
     setBusy(null);
     if (res.ok && res.data) {
       setExported(res.data);
-      toast.success("Other version exported", { description: "Path copied — open both files in your editor." });
+      toast.success(tr("Other version exported"), { description: tr("Path copied — open both files in your editor.") });
       await copyText(res.data.path);
     } else {
-      toast.error(res.error?.message ?? "Export failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Export failed"), { description: res.error?.next_action });
     }
   }
 
@@ -87,15 +91,15 @@ export function SyncConflictPage({ id }: { id: string }) {
       <div>
         <DetailHeader
           icon={<ShieldAlert className="size-4" />}
-          title="Conflict resolved"
-          subtitle={`Conflict ${id} was already resolved or removed`}
+          title={tr("Conflict resolved")}
+          subtitle={tr("Conflict {id} was already resolved or removed", { id })}
           onBack={() => navigate("/sync")}
         />
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-xs text-text-muted">
-          Resolved on another machine or by a previous action. The Sync page shows the latest state.
+          {tr("Resolved on another machine or by a previous action. The Sync page shows the latest state.")}
           <div className="mt-3">
             <Button size="sm" onClick={() => navigate("/sync")}>
-              Back to Sync
+              {tr("Back to Sync")}
             </Button>
           </div>
         </div>
@@ -107,7 +111,14 @@ export function SyncConflictPage({ id }: { id: string }) {
   const isSecret = conflict?.path.startsWith("secrets/") || conflict?.path.endsWith(".enc");
   const isBinary = data?.binary || isSecret || conflict?.kind === "binary";
   const promptText = conflict
-    ? `Two machines changed \`${conflict.path}\` since they last synced. The current file keeps the temporarily-newer version; the other version is saved as Git blob \`${conflict.other.blob}\` (commit \`${conflict.other.commit}\`). Inspect both versions, merge any desired changes into the current file, do not run git commands or touch \`secrets/\`, then mark the conflict resolved in Coffer Sync.`
+    ? tr(
+        "Two machines changed `{path}` since they last synced. The current file keeps the temporarily-newer version; the other version is saved as Git blob `{blob}` (commit `{commit}`). Inspect both versions, merge any desired changes into the current file, do not run git commands or touch `secrets/`, then mark the conflict resolved in Coffer Sync.",
+        {
+          path: conflict.path,
+          blob: conflict.other.blob,
+          commit: conflict.other.commit,
+        },
+      )
     : "";
 
   return (
@@ -115,8 +126,8 @@ export function SyncConflictPage({ id }: { id: string }) {
       <DetailHeader
         icon={<AlertTriangle className="size-4" />}
         title={conflict?.path ?? id}
-        subtitle={`Conflict · ${conflict?.kind ?? "…"}`}
-        pill={<StatusPill tone="warn" label="Conflict" />}
+        subtitle={tr("Conflict · {kind}", { kind: conflict?.kind ?? "…" })}
+        pill={<StatusPill tone="warn" label={tr("Conflict")} />}
         onBack={() => navigate("/sync")}
         actions={
           conflict ? (
@@ -127,20 +138,22 @@ export function SyncConflictPage({ id }: { id: string }) {
                   variant="outline"
                   onClick={() =>
                     void openVaultRel(`/${conflict.path}`).then((res) => {
-                      if (!res.ok) toast.error(res.error?.message ?? "Could not open file");
+                      if (!res.ok) toast.error(res.error?.message ?? tr("Could not open file"));
                     })
                   }
                 >
-                  <FileText /> Open current
+                  <FileText /> {tr("Open current")}
                 </Button>
               ) : null}
               {!isBinary && !isSecret ? (
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => void copyText(promptText).then((ok) => toast.success(ok ? "Prompt copied" : "Copy failed"))}
+                  onClick={() =>
+                    void copyText(promptText).then((ok) => toast.success(ok ? tr("Prompt copied") : tr("Copy failed")))
+                  }
                 >
-                  <Copy /> Copy prompt for agent
+                  <Copy /> {tr("Copy prompt for agent")}
                 </Button>
               ) : null}
             </>
@@ -154,26 +167,31 @@ export function SyncConflictPage({ id }: { id: string }) {
           <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface-raised p-4 text-xs shadow-lifted md:grid-cols-2">
             <div>
               <div className="flex items-center gap-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-                Kept for now
+                {tr("Kept for now")}
               </div>
               <div className="mt-1 text-text">
-                {conflict.kept.machine || "this Mac"} · {formatEpoch(conflict.kept.at)}
-                {conflict.kept.deleted ? " · deleted" : ""}
+                {conflict.kept.machine || tr("this Mac")} · {formatEpoch(conflict.kept.at)}
+                {conflict.kept.deleted ? ` · ${tr("deleted")}` : ""}
               </div>
               <div className="mt-1 text-2xs text-text-muted">
-                Both machines changed this file since they last synced.
+                {tr("Both machines changed this file since they last synced.")}
               </div>
             </div>
             <div>
-              <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Other version</div>
+              <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+                {tr("Other version")}
+              </div>
               <div className="mt-1 text-text">
-                {conflict.other.machine || "this Mac"} · {formatEpoch(conflict.other.at)}
-                {conflict.other.deleted ? " · deleted" : ""}
+                {conflict.other.machine || tr("this Mac")} · {formatEpoch(conflict.other.at)}
+                {conflict.other.deleted ? ` · ${tr("deleted")}` : ""}
               </div>
               <div className="mt-1 text-2xs text-text-muted">
                 {conflict.other.deleted
-                  ? "That side deleted the file; the modified version was kept."
-                  : `Saved blob ${conflict.other.blob.slice(0, 12)}… in commit ${conflict.other.commit.slice(0, 10)}…`}
+                  ? tr("That side deleted the file; the modified version was kept.")
+                  : tr("Saved blob {blob}… in commit {commit}…", {
+                      blob: conflict.other.blob.slice(0, 12),
+                      commit: conflict.other.commit.slice(0, 10),
+                    })}
               </div>
             </div>
           </div>
@@ -181,45 +199,54 @@ export function SyncConflictPage({ id }: { id: string }) {
           {isBinary ? (
             <div className="mb-4 rounded-xl border border-border bg-surface-raised p-4 text-xs text-text-muted">
               <div className="mb-1 flex items-center gap-1.5 font-label text-text">
-                <ShieldAlert className="size-3.5" /> Binary or encrypted content
+                <ShieldAlert className="size-3.5" /> {tr("Binary or encrypted content")}
               </div>
               <div>
-                Diff previews are hidden for binary and encrypted files. Current: {formatBytes(data.size_current)}
-                {conflict.other.deleted ? " · Other: deleted" : ` · Other: ${formatBytes(data.size_other)}`}.
+                {tr("Diff previews are hidden for binary and encrypted files. Current: {current} · Other: {other}.", {
+                  current: formatBytes(data.size_current),
+                  other: conflict.other.deleted ? tr("deleted") : formatBytes(data.size_other),
+                })}
               </div>
             </div>
           ) : (
             <>
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Comparison</div>
+                <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+                  {tr("Comparison")}
+                </div>
                 <label className="flex items-center gap-1.5 text-2xs text-text-muted">
                   <input type="checkbox" checked={showBase} onChange={(event) => setShowBase(event.target.checked)} />
-                  Show base
+                  {tr("Show base")}
                 </label>
               </div>
               <div className="mb-4 grid gap-3 lg:grid-cols-2">
                 <div className="min-w-0 rounded-xl border border-border bg-surface-raised">
                   <div className="border-b border-border-subtle px-3 py-1.5 text-2xs font-label text-text-muted">
-                    Current ({conflict.kept.machine || "this Mac"})
+                    {tr("Current ({machine})", { machine: conflict.kept.machine || tr("this Mac") })}
                   </div>
                   <pre className="mono-wrap max-h-[55vh] overflow-auto whitespace-pre-wrap p-3 text-2xs text-text">
-                    {data.current_text ?? "(preview unavailable)"}
+                    {data.current_text ?? tr("(preview unavailable)")}
                   </pre>
                 </div>
                 <div className="min-w-0 rounded-xl border border-border bg-surface-raised">
                   <div className="border-b border-border-subtle px-3 py-1.5 text-2xs font-label text-text-muted">
-                    Other ({conflict.other.machine || "this Mac"}){conflict.other.deleted ? " · deleted" : ""}
+                    {tr("Other ({machine})", { machine: conflict.other.machine || tr("this Mac") })}
+                    {conflict.other.deleted ? ` · ${tr("deleted")}` : ""}
                   </div>
                   <pre className="mono-wrap max-h-[55vh] overflow-auto whitespace-pre-wrap p-3 text-2xs text-text">
-                    {conflict.other.deleted ? "(this side deleted the file)" : data.other_text ?? "(preview unavailable)"}
+                    {conflict.other.deleted
+                      ? tr("(this side deleted the file)")
+                      : data.other_text ?? tr("(preview unavailable)")}
                   </pre>
                 </div>
               </div>
               {showBase ? (
                 <div className="mb-4 min-w-0 rounded-xl border border-border bg-surface-raised">
-                  <div className="border-b border-border-subtle px-3 py-1.5 text-2xs font-label text-text-muted">Base</div>
+                  <div className="border-b border-border-subtle px-3 py-1.5 text-2xs font-label text-text-muted">
+                    {tr("Base")}
+                  </div>
                   <pre className="mono-wrap max-h-[35vh] overflow-auto whitespace-pre-wrap p-3 text-2xs text-text-muted">
-                    {data.base_text ?? "(no base version)"}
+                    {data.base_text ?? tr("(no base version)")}
                   </pre>
                 </div>
               ) : null}
@@ -228,11 +255,14 @@ export function SyncConflictPage({ id }: { id: string }) {
 
           {exported ? (
             <div className="mb-4 grid gap-1.5 rounded-xl border border-border bg-surface-raised p-3 text-xs">
-              <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Exported other version</div>
+              <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
+                {tr("Exported other version")}
+              </div>
               <PathLine value={exported.path} />
               <div className="text-2xs text-text-muted">
-                Target file: <span className="mono-wrap">{exported.target_path}</span>. Edit the target, then choose Mark
-                resolved below.
+                {tr("Target file: {path}. Edit the target, then choose Mark resolved below.", {
+                  path: exported.target_path,
+                })}
               </div>
             </div>
           ) : null}
@@ -241,27 +271,27 @@ export function SyncConflictPage({ id }: { id: string }) {
             {isEditDelete ? (
               <>
                 <Button variant="outline" loading={busy === "keep"} onClick={() => void resolve("keep")}>
-                  Keep
+                  {tr("Keep")}
                 </Button>
                 <Button variant="danger" onClick={() => setDeleteConfirm(true)}>
-                  Delete everywhere
+                  {tr("Delete everywhere")}
                 </Button>
               </>
             ) : (
               <>
                 <Button variant="outline" loading={busy === "keep"} onClick={() => void resolve("keep")}>
-                  Keep current
+                  {tr("Keep current")}
                 </Button>
                 <Button variant="outline" loading={busy === "other"} onClick={() => setOtherConfirm(true)}>
-                  Use other version
+                  {tr("Use other version")}
                 </Button>
                 {!isBinary ? (
                   <>
                     <Button variant="outline" loading={busy === "export"} onClick={() => void exportOther()}>
-                      <Edit3 /> Merge in editor
+                      <Edit3 /> {tr("Merge in editor")}
                     </Button>
                     <Button variant="outline" loading={busy === "edited"} onClick={() => void resolve("edited")}>
-                      <RefreshCw /> Mark resolved
+                      <RefreshCw /> {tr("Mark resolved")}
                     </Button>
                   </>
                 ) : null}
@@ -272,22 +302,26 @@ export function SyncConflictPage({ id }: { id: string }) {
           <ConfirmDialog
             open={otherConfirm}
             onOpenChange={setOtherConfirm}
-            title="Use the other version?"
+            title={tr("Use the other version?")}
             description={
               isBinary
-                ? "Replaces the current binary/encrypted file with the other side's version. This can be recovered from Git history."
-                : "Replaces the current file with the other side's version. The current version remains in Git history."
+                ? tr(
+                    "Replaces the current binary/encrypted file with the other side's version. This can be recovered from Git history.",
+                  )
+                : tr("Replaces the current file with the other side's version. The current version remains in Git history.")
             }
-            confirmLabel="Use other version"
+            confirmLabel={tr("Use other version")}
             destructive={false}
             onConfirm={() => void resolve("other")}
           />
           <ConfirmDialog
             open={deleteConfirm}
             onOpenChange={setDeleteConfirm}
-            title={`Delete ${conflict.path} everywhere?`}
-            description="Removes the file and closes the edit-vs-delete conflict. The deletion syncs on the next round."
-            confirmLabel="Delete everywhere"
+            title={tr("Delete {path} everywhere?", { path: conflict.path })}
+            description={tr(
+              "Removes the file and closes the edit-vs-delete conflict. The deletion syncs on the next round.",
+            )}
+            confirmLabel={tr("Delete everywhere")}
             onConfirm={() => void resolve("delete")}
           />
         </>
@@ -299,7 +333,7 @@ export function SyncConflictPage({ id }: { id: string }) {
 export function SyncConflictBackLink() {
   return (
     <Button size="sm" variant="ghost" onClick={() => navigate("/sync")}>
-      <ArrowLeft /> Sync
+      <ArrowLeft /> {tr("Sync")}
     </Button>
   );
 }

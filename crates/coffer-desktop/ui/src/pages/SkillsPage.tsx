@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Copy, Download, FolderOpen, History, Plus, RefreshCw, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -78,22 +79,22 @@ function SkillsListPage() {
       body: JSON.stringify({ enabled }),
     });
     if (res.ok) {
-      toast.success(`${skill.name} ${enabled ? "enabled" : "disabled"}`);
+      toast.success(enabled ? tr("{name} enabled", { name: skill.name }) : tr("{name} disabled", { name: skill.name }));
       await skills.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Toggle failed");
+      toast.error(res.error?.message ?? tr("Toggle failed"));
     }
   }
 
   async function repairDrift() {
     const res = await api("/v1/skills/drift/repair", { method: "POST", body: "{}" });
     if (res.ok) {
-      toast.success("Skill links repaired");
+      toast.success(tr("Skill links repaired"));
       await drift.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Repair failed");
+      toast.error(res.error?.message ?? tr("Repair failed"));
     }
   }
 
@@ -103,12 +104,12 @@ function SkillsListPage() {
       body: JSON.stringify({ agent: entry.agent, dir_name: entry.dir_name, location: entry.path }),
     });
     if (res.ok) {
-      toast.success(`Adopted ${entry.name ?? entry.dir_name}`);
+      toast.success(tr("Adopted {name}", { name: entry.name ?? entry.dir_name }));
       await unmanaged.reload();
       await skills.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Adopt failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Adopt failed"), { description: res.error?.next_action });
     }
   }
 
@@ -121,9 +122,9 @@ function SkillsListPage() {
     setBusy(false);
     if (res.ok) {
       setStage(res.data);
-      toast.success("Source staged — review candidates below");
+      toast.success(tr("Source staged — review candidates below"));
     } else {
-      toast.error(res.error?.message ?? "Stage failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Stage failed"), { description: res.error?.next_action });
     }
   }
 
@@ -135,7 +136,7 @@ function SkillsListPage() {
     });
     setBusy(false);
     if (res.ok) {
-      toast.success("Skills imported");
+      toast.success(tr("Skills imported"));
       setImportOpen(false);
       setStage(null);
       setSource("");
@@ -143,20 +144,20 @@ function SkillsListPage() {
       await check.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Import failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Import failed"), { description: res.error?.next_action });
     }
   }
 
   return (
     <div>
       <PageHeader
-        title="Skills"
-        subtitle="Shared agent skills delivered by symlink to every enabled host."
+        title={tr("Skills")}
+        subtitle={tr("Shared agent skills delivered by symlink to every enabled host.")}
         actions={
           <>
-            <SearchField value={q} onChange={setQ} placeholder="Search skills…" />
-            <Button size="sm" onClick={() => setImportOpen(true)}><Plus /> Import skill</Button>
-            <Button size="sm" variant="outline" onClick={() => setUnmanagedOpen(true)}>Find unmanaged…</Button>
+            <SearchField value={q} onChange={setQ} placeholder={tr("Search skills…")} />
+            <Button size="sm" onClick={() => setImportOpen(true)}><Plus /> {tr("Import skill")}</Button>
+            <Button size="sm" variant="outline" onClick={() => setUnmanagedOpen(true)}>{tr("Find unmanaged…")}</Button>
           </>
         }
       />
@@ -167,8 +168,8 @@ function SkillsListPage() {
           onClick={() => setRequirementsOpen(true)}
           className="mb-2 flex w-full items-center justify-between gap-3 rounded-lg bg-warning-soft px-3 py-2 text-left text-xs text-warning"
         >
-          <span>Requirements: {missingCount} missing across skills</span>
-          <span className="font-label">Review →</span>
+          <span>{tr("Requirements: {count} missing across skills", { count: missingCount })}</span>
+          <span className="font-label">{tr("Review →")}</span>
         </button>
       ) : null}
       {driftItems.length > 0 ? (
@@ -177,8 +178,8 @@ function SkillsListPage() {
           onClick={() => void repairDrift()}
           className="mb-2 flex w-full items-center justify-between gap-3 rounded-lg bg-warning-soft px-3 py-2 text-left text-xs text-warning"
         >
-          <span>{driftItems.length} skill link(s) drifted</span>
-          <span className="font-label">Repair →</span>
+          <span>{tr("{count} skill link(s) drifted", { count: driftItems.length })}</span>
+          <span className="font-label">{tr("Repair →")}</span>
         </button>
       ) : null}
       {(unmanaged.data?.skills ?? []).length > 0 ? (
@@ -187,8 +188,8 @@ function SkillsListPage() {
           onClick={() => setUnmanagedOpen(true)}
           className="mb-2 flex w-full items-center justify-between gap-3 rounded-lg bg-accent-soft px-3 py-2 text-left text-xs text-accent-text"
         >
-          <span>{unmanaged.data?.skills.length} skills in agent folders aren't managed by Coffer</span>
-          <span className="font-label">Review →</span>
+          <span>{tr("{count} skills in agent folders aren't managed by Coffer", { count: unmanaged.data?.skills.length ?? 0 })}</span>
+          <span className="font-label">{tr("Review →")}</span>
         </button>
       ) : null}
 
@@ -203,7 +204,7 @@ function SkillsListPage() {
                 check.data?.missing_secrets.some((s) => skill.requires.secrets.includes(s)) ||
                 check.data?.missing_tools.some((t) => skill.requires.tools.includes(t)));
             const statusTone = !skill.valid ? "error" : missing ? "warn" : skill.enabled ? "ok" : "off";
-            const statusLabel = !skill.valid ? "Invalid" : missing ? "Needs setup" : skill.enabled ? "Enabled" : "Disabled";
+            const statusLabel = !skill.valid ? tr("Invalid") : missing ? tr("Needs setup") : skill.enabled ? tr("Enabled") : tr("Disabled");
             const requiresCount =
               skill.requires.commands.length + skill.requires.secrets.length + skill.requires.tools.length;
             return (
@@ -214,16 +215,24 @@ function SkillsListPage() {
                 subtitle={skill.description || `vault/skills/${skill.name}/SKILL.md`}
                 pill={<StatusPill tone={statusTone} label={statusLabel} />}
                 rows={[
-                  { label: "Source", value: skill.name === "coffer-guide" ? "Built-in" : skill.layer ?? "vault" },
-                  { label: "Requires", value: requiresCount === 0 ? "None" : `${requiresCount} declared${missing ? " · missing" : ""}` },
-                  { label: "Delivery", value: skill.name === "coffer-guide" ? "Enabled hosts" : skill.enabled ? "Enabled hosts" : "Off" },
-                  { label: "Updated", value: "vault git" },
+                  { label: tr("Source"), value: skill.name === "coffer-guide" ? tr("Built-in") : skill.layer ?? "vault" },
+                  {
+                    label: tr("Requires"),
+                    value:
+                      requiresCount === 0
+                        ? tr("None")
+                        : missing
+                          ? tr("{count} declared · missing", { count: requiresCount })
+                          : tr("{count} declared", { count: requiresCount }),
+                  },
+                  { label: tr("Delivery"), value: skill.name === "coffer-guide" ? tr("Enabled hosts") : skill.enabled ? tr("Enabled hosts") : tr("Not enabled") },
+                  { label: tr("Last updated"), value: "vault git" },
                 ]}
                 onClick={() => navigate(`/skills/${encodeURIComponent(skill.name)}`)}
                 footer={
                   skill.name === "coffer-guide" ? undefined : (
                     <Button size="sm" variant="outline" onClick={() => void toggle(skill, !skill.enabled)}>
-                      {skill.enabled ? "Disable" : "Enable"}
+                      {skill.enabled ? tr("Disable") : tr("Enable")}
                     </Button>
                   )
                 }
@@ -231,15 +240,15 @@ function SkillsListPage() {
             );
           })}
           {list.length === 0 && q ? (
-            <EmptyState className="entity-grid-span" title={`No skills match "${q}"`} action={<Button size="sm" onClick={() => setQ("")}>Clear search</Button>} />
+            <EmptyState className="entity-grid-span" title={tr("No skills match \"{query}\"", { query: q })} action={<Button size="sm" onClick={() => setQ("")}>{tr("Clear search")}</Button>} />
           ) : null}
           {list.length === 0 && !q ? (
             <EmptyState
               className="entity-grid-span"
               icon={<Sparkles className="size-5" />}
-              title="No skills yet"
-              description="Import a folder, archive or Git URL, or adopt skills already in your agent folders."
-              action={<Button size="sm" onClick={() => setImportOpen(true)}><Plus /> Import skill</Button>}
+              title={tr("No skills yet")}
+              description={tr("Import a folder, archive or Git URL, or adopt skills already in your agent folders.")}
+              action={<Button size="sm" onClick={() => setImportOpen(true)}><Plus /> {tr("Import skill")}</Button>}
             />
           ) : null}
         </EntityGrid>
@@ -247,34 +256,34 @@ function SkillsListPage() {
 
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent className="max-w-[560px]">
-          <DialogHeader><DialogTitle>Import skill</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Import skill")}</DialogTitle></DialogHeader>
           <div className="grid gap-3">
-            <FormRow label="Source (folder, .zip/.tar.gz archive, or Git URL)">
+            <FormRow label={tr("Source (folder, .zip/.tar.gz archive, or Git URL)")}>
               <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="https://github.com/me/skills/tree/main/my-skill" />
             </FormRow>
             <div className="grid grid-cols-2 gap-3">
-              <FormRow label="Git ref (optional)"><Input value={refName} onChange={(e) => setRefName(e.target.value)} placeholder="main" /></FormRow>
-              <FormRow label="Subpath (optional)"><Input value={subpath} onChange={(e) => setSubpath(e.target.value)} placeholder="skills/my-skill" /></FormRow>
+              <FormRow label={tr("Git ref (optional)")}><Input value={refName} onChange={(e) => setRefName(e.target.value)} placeholder="main" /></FormRow>
+              <FormRow label={tr("Subpath (optional)")}><Input value={subpath} onChange={(e) => setSubpath(e.target.value)} placeholder="skills/my-skill" /></FormRow>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <FormRow label="Rename (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-skill" /></FormRow>
-              <label className="mt-5 flex items-center gap-2 text-xs"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace existing skill</label>
+              <FormRow label={tr("Rename (optional)")}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-skill" /></FormRow>
+              <label className="mt-5 flex items-center gap-2 text-xs"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> {tr("Replace existing skill")}</label>
             </div>
             {stage ? (
               <pre className="mono-wrap max-h-[160px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 text-2xs">{JSON.stringify(stage, null, 2)}</pre>
             ) : null}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setImportOpen(false)}>Cancel</Button>
-            <Button variant="outline" loading={busy} disabled={!source.trim()} onClick={() => void stageImport()}>Preview</Button>
-            <Button loading={busy} disabled={!source.trim()} onClick={() => void confirmImport()}>Import</Button>
+            <Button variant="ghost" onClick={() => setImportOpen(false)}>{tr("Cancel")}</Button>
+            <Button variant="outline" loading={busy} disabled={!source.trim()} onClick={() => void stageImport()}>{tr("Preview")}</Button>
+            <Button loading={busy} disabled={!source.trim()} onClick={() => void confirmImport()}>{tr("Import")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={unmanagedOpen} onOpenChange={setUnmanagedOpen}>
         <DialogContent className="max-w-[620px] max-h-[80vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Unmanaged skills in agent folders</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Unmanaged skills in agent folders")}</DialogTitle></DialogHeader>
           <div className="grid gap-2">
             {(unmanaged.data?.skills ?? []).map((entry) => (
               <div key={`${entry.agent}:${entry.path}`} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
@@ -284,23 +293,23 @@ function SkillsListPage() {
                   {entry.reason ? <div className="text-2xs text-danger">{entry.reason}</div> : null}
                 </div>
                 <Button size="sm" variant="outline" disabled={!entry.valid || entry.foreign_link} onClick={() => void adopt(entry)}>
-                  <UserPlus /> Adopt
+                  <UserPlus /> {tr("Adopt")}
                 </Button>
               </div>
             ))}
-            {(unmanaged.data?.skills ?? []).length === 0 ? <div className="py-4 text-center text-xs text-text-muted">No unmanaged skills found.</div> : null}
+            {(unmanaged.data?.skills ?? []).length === 0 ? <div className="py-4 text-center text-xs text-text-muted">{tr("No unmanaged skills found.")}</div> : null}
           </div>
-          <DialogFooter><Button variant="ghost" onClick={() => setUnmanagedOpen(false)}>Close</Button></DialogFooter>
+          <DialogFooter><Button variant="ghost" onClick={() => setUnmanagedOpen(false)}>{tr("Close")}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={requirementsOpen} onOpenChange={setRequirementsOpen}>
         <DialogContent className="max-w-[620px] max-h-[80vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Skill requirements</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Skill requirements")}</DialogTitle></DialogHeader>
           <RequirementsList check={check.data} />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRequirementsOpen(false)}>Close</Button>
-            <Button onClick={() => void check.reload()}><RefreshCw /> Check again</Button>
+            <Button variant="outline" onClick={() => setRequirementsOpen(false)}>{tr("Close")}</Button>
+            <Button onClick={() => void check.reload()}><RefreshCw /> {tr("Check again")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -312,24 +321,24 @@ function SkillsListPage() {
 export function RequirementsList({ check, skillName }: { check: SkillCheckResponse | null; skillName?: string }) {
   const items = (check?.skills ?? []).filter((item) => !skillName || item.name === skillName);
   const missing = (items ?? []).flatMap((item) => [
-    ...item.commands.filter((c) => !c.found).map((c) => ({ kind: "Command", key: c.key, detail: c.detail ?? "not found" })),
-    ...item.secrets.filter((c) => !c.found).map((c) => ({ kind: "Secret", key: c.key, detail: c.detail ?? "missing" })),
-    ...item.tools.filter((c) => !c.found).map((c) => ({ kind: "Tool", key: c.key, detail: c.detail ?? "missing" })),
+    ...item.commands.filter((c) => !c.found).map((c) => ({ kind: "Command", key: c.key, detail: c.detail ?? tr("not found") })),
+    ...item.secrets.filter((c) => !c.found).map((c) => ({ kind: "Secret", key: c.key, detail: c.detail ?? tr("missing") })),
+    ...item.tools.filter((c) => !c.found).map((c) => ({ kind: "Tool", key: c.key, detail: c.detail ?? tr("missing") })),
   ]);
   const satisfied = (items ?? []).flatMap((item) => [
-    ...item.commands.filter((c) => c.found).map((c) => ({ kind: "Command", key: c.key, detail: c.detail ?? "found" })),
-    ...item.secrets.filter((c) => c.found).map((c) => ({ kind: "Secret", key: c.key, detail: c.detail ?? "present" })),
-    ...item.tools.filter((c) => c.found).map((c) => ({ kind: "Tool", key: c.key, detail: c.detail ?? "present" })),
+    ...item.commands.filter((c) => c.found).map((c) => ({ kind: "Command", key: c.key, detail: c.detail ?? tr("found") })),
+    ...item.secrets.filter((c) => c.found).map((c) => ({ kind: "Secret", key: c.key, detail: c.detail ?? tr("present") })),
+    ...item.tools.filter((c) => c.found).map((c) => ({ kind: "Tool", key: c.key, detail: c.detail ?? tr("present") })),
   ]);
   const all = [...missing, ...satisfied];
-  if (all.length === 0) return <div className="py-4 text-center text-xs text-text-muted">No declared requirements.</div>;
+  if (all.length === 0) return <div className="py-4 text-center text-xs text-text-muted">{tr("No declared requirements.")}</div>;
   return (
     <div className="grid gap-1.5">
       {all.map((entry, index) => {
         const ok = !missing.includes(entry);
         return (
           <div key={`${entry.kind}:${entry.key}:${index}`} className="flex items-center gap-2 rounded-lg border border-border-subtle px-3 py-2 text-xs">
-            <StatusPill tone={ok ? "ok" : "warn"} label={entry.kind} />
+            <StatusPill tone={ok ? "ok" : "warn"} label={tr(entry.kind)} />
             <span className="mono-wrap font-mono font-label">{entry.key}</span>
             <span className="ml-auto truncate text-text-muted">{entry.detail}</span>
           </div>
@@ -356,9 +365,9 @@ function SkillDetailPage({ name }: { name: string }) {
   async function toggle(enabled: boolean) {
     const res = await api(`/v1/skills/${encodeURIComponent(name)}/toggle`, { method: "POST", body: JSON.stringify({ enabled }) });
     if (res.ok) {
-      toast.success(enabled ? "Skill enabled" : "Skill disabled");
+      toast.success(enabled ? tr("Skill enabled") : tr("Skill disabled"));
       await skills.reload();
-    } else toast.error(res.error?.message ?? "Toggle failed");
+    } else toast.error(res.error?.message ?? tr("Toggle failed"));
   }
 
   async function openInEditor() {
@@ -366,16 +375,16 @@ function SkillDetailPage({ name }: { name: string }) {
     const res = await api("/v1/os/open-file", { method: "POST", body: JSON.stringify({ path, reveal: false }) });
     if (!res.ok) {
       await copyText(path);
-      toast.info("Skill path copied", { description: res.error?.message });
+      toast.info(tr("Skill path copied"), { description: res.error?.message });
     }
   }
 
   async function deleteSkill() {
     const res = await api(`/v1/skills/${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Skill deleted");
+      toast.success(tr("Skill deleted"));
       navigate("/skills");
-    } else toast.error(res.error?.message ?? "Delete failed");
+    } else toast.error(res.error?.message ?? tr("Delete failed"));
   }
 
   async function rollback() {
@@ -384,26 +393,26 @@ function SkillDetailPage({ name }: { name: string }) {
     const res = await api(`/v1/skills/${encodeURIComponent(name)}/rollback`, { method: "POST", body: JSON.stringify({ rev: rollbackRev.trim(), force: false }) });
     setBusy(false);
     if (res.ok) {
-      toast.success("Skill rolled back");
+      toast.success(tr("Skill rolled back"));
       setRollbackRev("");
       await history.reload();
-    } else toast.error(res.error?.message ?? "Rollback failed", { description: res.error?.next_action });
+    } else toast.error(res.error?.message ?? tr("Rollback failed"), { description: res.error?.next_action });
   }
 
   async function repair() {
     const res = await api("/v1/skills/drift/repair", { method: "POST", body: "{}" });
     if (res.ok) {
-      toast.success("Skill links repaired");
+      toast.success(tr("Skill links repaired"));
       await drift.reload();
-    } else toast.error(res.error?.message ?? "Repair failed");
+    } else toast.error(res.error?.message ?? tr("Repair failed"));
   }
 
   if (skills.loading && !skill) return <SkeletonCards count={2} />;
   if (!skill) {
     return (
       <div>
-        <DetailHeader title="Skill not found" onBack={() => navigate("/skills")} />
-        <ErrorCallout error={skills.error ?? { error_code: "skill_not_found", message: `Skill not found: ${name}` }} />
+        <DetailHeader title={tr("Skill not found")} onBack={() => navigate("/skills")} />
+        <ErrorCallout error={skills.error ?? { error_code: "skill_not_found", message: tr("Skill not found: {name}", { name }) }} />
       </div>
     );
   }
@@ -414,27 +423,27 @@ function SkillDetailPage({ name }: { name: string }) {
         icon={<Sparkles className="size-4" />}
         title={skill.name}
         subtitle={skill.description || `vault/skills/${name}/SKILL.md`}
-        pill={<StatusPill tone={!skill.valid ? "error" : skill.enabled ? "ok" : "off"} label={!skill.valid ? "Invalid" : skill.enabled ? "Enabled" : "Disabled"} />}
+        pill={<StatusPill tone={!skill.valid ? "error" : skill.enabled ? "ok" : "off"} label={!skill.valid ? tr("Invalid") : skill.enabled ? tr("Enabled") : tr("Disabled")} />}
         onBack={() => navigate("/skills")}
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={() => void openInEditor()}><FolderOpen /> Open in editor</Button>
-            <Button size="sm" variant="ghost" onClick={() => void copyText(`coffer skill check ${name} --json`).then((ok) => toast.success(ok ? "CLI command copied" : "Copy failed"))}><Copy /> Copy CLI</Button>
-            <Button size="sm" variant="danger" disabled={name === "coffer-guide"} onClick={() => setDeleteOpen(true)}><Trash2 /> Delete</Button>
+            <Button size="sm" variant="outline" onClick={() => void openInEditor()}><FolderOpen /> {tr("Open in editor")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => void copyText(`coffer skill check ${name} --json`).then((ok) => toast.success(ok ? tr("CLI command copied") : tr("Copy failed")))}><Copy /> {tr("Copy CLI")}</Button>
+            <Button size="sm" variant="danger" disabled={name === "coffer-guide"} onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
           </>
         }
       />
       <ErrorCallout error={skills.error ?? check.error ?? history.error} onRetry={() => void check.reload()} />
       <Tabs defaultValue="requirements">
         <TabsList>
-          <TabsTrigger value="requirements">Requirements</TabsTrigger>
-          <TabsTrigger value="delivery">Delivery</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="requirements">{tr("Requirements")}</TabsTrigger>
+          <TabsTrigger value="delivery">{tr("Delivery")}</TabsTrigger>
+          <TabsTrigger value="history">{tr("History")}</TabsTrigger>
         </TabsList>
         <TabsContent value="requirements">
           <DetailSection
-            title={`Requirements · ${requirementsCount}`}
-            action={<Button size="sm" variant="outline" onClick={() => void check.reload()}><RefreshCw /> Check again</Button>}
+            title={tr("Requirements · {count}", { count: requirementsCount })}
+            action={<Button size="sm" variant="outline" onClick={() => void check.reload()}><RefreshCw /> {tr("Check again")}</Button>}
           >
             <RequirementsList check={check.data} skillName={name} />
             {(check.data?.skills?.[0]?.warnings ?? []).length > 0 ? (
@@ -445,45 +454,45 @@ function SkillDetailPage({ name }: { name: string }) {
           </DetailSection>
         </TabsContent>
         <TabsContent value="delivery">
-          <DetailSection title="Delivery">
+          <DetailSection title={tr("Delivery")}>
             <div className="grid gap-3 rounded-xl border border-border bg-surface-raised p-4 text-xs">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="font-label text-text">Enabled for agents</div>
-                  <div className="text-text-muted">When enabled, Coffer links this skill into every installed enabled host.</div>
+                  <div className="font-label text-text">{tr("Enabled for agents")}</div>
+                  <div className="text-text-muted">{tr("When enabled, Coffer links this skill into every installed enabled host.")}</div>
                 </div>
                 <Switch checked={skill.enabled} disabled={name === "coffer-guide"} onCheckedChange={(checked) => void toggle(checked)} />
               </div>
               {skillDrift.length > 0 ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-warning-soft px-3 py-2 text-warning">
-                  <span>{skillDrift.length} link(s) drifted or missing</span>
-                  <Button size="sm" variant="outline" onClick={() => void repair()}>Repair</Button>
+                  <span>{tr("{count} link(s) drifted or missing", { count: skillDrift.length })}</span>
+                  <Button size="sm" variant="outline" onClick={() => void repair()}>{tr("Repair")}</Button>
                 </div>
               ) : (
-                <div className="text-success">All enabled hosts are linked.</div>
+                <div className="text-success">{tr("All enabled hosts are linked.")}</div>
               )}
-              <PathLine value={skill.name === "coffer-guide" ? "Built-in generated skill" : `vault/skills/${name}`} />
+              <PathLine value={skill.name === "coffer-guide" ? tr("Built-in generated skill") : `vault/skills/${name}`} />
             </div>
           </DetailSection>
         </TabsContent>
         <TabsContent value="history">
           <DetailSection
-            title="Vault history"
+            title={tr("Vault history")}
             action={
               <div className="flex items-center gap-2">
-                <Input value={rollbackRev} onChange={(e) => setRollbackRev(e.target.value)} placeholder="commit to roll back to" className="h-control-sm w-[180px] font-mono text-xs" />
-                <Button size="sm" variant="outline" loading={busy} disabled={!rollbackRev.trim()} onClick={() => void rollback()}>Roll back</Button>
+                <Input value={rollbackRev} onChange={(e) => setRollbackRev(e.target.value)} placeholder={tr("commit to roll back to")} className="h-control-sm w-[180px] font-mono text-xs" />
+                <Button size="sm" variant="outline" loading={busy} disabled={!rollbackRev.trim()} onClick={() => void rollback()}>{tr("Roll back")}</Button>
               </div>
             }
           >
             {history.data?.dirty ? (
               <div className="mb-2 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
-                Uncommitted changes in this skill — commit or discard first in your editor.
+                {tr("Uncommitted changes in this skill — commit or discard first in your editor.")}
               </div>
             ) : null}
             <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
               {(history.data?.entries ?? []).length === 0 ? (
-                <div className="px-3 py-4 text-center text-xs text-text-muted">No history yet.</div>
+                <div className="px-3 py-4 text-center text-xs text-text-muted">{tr("No history yet.")}</div>
               ) : (
                 (history.data?.entries ?? []).map((entry) => (
                   <button
@@ -505,9 +514,9 @@ function SkillDetailPage({ name }: { name: string }) {
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={`Delete skill "${name}"?`}
-        description="Removes vault/skills/<name> and all host links. Recoverable from vault git history while committed."
-        confirmLabel="Delete skill"
+        title={tr("Delete skill \"{name}\"?", { name })}
+        description={tr("Removes vault/skills/<name> and all host links. Recoverable from vault git history while committed.")}
+        confirmLabel={tr("Delete skill")}
         onConfirm={() => void deleteSkill()}
       />
     </div>

@@ -1,0 +1,33 @@
+export const zhUi: Record<string, string> = {
+  // Common status / time copy
+  "Request failed": "请求失败",
+  "just now": "刚刚",
+  "{count}m ago": "{count} 分钟前",
+  "{count}h ago": "{count} 小时前",
+  "{count}d ago": "{count} 天前",
+  "Up to date": "已是最新",
+  "Needs attention": "需要处理",
+  "Paused": "已暂停",
+  "Offline": "离线",
+  "Error": "错误",
+  "Behind": "落后于远端",
+  "Not set up": "未设置",
+  "Not yet": "尚未同步",
+
+  // API / bridge errors
+  "Unexpected non-JSON response (HTTP {status}): {snippet}": "意外的非 JSON 响应（HTTP {status}）：{snippet}",
+  "Empty response (HTTP {status})": "空响应（HTTP {status}）",
+  "Check the Coffer daemon log and retry": "检查 Coffer 守护进程日志后重试",
+  "Review the request and retry": "检查请求后重试",
+  "Failed to resolve approval": "处理审批失败",
+  "Retry from the Coffer menu bar": "请在 Coffer 菜单栏中重试",
+  "Failed to reach Coffer daemon": "无法连接 Coffer 守护进程",
+  "Start Coffer.app or run `coffer daemon` first": "请先启动 Coffer.app 或运行 `coffer daemon`",
+  "Tauri IPC bridge is not available": "Tauri IPC 桥不可用",
+  "Launch the signed Coffer.app bundle": "请启动已签名的 Coffer.app",
+  "Reveal requires the signed Coffer.app with Touch ID": "显示密钥需要已签名的 Coffer.app 与 Touch ID",
+  "Open Coffer.app and retry": "请打开 Coffer.app 后重试",
+  "Failed to reveal secret": "无法显示密钥",
+  "Retry from Coffer.app": "请在 Coffer.app 中重试",
+  "Tauri IPC bridge is not available in this build": "此版本中 Tauri IPC 桥不可用",
+};

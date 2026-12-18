@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Activity, Copy, KeyRound, MoreHorizontal, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -90,21 +91,21 @@ function ProvidersListPage() {
     const res = await api<{ warning?: string | null }>("/v1/proxy/token/rotate", { method: "POST", body: "{}" });
     setBusy(false);
     if (res.ok) {
-      toast.success("Proxy tokens rotated");
-      if (res.data?.warning) toast.info("Some bound agents need reprojection", { description: res.data.warning });
+      toast.success(tr("Proxy tokens rotated"));
+      if (res.data?.warning) toast.info(tr("Some bound agents need reprojection"), { description: res.data.warning });
       await status.reload();
-    } else toast.error(res.error?.message ?? "Rotate failed", { description: res.error?.next_action });
+    } else toast.error(res.error?.message ?? tr("Rotate failed"), { description: res.error?.next_action });
   }
 
   return (
     <div>
       <PageHeader
-        title="Providers"
-        subtitle="Model provider routing through the local Coffer proxy."
+        title={tr("Providers")}
+        subtitle={tr("Model provider routing through the local Coffer proxy.")}
         actions={
           <>
-            <SearchField value={q} onChange={setQ} placeholder="Search providers…" />
-            <Button size="sm" onClick={() => { setEditing(null); setEditOpen(true); }}><Plus /> Add provider</Button>
+            <SearchField value={q} onChange={setQ} placeholder={tr("Search providers…")} />
+            <Button size="sm" onClick={() => { setEditing(null); setEditOpen(true); }}><Plus /> {tr("Add provider")}</Button>
           </>
         }
       />
@@ -112,35 +113,35 @@ function ProvidersListPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 shadow-lifted">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="flex items-center gap-2 font-label">
-            <Activity className="size-3.5 text-accent" /> Proxy <span className="font-mono">{proxyAddr}</span>
-            <StatusPill tone={toneForStatus(proxy?.status ?? "running")} label={proxy?.status ?? "running"} />
+            <Activity className="size-3.5 text-accent" /> {tr("Proxy")} <span className="font-mono">{proxyAddr}</span>
+            <StatusPill tone={toneForStatus(proxy?.status ?? "running")} label={tr(proxy?.status ?? "running")} />
           </span>
           <span className="text-text-muted">
-            Today <span className="font-mono text-text">{formatNumber(usage.data?.requests)} req</span> ·{" "}
-            <span className="font-mono text-text">{formatNumber(totalTokens)} tok</span> ·{" "}
-            <span className="font-mono text-success">{Math.round(usage.data?.cache_hit_ratio_pct ?? 0)}% cache</span> ·{" "}
-            <span className="font-mono text-text">{Math.round(usage.data?.avg_latency_ms ?? 0)} ms avg</span>
+            {tr("Today")} <span className="font-mono text-text">{tr("{count} req", { count: formatNumber(usage.data?.requests) })}</span> ·{" "}
+            <span className="font-mono text-text">{tr("{count} tok", { count: formatNumber(totalTokens) })}</span> ·{" "}
+            <span className="font-mono text-success">{tr("{percent}% cache", { percent: Math.round(usage.data?.cache_hit_ratio_pct ?? 0) })}</span> ·{" "}
+            <span className="font-mono text-text">{tr("{ms} ms avg", { ms: Math.round(usage.data?.avg_latency_ms ?? 0) })}</span>
           </span>
         </div>
         <Popover>
           <PopoverTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="Proxy actions"><MoreHorizontal /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={tr("Proxy actions")}><MoreHorizontal /></Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-[230px] p-1.5">
-            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => void copyText(`http://${proxyAddr}`).then((ok) => toast.success(ok ? "Proxy URL copied" : "Copy failed"))}>
-              <Copy className="size-3.5" /> Copy proxy URL
+            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => void copyText(`http://${proxyAddr}`).then((ok) => toast.success(ok ? tr("Proxy URL copied") : tr("Copy failed")))}>
+              <Copy className="size-3.5" /> {tr("Copy proxy URL")}
             </button>
             <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => setRotateOpen(true)}>
-              <RotateCw className="size-3.5" /> Rotate proxy token…
+              <RotateCw className="size-3.5" /> {tr("Rotate proxy token…")}
             </button>
-            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => void copyText("coffer usage --json").then((ok) => toast.success(ok ? "Command copied" : "Copy failed"))}>
-              <Copy className="size-3.5" /> Copy usage command
+            <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-hover" onClick={() => void copyText("coffer usage --json").then((ok) => toast.success(ok ? tr("Command copied") : tr("Copy failed")))}>
+              <Copy className="size-3.5" /> {tr("Copy usage command")}
             </button>
           </PopoverContent>
         </Popover>
       </div>
       {proxy?.status === "degraded" ? (
-        <ErrorCallout error={{ error_code: "proxy_degraded", message: proxy.degraded_reason ?? "Managed proxy is degraded", next_action: "Check Settings › Service and daemon logs" }} />
+        <ErrorCallout error={{ error_code: "proxy_degraded", message: proxy.degraded_reason ?? tr("Managed proxy is degraded"), next_action: tr("Check Settings › Service and daemon logs") }} />
       ) : null}
       <ErrorCallout error={providers.error ?? health.error} onRetry={() => void providers.reload()} />
       {providers.loading && !providers.data ? <SkeletonCards count={4} /> : null}
@@ -158,26 +159,26 @@ function ProvidersListPage() {
                 icon={<ProviderBrandIcon kind={provider.kind} theme={theme} size={18} />}
                 title={provider.name}
                 subtitle={provider.base_url}
-                pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={state.replace(/_/g, " ")} title={healthItem?.message} />}
+                pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={tr(state.replace(/_/g, " "))} title={healthItem?.message} />}
                 rows={[
-                  { label: "Kind", value: provider.kind },
-                  { label: "Secret", value: provider.secret },
-                  { label: "Models", value: String(provider.models?.length ?? 0) },
-                  { label: "Used by", value: usedBy.length ? `${usedBy.length} agent${usedBy.length > 1 ? "s" : ""}` : "None" },
+                  { label: tr("Kind"), value: provider.kind },
+                  { label: tr("Secret"), value: provider.secret },
+                  { label: tr("Models"), value: String(provider.models?.length ?? 0) },
+                  { label: tr("Used by"), value: usedBy.length ? tr(usedBy.length > 1 ? "{count} agents" : "{count} agent", { count: usedBy.length }) : tr("None") },
                 ]}
                 onClick={() => navigate(`/providers/${encodeURIComponent(provider.name)}`)}
                 footer={
                   <div className="flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
                     {keyRejected ? (
-                      <Button size="sm" variant="outline" onClick={() => navigate(`/providers/${encodeURIComponent(provider.name)}`)}>Replace key</Button>
+                      <Button size="sm" variant="outline" onClick={() => navigate(`/providers/${encodeURIComponent(provider.name)}`)}>{tr("Replace key")}</Button>
                     ) : null}
                     <Switch
                       checked={enabled}
-                      aria-label={`Enable ${provider.name}`}
+                      aria-label={tr("Enable {name}", { name: provider.name })}
                       onCheckedChange={async () => {
                         const res = await api(`/v1/providers/${encodeURIComponent(provider.name)}/toggle`, { method: "POST", body: "{}" });
                         if (res.ok) await providers.reload();
-                        else toast.error(res.error?.message ?? "Toggle failed");
+                        else toast.error(res.error?.message ?? tr("Toggle failed"));
                       }}
                     />
                   </div>
@@ -186,15 +187,15 @@ function ProvidersListPage() {
             );
           })}
           {list.length === 0 && q ? (
-            <EmptyState className="entity-grid-span" title={`No providers match "${q}"`} action={<Button size="sm" onClick={() => setQ("")}>Clear search</Button>} />
+            <EmptyState className="entity-grid-span" title={tr('No providers match "{q}"', { q })} action={<Button size="sm" onClick={() => setQ("")}>{tr("Clear search")}</Button>} />
           ) : null}
           {list.length === 0 && !q ? (
             <EmptyState
               className="entity-grid-span"
               icon={<KeyRound className="size-5" />}
-              title="No model providers yet"
-              description="Add an Anthropic, OpenAI or Gemini-compatible endpoint to route agents through the local proxy."
-              action={<Button size="sm" onClick={() => { setEditing(null); setEditOpen(true); }}><Plus /> Add provider</Button>}
+              title={tr("No model providers yet")}
+              description={tr("Add an Anthropic, OpenAI or Gemini-compatible endpoint to route agents through the local proxy.")}
+              action={<Button size="sm" onClick={() => { setEditing(null); setEditOpen(true); }}><Plus /> {tr("Add provider")}</Button>}
             />
           ) : null}
         </EntityGrid>
@@ -209,9 +210,9 @@ function ProvidersListPage() {
       <ConfirmDialog
         open={rotateOpen}
         onOpenChange={setRotateOpen}
-        title="Rotate proxy token?"
-        description="Every stored agent proxy token is replaced and bound agents are re-projected. Running agent sessions may need restart."
-        confirmLabel="Rotate token"
+        title={tr("Rotate proxy token?")}
+        description={tr("Every stored agent proxy token is replaced and bound agents are re-projected. Running agent sessions may need restart.")}
+        confirmLabel={tr("Rotate token")}
         onConfirm={() => void rotateToken()}
       />
     </div>
@@ -249,7 +250,7 @@ function ProviderDialog({
       secret_value: secretValue.trim() || undefined,
     };
     if (!payload.name || !payload.base_url || !secret.trim()) {
-      toast.error("Name, base URL and secret name are required");
+      toast.error(tr("Name, base URL and secret name are required"));
       return;
     }
     if (initial && initial.base_url !== payload.base_url && !confirmBaseUrl) {
@@ -260,21 +261,21 @@ function ProviderDialog({
     const res = await api("/v1/providers", { method: "POST", body: JSON.stringify(payload) });
     setBusy(false);
     if (res.ok) {
-      toast.success("Provider saved", { description: "If this uses a new secret destination, approve it in the menu bar." });
+      toast.success(tr("Provider saved"), { description: tr("If this uses a new secret destination, approve it in the menu bar.") });
       setConfirmBaseUrl(false);
       onOpenChange(false);
       onSaved();
-    } else toast.error(res.error?.message ?? "Save failed", { description: res.error?.next_action });
+    } else toast.error(res.error?.message ?? tr("Save failed"), { description: res.error?.next_action });
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[540px]">
-        <DialogHeader><DialogTitle>{initial ? `Edit ${initial.name}` : "Add provider"}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{initial ? tr("Edit {name}", { name: initial.name }) : tr("Add provider")}</DialogTitle></DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <FormRow label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="anthropic" /></FormRow>
-            <FormRow label="Kind">
+            <FormRow label={tr("Name")}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="anthropic" /></FormRow>
+            <FormRow label={tr("Kind")}>
               <Select value={kind} onValueChange={(value) => setKind(value as ProviderEntry["kind"])}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -285,25 +286,25 @@ function ProviderDialog({
               </Select>
             </FormRow>
           </div>
-          <FormRow label="Base URL"><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.anthropic.com" /></FormRow>
+          <FormRow label={tr("Base URL")}><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.anthropic.com" /></FormRow>
           <div className="grid grid-cols-2 gap-3">
-            <FormRow label="Key secret name"><Input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="ANTHROPIC_KEY" className="font-mono" /></FormRow>
-            <FormRow label={initial ? "New key value (optional)" : "Key value"}>
-              <PasswordInput value={secretValue} onChange={(e) => setSecretValue(e.target.value)} placeholder={initial ? "Leave blank to keep" : "sk-…"} />
+            <FormRow label={tr("Key secret name")}><Input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="ANTHROPIC_KEY" className="font-mono" /></FormRow>
+            <FormRow label={initial ? tr("New key value (optional)") : tr("Key value")}>
+              <PasswordInput value={secretValue} onChange={(e) => setSecretValue(e.target.value)} placeholder={initial ? tr("Leave blank to keep") : "sk-…"} />
             </FormRow>
           </div>
-          <FormRow label="Models" hint="Comma separated model IDs (optional)">
+          <FormRow label={tr("Models")} hint={tr("Comma separated model IDs (optional)")}>
             <Input value={models} onChange={(e) => setModels(e.target.value)} placeholder="claude-sonnet-4-5, claude-haiku-4-5" />
           </FormRow>
           {confirmBaseUrl ? (
             <div className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
-              Your key secret:{secret} will be sent to <b>{baseUrl}</b> instead of {initial?.base_url}. Saving requires a new destination approval in the menu bar.
+              {tr("Your key secret:{secret} will be sent to", { secret })} <b>{baseUrl}</b> {tr("instead of {previous}. Saving requires a new destination approval in the menu bar.", { previous: initial?.base_url ?? "" })}
             </div>
           ) : null}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button loading={busy} onClick={() => void save()}>{confirmBaseUrl ? "Save with new endpoint" : "Save provider"}</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
+          <Button loading={busy} onClick={() => void save()}>{confirmBaseUrl ? tr("Save with new endpoint") : tr("Save provider")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -331,9 +332,9 @@ function ProviderDetailPage({ name }: { name: string }) {
     const res = await api<ProviderHealth>(`/v1/providers/${encodeURIComponent(name)}/health`, { method: "POST", body: "{}" });
     setBusy(false);
     if (res.ok && res.data) {
-      toast.success(`Health: ${res.data.status}`, { description: res.data.message });
+      toast.success(tr("Health: {status}", { status: tr(res.data.status.replace(/_/g, " ")) }), { description: res.data.message });
       await health.reload();
-    } else toast.error(res.error?.message ?? "Health probe failed", { description: res.error?.next_action });
+    } else toast.error(res.error?.message ?? tr("Health probe failed"), { description: res.error?.next_action });
   }
 
   async function replaceKey() {
@@ -343,33 +344,33 @@ function ProviderDetailPage({ name }: { name: string }) {
     const res = await api("/v1/secrets", { method: "POST", body: JSON.stringify({ name: secretName, value: newKey.trim() }) });
     setBusy(false);
     if (res.ok) {
-      toast.success("Key replaced");
+      toast.success(tr("Key replaced"));
       setReplaceOpen(false);
       setNewKey("");
       await testHealth();
-    } else toast.error(res.error?.message ?? "Replace failed", { description: res.error?.next_action });
+    } else toast.error(res.error?.message ?? tr("Replace failed"), { description: res.error?.next_action });
   }
 
   async function toggle(enabled: boolean) {
     const res = await api(`/v1/providers/${encodeURIComponent(name)}/toggle`, { method: "POST", body: "{}" });
     if (res.ok) await providers.reload();
-    else toast.error(res.error?.message ?? "Toggle failed");
+    else toast.error(res.error?.message ?? tr("Toggle failed"));
   }
 
   async function removeProvider() {
     const res = await api(`/v1/providers/${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Provider deleted");
+      toast.success(tr("Provider deleted"));
       navigate("/providers");
-    } else toast.error(res.error?.message ?? "Delete failed", { description: res.error?.next_action });
+    } else toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
   }
 
   if (providers.loading && !provider) return <SkeletonCards count={2} />;
   if (!provider) {
     return (
       <div>
-        <DetailHeader title="Provider not found" onBack={() => navigate("/providers")} />
-        <ErrorCallout error={providers.error ?? { error_code: "provider_not_found", message: `Provider not found: ${name}` }} />
+        <DetailHeader title={tr("Provider not found")} onBack={() => navigate("/providers")} />
+        <ErrorCallout error={providers.error ?? { error_code: "provider_not_found", message: tr("Provider not found: {name}", { name }) }} />
       </div>
     );
   }
@@ -382,46 +383,46 @@ function ProviderDetailPage({ name }: { name: string }) {
         icon={<ProviderBrandIcon kind={provider.kind} theme={theme} size={20} />}
         title={provider.name}
         subtitle={provider.base_url}
-        pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={state.replace(/_/g, " ")} />}
+        pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={tr(state.replace(/_/g, " "))} />}
         onBack={() => navigate("/providers")}
         actions={
           <>
-            <Button size="sm" variant="outline" loading={busy} onClick={() => void testHealth()}><RefreshCw /> Test</Button>
-            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>Edit</Button>
-            <Button size="sm" variant="outline" onClick={() => setReplaceOpen(true)}>Replace key</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> Delete</Button>
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void testHealth()}><RefreshCw /> {tr("Test")}</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
+            <Button size="sm" variant="outline" onClick={() => setReplaceOpen(true)}>{tr("Replace key")}</Button>
+            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
           </>
         }
       />
       <ErrorCallout error={providers.error ?? health.error} onRetry={() => void health.reload()} />
 
-      <DetailSection title="Endpoint">
+      <DetailSection title={tr("Endpoint")}>
         <div className="grid gap-2 rounded-xl border border-border bg-surface-raised p-4 text-xs sm:grid-cols-2">
-          <div><span className="text-text-subtle">Base URL</span><PathLine value={provider.base_url} /></div>
-          <div><span className="text-text-subtle">Kind</span><div>{provider.kind}</div></div>
-          <div><span className="text-text-subtle">Secret</span><button className="font-mono text-accent-text hover:underline" onClick={() => navigate(`/secrets/${encodeURIComponent(provider.secret.replace(/^secret:\/\//, ""))}`)}>{provider.secret}</button></div>
-          <div className="flex items-center justify-between"><span className="text-text-subtle">Enabled</span><Switch checked={enabled} onCheckedChange={(checked) => void toggle(checked)} /></div>
+          <div><span className="text-text-subtle">{tr("Base URL")}</span><PathLine value={provider.base_url} /></div>
+          <div><span className="text-text-subtle">{tr("Kind")}</span><div>{provider.kind}</div></div>
+          <div><span className="text-text-subtle">{tr("Secret")}</span><button className="font-mono text-accent-text hover:underline" onClick={() => navigate(`/secrets/${encodeURIComponent(provider.secret.replace(/^secret:\/\//, ""))}`)}>{provider.secret}</button></div>
+          <div className="flex items-center justify-between"><span className="text-text-subtle">{tr("Enabled")}</span><Switch checked={enabled} onCheckedChange={(checked) => void toggle(checked)} /></div>
           {healthItem ? (
             <>
-              <div><span className="text-text-subtle">Latency</span><div>{healthItem.latency_ms ? `${healthItem.latency_ms} ms` : "—"}</div></div>
-              <div><span className="text-text-subtle">Message</span><div className="truncate">{healthItem.message || "—"}</div></div>
+              <div><span className="text-text-subtle">{tr("Latency")}</span><div>{healthItem.latency_ms ? `${healthItem.latency_ms} ms` : "—"}</div></div>
+              <div><span className="text-text-subtle">{tr("Message")}</span><div className="truncate">{healthItem.message || "—"}</div></div>
             </>
           ) : null}
         </div>
       </DetailSection>
 
-      <DetailSection title={`Models · ${provider.models?.length ?? 0}`}>
+      <DetailSection title={tr("Models · {count}", { count: provider.models?.length ?? 0 })}>
         <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-surface-raised p-3">
           {(provider.models ?? []).map((model) => (
             <span key={model} className="rounded-md bg-chip px-2 py-1 font-mono text-xs">{model}</span>
           ))}
-          {(provider.models ?? []).length === 0 ? <span className="text-xs text-text-muted">No model IDs listed; agents may still enter one manually.</span> : null}
+          {(provider.models ?? []).length === 0 ? <span className="text-xs text-text-muted">{tr("No model IDs listed; agents may still enter one manually.")}</span> : null}
         </div>
       </DetailSection>
 
-      <DetailSection title={`Used by · ${usedBy.length}`}>
+      <DetailSection title={tr("Used by · {count}", { count: usedBy.length })}>
         {usedBy.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">No agents projected to this provider.</div>
+          <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">{tr("No agents projected to this provider.")}</div>
         ) : (
           <div className="flex flex-wrap gap-2">
             {usedBy.map((agent) => (
@@ -435,14 +436,14 @@ function ProviderDetailPage({ name }: { name: string }) {
 
       <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
         <DialogContent className="max-w-[420px]">
-          <DialogHeader><DialogTitle>Replace key value</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Replace key value")}</DialogTitle></DialogHeader>
           <div className="grid gap-3">
-            <p className="text-xs text-text-muted">Updates {provider.secret}. Existing destinations stay approved; the next call uses the new value.</p>
-            <FormRow label="New key value"><PasswordInput value={newKey} onChange={(e) => setNewKey(e.target.value)} /></FormRow>
+            <p className="text-xs text-text-muted">{tr("Updates {secret}. Existing destinations stay approved; the next call uses the new value.", { secret: provider.secret })}</p>
+            <FormRow label={tr("New key value")}><PasswordInput value={newKey} onChange={(e) => setNewKey(e.target.value)} /></FormRow>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setReplaceOpen(false)}>Cancel</Button>
-            <Button loading={busy} disabled={!newKey.trim()} onClick={() => void replaceKey()}>Save key</Button>
+            <Button variant="ghost" onClick={() => setReplaceOpen(false)}>{tr("Cancel")}</Button>
+            <Button loading={busy} disabled={!newKey.trim()} onClick={() => void replaceKey()}>{tr("Save key")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -450,9 +451,9 @@ function ProviderDetailPage({ name }: { name: string }) {
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={`Delete provider "${name}"?`}
-        description={usedBy.length ? `Affected agents: ${usedBy.join(", ")}. Their projected configs will need host default or regeneration.` : "This provider will be removed from providers.toml."}
-        confirmLabel="Delete provider"
+        title={tr('Delete provider "{name}"?', { name })}
+        description={usedBy.length ? tr("Affected agents: {agents}. Their projected configs will need host default or regeneration.", { agents: usedBy.join(", ") }) : tr("This provider will be removed from providers.toml.")}
+        confirmLabel={tr("Delete provider")}
         onConfirm={() => void removeProvider()}
       />
     </div>

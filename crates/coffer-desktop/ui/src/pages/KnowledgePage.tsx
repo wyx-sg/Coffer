@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -72,8 +73,8 @@ function useOpenVault() {
       });
       if (!res.ok) {
         await copyText(`~/.coffer/vault/${vaultRel}`);
-        toast.error(res.error?.message ?? "Could not open file", {
-          description: res.error?.next_action ?? "Vault-relative path copied instead",
+        toast.error(res.error?.message ?? tr("Could not open file"), {
+          description: res.error?.next_action ?? tr("Vault-relative path copied instead"),
         });
       }
     },
@@ -88,45 +89,69 @@ function hostTone(status: string): StatusTone {
   return "off";
 }
 
+function hostStatusLabel(status: string): string {
+  if (status === "synced") return tr("Synced");
+  if (status === "outdated") return tr("Outdated");
+  if (status === "missing") return tr("Missing");
+  if (status === "malformed") return tr("Malformed");
+  return status;
+}
+
+function roleLabel(role: string): string {
+  if (role === "entry") return tr("Entry");
+  if (role === "rules") return tr("Rules");
+  if (role === "log") return tr("Log");
+  return role;
+}
+
 function hostModeTitle(mode: string): string {
-  if (mode === "reference") return "Linked by reference — edits apply immediately";
-  if (mode === "inline_copy") return "Inline copy — re-sync after edits";
-  return "This host does not support global instructions";
+  if (mode === "reference") return tr("Linked by reference — edits apply immediately");
+  if (mode === "inline_copy") return tr("Inline copy — re-sync after edits");
+  return tr("This host does not support global instructions");
 }
 
 function collectionPill(col: KbCollectionSummary) {
-  if (col.config_error) return <StatusPill tone="error" label="README invalid" />;
-  if (col.broken_link_count > 0) return <StatusPill tone="error" label={`${col.broken_link_count} broken`} />;
-  if (col.stale_count > 0) return <StatusPill tone="warn" label={`${col.stale_count} stale`} />;
-  if (col.doc_count === 0) return <StatusPill tone="off" label="Empty" />;
-  return <StatusPill tone="ok" label="Healthy" />;
+  if (col.config_error) return <StatusPill tone="error" label={tr("README invalid")} />;
+  if (col.broken_link_count > 0) {
+    return <StatusPill tone="error" label={tr("{count} broken", { count: col.broken_link_count })} />;
+  }
+  if (col.stale_count > 0) {
+    return <StatusPill tone="warn" label={tr("{count} stale", { count: col.stale_count })} />;
+  }
+  if (col.doc_count === 0) return <StatusPill tone="off" label={tr("Empty")} />;
+  return <StatusPill tone="ok" label={tr("Healthy")} />;
 }
 
 function groupChatLabel(col: KbCollectionSummary): string {
-  if (col.private_for_group) return "🔒 Off";
-  if (col.allow_group_chat === true) return "On";
-  if (col.allow_group_chat === false) return "Off";
-  return "Default";
+  if (col.private_for_group) return tr("🔒 Off");
+  if (col.allow_group_chat === true) return tr("On");
+  if (col.allow_group_chat === false) return tr("Off");
+  return tr("Default");
 }
 
 function verificationPill(doc: KnowledgeDocItem) {
   if (doc.is_source) return null;
-  if (doc.malformed) return <StatusPill tone="error" label="Malformed" />;
+  if (doc.malformed) return <StatusPill tone="error" label={tr("Malformed")} />;
   const age = doc.age_days;
   if (doc.verification === "fresh") {
-    return <StatusPill tone="ok" label={age !== null && age !== undefined ? `Verified ${age}d` : "Verified"} />;
+    return (
+      <StatusPill
+        tone="ok"
+        label={age !== null && age !== undefined ? tr("Verified {days}d", { days: age }) : tr("Verified")}
+      />
+    );
   }
   if (doc.verification === "stale") {
     return (
       <StatusPill
         tone="warn"
-        label={age !== null && age !== undefined ? `Stale ${age}d` : "Stale"}
-        title={`Stale after ${doc.stale_after_days}d`}
+        label={age !== null && age !== undefined ? tr("Stale {days}d", { days: age }) : tr("Stale")}
+        title={tr("Stale after {days}d", { days: doc.stale_after_days })}
       />
     );
   }
-  if (doc.verification === "invalid") return <StatusPill tone="error" label="Invalid date" />;
-  return <StatusPill tone="off" label="Unverified" />;
+  if (doc.verification === "invalid") return <StatusPill tone="error" label={tr("Invalid date")} />;
+  return <StatusPill tone="off" label={tr("Unverified")} />;
 }
 
 function docIcon(doc: KnowledgeDocItem) {
@@ -218,10 +243,10 @@ function KnowledgeHome() {
     });
     setBusy(null);
     if (res.ok) {
-      toast.success("Global instructions synced to agents");
+      toast.success(tr("Global instructions synced to agents"));
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Sync to agents failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Sync to agents failed"), { description: res.error?.next_action });
     }
   }
 
@@ -235,9 +260,9 @@ function KnowledgeHome() {
     if (res.ok) {
       await global.reload();
       await openVault("instructions/global.md");
-      if (res.data?.created) toast.success("Created global.md");
+      if (res.data?.created) toast.success(tr("Created global.md"));
     } else {
-      toast.error(res.error?.message ?? "Could not create global.md", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Could not create global.md"), { description: res.error?.next_action });
     }
   }
 
@@ -250,12 +275,12 @@ function KnowledgeHome() {
       toast.success(
         res.data.error_count === 0
           ? res.data.warning_count === 0
-            ? "Knowledge looks healthy"
-            : `No errors · ${res.data.warning_count} warning(s)`
-          : `${res.data.error_count} error(s) found`,
+            ? tr("Knowledge looks healthy")
+            : tr("No errors · {count} warning(s)", { count: res.data.warning_count })
+          : tr("{count} error(s) found", { count: res.data.error_count }),
       );
     } else {
-      toast.error(res.error?.message ?? "Knowledge check failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Knowledge check failed"), { description: res.error?.next_action });
     }
   }
 
@@ -264,16 +289,16 @@ function KnowledgeHome() {
   return (
     <div>
       <PageHeader
-        title="Knowledge"
-        subtitle="Pure Markdown collections indexed for agents; edit content in your editor or with an agent."
+        title={tr("Knowledge")}
+        subtitle={tr("Pure Markdown collections indexed for agents; edit content in your editor or with an agent.")}
         actions={
           <>
-            <SearchField value={q} onChange={setQ} placeholder="Search knowledge…" />
+            <SearchField value={q} onChange={setQ} placeholder={tr("Search knowledge…")} />
             <Button size="sm" onClick={() => setNewDocOpen(true)}>
-              <Plus /> New document
+              <Plus /> {tr("New document")}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setNewColOpen(true)}>
-              <Library /> New collection
+              <Library /> {tr("New collection")}
             </Button>
             <Button
               size="sm"
@@ -283,10 +308,10 @@ function KnowledgeHome() {
                 setTestOpen(true);
               }}
             >
-              <Search /> Search as agent
+              <Search /> {tr("Search as agent")}
             </Button>
             <Button size="sm" variant="outline" loading={lintLoading} onClick={() => void checkAll()}>
-              <RefreshCw /> Check all
+              <RefreshCw /> {tr("Check all")}
             </Button>
           </>
         }
@@ -305,30 +330,34 @@ function KnowledgeHome() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-                  Global instructions · Always loaded
+                  {tr("Global instructions · Always loaded")}
                 </span>
                 {globalData?.too_long ? (
                   <StatusPill
                     tone="warn"
-                    label={`${globalData.line_count} lines`}
-                    title="Always-loaded instructions cost tokens every turn"
+                    label={tr("{count} lines", { count: globalData.line_count })}
+                    title={tr("Always-loaded instructions cost tokens every turn")}
                   />
                 ) : null}
-                {globalData && !globalData.exists ? <StatusPill tone="off" label="Not created" /> : null}
+                {globalData && !globalData.exists ? <StatusPill tone="off" label={tr("Not created")} /> : null}
                 {globalData?.exists && !globalData.too_long ? (
-                  <StatusPill tone="ok" label={`${globalData.line_count} lines`} />
+                  <StatusPill tone="ok" label={tr("{count} lines", { count: globalData.line_count })} />
                 ) : null}
               </div>
               <div className="mono-wrap mt-1 text-xs text-text-muted">
-                {globalData?.path || "~/.coffer/vault/instructions/global.md"}
-                {globalData?.exists && globalData.mtime ? ` · edited ${formatRelative(globalData.mtime)}` : ""}
+                {globalData?.exists && globalData.mtime
+                  ? tr("{path} · edited {time}", {
+                      path: globalData.path || "~/.coffer/vault/instructions/global.md",
+                      time: formatRelative(globalData.mtime),
+                    })
+                  : globalData?.path || "~/.coffer/vault/instructions/global.md"}
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {visibleHosts.map((host) => (
                   <button
                     key={host.id}
                     type="button"
-                    title={`${hostModeTitle(host.mode)}${host.reason ? ` — ${host.reason}` : ""}`}
+                    title={host.reason ? `${hostModeTitle(host.mode)} — ${host.reason}` : hostModeTitle(host.mode)}
                     onClick={() => {
                       if (host.status === "malformed" || host.status === "outdated" || host.status === "missing") {
                         navigate(`/agents/${encodeURIComponent(host.id)}`);
@@ -338,14 +367,14 @@ function KnowledgeHome() {
                   >
                     {host.display_name}
                     {host.enabled ? (
-                      <StatusPill tone={hostTone(host.status)} label={host.status} />
+                      <StatusPill tone={hostTone(host.status)} label={hostStatusLabel(host.status)} />
                     ) : (
-                      <StatusPill tone="off" label="Off" />
+                      <StatusPill tone="off" label={tr("Off")} />
                     )}
                   </button>
                 ))}
                 {visibleHosts.length === 0 ? (
-                  <span className="text-2xs text-text-muted">No agent hosts detected yet.</span>
+                  <span className="text-2xs text-text-muted">{tr("No agent hosts detected yet.")}</span>
                 ) : null}
               </div>
               {globalData?.warning ? <div className="mt-1 text-xs text-warning">{globalData.warning}</div> : null}
@@ -354,16 +383,16 @@ function KnowledgeHome() {
           <div className="flex flex-wrap items-center gap-2">
             {needsSync ? (
               <Button size="sm" variant="outline" loading={busy === "sync-agents"} onClick={() => void syncToAgents()}>
-                <RefreshCw /> Sync to agents
+                <RefreshCw /> {tr("Sync to agents")}
               </Button>
             ) : null}
             {globalData && !globalData.exists ? (
               <Button size="sm" loading={busy === "create-global"} onClick={() => void createGlobal()}>
-                <Plus /> Create global.md
+                <Plus /> {tr("Create global.md")}
               </Button>
             ) : (
               <Button size="sm" variant="outline" onClick={() => void openVault("instructions/global.md")}>
-                <ExternalLink /> Open in editor
+                <ExternalLink /> {tr("Open in editor")}
               </Button>
             )}
           </div>
@@ -378,7 +407,11 @@ function KnowledgeHome() {
         >
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <span className="font-label">
-              Check result · {lintResult.error_count} error(s) · {lintResult.warning_count} warning(s) across {lintResult.docs_checked} docs
+              {tr("Check result · {errors} error(s) · {warnings} warning(s) across {docs} docs", {
+                errors: lintResult.error_count,
+                warnings: lintResult.warning_count,
+                docs: lintResult.docs_checked,
+              })}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -390,13 +423,13 @@ function KnowledgeHome() {
                       .filter((group) => group.severity === "error")
                       .map((group) => group.agent_prompt)
                       .join("\n\n"),
-                  ).then((ok) => toast.success(ok ? "Fix prompt copied" : "Copy failed"))
+                  ).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
                 }
               >
-                <Copy /> Copy fix prompt
+                <Copy /> {tr("Copy fix prompt")}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setLintResult(null)}>
-                Dismiss
+                {tr("Dismiss")}
               </Button>
             </div>
           </div>
@@ -411,16 +444,16 @@ function KnowledgeHome() {
       {collections.loading && !collections.data ? <SkeletonCards count={4} /> : null}
       <div className="mb-2 mt-5 flex items-center justify-between gap-2">
         <div className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-          Collections · {matchingCollections.length}
+          {tr("Collections · {count}", { count: matchingCollections.length })}
         </div>
         <Button
           size="sm"
           variant="ghost"
           onClick={() =>
-            void copyText(tidyPrompt).then((ok) => toast.success(ok ? "Tidy prompt copied" : "Copy failed"))
+            void copyText(tidyPrompt).then((ok) => toast.success(ok ? tr("Tidy prompt copied") : tr("Copy failed")))
           }
         >
-          <Copy /> Copy tidy prompt
+          <Copy /> {tr("Copy tidy prompt")}
         </Button>
       </div>
       <EntityGrid>
@@ -428,7 +461,10 @@ function KnowledgeHome() {
           const title = col.title?.trim() || col.name;
           const footerText =
             col.entry || col.rules
-              ? [col.entry ? `Entry ${col.entry}` : "", col.rules ? `Rules ${col.rules}` : ""]
+              ? [
+                  col.entry ? tr("Entry {entry}", { entry: col.entry }) : "",
+                  col.rules ? tr("Rules {rules}", { rules: col.rules }) : "",
+                ]
                   .filter(Boolean)
                   .join(" · ")
               : (col.description ?? "").split("\n")[0];
@@ -441,10 +477,15 @@ function KnowledgeHome() {
               subtitle={`vault/knowledge/${col.name}`}
               pill={collectionPill(col)}
               rows={[
-                { label: "Docs", value: `${col.doc_count}${col.source_count ? ` · ${col.source_count} src` : ""}` },
-                { label: "Updated", value: col.updated_at ? formatRelative(col.updated_at) : "—" },
-                { label: "Stale", value: col.stale_count > 0 ? `${col.stale_count} / ${col.doc_count}` : "—" },
-                { label: "Group chat", value: groupChatLabel(col) },
+                {
+                  label: tr("Docs"),
+                  value: col.source_count
+                    ? tr("{docs} · {sources} src", { docs: col.doc_count, sources: col.source_count })
+                    : String(col.doc_count),
+                },
+                { label: tr("Updated"), value: col.updated_at ? formatRelative(col.updated_at) : "—" },
+                { label: tr("Stale"), value: col.stale_count > 0 ? `${col.stale_count} / ${col.doc_count}` : "—" },
+                { label: tr("Group chat"), value: groupChatLabel(col) },
               ]}
               footerLeft={<span className="truncate">{footerText}</span>}
               onClick={() => navigate(`/knowledge/c/${encodeURIComponent(col.name)}`)}
@@ -454,10 +495,10 @@ function KnowledgeHome() {
         {matchingCollections.length === 0 && q ? (
           <EmptyState
             className="entity-grid-span"
-            title={`No collections match "${q}"`}
+            title={tr('No collections match "{query}"', { query: q })}
             action={
               <Button size="sm" onClick={() => setQ("")}>
-                Clear search
+                {tr("Clear search")}
               </Button>
             }
           />
@@ -466,23 +507,25 @@ function KnowledgeHome() {
           <EmptyState
             className="entity-grid-span"
             icon={<BookOpen className="size-5" />}
-            title="No knowledge collections yet"
-            description="Create a collection folder with a README under vault/knowledge/, or ask an agent to organize your notes."
+            title={tr("No knowledge collections yet")}
+            description={tr(
+              "Create a collection folder with a README under vault/knowledge/, or ask an agent to organize your notes.",
+            )}
             action={
               <>
                 <Button size="sm" onClick={() => setNewColOpen(true)}>
-                  <Plus /> New collection
+                  <Plus /> {tr("New collection")}
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() =>
                     void copyText(tidyPrompt).then((ok) =>
-                      toast.success(ok ? "Prompt copied — paste it into your agent" : "Copy failed"),
+                      toast.success(ok ? tr("Prompt copied — paste it into your agent") : tr("Copy failed")),
                     )
                   }
                 >
-                  <Copy /> Copy prompt for agent
+                  <Copy /> {tr("Copy prompt for agent")}
                 </Button>
               </>
             }
@@ -493,7 +536,7 @@ function KnowledgeHome() {
       {q && matchingDocs.length > 0 ? (
         <div className="mt-6">
           <div className="mb-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-            Documents · {matchingDocs.length} of {allDocs.length}
+            {tr("Documents · {shown} of {total}", { shown: matchingDocs.length, total: allDocs.length })}
           </div>
           <div className="grid gap-3">
             {groupedDocs.map(([collectionName, list]) => (
@@ -526,7 +569,7 @@ function KnowledgeHome() {
                     className="flex w-full items-center justify-between px-3 py-1.5 text-left text-2xs text-accent-text hover:bg-surface-hover"
                     onClick={() => navigate(`/knowledge/c/${encodeURIComponent(collectionName)}`)}
                   >
-                    <span>Show all {list.length} in {collectionName}</span>
+                    <span>{tr("Show all {count} in {collection}", { count: list.length, collection: collectionName })}</span>
                     <ChevronRight className="size-3" />
                   </button>
                 ) : null}
@@ -541,13 +584,13 @@ function KnowledgeHome() {
               setTestOpen(true);
             }}
           >
-            <Search className="size-3.5" /> Search contents for "{q}" as an agent would →
+            <Search className="size-3.5" /> {tr('Search contents for "{query}" as an agent would →', { query: q })}
           </button>
         </div>
       ) : null}
       {q && matchingDocs.length === 0 && matchingCollections.length === 0 ? (
         <div className="mt-6 rounded-xl border border-dashed border-border p-4 text-center text-xs text-text-muted">
-          No collections or documents match "{q}".{" "}
+          {tr('No collections or documents match "{query}".', { query: q })}{" "}
           <button
             type="button"
             className="text-accent-text hover:underline"
@@ -556,7 +599,7 @@ function KnowledgeHome() {
               setTestOpen(true);
             }}
           >
-            Search contents as an agent →
+            {tr("Search contents as an agent →")}
           </button>
         </div>
       ) : null}
@@ -633,11 +676,11 @@ function NewDocumentDialog({
 
   async function create() {
     if (!collection) {
-      setError("Choose a collection");
+      setError(tr("Choose a collection"));
       return;
     }
     if (!fileName.trim()) {
-      setError("File name is required");
+      setError(tr("File name is required"));
       return;
     }
     setBusy(true);
@@ -656,11 +699,11 @@ function NewDocumentDialog({
     setBusy(false);
     if (res.ok && res.data) {
       onOpenChange(false);
-      toast.success("Document created");
+      toast.success(tr("Document created"));
       await onCreated(res.data.path);
       return;
     }
-    const message = res.error?.message ?? "Create failed";
+    const message = res.error?.message ?? tr("Create failed");
     setError(message);
     if (res.status === 409) {
       const guessed = message.replace(/ already exists$/, "");
@@ -672,16 +715,16 @@ function NewDocumentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>New knowledge document</DialogTitle>
+          <DialogTitle>{tr("New knowledge document")}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
-          <FormRow label="Collection">
+          <FormRow label={tr("Collection")}>
             <select
               value={collection}
               onChange={(event) => setCollection(event.target.value)}
               className="h-control-md w-full rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text"
             >
-              {collections.length === 0 ? <option value="">No collections yet</option> : null}
+              {collections.length === 0 ? <option value="">{tr("No collections yet")}</option> : null}
               {collections.map((col) => (
                 <option key={col.name} value={col.name}>
                   {col.title || col.name}
@@ -689,7 +732,10 @@ function NewDocumentDialog({
               ))}
             </select>
           </FormRow>
-          <FormRow label="Folder" hint="Leave empty for collection root; defaults to pages/ when it exists.">
+          <FormRow
+            label={tr("Folder")}
+            hint={tr("Leave empty for collection root; defaults to pages/ when it exists.")}
+          >
             <Input
               value={folder}
               onChange={(event) => setFolder(event.target.value)}
@@ -702,17 +748,21 @@ function NewDocumentDialog({
               ))}
             </datalist>
           </FormRow>
-          <FormRow label="Title">
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Deploy checklist" />
+          <FormRow label={tr("Title")}>
+            <Input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder={tr("Deploy checklist")}
+            />
           </FormRow>
-          <FormRow label="File name">
+          <FormRow label={tr("File name")}>
             <Input
               value={fileName}
               onChange={(event) => setFileName(event.target.value)}
               placeholder="deploy-checklist"
             />
           </FormRow>
-          <FormRow label="Type" hint="Optional; e.g. how-to, concept, runbook.">
+          <FormRow label={tr("Type")} hint={tr("Optional; e.g. how-to, concept, runbook.")}>
             <Input value={docType} onChange={(event) => setDocType(event.target.value)} list="kb-type-list" />
             <datalist id="kb-type-list">
               {knownTypes.map((item) => (
@@ -738,7 +788,7 @@ function NewDocumentDialog({
                     });
                   }}
                 >
-                  Open existing
+                  {tr("Open existing")}
                 </button>
               ) : null}
             </div>
@@ -746,10 +796,10 @@ function NewDocumentDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button loading={busy} onClick={() => void create()}>
-            Create & open
+            {tr("Create & open")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -784,7 +834,7 @@ function NewCollectionDialog({
 
   async function create() {
     if (!name.trim()) {
-      setError("Name is required");
+      setError(tr("Name is required"));
       return;
     }
     setBusy(true);
@@ -800,10 +850,10 @@ function NewCollectionDialog({
     setBusy(false);
     if (res.ok && res.data) {
       onOpenChange(false);
-      toast.success("Collection created");
+      toast.success(tr("Collection created"));
       await onCreated(res.data.name);
     } else {
-      setError(res.error?.message ?? "Create failed");
+      setError(res.error?.message ?? tr("Create failed"));
     }
   }
 
@@ -811,23 +861,30 @@ function NewCollectionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[440px]">
         <DialogHeader>
-          <DialogTitle>New collection</DialogTitle>
+          <DialogTitle>{tr("New collection")}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
-          <FormRow label="Name" hint="Directory name under vault/knowledge/ (letters, digits, - or _).">
+          <FormRow
+            label={tr("Name")}
+            hint={tr("Directory name under vault/knowledge/ (letters, digits, - or _).")}
+          >
             <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="runbooks" />
           </FormRow>
-          <FormRow label="Title">
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Runbooks" />
+          <FormRow label={tr("Title")}>
+            <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={tr("Runbooks")} />
           </FormRow>
           <div className="flex items-center justify-between gap-3 text-xs">
             <div>
-              <div className="font-label">Allow group chat retrieval</div>
+              <div className="font-label">{tr("Allow group chat retrieval")}</div>
               <div className="text-2xs text-text-muted">
-                Off by default (fail-closed): group chat turns cannot retrieve this collection.
+                {tr("Off by default (fail-closed): group chat turns cannot retrieve this collection.")}
               </div>
             </div>
-            <Switch checked={allowGroupChat} onCheckedChange={setAllowGroupChat} aria-label="Allow group chat retrieval" />
+            <Switch
+              checked={allowGroupChat}
+              onCheckedChange={setAllowGroupChat}
+              aria-label={tr("Allow group chat retrieval")}
+            />
           </div>
           {error ? (
             <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div>
@@ -835,10 +892,10 @@ function NewCollectionDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button loading={busy} onClick={() => void create()}>
-            Create collection
+            {tr("Create collection")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -894,7 +951,7 @@ function TestSearchDialog({
     });
     setBusy(false);
     if (res.ok && res.data) setResult(res.data);
-    else setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : "Search failed");
+    else setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : tr("Search failed"));
   }
 
   const cliCommand = `coffer kb search ${JSON.stringify(query.trim())}${collection ? ` --collection ${collection}` : ""}${includeSources ? " --include-sources" : ""}${simulateGroup ? " --simulate-group-turn" : ""} --json`;
@@ -903,31 +960,31 @@ function TestSearchDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[82vh] max-w-[660px] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Search as agent</DialogTitle>
+          <DialogTitle>{tr("Search as agent")}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="flex gap-2">
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="recovery approval"
+              placeholder={tr("recovery approval")}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void search();
               }}
             />
             <Button loading={busy} onClick={() => void search()}>
-              <Search /> Search
+              <Search /> {tr("Search")}
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <label className="flex items-center gap-1.5">
-              Collection
+              {tr("Collection")}
               <select
                 value={collection}
                 onChange={(event) => setCollection(event.target.value)}
                 className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
               >
-                <option value="">All</option>
+                <option value="">{tr("All")}</option>
                 {collections.map((col) => (
                   <option key={col.name} value={col.name}>
                     {col.title || col.name}
@@ -941,18 +998,18 @@ function TestSearchDialog({
                 checked={includeSources}
                 onChange={(event) => setIncludeSources(event.target.checked)}
               />
-              Include sources
+              {tr("Include sources")}
             </label>
             <label
               className="flex items-center gap-1.5"
-              title="Simulates a group-chat turn to verify collection privacy rules; grants no permissions."
+              title={tr("Simulates a group-chat turn to verify collection privacy rules; grants no permissions.")}
             >
               <input
                 type="checkbox"
                 checked={simulateGroup}
                 onChange={(event) => setSimulateGroup(event.target.checked)}
               />
-              As group chat
+              {tr("As group chat")}
             </label>
           </div>
           {error ? <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div> : null}
@@ -960,16 +1017,20 @@ function TestSearchDialog({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-text-muted">
                 <span>
-                  {result.hits.length} hits of {result.total_candidates} candidates · {result.elapsed_ms} ms
+                  {tr("{hits} hits of {candidates} candidates · {ms} ms", {
+                    hits: result.hits.length,
+                    candidates: result.total_candidates,
+                    ms: result.elapsed_ms,
+                  })}
                 </span>
                 <Button
                   size="sm"
                   variant="ghost"
                   onClick={() =>
-                    void copyText(cliCommand).then((ok) => toast.success(ok ? "CLI command copied" : "Copy failed"))
+                    void copyText(cliCommand).then((ok) => toast.success(ok ? tr("CLI command copied") : tr("Copy failed")))
                   }
                 >
-                  <Copy /> Copy CLI
+                  <Copy /> {tr("Copy CLI")}
                 </Button>
               </div>
               <div className="grid gap-2">
@@ -985,7 +1046,7 @@ function TestSearchDialog({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-label">
-                        {index + 1}. {String(hit.title ?? hit.path ?? "Hit")}
+                        {index + 1}. {String(hit.title ?? hit.path ?? tr("Hit"))}
                       </span>
                       <span className="shrink-0 font-mono text-2xs text-text-muted">
                         {typeof hit.score === "number" ? hit.score.toFixed(2) : ""}
@@ -1000,16 +1061,20 @@ function TestSearchDialog({
                           {signal}
                         </span>
                       ))}
-                      {hit.stale ? <StatusPill tone="warn" label="stale" /> : null}
+                      {hit.stale ? <StatusPill tone="warn" label={tr("stale")} /> : null}
                     </div>
                     {hit.summary ? <div className="mt-1 line-clamp-2 text-2xs text-text-muted">{hit.summary}</div> : null}
                   </button>
                 ))}
-                {result.hits.length === 0 ? <div className="text-xs text-text-muted">No hits.</div> : null}
+                {result.hits.length === 0 ? (
+                  <div className="text-xs text-text-muted">{tr("No hits.")}</div>
+                ) : null}
               </div>
               {result.excluded_collections?.length ? (
                 <div className="text-2xs text-text-muted">
-                  Excluded by group-chat privacy: {result.excluded_collections.join(", ")}
+                  {tr("Excluded by group-chat privacy: {collections}", {
+                    collections: result.excluded_collections.join(", "),
+                  })}
                 </div>
               ) : null}
             </>
@@ -1017,7 +1082,7 @@ function TestSearchDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Close
+            {tr("Close")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1054,7 +1119,7 @@ function CollectionPage({ collection }: { collection: string }) {
     });
     setLintLoading(false);
     if (res.ok && res.data) setLintData(res.data);
-    else setLintError(res.error ?? { error_code: "lint_failed", message: "Lint failed" });
+    else setLintError(res.error ?? { error_code: "lint_failed", message: tr("Lint failed") });
   }, [collection]);
 
   useEffect(() => {
@@ -1169,8 +1234,8 @@ function CollectionPage({ collection }: { collection: string }) {
     setDeletePath(null);
     if (res.ok && res.data) {
       const trashId = res.data.trash_id;
-      toast.success(`Moved ${target} to trash`, {
-        description: "Recoverable from vault/.trash for 30 days",
+      toast.success(tr("Moved {path} to trash", { path: target }), {
+        description: tr("Recoverable from vault/.trash for 30 days"),
         undo: () => {
           void (async () => {
             const restored = await api("/v1/knowledge/restore", {
@@ -1178,12 +1243,12 @@ function CollectionPage({ collection }: { collection: string }) {
               body: JSON.stringify({ trash_id: trashId }),
             });
             if (restored.ok) {
-              toast.success("Document restored");
+              toast.success(tr("Document restored"));
               await docsApi.reload();
               await collections.reload();
               await runLint();
             } else {
-              toast.error(restored.error?.message ?? "Restore failed", { description: restored.error?.next_action });
+              toast.error(restored.error?.message ?? tr("Restore failed"), { description: restored.error?.next_action });
             }
           })();
         },
@@ -1192,7 +1257,7 @@ function CollectionPage({ collection }: { collection: string }) {
       await collections.reload();
       await runLint();
     } else {
-      toast.error(res.error?.message ?? "Delete failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
     }
   }
 
@@ -1213,18 +1278,18 @@ function CollectionPage({ collection }: { collection: string }) {
         onBack={() => navigate("/knowledge")}
         actions={
           <>
-            <SearchField value={q} onChange={setQ} placeholder="Search in collection…" />
+            <SearchField value={q} onChange={setQ} placeholder={tr("Search in collection…")} />
             <Button size="sm" onClick={() => setNewDocOpen(true)}>
-              <Plus /> New document
+              <Plus /> {tr("New document")}
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
-                void copyText(tidyPrompt).then((ok) => toast.success(ok ? "Tidy prompt copied" : "Copy failed"));
+                void copyText(tidyPrompt).then((ok) => toast.success(ok ? tr("Tidy prompt copied") : tr("Copy failed")));
               }}
             >
-              <Copy /> Copy tidy prompt
+              <Copy /> {tr("Copy tidy prompt")}
             </Button>
           </>
         }
@@ -1233,14 +1298,14 @@ function CollectionPage({ collection }: { collection: string }) {
 
       {info?.config_error ? (
         <div className="mb-4 rounded-xl border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
-          <div className="font-label">README invalid</div>
+          <div className="font-label">{tr("README invalid")}</div>
           <div className="mt-1">{info.config_error}</div>
           <div className="mt-1 text-text-muted">
-            Privacy could not be parsed; group-chat retrieval is treated as not allowed (fail-closed).
+            {tr("Privacy could not be parsed; group-chat retrieval is treated as not allowed (fail-closed).")}
           </div>
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="outline" onClick={() => void openVault(`knowledge/${collection}/README.md`)}>
-              Open README
+              {tr("Open README")}
             </Button>
             <Button
               size="sm"
@@ -1248,10 +1313,10 @@ function CollectionPage({ collection }: { collection: string }) {
               onClick={() =>
                 void copyText(
                   `Fix the YAML frontmatter in ~/.coffer/vault/knowledge/${collection}/README.md. Parse error: ${info.config_error}. Keep existing rules/entry/visibility keys; run \`coffer kb lint ${collection} --json\` afterwards.`,
-                ).then((ok) => toast.success(ok ? "Fix prompt copied" : "Copy failed"))
+                ).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
               }
             >
-              <Copy /> Copy prompt for agent
+              <Copy /> {tr("Copy prompt for agent")}
             </Button>
           </div>
         </div>
@@ -1270,35 +1335,36 @@ function CollectionPage({ collection }: { collection: string }) {
                   className="inline-flex items-center gap-1 hover:text-text"
                   onClick={() => void openVault(`knowledge/${collection}/README.md`)}
                 >
-                  Open README
+                  {tr("Open README")}
                 </button>
                 <button
                   type="button"
                   className="inline-flex items-center gap-1 hover:text-text"
                   onClick={() => void openVault(`knowledge/${collection}/README.md`, { reveal: true })}
                 >
-                  Reveal in Finder
+                  {tr("Reveal in Finder")}
                 </button>
                 {info.entry ? (
                   <span>
-                    Entry <span className="font-mono text-text">{info.entry}</span>
-                    {!info.entry_exists ? " (missing)" : ""}
+                    {tr("Entry")} <span className="font-mono text-text">{info.entry}</span>
+                    {!info.entry_exists ? ` ${tr("(missing)")}` : ""}
                   </span>
                 ) : null}
                 {info.rules ? (
                   <span>
-                    Rules <span className="font-mono text-text">{info.rules}</span>
-                    {!info.rules_exists ? " (missing)" : ""}
+                    {tr("Rules")} <span className="font-mono text-text">{info.rules}</span>
+                    {!info.rules_exists ? ` ${tr("(missing)")}` : ""}
                   </span>
                 ) : null}
                 <span>
-                  Uploads <span className="font-mono text-text">{info.uploads || "—"}</span>
+                  {tr("Uploads")} <span className="font-mono text-text">{info.uploads || "—"}</span>
                 </span>
                 <span>
-                  Stale after <span className="text-text">{info.stale_days ? `${info.stale_days}d` : "90/180d"}</span>
+                  {tr("Stale after")}{" "}
+                  <span className="text-text">{info.stale_days ? tr("{days}d", { days: info.stale_days }) : tr("90/180d")}</span>
                 </span>
-                <span title="visibility: private or allow_group_chat: false hides this collection from group-chat turns">
-                  Group chat <span className="text-text">{groupChatLabel(info)}</span>
+                <span title={tr("visibility: private or allow_group_chat: false hides this collection from group-chat turns")}>
+                  {tr("Group chat")} <span className="text-text">{groupChatLabel(info)}</span>
                 </span>
               </div>
             </div>
@@ -1307,12 +1373,17 @@ function CollectionPage({ collection }: { collection: string }) {
       ) : null}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
-        <div className="flex items-center gap-1" role="tablist" aria-label="Collection sections">
+        <div className="flex items-center gap-1" role="tablist" aria-label={tr("Collection sections")}>
           {(
             [
-              ["docs", `Documents ${docItems.length}`],
-              ["sources", `Sources ${sourceItems.length}`],
-              ["problems", `Problems ${errorCount}${warningCount ? ` · ${warningCount}` : ""}`],
+              ["docs", tr("Documents {count}", { count: docItems.length })],
+              ["sources", tr("Sources {count}", { count: sourceItems.length })],
+              [
+                "problems",
+                warningCount
+                  ? tr("Problems {errors} · {warnings}", { errors: errorCount, warnings: warningCount })
+                  : tr("Problems {errors}", { errors: errorCount }),
+              ],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -1337,23 +1408,23 @@ function CollectionPage({ collection }: { collection: string }) {
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
               className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
-              aria-label="Status filter"
+              aria-label={tr("Status filter")}
             >
-              <option value="all">Status: All</option>
-              <option value="stale">Stale</option>
-              <option value="broken">Has errors</option>
-              <option value="unverified">Unverified</option>
-              <option value="malformed">Malformed</option>
-              <option value="warnings">Has warnings</option>
+              <option value="all">{tr("Status: All")}</option>
+              <option value="stale">{tr("Stale")}</option>
+              <option value="broken">{tr("Has errors")}</option>
+              <option value="unverified">{tr("Unverified")}</option>
+              <option value="malformed">{tr("Malformed")}</option>
+              <option value="warnings">{tr("Has warnings")}</option>
             </select>
             {allTypes.length > 0 ? (
               <select
                 value={typeFilter}
                 onChange={(event) => setTypeFilter(event.target.value)}
                 className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
-                aria-label="Type filter"
+                aria-label={tr("Type filter")}
               >
-                <option value="all">Type: All</option>
+                <option value="all">{tr("Type: All")}</option>
                 {allTypes.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -1365,12 +1436,12 @@ function CollectionPage({ collection }: { collection: string }) {
               value={sortBy}
               onChange={(event) => setSortBy(event.target.value)}
               className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs"
-              aria-label="Sort documents"
+              aria-label={tr("Sort documents")}
             >
-              <option value="updated">Sort: Updated</option>
-              <option value="title">Sort: Title</option>
-              <option value="verified">Sort: Verified</option>
-              <option value="path">Sort: Path</option>
+              <option value="updated">{tr("Sort: Updated")}</option>
+              <option value="title">{tr("Sort: Title")}</option>
+              <option value="verified">{tr("Sort: Verified")}</option>
+              <option value="path">{tr("Sort: Path")}</option>
             </select>
           </div>
         ) : null}
@@ -1379,8 +1450,8 @@ function CollectionPage({ collection }: { collection: string }) {
       {tab === "docs" ? (
         <div className="flex gap-3">
           {folders.length >= 2 ? (
-            <nav className="hidden w-[140px] shrink-0 md:block" aria-label="Folders">
-              <div className="mb-1 px-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Folders</div>
+            <nav className="hidden w-[140px] shrink-0 md:block" aria-label={tr("Folders")}>
+              <div className="mb-1 px-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Folders")}</div>
               <button
                 type="button"
                 onClick={() => setFolder("")}
@@ -1388,7 +1459,7 @@ function CollectionPage({ collection }: { collection: string }) {
                   folder === "" ? "bg-surface-selected font-label" : "text-text-muted hover:bg-surface-hover"
                 }`}
               >
-                <span>All</span>
+                <span>{tr("All")}</span>
                 <span className="text-2xs text-text-subtle">{docItems.length}</span>
               </button>
               {folders.map(([name, count]) => (
@@ -1401,7 +1472,7 @@ function CollectionPage({ collection }: { collection: string }) {
                   }`}
                 >
                   <Folder className="size-3 shrink-0 text-text-subtle" />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="min-w-0 flex-1 truncate">{name === "(root)" ? tr("(root)") : name}</span>
                   <span className="text-2xs text-text-subtle">{count}</span>
                 </button>
               ))}
@@ -1411,10 +1482,10 @@ function CollectionPage({ collection }: { collection: string }) {
             <div className="mb-1 flex items-center justify-between text-2xs text-text-subtle">
               <span>
                 {visibleDocs.length === docItems.length
-                  ? `${docItems.length} documents`
-                  : `${visibleDocs.length} of ${docItems.length}`}
+                  ? tr("{count} documents", { count: docItems.length })
+                  : tr("{shown} of {total}", { shown: visibleDocs.length, total: docItems.length })}
               </span>
-              {lintLoading ? <span>lint running…</span> : null}
+              {lintLoading ? <span>{tr("lint running…")}</span> : null}
             </div>
             <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
               {visibleDocs.map((doc) => (
@@ -1426,7 +1497,7 @@ function CollectionPage({ collection }: { collection: string }) {
                     type="button"
                     onClick={() => void openVault(`knowledge/${doc.path}`)}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                    title="Open in editor"
+                    title={tr("Open in editor")}
                   >
                     <span className="flex size-6 shrink-0 items-center justify-center rounded border border-border-subtle bg-surface-sunken">
                       {docIcon(doc)}
@@ -1439,7 +1510,7 @@ function CollectionPage({ collection }: { collection: string }) {
                         ) : null}
                         {doc.role ? (
                           <span className="shrink-0 rounded bg-surface-sunken px-1 text-2xs uppercase text-text-subtle">
-                            {doc.role}
+                            {roleLabel(doc.role)}
                           </span>
                         ) : null}
                       </span>
@@ -1451,9 +1522,21 @@ function CollectionPage({ collection }: { collection: string }) {
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
-                      {doc.errors > 0 ? <StatusPill tone="error" label={`${doc.errors} error${doc.errors > 1 ? "s" : ""}`} /> : null}
+                      {doc.errors > 0 ? (
+                        <StatusPill
+                          tone="error"
+                          label={
+                            doc.errors === 1
+                              ? tr("1 error")
+                              : tr("{count} errors", { count: doc.errors })
+                          }
+                        />
+                      ) : null}
                       {doc.errors === 0 && doc.warnings > 0 ? (
-                        <span title={`${doc.warnings} warning(s)`} className="size-1.5 rounded-full bg-text-subtle/60" />
+                        <span
+                          title={tr("{count} warning(s)", { count: doc.warnings })}
+                          className="size-1.5 rounded-full bg-text-subtle/60"
+                        />
                       ) : null}
                       {verificationPill(doc)}
                       <span className="w-[58px] text-right text-2xs text-text-subtle">
@@ -1464,7 +1547,7 @@ function CollectionPage({ collection }: { collection: string }) {
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    aria-label={`Delete ${doc.path}`}
+                    aria-label={tr("Delete {path}", { path: doc.path })}
                     onClick={() => setDeletePath(doc.path)}
                   >
                     <Trash2 />
@@ -1475,7 +1558,7 @@ function CollectionPage({ collection }: { collection: string }) {
                 <div className="px-3 py-6 text-center text-xs text-text-muted">
                   {q || statusFilter !== "all" || typeFilter !== "all" || folder ? (
                     <>
-                      No documents match the current filters.{" "}
+                      {tr("No documents match the current filters.")}{" "}
                       <button
                         type="button"
                         className="text-accent-text hover:underline"
@@ -1486,18 +1569,18 @@ function CollectionPage({ collection }: { collection: string }) {
                           setTypeFilter("all");
                         }}
                       >
-                        Clear filters
+                        {tr("Clear filters")}
                       </button>
                     </>
                   ) : (
                     <>
-                      No documents in {collection} yet.{" "}
+                      {tr("No documents in {collection} yet.", { collection })}{" "}
                       <button
                         type="button"
                         className="text-accent-text hover:underline"
                         onClick={() => setNewDocOpen(true)}
                       >
-                        New document…
+                        {tr("New document…")}
                       </button>
                     </>
                   )}
@@ -1511,14 +1594,18 @@ function CollectionPage({ collection }: { collection: string }) {
       {tab === "sources" ? (
         <div>
           <div className="mb-2 flex items-center justify-between text-xs text-text-muted">
-            <span>{visibleSources.length} source(s) · not counted as docs and not subject to staleness</span>
+            <span>
+              {tr("{count} source(s) · not counted as docs and not subject to staleness", {
+                count: visibleSources.length,
+              })}
+            </span>
             <label className="flex items-center gap-1.5">
               <input
                 type="checkbox"
                 checked={uncitedOnly}
                 onChange={(event) => setUncitedOnly(event.target.checked)}
               />
-              Uncited only
+              {tr("Uncited only")}
             </label>
           </div>
           <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
@@ -1541,18 +1628,20 @@ function CollectionPage({ collection }: { collection: string }) {
                   {doc.retrieved_at ?? "—"}
                 </span>
                 <span className="w-[86px] shrink-0 text-right text-2xs text-text-muted">
-                  Cited by {doc.in_links.length}
+                  {tr("Cited by {count}", { count: doc.in_links.length })}
                 </span>
                 <span className="w-[86px] shrink-0 text-right text-2xs text-text-muted">
-                  {doc.attachments} file(s)
+                  {tr("{count} file(s)", { count: doc.attachments })}
                 </span>
               </button>
             ))}
             {visibleSources.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-text-muted">
                 {sourceItems.length === 0
-                  ? "No sources yet. Ask an agent to import raw files into the collection's uploads folder with origin and retrieved_at frontmatter."
-                  : "No sources match the current filter."}
+                  ? tr(
+                      "No sources yet. Ask an agent to import raw files into the collection's uploads folder with origin and retrieved_at frontmatter.",
+                    )
+                  : tr("No sources match the current filter.")}
               </div>
             ) : null}
           </div>
@@ -1562,13 +1651,13 @@ function CollectionPage({ collection }: { collection: string }) {
       {tab === "problems" ? (
         <div>
           {lintError ? (
-            <ErrorCallout error={lintError} title="Lint failed" onRetry={() => void runLint()} />
+            <ErrorCallout error={lintError} title={tr("Lint failed")} onRetry={() => void runLint()} />
           ) : null}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
             <span>
-              {errorCount} error(s) · {warningCount} warning(s) ·{" "}
+              {tr("{errors} error(s) · {warnings} warning(s) ·", { errors: errorCount, warnings: warningCount })}{" "}
               <button type="button" className="text-accent-text hover:underline" onClick={() => void runLint()}>
-                {lintLoading ? "running…" : "Re-run lint"}
+                {lintLoading ? tr("running…") : tr("Re-run lint")}
               </button>
             </span>
             {groups.some((group) => group.severity === "error") ? (
@@ -1581,19 +1670,19 @@ function CollectionPage({ collection }: { collection: string }) {
                       .filter((group) => group.severity === "error")
                       .map((group) => group.agent_prompt)
                       .join("\n\n"),
-                  ).then((ok) => toast.success(ok ? "Fix prompt copied" : "Copy failed"))
+                  ).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
                 }
               >
-                <Copy /> Copy fix prompt
+                <Copy /> {tr("Copy fix prompt")}
               </Button>
             ) : null}
           </div>
           {lintLoading && !lintData ? (
-            <div className="rounded-xl border border-border bg-surface-raised p-4 text-xs text-text-muted">Checking collection…</div>
+            <div className="rounded-xl border border-border bg-surface-raised p-4 text-xs text-text-muted">{tr("Checking collection…")}</div>
           ) : null}
           {!lintLoading && lintData && groups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-text-muted">
-              No problems found in {collection}.
+              {tr("No problems found in {collection}.", { collection })}
             </div>
           ) : null}
           <div className="grid gap-3">
@@ -1603,7 +1692,9 @@ function CollectionPage({ collection }: { collection: string }) {
               return (
                 <div key={severity} className="rounded-xl border border-border bg-surface-raised">
                   <div className="border-b border-border-subtle px-3 py-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-                    {severity === "error" ? `Errors · ${errorCount}` : `Warnings · ${warningCount}`}
+                    {severity === "error"
+                      ? tr("Errors · {count}", { count: errorCount })
+                      : tr("Warnings · {count}", { count: warningCount })}
                   </div>
                   {severityGroups.map((group) => (
                     <ProblemGroup
@@ -1621,7 +1712,7 @@ function CollectionPage({ collection }: { collection: string }) {
                       }
                       onOpenDoc={(path, line) => void openVault(`knowledge/${path}`, { line })}
                       onCopyPrompt={(prompt) =>
-                        void copyText(prompt).then((ok) => toast.success(ok ? "Fix prompt copied" : "Copy failed"))
+                        void copyText(prompt).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
                       }
                     />
                   ))}
@@ -1637,9 +1728,9 @@ function CollectionPage({ collection }: { collection: string }) {
         onOpenChange={(open) => {
           if (!open) setDeletePath(null);
         }}
-        title={`Move ${deletePath ?? "document"} to trash?`}
-        description="The file moves to vault/.trash and can be restored within 30 days from the Undo toast or `vault/.trash`."
-        confirmLabel="Move to trash"
+        title={tr("Move {path} to trash?", { path: deletePath ?? tr("document") })}
+        description={tr("The file moves to vault/.trash and can be restored within 30 days from the Undo toast or `vault/.trash`.")}
+        confirmLabel={tr("Move to trash")}
         onConfirm={() => void deleteDoc()}
       />
       <NewDocumentDialog
@@ -1701,7 +1792,7 @@ function ProblemGroup({
           <span className="truncate text-2xs text-text-muted">{group.message || defaultOpen}</span>
         </button>
         <Button size="sm" variant="ghost" onClick={() => onCopyPrompt(group.agent_prompt)}>
-          <Copy /> Copy fix prompt
+          <Copy /> {tr("Copy fix prompt")}
         </Button>
       </div>
       {expanded ? (
@@ -1716,12 +1807,14 @@ function ProblemGroup({
               className="flex w-full items-start gap-2 border-b border-border-subtle px-5 py-1.5 text-left text-2xs last:border-0 hover:bg-surface-hover"
             >
               <AlertTriangle className="mt-0.5 size-3 shrink-0 text-text-subtle" />
-              <span className="mono-wrap min-w-0 flex-1 text-text">{finding.path ?? finding.collection ?? "collection"}{finding.line ? `:${finding.line}` : ""}</span>
+              <span className="mono-wrap min-w-0 flex-1 text-text">{finding.path ?? finding.collection ?? tr("collection")}{finding.line ? `:${finding.line}` : ""}</span>
               <span className="min-w-0 flex-[2] text-text-muted">{finding.message}</span>
             </button>
           ))}
           {findings.length > 100 ? (
-            <div className="px-5 py-1.5 text-2xs text-text-subtle">+{findings.length - 100} more — use Copy fix prompt for the full list.</div>
+            <div className="px-5 py-1.5 text-2xs text-text-subtle">
+              {tr("+{count} more — use Copy fix prompt for the full list.", { count: findings.length - 100 })}
+            </div>
           ) : null}
         </div>
       ) : null}

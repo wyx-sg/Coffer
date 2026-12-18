@@ -22,6 +22,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/hooks";
+import { tr } from "@/i18n";
+import { localizeDaemonText } from "@/lib/api/errors";
 import type { AgentError } from "@/types";
 
 export type StatusTone = "ok" | "info" | "pending" | "warn" | "error" | "off" | "absent";
@@ -75,9 +77,22 @@ export function StatusPill({
   );
 }
 
+export function riskDisplayLabel(risk: string): string {
+  if (risk === "destructive") return tr("destructive");
+  if (risk === "write") return tr("write");
+  if (risk === "read") return tr("read");
+  return risk;
+}
+
 export function RiskPill({ risk }: { risk: string }) {
   const tone: StatusTone = risk === "destructive" ? "error" : risk === "write" ? "warn" : "off";
-  return <StatusPill tone={tone} label={risk} title={`Declared risk: ${risk}`} />;
+  return (
+    <StatusPill
+      tone={tone}
+      label={riskDisplayLabel(risk)}
+      title={tr("Declared risk: {risk}", { risk })}
+    />
+  );
 }
 
 export function EntityGrid({ children, className }: { children: ReactNode; className?: string }) {
@@ -263,7 +278,7 @@ export function SearchField({
         <button
           type="button"
           onClick={() => onChange("")}
-          aria-label="Clear search"
+          aria-label={tr("Clear search")}
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-text-subtle hover:bg-surface-hover hover:text-text"
         >
           <X className="size-3" />
@@ -349,17 +364,21 @@ export function ErrorCallout({
       <AlertTriangle aria-hidden />
       <div className="flex flex-wrap items-start justify-between gap-2 pl-[25px]">
         <div className="min-w-0">
-          <div className="text-sm font-label text-text">{title ?? "Something needs attention"}</div>
+          <div className="text-sm font-label text-text">{title ?? tr("Something needs attention")}</div>
           <AlertDescription>
-            <div>{error.message}</div>
-            {error.next_action ? <div className="mt-0.5 text-text-muted">Next: {error.next_action}</div> : null}
+            <div>{localizeDaemonText(error.message)}</div>
+            {error.next_action ? (
+              <div className="mt-0.5 text-text-muted">
+                {tr("Next: {next}", { next: localizeDaemonText(error.next_action) })}
+              </div>
+            ) : null}
             <div className="mt-1 font-mono text-2xs text-text-subtle">{error.error_code}</div>
           </AlertDescription>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {onRetry ? (
             <Button size="sm" variant="outline" onClick={onRetry}>
-              Retry
+              {tr("Retry")}
             </Button>
           ) : null}
           {extra}
@@ -367,9 +386,9 @@ export function ErrorCallout({
             size="sm"
             variant="ghost"
             onClick={() => void copyText(diagnostics)}
-            title="Copy diagnostics"
+            title={tr("Copy diagnostics")}
           >
-            <Copy /> Diagnostics
+            <Copy /> {tr("Diagnostics")}
           </Button>
         </div>
       </div>
@@ -396,7 +415,7 @@ export function DetailHeader({
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
         {onBack ? (
-          <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label="Back" className="mt-0.5">
+          <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label={tr("Back")} className="mt-0.5">
             <ChevronRight className="rotate-180" />
           </Button>
         ) : null}
@@ -454,8 +473,8 @@ export function PathLine({ value, className }: { value: string; className?: stri
         type="button"
         onClick={() => void copyText(value)}
         className="shrink-0 rounded p-1 text-text-subtle opacity-0 transition-opacity hover:bg-surface-hover hover:text-text group-hover:opacity-100 focus-visible:opacity-100"
-        aria-label="Copy path"
-        title="Copy"
+        aria-label={tr("Copy path")}
+        title={tr("Copy")}
       >
         <Copy className="size-3" />
       </button>
@@ -492,7 +511,7 @@ export function ConfirmDialog({
         {children}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             variant={destructive ? "danger-solid" : "default"}
@@ -528,15 +547,15 @@ export function FormRow({
   );
 }
 
-export function OpenFolderButton({ path, label = "Reveal" }: { path: string; label?: string }) {
+export function OpenFolderButton({ path, label }: { path: string; label?: string }) {
   return (
     <Button
       variant="ghost"
       size="sm"
       onClick={() => void copyText(path)}
-      title={`Copy path: ${path}`}
+      title={tr("Copy path: {path}", { path })}
     >
-      <ExternalLink /> {label}
+      <ExternalLink /> {label ?? tr("Reveal")}
     </Button>
   );
 }

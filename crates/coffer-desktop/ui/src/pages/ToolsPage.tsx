@@ -12,6 +12,7 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
+import { tr } from "@/i18n";
 import { api } from "@/api";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,10 @@ import type {
 } from "@/types";
 
 const AGENT_IDS = ["claude", "codex", "antigravity", "cursor", "opencode"] as const;
+
+function riskLabel(risk: string): string {
+  return tr(risk);
+}
 
 function parseKeyValues(text: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -142,10 +147,10 @@ function ToolsListPage() {
       body: JSON.stringify({ env }),
     });
     if (res.ok) {
-      toast.success(`Switched ${group} to ${env}`);
+      toast.success(tr("Switched {group} to {env}", { group, env }));
       await tools.reload();
     } else {
-      toast.error(res.error?.message ?? "Switch failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Switch failed"), { description: res.error?.next_action });
     }
   }
 
@@ -167,27 +172,27 @@ function ToolsListPage() {
     if (res.ok) {
       setNewGroupOpen(false);
       setNewGroupName("");
-      toast.success(`Created HTTP tool group ${name}`);
+      toast.success(tr("Created HTTP tool group {name}", { name }));
       await tools.reload();
       navigate(`/tools/http/${encodeURIComponent(name)}`);
     } else {
-      toast.error(res.error?.message ?? "Create failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Create failed"), { description: res.error?.next_action });
     }
   }
 
   return (
     <div>
       <PageHeader
-        title="Tools"
-        subtitle="Upstream MCP servers and declarative HTTP tool groups exposed through one gateway."
+        title={tr("Tools")}
+        subtitle={tr("Upstream MCP servers and declarative HTTP tool groups exposed through one gateway.")}
         actions={
           <>
-            <SearchField value={q} onChange={setQ} placeholder="Search tools…" />
+            <SearchField value={q} onChange={setQ} placeholder={tr("Search tools…")} />
             <Button size="sm" onClick={() => setAddOpen(true)}>
-              <Plus /> Add MCP server
+              <Plus /> {tr("Add MCP server")}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setNewGroupOpen(true)}>
-              <FileCode2 /> New HTTP group
+              <FileCode2 /> {tr("New HTTP group")}
             </Button>
           </>
         }
@@ -195,7 +200,7 @@ function ToolsListPage() {
       <ErrorCallout error={servers.error ?? tools.error ?? policy.error} onRetry={() => void tools.reload()} />
       {servers.loading && !servers.data ? <SkeletonCards count={4} /> : null}
 
-      <SectionHeader title="MCP servers" count={visibleMcp.length} />
+      <SectionHeader title={tr("MCP servers")} count={visibleMcp.length} />
       <EntityGrid>
         {visibleMcp.map((server) => {
           const related = toolList.filter((t) => t.group === server.name);
@@ -213,12 +218,20 @@ function ToolsListPage() {
               icon={<Plug className="size-4" />}
               title={server.name}
               subtitle={server.transport === "stdio" ? `stdio · ${server.command} ${server.args.join(" ")}` : `http · ${server.url}`}
-              pill={<StatusPill tone={enabled ? "ok" : "off"} label={enabled ? "Ready" : "Disabled"} />}
+              pill={<StatusPill tone={enabled ? "ok" : "off"} label={enabled ? tr("Ready") : tr("Disabled")} />}
               rows={[
-                { label: "Tools", value: `${related.length}${Object.keys(risks).length ? ` · ${Object.entries(risks).map(([k, v]) => `${v} ${k}`).join(", ")}` : ""}` },
-                { label: "Secrets", value: refs.length ? `${refs.length} referenced` : "None" },
-                { label: "Transport", value: server.transport.toUpperCase() },
-                { label: "Enabled", value: enabled ? "On" : "Off" },
+                {
+                  label: tr("Tools"),
+                  value: Object.keys(risks).length
+                    ? tr("{count} · {risks}", {
+                        count: related.length,
+                        risks: Object.entries(risks).map(([k, v]) => `${v} ${riskLabel(k)}`).join(", "),
+                      })
+                    : String(related.length),
+                },
+                { label: tr("Secrets"), value: refs.length ? tr("{count} referenced", { count: refs.length }) : tr("None") },
+                { label: tr("Transport"), value: server.transport.toUpperCase() },
+                { label: tr("Enabled"), value: enabled ? tr("On") : tr("Off") },
               ]}
               onClick={() => navigate(`/tools/mcp/${encodeURIComponent(server.name)}`)}
             />
@@ -228,14 +241,14 @@ function ToolsListPage() {
           <EmptyState
             className="entity-grid-span"
             icon={<Plug className="size-5" />}
-            title="Connect an MCP server"
-            description="Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically."
-            action={<Button size="sm" onClick={() => setAddOpen(true)}><Plus /> Add MCP server</Button>}
+            title={tr("Connect an MCP server")}
+            description={tr("Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically.")}
+            action={<Button size="sm" onClick={() => setAddOpen(true)}><Plus /> {tr("Add MCP server")}</Button>}
           />
         ) : null}
       </EntityGrid>
 
-      <SectionHeader title="HTTP tool groups" count={visibleHttp.length} />
+      <SectionHeader title={tr("HTTP tool groups")} count={visibleHttp.length} />
       <EntityGrid>
         {visibleHttp.map(([group, list]) => {
           const first = list[0];
@@ -248,15 +261,21 @@ function ToolsListPage() {
               subtitle={`vault/http-tools/${group}.toml`}
               pill={
                 <span className="flex items-center gap-1">
-                  {live ? <StatusPill tone="pending" label="LIVE" /> : null}
-                  <StatusPill tone="ok" label="Ready" />
+                  {live ? <StatusPill tone="pending" label={tr("LIVE")} /> : null}
+                  <StatusPill tone="ok" label={tr("Ready")} />
                 </span>
               }
               rows={[
-                { label: "Tools", value: `${list.length} · ${list.filter((t) => t.risk === "destructive").length} destructive` },
-                { label: "Active env", value: first.active_env },
-                { label: "Environments", value: first.available_envs.join(" / ") },
-                { label: "Risk", value: [...new Set(list.map((t) => t.risk))].join(", ") },
+                {
+                  label: tr("Tools"),
+                  value: tr("{count} · {destructive} destructive", {
+                    count: list.length,
+                    destructive: list.filter((t) => t.risk === "destructive").length,
+                  }),
+                },
+                { label: tr("Active env"), value: first.active_env },
+                { label: tr("Environments"), value: first.available_envs.join(" / ") },
+                { label: tr("Risk"), value: [...new Set(list.map((t) => t.risk))].map(riskLabel).join(", ") },
               ]}
               onClick={() => navigate(`/tools/http/${encodeURIComponent(group)}`)}
               footer={
@@ -284,25 +303,25 @@ function ToolsListPage() {
           <EmptyState
             className="entity-grid-span"
             icon={<FileCode2 className="size-5" />}
-            title="Define HTTP tools in TOML"
-            description="Create a group from a small template, then refine its tool definitions in your editor."
-            action={<Button size="sm" onClick={() => setNewGroupOpen(true)}><Plus /> New HTTP tool group</Button>}
+            title={tr("Define HTTP tools in TOML")}
+            description={tr("Create a group from a small template, then refine its tool definitions in your editor.")}
+            action={<Button size="sm" onClick={() => setNewGroupOpen(true)}><Plus /> {tr("New HTTP tool group")}</Button>}
           />
         ) : null}
       </EntityGrid>
 
-      <SectionHeader title="Built-in" count={1} />
+      <SectionHeader title={tr("Built-in")} count={1} />
       <EntityGrid>
         <EntityCard
           icon={<Boxes className="size-4" />}
           title="coffer"
           subtitle="coffer__search_tools · coffer__call_tool · coffer__kb_search"
-          pill={<StatusPill tone="ok" label="Ready" />}
+          pill={<StatusPill tone="ok" label={tr("Ready")} />}
           rows={[
-            { label: "Tools", value: "Built-in gateway helpers" },
-            { label: "Managed", value: "Read-only" },
-            { label: "Access", value: "Every enabled agent" },
-            { label: "Source", value: "Coffer" },
+            { label: tr("Tools"), value: tr("Built-in gateway helpers") },
+            { label: tr("Managed"), value: tr("Read-only") },
+            { label: tr("Access"), value: tr("Every enabled agent") },
+            { label: tr("Source"), value: "Coffer" },
           ]}
           disabled
         />
@@ -313,23 +332,23 @@ function ToolsListPage() {
       <ConfirmDialog
         open={newGroupOpen}
         onOpenChange={setNewGroupOpen}
-        title="New HTTP tool group"
-        description="Creates a declarative TOML file under vault/http-tools/."
-        confirmLabel="Create group"
+        title={tr("New HTTP tool group")}
+        description={tr("Creates a declarative TOML file under vault/http-tools/.")}
+        confirmLabel={tr("Create group")}
         destructive={false}
         onConfirm={() => void createGroup()}
       >
         <div className="grid gap-3">
-          <FormRow label="Group name (slug)">
+          <FormRow label={tr("Group name (slug)")}>
             <Input value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} placeholder="jira" />
           </FormRow>
-          <FormRow label="Template">
+          <FormRow label={tr("Template")}>
             <Select value={newGroupTemplate} onValueChange={(value) => setNewGroupTemplate(value as typeof newGroupTemplate)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="blank">Blank</SelectItem>
-                <SelectItem value="bearer">REST + Bearer secret</SelectItem>
-                <SelectItem value="header">REST + API-key header</SelectItem>
+                <SelectItem value="blank">{tr("Blank")}</SelectItem>
+                <SelectItem value="bearer">{tr("REST + Bearer secret")}</SelectItem>
+                <SelectItem value="header">{tr("REST + API-key header")}</SelectItem>
               </SelectContent>
             </Select>
           </FormRow>
@@ -364,12 +383,12 @@ function McpDetailPage({ name }: { name: string }) {
     const res = await api(`/v1/mcp/${encodeURIComponent(name)}/refresh`, { method: "POST", body: "{}" });
     setBusy(false);
     if (res.ok) {
-      toast.success("MCP tools refreshed");
+      toast.success(tr("MCP tools refreshed"));
       await tools.reload();
       await prompts.reload();
       await resources.reload();
     } else {
-      toast.error(res.error?.message ?? "Refresh failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Refresh failed"), { description: res.error?.next_action });
     }
   }
 
@@ -378,9 +397,9 @@ function McpDetailPage({ name }: { name: string }) {
     if (res.ok) {
       await servers.reload();
       await tools.reload();
-      toast.success(enabled ? "MCP server enabled" : "MCP server disabled");
+      toast.success(enabled ? tr("MCP server enabled") : tr("MCP server disabled"));
     } else {
-      toast.error(res.error?.message ?? "Toggle failed");
+      toast.error(res.error?.message ?? tr("Toggle failed"));
     }
   }
 
@@ -390,7 +409,7 @@ function McpDetailPage({ name }: { name: string }) {
       body: JSON.stringify({ name: prompt.name, arguments: {} }),
     });
     if (res.ok) setResultOpen(JSON.stringify(res.data, null, 2));
-    else toast.error(res.error?.message ?? "Prompt failed");
+    else toast.error(res.error?.message ?? tr("Prompt failed"));
   }
 
   async function readResource(resource: McpResource) {
@@ -399,16 +418,16 @@ function McpDetailPage({ name }: { name: string }) {
       body: JSON.stringify({ uri: resource.uri }),
     });
     if (res.ok) setResultOpen(JSON.stringify(res.data, null, 2));
-    else toast.error(res.error?.message ?? "Resource read failed");
+    else toast.error(res.error?.message ?? tr("Resource read failed"));
   }
 
   async function removeServer() {
     const res = await api(`/v1/mcp/${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("MCP server removed");
+      toast.success(tr("MCP server removed"));
       navigate("/tools");
     } else {
-      toast.error(res.error?.message ?? "Delete failed");
+      toast.error(res.error?.message ?? tr("Delete failed"));
     }
   }
 
@@ -416,8 +435,8 @@ function McpDetailPage({ name }: { name: string }) {
   if (!server) {
     return (
       <div>
-        <DetailHeader title="MCP server not found" onBack={() => navigate("/tools")} />
-        <ErrorCallout error={servers.error ?? { error_code: "mcp_not_found", message: `MCP server not found: ${name}` }} />
+        <DetailHeader title={tr("MCP server not found")} onBack={() => navigate("/tools")} />
+        <ErrorCallout error={servers.error ?? { error_code: "mcp_not_found", message: tr("MCP server not found: {name}", { name }) }} />
       </div>
     );
   }
@@ -430,28 +449,28 @@ function McpDetailPage({ name }: { name: string }) {
         icon={<Plug className="size-4" />}
         title={server.name}
         subtitle={server.transport === "stdio" ? `${server.command} ${server.args.join(" ")}` : server.url}
-        pill={<StatusPill tone={enabled ? "ok" : "off"} label={enabled ? "Ready" : "Disabled"} />}
+        pill={<StatusPill tone={enabled ? "ok" : "off"} label={enabled ? tr("Ready") : tr("Disabled")} />}
         onBack={() => navigate("/tools")}
         actions={
           <>
             <Button size="sm" variant="outline" loading={busy} onClick={() => void refresh()}>
-              <RefreshCw /> Refresh tools
+              <RefreshCw /> {tr("Refresh tools")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>Edit</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> Delete</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
+            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
           </>
         }
       />
       <ErrorCallout error={servers.error ?? tools.error ?? prompts.error ?? resources.error} onRetry={() => void refresh()} />
 
-      <DetailSection title="Connection">
+      <DetailSection title={tr("Connection")}>
         <div className="grid gap-3 rounded-xl border border-border bg-surface-raised p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-text-muted">
-              Transport <span className="ml-1 font-label uppercase text-text">{server.transport}</span>
+              {tr("Transport")} <span className="ml-1 font-label uppercase text-text">{server.transport}</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-text-muted">Enabled</span>
+              <span className="text-text-muted">{tr("Enabled")}</span>
               <Switch checked={enabled} onCheckedChange={(checked) => void toggleServer(checked)} />
             </div>
           </div>
@@ -482,16 +501,16 @@ function McpDetailPage({ name }: { name: string }) {
           )}
           {missingScript ? (
             <div className="rounded-lg bg-warning-soft px-2.5 py-2 text-warning">
-              Waiting for approval — review the pending secret binding in the menu bar, then refresh tools.
+              {tr("Waiting for approval — review the pending secret binding in the menu bar, then refresh tools.")}
             </div>
           ) : null}
         </div>
       </DetailSection>
 
-      <DetailSection title={`Tools · ${related.length}`}>
+      <DetailSection title={tr("Tools · {count}", { count: related.length })}>
         {related.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border py-4 text-center text-xs text-text-muted">
-            No tools discovered yet.
+            {tr("No tools discovered yet.")}
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
@@ -502,10 +521,10 @@ function McpDetailPage({ name }: { name: string }) {
         )}
       </DetailSection>
 
-      <DetailSection title={`Prompts · ${prompts.data?.prompts?.length ?? 0}`}>
+      <DetailSection title={tr("Prompts · {count}", { count: prompts.data?.prompts?.length ?? 0 })}>
         {(prompts.data?.prompts ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border py-4 text-center text-xs text-text-muted">
-            This server exposes no prompts.
+            {tr("This server exposes no prompts.")}
           </div>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -513,10 +532,10 @@ function McpDetailPage({ name }: { name: string }) {
               <div key={prompt.name} className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-label">{prompt.name}</div>
-                  <div className="truncate text-2xs text-text-muted">{prompt.description ?? "Prompt"}</div>
+                  <div className="truncate text-2xs text-text-muted">{prompt.description ?? tr("Prompt")}</div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => void readPrompt(prompt)}>
-                  <Play /> Get
+                  <Play /> {tr("Get")}
                 </Button>
               </div>
             ))}
@@ -524,10 +543,10 @@ function McpDetailPage({ name }: { name: string }) {
         )}
       </DetailSection>
 
-      <DetailSection title={`Resources · ${resources.data?.resources?.length ?? 0}`}>
+      <DetailSection title={tr("Resources · {count}", { count: resources.data?.resources?.length ?? 0 })}>
         {(resources.data?.resources ?? []).length === 0 && (resources.data?.resource_templates ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border py-4 text-center text-xs text-text-muted">
-            This server exposes no resources.
+            {tr("This server exposes no resources.")}
           </div>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -539,7 +558,7 @@ function McpDetailPage({ name }: { name: string }) {
                   <div className="mono-wrap truncate text-2xs text-text-muted">{resource.uri}</div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => void readResource(resource)}>
-                  <Play /> Read
+                  <Play /> {tr("Read")}
                 </Button>
               </div>
             ))}
@@ -547,10 +566,10 @@ function McpDetailPage({ name }: { name: string }) {
         )}
       </DetailSection>
 
-      <DetailSection title="Logs · recent MCP calls">
+      <DetailSection title={tr("Logs · recent MCP calls")}>
         <div className="overflow-hidden rounded-xl border border-border bg-surface-raised text-xs">
           {(logs.data?.entries ?? []).length === 0 ? (
-            <div className="px-3 py-3 text-text-muted">No recent calls.</div>
+            <div className="px-3 py-3 text-text-muted">{tr("No recent calls.")}</div>
           ) : (
             (logs.data?.entries ?? []).slice(0, 30).map((entry, index) => (
               <div key={index} className="flex items-center gap-3 border-b border-border-subtle px-3 py-1.5 last:border-0 font-mono text-2xs">
@@ -572,17 +591,17 @@ function McpDetailPage({ name }: { name: string }) {
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={`Delete MCP server "${name}"?`}
-        description="Agents using this server through Coffer lose its tools. Skills that require them may need setup."
-        confirmLabel="Delete server"
+        title={tr('Delete MCP server "{name}"?', { name })}
+        description={tr("Agents using this server through Coffer lose its tools. Skills that require them may need setup.")}
+        confirmLabel={tr("Delete server")}
         onConfirm={() => void removeServer()}
       />
       {resultOpen ? (
         <div className="fixed inset-0 z-dialog flex items-center justify-center bg-scrim p-4" onClick={() => setResultOpen(null)}>
           <div className="max-h-[80vh] w-full max-w-[720px] overflow-auto rounded-2xl bg-surface-raised p-4 shadow-overlay" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between">
-              <div className="text-sm font-label">Server response</div>
-              <Button size="sm" variant="ghost" onClick={() => setResultOpen(null)}>Close</Button>
+              <div className="text-sm font-label">{tr("Server response")}</div>
+              <Button size="sm" variant="ghost" onClick={() => setResultOpen(null)}>{tr("Close")}</Button>
             </div>
             <pre className="mono-wrap whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs">{resultOpen}</pre>
           </div>
@@ -618,15 +637,15 @@ function ToolPolicyRow({
     setBusy(false);
     if (res.ok) {
       if (res.data?.pending_approval) {
-        toast.info("Risk downgrade waiting for approval", {
-          description: `Approval ${res.data.approval_id ?? ""} is pending in the menu bar.`,
+        toast.info(tr("Risk downgrade waiting for approval"), {
+          description: tr("Approval {id} is pending in the menu bar.", { id: res.data.approval_id ?? "" }),
         });
       } else {
-        toast.success("Tool policy updated");
+        toast.success(tr("Tool policy updated"));
       }
       onChanged();
     } else {
-      toast.error(res.error?.message ?? "Policy update failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Policy update failed"), { description: res.error?.next_action });
     }
   }
 
@@ -642,11 +661,11 @@ function ToolPolicyRow({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button size="sm" variant="ghost" disabled={busy}>
-            <KeyRound /> {reach.length ? `Reach: ${reach.join(", ")}` : "All agents"}
+            <KeyRound /> {reach.length ? tr("Reach: {reach}", { reach: reach.join(", ") }) : tr("All agents")}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[220px] p-2" align="end">
-          <div className="mb-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Agent reach</div>
+          <div className="mb-1.5 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Agent reach")}</div>
           <div className="grid gap-1">
             {AGENT_IDS.map((agent) => {
               const checked = reach.length === 0 || reach.includes(agent);
@@ -682,7 +701,7 @@ function ToolPolicyRow({
               setOpen(false);
             }}
           >
-            Reset to all enabled agents
+            {tr("Reset to all enabled agents")}
           </button>
         </PopoverContent>
       </Popover>
@@ -693,15 +712,15 @@ function ToolPolicyRow({
       >
         <SelectTrigger className="h-control-sm w-[112px] text-xs"><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="read">read</SelectItem>
-          <SelectItem value="write">write</SelectItem>
-          <SelectItem value="destructive">destructive</SelectItem>
+          <SelectItem value="read">{tr("read")}</SelectItem>
+          <SelectItem value="write">{tr("write")}</SelectItem>
+          <SelectItem value="destructive">{tr("destructive")}</SelectItem>
         </SelectContent>
       </Select>
       <Switch
         checked={!disabled}
         disabled={busy}
-        aria-label={`Enable ${tool.name}`}
+        aria-label={tr("Enable {name}", { name: tool.name })}
         onCheckedChange={(checked) => void update({ enabled: checked })}
       />
     </div>
@@ -730,10 +749,10 @@ function HttpGroupDetailPage({ group }: { group: string }) {
       body: JSON.stringify({ env }),
     });
     if (res.ok) {
-      toast.success(`Environment: ${env}`);
+      toast.success(tr("Environment: {env}", { env }));
       await tools.reload();
     } else {
-      toast.error(res.error?.message ?? "Switch failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Switch failed"), { description: res.error?.next_action });
     }
   }
 
@@ -743,17 +762,17 @@ function HttpGroupDetailPage({ group }: { group: string }) {
     const res = await api("/v1/os/open-file", { method: "POST", body: JSON.stringify({ path, reveal: false }) });
     if (!res.ok) {
       await copyText(path);
-      toast.info("Opened path copied", { description: res.error?.message });
+      toast.info(tr("Opened path copied"), { description: res.error?.message });
     }
   }
 
   async function removeGroup() {
     const res = await api(`/v1/tools/group/${encodeURIComponent(group)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("HTTP tool group removed");
+      toast.success(tr("HTTP tool group removed"));
       navigate("/tools");
     } else {
-      toast.error(res.error?.message ?? "Delete failed");
+      toast.error(res.error?.message ?? tr("Delete failed"));
     }
   }
 
@@ -761,8 +780,8 @@ function HttpGroupDetailPage({ group }: { group: string }) {
   if (!first && !tools.loading) {
     return (
       <div>
-        <DetailHeader title="HTTP tool group not found" onBack={() => navigate("/tools")} />
-        <ErrorCallout error={tools.error ?? groupToml.error ?? { error_code: "tool_group_not_found", message: `Group not found: ${group}` }} />
+        <DetailHeader title={tr("HTTP tool group not found")} onBack={() => navigate("/tools")} />
+        <ErrorCallout error={tools.error ?? groupToml.error ?? { error_code: "tool_group_not_found", message: tr("Group not found: {group}", { group }) }} />
       </div>
     );
   }
@@ -775,8 +794,8 @@ function HttpGroupDetailPage({ group }: { group: string }) {
         subtitle={groupToml.data ? `vault/http-tools/${groupToml.data.filename}` : `vault/http-tools/${group}.toml`}
         pill={
           <span className="flex items-center gap-1">
-            {live ? <StatusPill tone="pending" label="LIVE" /> : null}
-            <StatusPill tone="ok" label="Ready" />
+            {live ? <StatusPill tone="pending" label={tr("LIVE")} /> : null}
+            <StatusPill tone="ok" label={tr("Ready")} />
           </span>
         }
         onBack={() => navigate("/tools")}
@@ -784,52 +803,52 @@ function HttpGroupDetailPage({ group }: { group: string }) {
           <>
             {first ? (
               <Segmented
-                label="Environment"
+                label={tr("Environment")}
                 value={first.active_env}
                 options={first.available_envs.map((env) => ({ value: env, label: env }))}
                 onChange={(env) => void switchEnv(env)}
               />
             ) : null}
-            <Button size="sm" variant="outline" onClick={() => void openToml()}>Open in editor</Button>
-            <Button size="sm" variant="ghost" onClick={() => void groupToml.reload()}>Reload</Button>
-            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> Delete</Button>
+            <Button size="sm" variant="outline" onClick={() => void openToml()}>{tr("Open in editor")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => void groupToml.reload()}>{tr("Reload")}</Button>
+            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>
           </>
         }
       />
       <ErrorCallout error={tools.error ?? policy.error ?? groupToml.error} onRetry={() => void tools.reload()} />
 
-      <DetailSection title={`Tools · ${related.length}`}>
+      <DetailSection title={tr("Tools · {count}", { count: related.length })}>
         <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
           {related.map((tool) => (
             <div key={tool.name} className="border-b border-border-subtle last:border-0">
               <ToolPolicyRow tool={tool} policy={policy.data} onChanged={() => void policy.reload()} />
               <div className="flex items-center justify-between gap-2 border-t border-border-subtle bg-surface-sunken/40 px-3 py-1.5 text-2xs text-text-muted">
-                <span className="font-mono">{tool.input_schema ? "schema available" : "no schema"}</span>
-                <Button size="sm" variant="ghost" onClick={() => setTestTool(tool)}><Play /> Test</Button>
+                <span className="font-mono">{tool.input_schema ? tr("schema available") : tr("no schema")}</span>
+                <Button size="sm" variant="ghost" onClick={() => setTestTool(tool)}><Play /> {tr("Test")}</Button>
               </div>
             </div>
           ))}
           {related.length === 0 ? (
-            <div className="px-3 py-4 text-center text-xs text-text-muted">No tools loaded from this group.</div>
+            <div className="px-3 py-4 text-center text-xs text-text-muted">{tr("No tools loaded from this group.")}</div>
           ) : null}
         </div>
       </DetailSection>
 
       <DetailSection
-        title="Definition"
+        title={tr("Definition")}
         action={
           <Button size="sm" variant="ghost" onClick={() => setShowToml((value) => !value)}>
-            {showToml ? "Hide TOML" : "Show TOML (read-only)"}
+            {showToml ? tr("Hide TOML") : tr("Show TOML (read-only)")}
           </Button>
         }
       >
         {showToml ? (
           <pre className="mono-wrap max-h-[420px] overflow-auto whitespace-pre rounded-xl border border-border bg-surface-sunken p-3 text-xs">
-            {groupToml.data?.toml_content ?? "Loading…"}
+            {groupToml.data?.toml_content ?? tr("Loading…")}
           </pre>
         ) : (
           <div className="rounded-xl border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-muted">
-            Source of truth: declarative TOML edited in your editor or by an agent.
+            {tr("Source of truth: declarative TOML edited in your editor or by an agent.")}
           </div>
         )}
       </DetailSection>
@@ -843,9 +862,9 @@ function HttpGroupDetailPage({ group }: { group: string }) {
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={`Delete HTTP tool group "${group}"?`}
-        description="The group file is removed from vault/http-tools/. Skills that require its tools may need setup."
-        confirmLabel="Delete group"
+        title={tr('Delete HTTP tool group "{group}"?', { group })}
+        description={tr("The group file is removed from vault/http-tools/. Skills that require its tools may need setup.")}
+        confirmLabel={tr("Delete group")}
         onConfirm={() => void removeGroup()}
       />
     </div>
@@ -873,7 +892,7 @@ function TestToolDialog({
     try {
       parsed = JSON.parse(args || "{}");
     } catch {
-      toast.error("Arguments must be valid JSON");
+      toast.error(tr("Arguments must be valid JSON"));
       return;
     }
     setBusy(true);
@@ -893,19 +912,19 @@ function TestToolDialog({
         <div className="mb-3 flex items-center justify-between">
           <div>
             <div className="text-md font-label">{tool.name}</div>
-            <div className="text-xs text-text-muted">Env {activeEnv} · {tool.description}</div>
+            <div className="text-xs text-text-muted">{tr("Env {env} · {description}", { env: activeEnv, description: tool.description })}</div>
           </div>
-          <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
+          <Button size="sm" variant="ghost" onClick={onClose}>{tr("Close")}</Button>
         </div>
         <div className="grid gap-3">
-          <FormRow label="Arguments (JSON)">
+          <FormRow label={tr("Arguments (JSON)")}>
             <Textarea value={args} onChange={(e) => setArgs(e.target.value)} className="min-h-[110px] font-mono text-xs" />
           </FormRow>
           <div className="flex items-center justify-between gap-2">
             <label className="flex items-center gap-2 text-xs">
-              <Switch checked={dryRun} onCheckedChange={setDryRun} /> Dry run (no network request)
+              <Switch checked={dryRun} onCheckedChange={setDryRun} /> {tr("Dry run (no network request)")}
             </label>
-            <Button size="sm" loading={busy} onClick={() => void run()}><Play /> Run</Button>
+            <Button size="sm" loading={busy} onClick={() => void run()}><Play /> {tr("Run")}</Button>
           </div>
           {result ? (
             <pre className="mono-wrap max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-xs">
@@ -946,7 +965,7 @@ function McpServerDialog({
       const root = parsed.mcpServers ?? parsed;
       const key = parsed.mcpServers ? Object.keys(parsed.mcpServers)[0] : parsed.name;
       const entry = parsed.mcpServers ? parsed.mcpServers[key] : parsed;
-      if (!key || !entry) throw new Error("No MCP server entry found");
+      if (!key || !entry) throw new Error(tr("No MCP server entry found"));
       setName(key);
       if (entry.url) {
         setTransport("http");
@@ -958,15 +977,15 @@ function McpServerDialog({
         setArgsText((entry.args ?? []).join("\n"));
         setEnvText(keyValuesText(entry.env ?? {}));
       }
-      toast.success("Parsed MCP config");
+      toast.success(tr("Parsed MCP config"));
     } catch (err) {
-      toast.error("Could not parse JSON", { description: err instanceof Error ? err.message : undefined });
+      toast.error(tr("Could not parse JSON"), { description: err instanceof Error ? err.message : undefined });
     }
   }
 
   async function save() {
     if (!name.trim()) {
-      toast.error("Name is required");
+      toast.error(tr("Name is required"));
       return;
     }
     const payload: McpServerConfig =
@@ -983,27 +1002,27 @@ function McpServerDialog({
     const res = await api("/v1/mcp", { method: "POST", body: JSON.stringify(payload) });
     setBusy(false);
     if (res.ok) {
-      toast.success("MCP server saved");
+      toast.success(tr("MCP server saved"));
       onOpenChange(false);
       onSaved();
     } else {
-      toast.error(res.error?.message ?? "Save failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Save failed"), { description: res.error?.next_action });
     }
   }
 
   return (
-    <DialogPrimitive open={open} onOpenChange={onOpenChange} title={initial ? `Edit ${initial.name}` : "Add MCP server"} onSave={() => void save()} busy={busy}>
+    <DialogPrimitive open={open} onOpenChange={onOpenChange} title={initial ? tr("Edit {name}", { name: initial.name }) : tr("Add MCP server")} onSave={() => void save()} busy={busy}>
       <div className="grid gap-3">
-        <FormRow label="Paste Claude/Cursor config (optional)">
+        <FormRow label={tr("Paste Claude/Cursor config (optional)")}>
           <Textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"mcpServers":{"github":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]}}}' className="min-h-[72px] font-mono text-xs" />
-          <Button size="sm" variant="outline" type="button" onClick={loadPaste}>Fill form</Button>
+          <Button size="sm" variant="outline" type="button" onClick={loadPaste}>{tr("Fill form")}</Button>
         </FormRow>
-        <FormRow label="Name">
+        <FormRow label={tr("Name")}>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="github" />
         </FormRow>
-        <FormRow label="Transport">
+        <FormRow label={tr("Transport")}>
           <Segmented
-            label="Transport"
+            label={tr("Transport")}
             value={transport}
             options={[{ value: "stdio", label: "stdio" }, { value: "http", label: "Streamable HTTP" }]}
             onChange={(value) => setTransport(value as "stdio" | "http")}
@@ -1011,22 +1030,22 @@ function McpServerDialog({
         </FormRow>
         {transport === "stdio" ? (
           <>
-            <FormRow label="Command">
+            <FormRow label={tr("Command")}>
               <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" />
             </FormRow>
-            <FormRow label="Args (one per line)">
+            <FormRow label={tr("Args (one per line)")}>
               <Textarea value={argsText} onChange={(e) => setArgsText(e.target.value)} className="min-h-[70px] font-mono text-xs" />
             </FormRow>
-            <FormRow label="Environment (KEY=VALUE per line)">
+            <FormRow label={tr("Environment (KEY=VALUE per line)")}>
               <Textarea value={envText} onChange={(e) => setEnvText(e.target.value)} placeholder="GITHUB_TOKEN=secret://GITHUB_TOKEN" className="min-h-[70px] font-mono text-xs" />
             </FormRow>
           </>
         ) : (
           <>
-            <FormRow label="URL">
+            <FormRow label={tr("URL")}>
               <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
             </FormRow>
-            <FormRow label="Headers (KEY=VALUE per line)">
+            <FormRow label={tr("Headers (KEY=VALUE per line)")}>
               <Textarea value={headersText} onChange={(e) => setHeadersText(e.target.value)} placeholder="Authorization=Bearer secret://TOKEN" className="min-h-[70px] font-mono text-xs" />
             </FormRow>
           </>
@@ -1060,8 +1079,8 @@ function DialogPrimitive({
         </DialogHeader>
         {children}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button loading={busy} onClick={onSave}>Save</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
+          <Button loading={busy} onClick={onSave}>{tr("Save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

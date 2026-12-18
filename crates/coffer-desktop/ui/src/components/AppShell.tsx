@@ -37,6 +37,7 @@ import { SyncHistoryDetailPage, SyncHistoryPage } from "@/pages/SyncHistoryPage"
 import { SyncSetupPage } from "@/pages/SyncSetupPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { syncSummary } from "@/lib/sync";
+import { tr, useTranslation } from "@/i18n";
 import type { PendingApproval, RemoteSessionItem, StatusSnapshot, SyncStatusResponse } from "@/types";
 
 interface NavItem {
@@ -87,13 +88,16 @@ function renderRoute(pathname: string): ReactNode {
   if (root === "settings") return <SettingsPage section={a} />;
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
-      <div className="text-sm font-label">Page not found</div>
-      <Button size="sm" onClick={() => navigate("/agents")}>Go to Agents</Button>
+      <div className="text-sm font-label">{tr("Page not found")}</div>
+      <Button size="sm" onClick={() => navigate("/agents")}>
+        {tr("Go to Agents")}
+      </Button>
     </div>
   );
 }
 
 export function AppShell() {
+  const { language } = useTranslation();
   const { pathname } = useHashLocation();
   const theme = useResolvedTheme();
   const setTheme = useSetThemePreference();
@@ -161,15 +165,15 @@ export function AppShell() {
         api<{ collections: { name: string; title?: string | null }[] }>("/v1/knowledge/collections"),
       ]);
       const objects: { label: string; sub: string; to: string }[] = [];
-      for (const tool of tools.data?.tools ?? []) objects.push({ label: tool.name, sub: `Tool · ${tool.group}`, to: `/tools/http/${encodeURIComponent(tool.group)}` });
-      for (const secret of secrets.data?.items ?? []) objects.push({ label: secret.name, sub: "Secret", to: `/secrets/${encodeURIComponent(secret.name)}` });
-      for (const skill of skills.data?.skills ?? []) objects.push({ label: skill.name, sub: "Skill", to: `/skills/${encodeURIComponent(skill.name)}` });
-      for (const provider of providers.data?.providers ?? []) objects.push({ label: provider.name, sub: `Provider · ${provider.kind}`, to: `/providers/${encodeURIComponent(provider.name)}` });
-      for (const channel of channels.data?.channels ?? []) objects.push({ label: channel.name, sub: "Channel", to: `/channels/${encodeURIComponent(channel.uid)}` });
-      for (const col of collections.data?.collections ?? []) objects.push({ label: col.title || col.name, sub: "Knowledge", to: `/knowledge/c/${encodeURIComponent(col.name)}` });
+      for (const tool of tools.data?.tools ?? []) objects.push({ label: tool.name, sub: tr("Tool · {group}", { group: tool.group }), to: `/tools/http/${encodeURIComponent(tool.group)}` });
+      for (const secret of secrets.data?.items ?? []) objects.push({ label: secret.name, sub: tr("Secret"), to: `/secrets/${encodeURIComponent(secret.name)}` });
+      for (const skill of skills.data?.skills ?? []) objects.push({ label: skill.name, sub: tr("Skill"), to: `/skills/${encodeURIComponent(skill.name)}` });
+      for (const provider of providers.data?.providers ?? []) objects.push({ label: provider.name, sub: tr("Provider · {kind}", { kind: provider.kind }), to: `/providers/${encodeURIComponent(provider.name)}` });
+      for (const channel of channels.data?.channels ?? []) objects.push({ label: channel.name, sub: tr("Channel"), to: `/channels/${encodeURIComponent(channel.uid)}` });
+      for (const col of collections.data?.collections ?? []) objects.push({ label: col.title || col.name, sub: tr("Knowledge"), to: `/knowledge/c/${encodeURIComponent(col.name)}` });
       setPaletteObjects(objects);
     })();
-  }, [paletteOpen]);
+  }, [paletteOpen, language]);
 
   if (pathname === "/menubar") {
     return <MenuBarWindow />;
@@ -197,14 +201,14 @@ export function AppShell() {
   };
 
   const paletteActions = [
-    { label: "Sync all agents", sub: "Action", run: async () => { await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) }); navigate("/agents"); } },
-    { label: "Sync now", sub: "Action", run: async () => { await api("/v1/sync/run", { method: "POST", body: JSON.stringify({ dry_run: false, actor: "ui", trigger: "palette" }) }); navigate("/sync"); } },
-    { label: "Copy proxy URL", sub: "Action", run: async () => { await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`); } },
-    { label: "Copy diagnostics", sub: "Action", run: async () => { await copyText(JSON.stringify(status ?? {}, null, 2)); } },
-    { label: "Toggle theme", sub: "Action", run: async () => { setTheme(theme === "dark" ? "light" : "dark"); } },
-    ...NAV.map((item) => ({ label: item.label, sub: "Page", run: async () => navigate(item.to) })),
-    { label: "Open Sync", sub: "Page", run: async () => navigate("/sync") },
-    { label: "Settings", sub: "Page", run: async () => navigate("/settings/general") },
+    { label: tr("Sync all agents"), sub: tr("Action"), run: async () => { await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) }); navigate("/agents"); } },
+    { label: tr("Sync now"), sub: tr("Action"), run: async () => { await api("/v1/sync/run", { method: "POST", body: JSON.stringify({ dry_run: false, actor: "ui", trigger: "palette" }) }); navigate("/sync"); } },
+    { label: tr("Copy proxy URL"), sub: tr("Action"), run: async () => { await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`); } },
+    { label: tr("Copy diagnostics"), sub: tr("Action"), run: async () => { await copyText(JSON.stringify(status ?? {}, null, 2)); } },
+    { label: tr("Toggle theme"), sub: tr("Action"), run: async () => { setTheme(theme === "dark" ? "light" : "dark"); } },
+    ...NAV.map((item) => ({ label: tr(`nav.${item.key}`), sub: tr("Page"), run: async () => navigate(item.to) })),
+    { label: tr("Open Sync"), sub: tr("Page"), run: async () => navigate("/sync") },
+    { label: tr("Settings"), sub: tr("Page"), run: async () => navigate("/settings/general") },
   ];
   const q = paletteQuery.trim().toLowerCase();
   const filteredActions = paletteActions.filter((action) => !q || `${action.label} ${action.sub}`.toLowerCase().includes(q)).slice(0, 8);
@@ -219,7 +223,7 @@ export function AppShell() {
             <CofferEmblem size={22} />
             <span className="text-md font-bold tracking-[-0.01em]">Coffer</span>
           </div>
-          <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5" aria-label="Primary">
+          <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5" aria-label={tr("Primary")}>
             {NAV.map((item) => {
               const active = activeKey === item.key;
               return (
@@ -235,8 +239,8 @@ export function AppShell() {
                   }`}
                 >
                   <item.icon className={`size-[15px] shrink-0 ${active ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
-                  <span className="flex-1 truncate">{item.label}</span>
-                  {dotFor(item.key) ? <span className="size-1.5 rounded-full bg-warning" aria-label="Needs attention" /> : null}
+                  <span className="flex-1 truncate">{tr(`nav.${item.key}`)}</span>
+                  {dotFor(item.key) ? <span className="size-1.5 rounded-full bg-warning" aria-label={tr("Needs attention")} /> : null}
                 </button>
               );
             })}
@@ -248,7 +252,7 @@ export function AppShell() {
               className="mb-1 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-2xs text-text-muted hover:bg-surface-hover"
             >
               <span className={`size-1.5 rounded-full ${status?.daemon_running ? "bg-success" : "bg-danger"}`} />
-              {status?.daemon_running ? "Daemon running" : "Daemon offline"}
+              {status?.daemon_running ? tr("Daemon running") : tr("Daemon offline")}
             </button>
             <button
               type="button"
@@ -258,7 +262,7 @@ export function AppShell() {
               }`}
             >
               <RefreshCw className={`size-[15px] ${activeKey === "sync" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
-              <span className="flex-1 truncate">Sync</span>
+              <span className="flex-1 truncate">{tr("nav.sync")}</span>
               {summary.phrase ? (
                 <span className="flex items-center gap-1 text-2xs text-text-subtle">
                   <span className={`size-1.5 rounded-full ${syncDotClass}`} />
@@ -274,7 +278,7 @@ export function AppShell() {
               }`}
             >
               <Settings className={`size-[15px] ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
-              Settings
+              {tr("nav.settings")}
             </button>
           </div>
         </aside>
@@ -287,7 +291,7 @@ export function AppShell() {
               className="titlebar-no-drag flex h-7 w-[200px] items-center gap-2 rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text-subtle hover:bg-surface-hover"
             >
               <Search className="size-3.5" />
-              <span className="flex-1 text-left">Search…</span>
+              <span className="flex-1 text-left">{tr("Search…")}</span>
               <Command className="size-3" /> K
             </button>
             {approvals.length > 0 ? (
@@ -296,7 +300,9 @@ export function AppShell() {
                 onClick={() => setApprovalsOpen(true)}
                 className="titlebar-no-drag flex h-7 items-center gap-1.5 rounded-md bg-warning-soft px-2.5 text-xs font-label text-warning hover:brightness-[0.98]"
               >
-                {approvals.length} Approval{approvals.length === 1 ? "" : "s"}
+                {approvals.length === 1
+                  ? tr("{count} Approval", { count: approvals.length })
+                  : tr("{count} Approvals", { count: approvals.length })}
                 <ChevronRight className="size-3" />
               </button>
             ) : null}
@@ -305,9 +311,13 @@ export function AppShell() {
             <div className="mx-auto max-w-[1120px]">
               {status && !status.daemon_running ? (
                 <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-                  <div className="text-lg font-bold">Coffer daemon isn't running</div>
-                  <div className="max-w-[420px] text-xs text-text-muted">Start Coffer.app or run `coffer daemon` in a terminal, then retry.</div>
-                  <Button size="sm" onClick={() => void refreshHeader()}>Retry</Button>
+                  <div className="text-lg font-bold">{tr("Coffer daemon isn't running")}</div>
+                  <div className="max-w-[420px] text-xs text-text-muted">
+                    {tr("Start Coffer.app or run `coffer daemon` in a terminal, then retry.")}
+                  </div>
+                  <Button size="sm" onClick={() => void refreshHeader()}>
+                    {tr("Retry")}
+                  </Button>
                 </div>
               ) : (
                 renderRoute(pathname)
@@ -318,20 +328,20 @@ export function AppShell() {
 
         <Dialog open={approvalsOpen} onOpenChange={setApprovalsOpen}>
           <DialogContent className="max-w-[520px] max-h-[82vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>Approval inbox</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>{tr("Approval inbox")}</DialogTitle></DialogHeader>
             <ApprovalInbox approvals={approvals} onResolved={() => void refreshHeader()} />
           </DialogContent>
         </Dialog>
 
         <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
           <DialogContent className="max-w-[560px] p-0">
-            <DialogHeader className="sr-only"><DialogTitle>Command palette</DialogTitle></DialogHeader>
+            <DialogHeader className="sr-only"><DialogTitle>{tr("Command palette")}</DialogTitle></DialogHeader>
             <div className="p-3">
               <Input
                 autoFocus
                 value={paletteQuery}
                 onChange={(e) => setPaletteQuery(e.target.value)}
-                placeholder="Search pages, objects and actions…"
+                placeholder={tr("Search pages, objects and actions…")}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   const exactAction = filteredActions.find(
@@ -350,7 +360,7 @@ export function AppShell() {
               <div className="mt-2 max-h-[420px] overflow-y-auto">
                 {filteredObjects.length > 0 ? (
                   <div className="mb-2">
-                    <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Objects</div>
+                    <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Objects")}</div>
                     {filteredObjects.map((object) => (
                       <button
                         key={`${object.to}:${object.label}`}
@@ -365,7 +375,7 @@ export function AppShell() {
                   </div>
                 ) : null}
                 <div>
-                  <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">Actions & pages</div>
+                  <div className="px-2 py-1 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">{tr("Actions & pages")}</div>
                   {filteredActions.map((action) => (
                     <button
                       key={action.label}

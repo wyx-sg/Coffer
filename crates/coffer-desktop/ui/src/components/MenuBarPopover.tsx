@@ -15,6 +15,7 @@ import { StatusPill } from "@/components/AppUi";
 import { AgentBrandIcon, CofferEmblem } from "./BrandIcons";
 import { copyText, formatNumber, formatRelative } from "@/lib/hooks";
 import { syncStateLabel, syncStateTone } from "@/lib/sync";
+import { tr, useTranslation } from "@/i18n";
 import type { PendingApproval, RemoteSessionItem, StatusSnapshot, SyncStatusResponse, UsageSummary } from "@/types";
 import { useResolvedTheme } from "@/theme";
 
@@ -28,6 +29,7 @@ export function ApprovalInbox({
   compact?: boolean;
 }) {
   const { toast } = useToast();
+  useTranslation();
   const [busy, setBusy] = useState<string | null>(null);
 
   async function resolve(item: PendingApproval, approved: boolean) {
@@ -35,10 +37,10 @@ export function ApprovalInbox({
     const res = await resolveApprovalWithPresence(item.id, approved);
     setBusy(null);
     if (res.ok) {
-      toast.success(approved ? "Approved" : "Denied");
+      toast.success(approved ? tr("Approved") : tr("Denied"));
       onResolved();
     } else {
-      toast.error(res.error?.message ?? "Failed to resolve approval", {
+      toast.error(res.error?.message ?? tr("Failed to resolve approval"), {
         description: res.error?.next_action,
       });
     }
@@ -48,7 +50,7 @@ export function ApprovalInbox({
     return (
       <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-muted">
         <ShieldCheck className="size-4 text-success" />
-        No pending approvals.
+        {tr("No pending approvals.")}
       </div>
     );
   }
@@ -83,14 +85,14 @@ export function ApprovalInbox({
               disabled={busy === item.id}
               onClick={() => void resolve(item, false)}
             >
-              Deny
+              {tr("Deny")}
             </Button>
             <Button
               size="sm"
               disabled={busy === item.id}
               onClick={() => void resolve(item, true)}
             >
-              <Check /> Approve
+              <Check /> {tr("Approve")}
             </Button>
           </div>
         </div>
@@ -101,6 +103,7 @@ export function ApprovalInbox({
 
 export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
   const { toast } = useToast();
+  useTranslation();
   const resolvedTheme = useResolvedTheme();
   const [status, setStatus] = useState<StatusSnapshot | null>(null);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
@@ -141,37 +144,39 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
           ? `codex resume ${session.native_session_id}`
           : `gemini --resume ${session.native_session_id}`;
     const ok = await copyText(`cd ${session.cwd} && ${cmd}`);
-    toast.success(ok ? "Resume command copied" : "Copy failed");
+    toast.success(ok ? tr("Resume command copied") : tr("Copy failed"));
   }
 
   return (
     <div
       className="flex h-full w-full flex-col gap-3 overflow-y-auto bg-surface/95 p-3 text-text"
       role="dialog"
-      aria-label="Coffer Menu Bar"
+      aria-label={tr("Coffer Menu Bar")}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CofferEmblem size={22} />
           <div>
             <div className="flex items-center gap-1.5 text-sm font-bold">
-              Coffer Control
+              {tr("Coffer Control")}
               <span
                 className={`size-2 rounded-full ${status?.daemon_running ? "bg-success" : "bg-danger"}`}
-                title={status?.daemon_running ? "Daemon healthy" : "Daemon offline"}
+                title={status?.daemon_running ? tr("Daemon healthy") : tr("Daemon offline")}
               />
             </div>
             <div className="font-mono text-2xs text-text-subtle">
-              {status?.daemon_running ? `v${status.version} · ${status.proxy?.bound_addr ?? "proxy"}` : "Daemon offline"}
+              {status?.daemon_running
+                ? `v${status.version} · ${status.proxy?.bound_addr ?? tr("proxy")}`
+                : tr("Daemon offline")}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <Button size="icon-sm" variant="ghost" aria-label="Refresh" onClick={() => void refresh()}>
+          <Button size="icon-sm" variant="ghost" aria-label={tr("Refresh")} onClick={() => void refresh()}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
           </Button>
           {onClose ? (
-            <Button size="icon-sm" variant="ghost" aria-label="Close menu bar" onClick={onClose}>
+            <Button size="icon-sm" variant="ghost" aria-label={tr("Close menu bar")} onClick={onClose}>
               <X />
             </Button>
           ) : null}
@@ -180,10 +185,10 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
 
       <div className="rounded-xl border border-border bg-surface-raised p-3">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-text-muted">Today Proxy</span>
+          <span className="text-text-muted">{tr("Today Proxy")}</span>
           <span className="font-mono font-label">
-            {formatNumber(totalTokens)} tok ·{" "}
-            <span className="text-success">{cachePct.toFixed(0)}% cache</span>
+            {tr("{count} tok", { count: formatNumber(totalTokens) })} ·{" "}
+            <span className="text-success">{tr("{pct}% cache", { pct: cachePct.toFixed(0) })}</span>
           </span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-sunken">
@@ -197,9 +202,11 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
       {syncStatus ? (
         <div className="flex items-center justify-between rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs">
           <span className="flex items-center gap-2 text-text-muted">
-            Sync
+            {tr("Sync")}
             {syncStatus.needs_you.length > 0 ? (
-              <span className="text-warning">{syncStatus.needs_you.length} need you</span>
+              <span className="text-warning">
+                {tr("{count} need you", { count: syncStatus.needs_you.length })}
+              </span>
             ) : null}
           </span>
           <span className="flex items-center gap-2">
@@ -208,7 +215,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
             ) : null}
             <StatusPill
               tone={syncStatus.configured ? syncStateTone(syncStatus.state) : "off"}
-              label={syncStatus.configured ? syncStateLabel(syncStatus.state) : "Not set up"}
+              label={syncStatus.configured ? syncStateLabel(syncStatus.state) : tr("Not set up")}
             />
           </span>
         </div>
@@ -217,9 +224,9 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-            Approval Inbox ({approvals.length})
+            {tr("Approval Inbox ({count})", { count: approvals.length })}
           </span>
-          {approvals.length > 0 ? <StatusPill tone="pending" label="Touch ID required" /> : null}
+          {approvals.length > 0 ? <StatusPill tone="pending" label={tr("Touch ID required")} /> : null}
         </div>
         <ApprovalInbox approvals={approvals} onResolved={() => void refresh()} compact />
       </div>
@@ -227,7 +234,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
       {sessions.length > 0 ? (
         <div>
           <div className="mb-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-            Recent conversations
+            {tr("Recent conversations")}
           </div>
           <div className="flex flex-col gap-1.5">
             {sessions.map((session) => (
@@ -245,8 +252,8 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  title="Copy resume command"
-                  aria-label="Copy resume command"
+                  title={tr("Copy resume command")}
+                  aria-label={tr("Copy resume command")}
                   onClick={() => void resume(session)}
                 >
                   <Terminal />
@@ -262,10 +269,10 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
               const text = sessions
                 .map((s) => `${s.id}  ${s.title}  (${s.cwd})`)
                 .join("\n");
-              void copyText(text).then((ok) => toast.success(ok ? "Sessions copied" : "Copy failed"));
+              void copyText(text).then((ok) => toast.success(ok ? tr("Sessions copied") : tr("Copy failed")));
             }}
           >
-            <Copy /> Copy recent sessions
+            <Copy /> {tr("Copy recent sessions")}
           </Button>
         </div>
       ) : null}

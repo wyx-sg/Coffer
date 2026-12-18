@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { tr } from "@/i18n";
+import { localizeApiError } from "@/lib/api/errors";
 
 export interface ApiResult<T> {
   ok: boolean;
@@ -34,8 +36,13 @@ function nonJsonError(status: number, raw: string): { error_code: string; messag
   const snippet = raw.trim().slice(0, 300);
   return {
     error_code: status >= 500 || status === 0 ? "invalid_daemon_response" : `http_${status}`,
-    message: snippet ? `Unexpected non-JSON response (HTTP ${status}): ${snippet}` : `Empty response (HTTP ${status})`,
-    next_action: status >= 500 || status === 0 ? "Check the Coffer daemon log and retry" : "Review the request and retry",
+    message: snippet
+      ? tr("Unexpected non-JSON response (HTTP {status}): {snippet}", { status, snippet })
+      : tr("Empty response (HTTP {status})", { status }),
+    next_action:
+      status >= 500 || status === 0
+        ? tr("Check the Coffer daemon log and retry")
+        : tr("Review the request and retry"),
   };
 }
 
@@ -74,7 +81,7 @@ export async function resolveApprovalWithPresence<T = { id: string; approved: bo
           status,
           error:
             parsed.value && typeof parsed.value === "object"
-              ? (parsed.value as { error_code: string; message: string; next_action?: string })
+              ? localizeApiError(parsed.value as { error_code: string; message: string; next_action?: string })
               : nonJsonError(status, text),
         };
       }
@@ -85,8 +92,8 @@ export async function resolveApprovalWithPresence<T = { id: string; approved: bo
         status: 0,
         error: {
           error_code: "approval_resolve_failed",
-          message: err instanceof Error ? err.message : "Failed to resolve approval",
-          next_action: "Retry from the Coffer menu bar",
+          message: err instanceof Error ? err.message : tr("Failed to resolve approval"),
+          next_action: tr("Retry from the Coffer menu bar"),
         },
       };
     }
@@ -122,7 +129,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
           status,
           error:
             parsed.value && typeof parsed.value === "object"
-              ? (parsed.value as { error_code: string; message: string; next_action?: string })
+              ? localizeApiError(parsed.value as { error_code: string; message: string; next_action?: string })
               : nonJsonError(status, text),
         };
       }
@@ -133,8 +140,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
         status: 0,
         error: {
           error_code: "daemon_unreachable",
-          message: err instanceof Error ? err.message : "Failed to reach Coffer daemon",
-          next_action: "Start Coffer.app or run `coffer daemon` first",
+          message: err instanceof Error ? err.message : tr("Failed to reach Coffer daemon"),
+          next_action: tr("Start Coffer.app or run `coffer daemon` first"),
         },
       };
     }
@@ -145,8 +152,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
       status: 0,
       error: {
         error_code: "ipc_bridge_unavailable",
-        message: "Tauri IPC bridge is not available",
-        next_action: "Launch the signed Coffer.app bundle",
+        message: tr("Tauri IPC bridge is not available"),
+        next_action: tr("Launch the signed Coffer.app bundle"),
       },
     };
   }
@@ -170,7 +177,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
         status: res.status,
         error:
           parsed.value && typeof parsed.value === "object"
-            ? (parsed.value as { error_code: string; message: string; next_action?: string })
+            ? localizeApiError(parsed.value as { error_code: string; message: string; next_action?: string })
             : nonJsonError(res.status, text),
       };
     }
@@ -181,8 +188,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
       status: 0,
       error: {
         error_code: "daemon_unreachable",
-        message: err instanceof Error ? err.message : "Failed to reach Coffer daemon",
-        next_action: "Start Coffer.app or run `coffer daemon` first",
+        message: err instanceof Error ? err.message : tr("Failed to reach Coffer daemon"),
+        next_action: tr("Start Coffer.app or run `coffer daemon` first"),
       },
     };
   }
@@ -199,8 +206,8 @@ export async function revealSecretWithPresence<T = { name: string; value: string
       status: 0,
       error: {
         error_code: "presence_unavailable",
-        message: "Reveal requires the signed Coffer.app with Touch ID",
-        next_action: "Open Coffer.app and retry",
+        message: tr("Reveal requires the signed Coffer.app with Touch ID"),
+        next_action: tr("Open Coffer.app and retry"),
       },
     };
   }
@@ -220,7 +227,7 @@ export async function revealSecretWithPresence<T = { name: string; value: string
         status,
         error:
           parsed.value && typeof parsed.value === "object"
-            ? (parsed.value as { error_code: string; message: string; next_action?: string })
+            ? localizeApiError(parsed.value as { error_code: string; message: string; next_action?: string })
             : nonJsonError(status, text),
       };
     }
@@ -231,8 +238,8 @@ export async function revealSecretWithPresence<T = { name: string; value: string
       status: 0,
       error: {
         error_code: "reveal_failed",
-        message: err instanceof Error ? err.message : "Failed to reveal secret",
-        next_action: "Retry from Coffer.app",
+        message: err instanceof Error ? err.message : tr("Failed to reveal secret"),
+        next_action: tr("Retry from Coffer.app"),
       },
     };
   }
@@ -242,7 +249,7 @@ export async function revealSecretWithPresence<T = { name: string; value: string
 export async function invokeTauri<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const invoke = tauriInvoke();
   if (!invoke) {
-    throw new Error("Tauri IPC bridge is not available in this build");
+    throw new Error(tr("Tauri IPC bridge is not available in this build"));
   }
   return (await invoke(cmd, args)) as T;
 }

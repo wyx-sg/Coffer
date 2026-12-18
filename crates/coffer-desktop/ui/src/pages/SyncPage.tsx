@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,7 +35,14 @@ import {
   StatusPill,
 } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useDebounced } from "@/lib/hooks";
-import { openVaultRel, runSyncNow, syncStateLabel, syncStateTone } from "@/lib/sync";
+import {
+  localizeNeedsYouItem,
+  localizeSyncDetail,
+  openVaultRel,
+  runSyncNow,
+  syncStateLabel,
+  syncStateTone,
+} from "@/lib/sync";
 import type {
   SyncHistoryResponse,
   SyncHoldView,
@@ -83,15 +91,15 @@ export function SyncPage() {
     if (res.ok && res.data) {
       const round = res.data.round;
       if (round.status === "error") {
-        toast.error(round.detail || "Sync failed", { description: round.error_code ?? undefined });
+        toast.error(localizeSyncDetail(round.detail) || tr("Sync failed"), { description: round.error_code ?? undefined });
       } else if (round.status === "held") {
-        toast.info("Sync held for review", { description: round.detail });
+        toast.info(tr("Sync held for review"), { description: localizeSyncDetail(round.detail) });
       } else {
-        toast.success(round.detail || "Sync complete");
+        toast.success(localizeSyncDetail(round.detail) || tr("Sync complete"));
       }
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Sync failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Sync failed"), { description: res.error?.next_action });
       await reloadAll();
     }
   }
@@ -101,11 +109,11 @@ export function SyncPage() {
     const res = await api("/v1/sync/pause", { method: "POST", body: JSON.stringify(body) });
     setBusy(null);
     if (res.ok) {
-      toast.success("Auto sync paused");
+      toast.success(tr("Auto sync paused"));
       setPauseOpen(false);
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Pause failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Pause failed"), { description: res.error?.next_action });
     }
   }
 
@@ -114,10 +122,10 @@ export function SyncPage() {
     const res = await api("/v1/sync/resume", { method: "POST", body: "{}" });
     setBusy(null);
     if (res.ok) {
-      toast.success("Auto sync resumed");
+      toast.success(tr("Auto sync resumed"));
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Resume failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Resume failed"), { description: res.error?.next_action });
     }
   }
 
@@ -131,14 +139,14 @@ export function SyncPage() {
     if (res.ok) {
       toast.success(
         action === "allow"
-          ? "Marked as not a secret — it will sync on the next round"
+          ? tr("Marked as not a secret — it will sync on the next round")
           : action === "restore"
-            ? "Files restored / kept locally"
-            : "Hold confirmed",
+            ? tr("Files restored / kept locally")
+            : tr("Hold confirmed"),
       );
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Hold action failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Hold action failed"), { description: res.error?.next_action });
     }
   }
 
@@ -147,17 +155,17 @@ export function SyncPage() {
     const res = await api("/v1/sync/remote", { method: "DELETE" });
     setBusy(null);
     if (res.ok) {
-      toast.success("Stopped syncing on this Mac", { description: "Vault files and Git history are preserved." });
+      toast.success(tr("Stopped syncing on this Mac"), { description: tr("Vault files and Git history are preserved.") });
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Stop syncing failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Stop syncing failed"), { description: res.error?.next_action });
     }
   }
 
   async function renameSelf() {
     const name = renameValue.trim();
     if (!name) {
-      toast.error("Machine name is required");
+      toast.error(tr("Machine name is required"));
       return;
     }
     setBusy("rename");
@@ -167,11 +175,11 @@ export function SyncPage() {
     });
     setBusy(null);
     if (res.ok) {
-      toast.success("Machine renamed");
+      toast.success(tr("Machine renamed"));
       setRenameOpen(false);
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Rename failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Rename failed"), { description: res.error?.next_action });
     }
   }
 
@@ -186,12 +194,12 @@ export function SyncPage() {
     });
     setBusy(null);
     if (res.ok) {
-      toast.success("Machine forgotten", {
-        description: "Its descriptor was removed; rotate secrets if the machine was lost.",
+      toast.success(tr("Machine forgotten"), {
+        description: tr("Its descriptor was removed; rotate secrets if the machine was lost."),
       });
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Forget failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Forget failed"), { description: res.error?.next_action });
     }
   }
 
@@ -205,17 +213,17 @@ export function SyncPage() {
     setBusy(null);
     if (res.ok) {
       toast.success(
-        action === "allow_large" ? "Added to the sync allow list" : "Kept on this Mac only",
+        action === "allow_large" ? tr("Added to the sync allow list") : tr("Kept on this Mac only"),
         {
           description:
             action === "allow_large"
-              ? "Coffer will include this large file in sync rounds."
-              : "Excluded locally via .git/info/exclude; other Macs will not receive it.",
+              ? tr("Coffer will include this large file in sync rounds.")
+              : tr("Excluded locally via .git/info/exclude; other Macs will not receive it."),
         },
       );
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Could not update this file", {
+      toast.error(res.error?.message ?? tr("Could not update this file"), {
         description: res.error?.next_action,
       });
     }
@@ -225,7 +233,7 @@ export function SyncPage() {
     if (!moveSecretHold) return;
     const name = secretName.trim();
     if (!name) {
-      toast.error("Secret name is required");
+      toast.error(tr("Secret name is required"));
       return;
     }
     setBusy("move-secret");
@@ -235,19 +243,22 @@ export function SyncPage() {
     });
     setBusy(null);
     if (res.ok) {
-      toast.success(`Moved literal into secret://${name}`);
+      toast.success(tr("Moved literal into secret://{name}", { name }));
       setMoveSecretHold(null);
       setSecretName("");
       await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Move to secret failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Move to secret failed"), { description: res.error?.next_action });
     }
   }
 
   if (!statusData && status.loading) {
     return (
       <div>
-        <PageHeader title="Sync" subtitle="Multi-machine vault convergence through your own private Git repository." />
+        <PageHeader
+          title={tr("Sync")}
+          subtitle={tr("Multi-machine vault convergence through your own private Git repository.")}
+        />
         <SkeletonCards count={4} />
       </div>
     );
@@ -257,9 +268,9 @@ export function SyncPage() {
     return (
       <div>
         <PageHeader
-          title="Sync"
-          subtitle="Keep this vault the same on all your Macs, through a private Git repository you own."
-          actions={<StatusPill tone="off" label="Not set up" />}
+          title={tr("Sync")}
+          subtitle={tr("Keep this vault the same on all your Macs, through a private Git repository you own.")}
+          actions={<StatusPill tone="off" label={tr("Not set up")} />}
         />
         <ErrorCallout error={status.error} onRetry={() => void status.reload()} />
         <div className="mb-4 grid gap-3 md:grid-cols-2">
@@ -268,13 +279,13 @@ export function SyncPage() {
               <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
                 <CloudUpload className="size-4" />
               </span>
-              <span className="text-sm font-label">Start syncing from this Mac</span>
+              <span className="text-sm font-label">{tr("Start syncing from this Mac")}</span>
             </div>
             <p className="text-xs text-text-muted">
-              Use an empty private repository. This Mac's vault becomes the first copy.
+              {tr("Use an empty private repository. This Mac's vault becomes the first copy.")}
             </p>
             <Button size="sm" className="mt-3" onClick={() => navigate("/sync/setup?mode=start")}>
-              Start…
+              {tr("Start…")}
             </Button>
           </div>
           <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
@@ -282,39 +293,40 @@ export function SyncPage() {
               <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
                 <CloudDownload className="size-4" />
               </span>
-              <span className="text-sm font-label">Join a vault you already sync</span>
+              <span className="text-sm font-label">{tr("Join a vault you already sync")}</span>
             </div>
             <p className="text-xs text-text-muted">
-              Bring this Mac in sync with your other Macs. Nothing here is lost; a backup is saved first.
+              {tr("Bring this Mac in sync with your other Macs. Nothing here is lost; a backup is saved first.")}
             </p>
             <Button size="sm" variant="outline" className="mt-3" onClick={() => navigate("/sync/setup?mode=join")}>
-              Join…
+              {tr("Join…")}
             </Button>
           </div>
         </div>
         <div className="flex items-start gap-2 rounded-xl border border-border bg-surface-raised/60 p-3 text-2xs text-text-muted">
           <Info className="mt-0.5 size-3.5 shrink-0 text-text-subtle" />
           <div>
-            Your files are stored as plain text in that repository, except secrets (encrypted). Files larger than 10 MB
-            are skipped by default. Machine-local settings (channels.toml, pairing, proxy tokens, runs.db) never sync.
+            {tr(
+              "Your files are stored as plain text in that repository, except secrets (encrypted). Files larger than 10 MB are skipped by default. Machine-local settings (channels.toml, pairing, proxy tokens, runs.db) never sync.",
+            )}
           </div>
         </div>
         <div className="mt-6 flex items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => void copyText("coffer sync --help").then((ok) => toast.success(ok ? "CLI hint copied" : "Copy failed"))}>
-            <Copy /> Copy CLI
+          <Button size="sm" variant="ghost" onClick={() => void copyText("coffer sync --help").then((ok) => toast.success(ok ? tr("CLI hint copied") : tr("Copy failed")))}>
+            <Copy /> {tr("Copy CLI")}
           </Button>
         </div>
       </div>
     );
   }
 
-  const needs = statusData?.needs_you ?? [];
+  const needs = (statusData?.needs_you ?? []).map(localizeNeedsYouItem);
   const visibleNeeds = showAllNeeds ? needs : needs.slice(0, 5);
   const lastError = statusData?.last_round?.error_code
     ? {
         error_code: statusData.last_round.error_code,
-        message: statusData.last_round.detail || "Sync needs attention",
-        next_action: statusData.remote?.next_action ?? "Retry sync or inspect the remote settings",
+        message: localizeSyncDetail(statusData.last_round.detail) || tr("Sync needs attention"),
+        next_action: statusData.remote?.next_action ?? tr("Retry sync or inspect the remote settings"),
       }
     : null;
   const machineList = machines.data?.machines ?? [];
@@ -322,38 +334,40 @@ export function SyncPage() {
   return (
     <div>
       <PageHeader
-        title="Sync"
-        subtitle="Git does transport and history; Coffer enforces safety policy."
+        title={tr("Sync")}
+        subtitle={tr("Git does transport and history; Coffer enforces safety policy.")}
         actions={
           <>
             <StatusPill tone={syncStateTone(statusData?.state ?? "")} label={syncStateLabel(statusData?.state ?? "")} />
             {statusData?.paused ? (
               <Button size="sm" variant="outline" loading={busy === "resume"} onClick={() => void resumeSync()}>
-                <Play /> Resume
+                <Play /> {tr("Resume")}
               </Button>
             ) : (
               <Button size="sm" variant="outline" onClick={() => setPauseOpen(true)}>
-                <Pause /> Pause
+                <Pause /> {tr("Pause")}
               </Button>
             )}
             <Button size="sm" variant="outline" onClick={() => setRemoteOpen(true)}>
-              <Settings2 /> Remote settings…
+              <Settings2 /> {tr("Remote settings…")}
             </Button>
             <Button size="sm" loading={busy === "run"} onClick={() => void syncNow()}>
-              <RefreshCw /> Sync now
+              <RefreshCw /> {tr("Sync now")}
             </Button>
           </>
         }
       />
       <ErrorCallout error={status.error ?? machines.error} onRetry={() => void reloadAll()} />
-      {lastError ? <ErrorCallout error={lastError} title="Sync error" onRetry={() => void syncNow()} /> : null}
+      {lastError ? <ErrorCallout error={lastError} title={tr("Sync error")} onRetry={() => void syncNow()} /> : null}
       {statusData?.paused ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs text-text-muted">
           <span>
-            Auto sync is paused{statusData.paused_until ? ` until ${formatEpoch(statusData.paused_until)}` : ""}.
+            {statusData.paused_until
+              ? tr("Auto sync is paused until {time}.", { time: formatEpoch(statusData.paused_until) })
+              : tr("Auto sync is paused.")}
           </span>
           <Button size="sm" variant="outline" loading={busy === "resume"} onClick={() => void resumeSync()}>
-            <Play /> Resume
+            <Play /> {tr("Resume")}
           </Button>
         </div>
       ) : null}
@@ -367,30 +381,37 @@ export function SyncPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mono-wrap break-all text-sm font-label">
-                  {statusData?.remote?.display_url || "No remote configured"}
+                  {statusData?.remote?.display_url || tr("No remote configured")}
                 </span>
                 <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-2xs text-text-muted">
                   {statusData?.branch || "main"}
                 </span>
-                <StatusPill tone={statusData?.auto_sync ? "ok" : "off"} label={statusData?.auto_sync ? "Auto sync on" : "Manual"} />
+                <StatusPill
+                  tone={statusData?.auto_sync ? "ok" : "off"}
+                  label={statusData?.auto_sync ? tr("Auto sync on") : tr("Manual")}
+                />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-text-muted">
                 <span>
-                  Last synced {statusData?.last_synced_at ? formatRelative(statusData.last_synced_at) : "not yet"}
+                  {tr("Last synced {time}", {
+                    time: statusData?.last_synced_at ? formatRelative(statusData.last_synced_at) : tr("not yet"),
+                  })}
                 </span>
-                <span>{statusData?.unsynced_changes ?? 0} unsynced local change(s)</span>
-                {statusData?.behind ? <span>{statusData.behind} commit(s) behind remote</span> : null}
+                <span>{tr("{count} unsynced local change(s)", { count: statusData?.unsynced_changes ?? 0 })}</span>
+                {statusData?.behind ? (
+                  <span>{tr("{count} commit(s) behind remote", { count: statusData.behind })}</span>
+                ) : null}
                 {statusData?.not_synced.length ? (
                   <button
                     type="button"
                     className="text-accent-text hover:underline"
                     onClick={() => setNotSyncedOpen(true)}
                   >
-                    Not synced: {statusData.not_synced.length} large file(s) ›
+                    {tr("Not synced: {count} large file(s) ›", { count: statusData.not_synced.length })}
                   </button>
                 ) : null}
                 {statusData?.key_state === "differs" ? (
-                  <span className="text-warning">Key differs — secrets stay locked here</span>
+                  <span className="text-warning">{tr("Key differs — secrets stay locked here")}</span>
                 ) : null}
               </div>
             </div>
@@ -400,11 +421,11 @@ export function SyncPage() {
 
       {needs.length > 0 ? (
         <DetailSection
-          title={`Needs you · ${needs.length}`}
+          title={tr("Needs you · {count}", { count: needs.length })}
           action={
             needs.length > 5 ? (
               <Button size="sm" variant="ghost" onClick={() => setShowAllNeeds((v) => !v)}>
-                {showAllNeeds ? "Show fewer" : `+${needs.length - 5} more`}
+                {showAllNeeds ? tr("Show fewer") : tr("+{count} more", { count: needs.length - 5 })}
               </Button>
             ) : null
           }
@@ -437,7 +458,7 @@ export function SyncPage() {
                         variant="outline"
                         onClick={() => navigate(`/sync/conflicts/${encodeURIComponent(item.id)}`)}
                       >
-                        Review ›
+                        {tr("Review ›")}
                       </Button>
                     ) : null}
                     {item.kind === "plaintext_hold" && item.path ? (
@@ -446,10 +467,10 @@ export function SyncPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => void openVaultRel(`/${item.path}`, { line: item.line }).then((res) => {
-                            if (!res.ok) toast.error(res.error?.message ?? "Could not open file");
+                            if (!res.ok) toast.error(res.error?.message ?? tr("Could not open file"));
                           })}
                         >
-                          Open in editor
+                          {tr("Open in editor")}
                         </Button>
                         {item.path.endsWith(".toml") ? (
                           <Button
@@ -468,7 +489,7 @@ export function SyncPage() {
                               });
                             }}
                           >
-                            Move to secret…
+                            {tr("Move to secret…")}
                           </Button>
                         ) : null}
                         <Button
@@ -477,7 +498,7 @@ export function SyncPage() {
                           loading={busy === `hold:${item.id}:allow`}
                           onClick={() => void holdAction(item.id, "allow")}
                         >
-                          Not a secret
+                          {tr("Not a secret")}
                         </Button>
                       </>
                     ) : null}
@@ -489,7 +510,7 @@ export function SyncPage() {
                           loading={busy === `hold:${item.id}:restore`}
                           onClick={() => void holdAction(item.id, "restore")}
                         >
-                          Restore files
+                          {tr("Restore files")}
                         </Button>
                         <Button
                           size="sm"
@@ -497,7 +518,7 @@ export function SyncPage() {
                           loading={busy === `hold:${item.id}:apply`}
                           onClick={() => void holdAction(item.id, "apply")}
                         >
-                          Sync deletions
+                          {tr("Sync deletions")}
                         </Button>
                       </>
                     ) : null}
@@ -509,7 +530,7 @@ export function SyncPage() {
                           loading={busy === `hold:${item.id}:apply`}
                           onClick={() => void holdAction(item.id, "apply")}
                         >
-                          Apply deletions
+                          {tr("Apply deletions")}
                         </Button>
                         <Button
                           size="sm"
@@ -517,7 +538,7 @@ export function SyncPage() {
                           loading={busy === `hold:${item.id}:restore`}
                           onClick={() => void holdAction(item.id, "restore")}
                         >
-                          Keep files here
+                          {tr("Keep files here")}
                         </Button>
                       </>
                     ) : null}
@@ -527,12 +548,12 @@ export function SyncPage() {
                         variant="outline"
                         onClick={() => navigate("/settings/security?import=1")}
                       >
-                        Import key backup…
+                        {tr("Import key backup…")}
                       </Button>
                     ) : null}
                     {item.kind === "last_error" ? (
                       <Button size="sm" variant="outline" loading={busy === "run"} onClick={() => void syncNow()}>
-                        Retry sync
+                        {tr("Retry sync")}
                       </Button>
                     ) : null}
                     {item.kind === "remote_rewritten" ? (
@@ -541,11 +562,11 @@ export function SyncPage() {
                         variant="outline"
                         onClick={() =>
                           void copyText(JSON.stringify(statusData, null, 2)).then((ok) =>
-                            toast.success(ok ? "Diagnostics copied" : "Copy failed"),
+                            toast.success(ok ? tr("Diagnostics copied") : tr("Copy failed")),
                           )
                         }
                       >
-                        <Copy /> Copy diagnostics
+                        <Copy /> {tr("Copy diagnostics")}
                       </Button>
                     ) : null}
                   </div>
@@ -556,7 +577,7 @@ export function SyncPage() {
         </DetailSection>
       ) : null}
 
-      <SectionHeader title="Machines" count={machineList.length} />
+      <SectionHeader title={tr("Machines")} count={machineList.length} />
       {machines.loading && !machines.data ? (
         <SkeletonCards count={2} />
       ) : (
@@ -569,20 +590,23 @@ export function SyncPage() {
               subtitle={`${machine.platform} · Coffer ${machine.coffer_version}`}
               pill={
                 machine.is_self ? (
-                  <StatusPill tone="info" label="This Mac" />
+                  <StatusPill tone="info" label={tr("This Mac")} />
                 ) : !machine.key_matches ? (
-                  <StatusPill tone="warn" label="Key differs" />
+                  <StatusPill tone="warn" label={tr("Key differs")} />
                 ) : machine.stale ? (
-                  <StatusPill tone="off" label="Stale" />
+                  <StatusPill tone="off" label={tr("Stale")} />
                 ) : (
-                  <StatusPill tone="ok" label="Up to date" />
+                  <StatusPill tone="ok" label={tr("Up to date")} />
                 )
               }
               rows={[
-                { label: "Last sync", value: machine.last_sync_at ? formatRelative(machine.last_sync_at) : "Never" },
-                { label: "Key", value: machine.key_matches ? "✓ same" : "differs" },
-                { label: "Machine ID", value: machine.machine_id.slice(0, 14) },
-                { label: "Self", value: machine.is_self ? "Yes" : "No" },
+                {
+                  label: tr("Last sync"),
+                  value: machine.last_sync_at ? formatRelative(machine.last_sync_at) : tr("Never"),
+                },
+                { label: tr("Key"), value: machine.key_matches ? tr("✓ same") : tr("differs") },
+                { label: tr("Machine ID"), value: machine.machine_id.slice(0, 14) },
+                { label: tr("Self"), value: machine.is_self ? tr("Yes") : tr("No") },
               ]}
               footer={
                 machine.is_self ? (
@@ -594,11 +618,11 @@ export function SyncPage() {
                       setRenameOpen(true);
                     }}
                   >
-                    Rename
+                    {tr("Rename")}
                   </Button>
                 ) : (
                   <Button size="sm" variant="outline" onClick={() => setForgetName(machine.machine_id)}>
-                    Forget…
+                    {tr("Forget…")}
                   </Button>
                 )
               }
@@ -607,20 +631,20 @@ export function SyncPage() {
           {machineList.length === 0 ? (
             <EmptyState
               className="entity-grid-span"
-              title="No machine descriptors yet"
-              description="Run Sync now once to register this Mac in the vault."
+              title={tr("No machine descriptors yet")}
+              description={tr("Run Sync now once to register this Mac in the vault.")}
             />
           ) : null}
         </EntityGrid>
       )}
 
       <SectionHeader
-        title="History"
+        title={tr("History")}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <SearchField value={historyQuery} onChange={setHistoryQuery} placeholder="Search files…" />
+            <SearchField value={historyQuery} onChange={setHistoryQuery} placeholder={tr("Search files…")} />
             <Button size="sm" variant="ghost" onClick={() => navigate("/sync/history")}>
-              View all ›
+              {tr("View all ›")}
             </Button>
           </div>
         }
@@ -639,11 +663,12 @@ export function SyncPage() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className="truncate font-label">{entry.subject}</span>
-                {entry.exec_surface ? <StatusPill tone="warn" label="exec surface" /> : null}
+                <span className="truncate font-label">{localizeSyncDetail(entry.subject)}</span>
+                {entry.exec_surface ? <StatusPill tone="warn" label={tr("exec surface")} /> : null}
               </span>
               <span className="mono-wrap mt-0.5 block truncate text-2xs text-text-subtle">
-                {entry.files_changed} file(s){entry.sample_paths.length ? ` · ${entry.sample_paths.join(" · ")}` : ""}
+                {tr("{count} file(s)", { count: entry.files_changed })}
+                {entry.sample_paths.length ? ` · ${entry.sample_paths.join(" · ")}` : ""}
               </span>
             </span>
             <span className="shrink-0 text-2xs text-text-subtle">{entry.short_sha}</span>
@@ -651,18 +676,18 @@ export function SyncPage() {
         ))}
         {!historyApi.loading && (historyApi.data?.entries.length ?? 0) === 0 ? (
           <div className="px-3 py-5 text-center text-xs text-text-muted">
-            {historyQuery ? "No commits match that path." : "No synced commits yet."}
+            {historyQuery ? tr("No commits match that path.") : tr("No synced commits yet.")}
           </div>
         ) : null}
       </div>
 
-      <DetailSection className="mt-8" title="Danger zone">
+      <DetailSection className="mt-8" title={tr("Danger zone")}>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
           <div className="text-xs text-text-muted">
-            Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.
+            {tr("Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.")}
           </div>
           <Button size="sm" variant="danger" onClick={() => setStopOpen(true)}>
-            <Trash2 /> Stop syncing on this Mac…
+            <Trash2 /> {tr("Stop syncing on this Mac…")}
           </Button>
         </div>
       </DetailSection>
@@ -670,12 +695,12 @@ export function SyncPage() {
       <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
         <DialogContent className="max-w-[440px]">
           <DialogHeader>
-            <DialogTitle>Pause auto sync</DialogTitle>
-            <DialogDescription>Manual Sync now still works while paused.</DialogDescription>
+            <DialogTitle>{tr("Pause auto sync")}</DialogTitle>
+            <DialogDescription>{tr("Manual Sync now still works while paused.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
             <Button variant="outline" loading={busy === "pause"} onClick={() => void pauseSync({ for_seconds: 3600 })}>
-              Pause for 1 hour
+              {tr("Pause for 1 hour")}
             </Button>
             <Button
               variant="outline"
@@ -686,15 +711,15 @@ export function SyncPage() {
                 void pauseSync({ until: Math.floor(next / 1000) });
               }}
             >
-              Pause until tomorrow
+              {tr("Pause until tomorrow")}
             </Button>
             <Button variant="outline" loading={busy === "pause"} onClick={() => void pauseSync({})}>
-              Pause until I resume
+              {tr("Pause until I resume")}
             </Button>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setPauseOpen(false)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -703,11 +728,11 @@ export function SyncPage() {
       <Dialog open={notSyncedOpen} onOpenChange={setNotSyncedOpen}>
         <DialogContent className="max-h-[80vh] max-w-[640px] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Not synced · large files</DialogTitle>
+            <DialogTitle>{tr("Not synced · large files")}</DialogTitle>
             <DialogDescription>
-              Files above the remote size limit are skipped to avoid bloating Git history forever. Sync anyway
-              writes allow_large to vault/.coffer/sync.toml; Keep this Mac only excludes the file locally in
-              .git/info/exclude.
+              {tr(
+                "Files above the remote size limit are skipped to avoid bloating Git history forever. Sync anyway writes allow_large to vault/.coffer/sync.toml; Keep this Mac only excludes the file locally in .git/info/exclude.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
@@ -727,7 +752,7 @@ export function SyncPage() {
                     loading={busy === `excluded:${file.path}:allow_large`}
                     onClick={() => void excludedAction(file.path, "allow_large")}
                   >
-                    Sync anyway
+                    {tr("Sync anyway")}
                   </Button>
                   <Button
                     size="sm"
@@ -735,7 +760,7 @@ export function SyncPage() {
                     loading={busy === `excluded:${file.path}:keep_local`}
                     onClick={() => void excludedAction(file.path, "keep_local")}
                   >
-                    Keep this Mac only
+                    {tr("Keep this Mac only")}
                   </Button>
                 </div>
               </div>
@@ -746,14 +771,14 @@ export function SyncPage() {
               variant="outline"
               onClick={() =>
                 void copyText((statusData?.not_synced ?? []).map((f) => f.path).join("\n")).then((ok) =>
-                  toast.success(ok ? "Paths copied" : "Copy failed"),
+                  toast.success(ok ? tr("Paths copied") : tr("Copy failed")),
                 )
               }
             >
-              <Copy /> Copy paths
+              <Copy /> {tr("Copy paths")}
             </Button>
             <Button variant="ghost" onClick={() => setNotSyncedOpen(false)}>
-              Close
+              {tr("Close")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -769,26 +794,28 @@ export function SyncPage() {
       <ConfirmDialog
         open={stopOpen}
         onOpenChange={setStopOpen}
-        title="Stop syncing on this Mac?"
-        description="Coffer removes the remote configuration from local sync state. Your vault files, .git history and machine descriptor remain; other machines keep syncing."
-        confirmLabel="Stop syncing"
+        title={tr("Stop syncing on this Mac?")}
+        description={tr(
+          "Coffer removes the remote configuration from local sync state. Your vault files, .git history and machine descriptor remain; other machines keep syncing.",
+        )}
+        confirmLabel={tr("Stop syncing")}
         onConfirm={() => void stopSyncing()}
       />
 
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent className="max-w-[420px]">
           <DialogHeader>
-            <DialogTitle>Rename this Mac</DialogTitle>
+            <DialogTitle>{tr("Rename this Mac")}</DialogTitle>
           </DialogHeader>
-          <FormRow label="Machine name">
+          <FormRow label={tr("Machine name")}>
             <Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} placeholder="MacBook Pro" />
           </FormRow>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRenameOpen(false)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button loading={busy === "rename"} onClick={() => void renameSelf()}>
-              Save name
+              {tr("Save name")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -799,29 +826,31 @@ export function SyncPage() {
         onOpenChange={(open) => {
           if (!open) setForgetName(null);
         }}
-        title={`Forget machine ${forgetName ?? ""}?`}
-        description="Removes its descriptor from the vault. That machine still holds the vault key and encrypted secrets — rotate credentials if it was lost."
-        confirmLabel="Forget machine"
+        title={tr("Forget machine {name}?", { name: forgetName ?? "" })}
+        description={tr(
+          "Removes its descriptor from the vault. That machine still holds the vault key and encrypted secrets — rotate credentials if it was lost.",
+        )}
+        confirmLabel={tr("Forget machine")}
         onConfirm={() => void forgetMachine()}
       />
 
       <Dialog open={!!moveSecretHold} onOpenChange={(open) => { if (!open) setMoveSecretHold(null); }}>
         <DialogContent className="max-w-[440px]">
           <DialogHeader>
-            <DialogTitle>Move literal to secret</DialogTitle>
+            <DialogTitle>{tr("Move literal to secret")}</DialogTitle>
             <DialogDescription>
-              Stores the literal value encrypted in vault/secrets and replaces it with a secret:// reference.
+              {tr("Stores the literal value encrypted in vault/secrets and replaces it with a secret:// reference.")}
             </DialogDescription>
           </DialogHeader>
-          <FormRow label="Secret name">
+          <FormRow label={tr("Secret name")}>
             <Input value={secretName} onChange={(event) => setSecretName(event.target.value)} placeholder="JIRA_TOKEN" />
           </FormRow>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setMoveSecretHold(null)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button loading={busy === "move-secret"} onClick={() => void moveSecret()}>
-              Create secret & replace
+              {tr("Create secret & replace")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -857,7 +886,7 @@ function RemoteSettingsDialog({
 
   async function runCheck() {
     if (!url.trim()) {
-      setError("Remote URL is required");
+      setError(tr("Remote URL is required"));
       return;
     }
     setBusy("check");
@@ -869,9 +898,9 @@ function RemoteSettingsDialog({
     setBusy(null);
     if (res.ok && res.data) {
       setCheck(res.data);
-      if (!res.data.ok) setError(res.data.remote.detail ?? res.data.remote.error_code ?? "Remote check failed");
+      if (!res.data.ok) setError(res.data.remote.detail ?? res.data.remote.error_code ?? tr("Remote check failed"));
     } else {
-      setError(res.error?.message ?? "Remote check failed");
+      setError(res.error?.message ?? tr("Remote check failed"));
     }
   }
 
@@ -884,11 +913,11 @@ function RemoteSettingsDialog({
     });
     setBusy(null);
     if (res.ok && res.data) {
-      toast.success("Remote updated", { description: res.data.round?.detail });
+      toast.success(tr("Remote updated"), { description: res.data.round?.detail });
       onOpenChange(false);
       onSaved();
     } else {
-      setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : "Remote update failed");
+      setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : tr("Remote update failed"));
     }
   }
 
@@ -896,16 +925,21 @@ function RemoteSettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>Remote settings</DialogTitle>
-          <DialogDescription>Credentials are never stored in the URL; use SSH keys or git credential helper.</DialogDescription>
+          <DialogTitle>{tr("Remote settings")}</DialogTitle>
+          <DialogDescription>
+            {tr("Credentials are never stored in the URL; use SSH keys or git credential helper.")}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <FormRow label="Current remote">
+          <FormRow label={tr("Current remote")}>
             <div className="mono-wrap break-all rounded-lg border border-border bg-surface-sunken px-2.5 py-2 text-xs">
-              {currentUrl || "Not configured"}
+              {currentUrl || tr("Not configured")}
             </div>
           </FormRow>
-          <FormRow label="New remote URL" hint="Use an empty private repo or the same vault's repo. Example: git@github.com:me/coffer-vault.git">
+          <FormRow
+            label={tr("New remote URL")}
+            hint={tr("Use an empty private repo or the same vault's repo. Example: git@github.com:me/coffer-vault.git")}
+          >
             <Input
               value={url}
               onChange={(event) => setUrl(event.target.value)}
@@ -917,8 +951,12 @@ function RemoteSettingsDialog({
             <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-2xs text-text-muted">
               <div>{check.remote.display_url}</div>
               <div>
-                reachable: {String(check.remote.reachable)} · auth: {String(check.remote.auth_ok)} · repo:{" "}
-                {check.remote.repo_kind ?? "?"} {check.remote.branch ? `· branch ${check.remote.branch}` : ""}
+                {tr("reachable: {reachable} · auth: {auth} · repo: {repo}", {
+                  reachable: String(check.remote.reachable),
+                  auth: String(check.remote.auth_ok),
+                  repo: check.remote.repo_kind ?? "?",
+                })}{" "}
+                {check.remote.branch ? tr("· branch {branch}", { branch: check.remote.branch }) : ""}
               </div>
             </div>
           ) : null}
@@ -928,13 +966,13 @@ function RemoteSettingsDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Close
+            {tr("Close")}
           </Button>
           <Button variant="outline" loading={busy === "check"} onClick={() => void runCheck()}>
-            Check
+            {tr("Check")}
           </Button>
           <Button loading={busy === "save"} disabled={!check?.ok} onClick={() => void applyRemote()}>
-            <Check /> Use this remote
+            <Check /> {tr("Use this remote")}
           </Button>
         </DialogFooter>
       </DialogContent>

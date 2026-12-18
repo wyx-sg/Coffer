@@ -272,6 +272,121 @@ async function main() {
       }
     }
 
+    step = "Simplified Chinese switch and key pages";
+    await go(page, "/settings/general");
+    await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "简体中文" }).click();
+    await textVisible(page, "外观");
+    assert(
+      (await page.evaluate(() => document.documentElement.lang)) === "zh-CN",
+      "document lang should be zh-CN after switching language",
+    );
+    const zhNavLabels = await page
+      .locator("aside nav button")
+      .evaluateAll((els) => els.map((el) => (el.textContent || "").trim()));
+    assert(
+      JSON.stringify(zhNavLabels) ===
+        JSON.stringify(["智能体", "工具", "技能", "知识", "密钥", "模型提供商", "消息渠道"]),
+      `unexpected zh nav labels: ${JSON.stringify(zhNavLabels)}`,
+    );
+    const zhSidebar = await page.locator("aside").innerText();
+    for (const expected of ["守护进程运行中", "同步", "设置"]) {
+      assert(zhSidebar.includes(expected), `zh sidebar should include ${expected}`);
+    }
+    await textVisible(page, "主题");
+    await textVisible(page, "语言");
+    await textVisible(page, "打开方式");
+    await textVisible(page, "通知");
+    await page.getByRole("button", { name: "安全", exact: true }).click();
+    await textVisible(page, "安全等级");
+    await page.getByRole("button", { name: "服务", exact: true }).click();
+    await textVisible(page, "登录时启动");
+    await page.getByRole("button", { name: "关于", exact: true }).click();
+    await textVisible(page, "卸载 Coffer");
+
+    await go(page, "/agents");
+    await textVisible(page, "智能体");
+    await textVisible(page, "全部同步");
+    await textVisible(page, "MCP 网关");
+
+    await go(page, "/tools");
+    await textVisible(page, "工具");
+    await textVisible(page, "demo-mcp");
+    await textVisible(page, "demo-tools");
+    await textVisible(page, "添加 MCP 服务器");
+    await page.getByPlaceholder("搜索工具…").waitFor({ state: "visible" });
+    await go(page, "/tools/http/demo-tools");
+    await textVisible(page, "定义");
+    await page.getByRole("button", { name: "显示 TOML（只读）" }).click();
+    await textVisible(page, "[group]");
+
+    await go(page, "/skills");
+    await textVisible(page, "技能");
+    await textVisible(page, "demo-skill");
+    await textVisible(page, "导入技能");
+    await page.getByPlaceholder("搜索技能…").waitFor({ state: "visible" });
+
+    await go(page, "/knowledge");
+    await textVisible(page, "全局指令 · 始终加载");
+    await textVisible(page, "team");
+    await page.getByPlaceholder("搜索知识…").waitFor({ state: "visible" });
+    await go(page, "/knowledge/c/team");
+    await textVisible(page, "文档");
+    await textVisible(page, "来源");
+    await textVisible(page, "问题");
+
+    await go(page, "/secrets");
+    await textVisible(page, "密钥");
+    await page.getByRole("button", { name: "添加密钥" }).waitFor({ state: "visible" });
+    await page.getByPlaceholder("搜索密钥…").waitFor({ state: "visible" });
+
+    await go(page, "/providers");
+    await textVisible(page, "模型提供商");
+    await textVisible(page, "今日");
+    await textVisible(page, "E2E");
+
+    await go(page, "/channels");
+    await textVisible(page, "消息渠道");
+    await textVisible(page, "e2e-seatalk");
+    await textVisible(page, "添加渠道");
+    await go(page, "/channels/e2e-seatalk");
+    await textVisible(page, "所有者");
+    await page.getByRole("tab", { name: "设置" }).click();
+    await textVisible(page, "接收消息");
+    await textVisible(page, "语音转写");
+    await textVisible(page, "危险区域");
+
+    await go(page, "/sync");
+    await textVisible(page, "立即同步");
+    await textVisible(page, "机器");
+    await textVisible(page, "历史");
+    await textVisible(page, "已是最新");
+    await textVisible(page, "本机");
+    await go(page, "/sync/setup");
+    await textVisible(page, "设置同步");
+    await textVisible(page, "加入已同步的保管库");
+    await textVisible(page, "从本机开始同步");
+
+    await go(page, "/menubar");
+    await textVisible(page, "Coffer 控制中心");
+    await textVisible(page, "审批收件箱");
+    await textVisible(page, "今日代理");
+    await textVisible(page, "同步");
+
+    await go(page, "/agents");
+    await page.keyboard.press("Meta+k");
+    await page.getByPlaceholder("搜索页面、对象和操作…").waitFor({ state: "visible" });
+    await page.getByPlaceholder("搜索页面、对象和操作…").fill("知识");
+    await page.getByPlaceholder("搜索页面、对象和操作…").press("Enter");
+    await textVisible(page, "全局指令 · 始终加载");
+
+    await go(page, "/settings/general");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await textVisible(page, "外观");
+    assert(
+      (await page.evaluate(() => document.documentElement.lang)) === "zh-CN",
+      "zh-CN language choice should persist after reload",
+    );
+
     assert(pageErrors.length === 0, `page errors: ${pageErrors.join(" | ")}`);
     assert(consoleErrors.length === 0, `console errors: ${consoleErrors.join(" | ")}`);
     console.log("desktop e2e: all checks passed");

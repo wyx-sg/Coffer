@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Copy, FileText, GitBranch, History, RotateCcw } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,6 +14,7 @@ import {
   StatusPill,
 } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useQueryState } from "@/lib/hooks";
+import { localizeSyncDetail } from "@/lib/sync";
 import type {
   SyncDiffResponse,
   SyncHistoryDetailResponse,
@@ -30,10 +32,10 @@ export function SyncHistoryPage() {
     <div>
       <DetailHeader
         icon={<History className="size-4" />}
-        title="Sync history"
-        subtitle="Synced commits from this vault (Git history is the source of truth)."
+        title={tr("Sync history")}
+        subtitle={tr("Synced commits from this vault (Git history is the source of truth).")}
         onBack={() => navigate("/sync")}
-        actions={<SearchField value={q} onChange={setQ} placeholder="Search files…" />}
+        actions={<SearchField value={q} onChange={setQ} placeholder={tr("Search files…")} />}
       />
       <ErrorCallout error={history.error} onRetry={() => void history.reload()} />
       <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
@@ -50,14 +52,15 @@ export function SyncHistoryPage() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5">
-                <span className="truncate font-label">{entry.subject}</span>
-                {entry.exec_surface ? <StatusPill tone="warn" label="exec surface" /> : null}
+                <span className="truncate font-label">{localizeSyncDetail(entry.subject)}</span>
+                {entry.exec_surface ? <StatusPill tone="warn" label={tr("exec surface")} /> : null}
                 {entry.conflict_ids.length ? (
-                  <StatusPill tone="info" label={`${entry.conflict_ids.length} conflict(s)`} />
+                  <StatusPill tone="info" label={tr("{count} conflict(s)", { count: entry.conflict_ids.length })} />
                 ) : null}
               </span>
               <span className="mono-wrap mt-0.5 block truncate text-2xs text-text-subtle">
-                {entry.files_changed} file(s){entry.sample_paths.length ? ` · ${entry.sample_paths.join(" · ")}` : ""}
+                {tr("{count} file(s)", { count: entry.files_changed })}
+                {entry.sample_paths.length ? ` · ${entry.sample_paths.join(" · ")}` : ""}
               </span>
             </span>
             <span className="shrink-0 font-mono text-2xs text-text-subtle">{entry.short_sha}</span>
@@ -65,7 +68,7 @@ export function SyncHistoryPage() {
         ))}
         {!history.loading && entries.length === 0 ? (
           <div className="px-3 py-8 text-center text-xs text-text-muted">
-            {q ? `No commits match "${q}".` : "No synced commits yet."}
+            {q ? tr('No commits match "{query}".', { query: q }) : tr("No synced commits yet.")}
           </div>
         ) : null}
       </div>
@@ -113,7 +116,7 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
       .then((res) => {
         if (cancelled) return;
         if (res.ok && res.data) setPreview(res.data);
-        else setPreviewError(res.error ?? { error_code: "preview_failed", message: "Preview failed" });
+        else setPreviewError(res.error ?? { error_code: "preview_failed", message: tr("Preview failed") });
       })
       .finally(() => {
         if (!cancelled) setPreviewLoading(false);
@@ -136,13 +139,19 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
     });
     setRestoring(false);
     if (res.ok && res.data) {
-      toast.success("Restore applied", {
-        description: res.data.round?.detail ?? `${res.data.modified} modified · ${res.data.added} added · ${res.data.deleted} deleted`,
+      toast.success(tr("Restore applied"), {
+        description: res.data.round?.detail
+          ? localizeSyncDetail(res.data.round.detail)
+          : tr("{modified} modified · {added} added · {deleted} deleted", {
+              modified: res.data.modified,
+              added: res.data.added,
+              deleted: res.data.deleted,
+            }),
       });
       setRestoreTarget(null);
       navigate("/sync");
     } else {
-      toast.error(res.error?.message ?? "Restore failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Restore failed"), { description: res.error?.next_action });
     }
   }
 
@@ -155,17 +164,19 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
       <DetailHeader
         icon={<GitBranch className="size-4" />}
         title={entry?.short_sha ?? sha}
-        subtitle={entry?.subject ?? "Commit details"}
-        pill={entry?.exec_surface ? <StatusPill tone="warn" label="exec surface" /> : null}
+        subtitle={localizeSyncDetail(entry?.subject) || tr("Commit details")}
+        pill={entry?.exec_surface ? <StatusPill tone="warn" label={tr("exec surface")} /> : null}
         onBack={() => navigate("/sync/history")}
         actions={
           <>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void copyText(entry?.sha ?? sha).then((ok) => toast.success(ok ? "Commit copied" : "Copy failed"))}
+              onClick={() =>
+                void copyText(entry?.sha ?? sha).then((ok) => toast.success(ok ? tr("Commit copied") : tr("Copy failed")))
+              }
             >
-              <Copy /> Copy SHA
+              <Copy /> {tr("Copy SHA")}
             </Button>
             <Button
               size="sm"
@@ -175,12 +186,12 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
                 restorableBefore
                   ? setRestoreTarget({
                       sha: restorableBefore,
-                      label: "Restore vault to before this sync",
+                      label: tr("Restore vault to before this sync"),
                     })
                   : undefined
               }
             >
-              <RotateCcw /> Restore vault to before this…
+              <RotateCcw /> {tr("Restore vault to before this…")}
             </Button>
           </>
         }
@@ -191,19 +202,19 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
         <>
           <div className="mb-4 grid gap-2 rounded-xl border border-border bg-surface-raised p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <div className="text-2xs text-text-subtle">Time</div>
+              <div className="text-2xs text-text-subtle">{tr("Time")}</div>
               <div>{formatEpoch(entry.timestamp)}</div>
             </div>
             <div>
-              <div className="text-2xs text-text-subtle">Author / Machine</div>
+              <div className="text-2xs text-text-subtle">{tr("Author / Machine")}</div>
               <div className="truncate">{entry.machine || entry.author}</div>
             </div>
             <div>
-              <div className="text-2xs text-text-subtle">Actor</div>
+              <div className="text-2xs text-text-subtle">{tr("Actor")}</div>
               <div>{entry.actor ?? "—"}</div>
             </div>
             <div>
-              <div className="text-2xs text-text-subtle">Round</div>
+              <div className="text-2xs text-text-subtle">{tr("Round")}</div>
               <div className="truncate font-mono">{entry.round ?? "—"}</div>
             </div>
           </div>
@@ -211,13 +222,14 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
             <div className="mb-4 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning-soft p-3 text-xs text-warning">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <div>
-                This commit changes executable surface (MCP config, HTTP tools or skill scripts). Review the file
-                changes before trusting them.
+                {tr(
+                  "This commit changes executable surface (MCP config, HTTP tools or skill scripts). Review the file changes before trusting them.",
+                )}
               </div>
             </div>
           ) : null}
           <div className="mb-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-            Files · {data.files.length}
+            {tr("Files · {count}", { count: data.files.length })}
           </div>
           <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
             {data.files.map((file) => (
@@ -228,12 +240,12 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
                 <span className="w-5 shrink-0 font-mono font-bold text-text-muted">{file.status.slice(0, 1)}</span>
                 <FileText className="size-3.5 shrink-0 text-text-subtle" />
                 <span className="mono-wrap min-w-0 flex-1 truncate">{file.path}</span>
-                {file.binary ? <StatusPill tone="off" label="binary" /> : null}
+                {file.binary ? <StatusPill tone="off" label={tr("binary")} /> : null}
                 {file.exec_flags.map((flag) => (
                   <StatusPill key={flag} tone="warn" label={flag} />
                 ))}
                 <Button size="sm" variant="ghost" onClick={() => setDiffPath(file.path)}>
-                  View diff
+                  {tr("View diff")}
                 </Button>
                 {file.status.slice(0, 1) !== "D" ? (
                   <Button
@@ -243,17 +255,19 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
                       setRestoreTarget({
                         sha: entry.sha,
                         paths: [file.path],
-                        label: `Restore ${file.path} from this version`,
+                        label: tr("Restore {path} from this version", { path: file.path }),
                       })
                     }
                   >
-                    Restore this version
+                    {tr("Restore this version")}
                   </Button>
                 ) : null}
               </div>
             ))}
             {data.files.length === 0 ? (
-              <div className="px-3 py-5 text-center text-xs text-text-muted">No files changed in this commit.</div>
+              <div className="px-3 py-5 text-center text-xs text-text-muted">
+                {tr("No files changed in this commit.")}
+              </div>
             ) : null}
           </div>
         </>
@@ -262,30 +276,36 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
       <Dialog open={!!diffPath} onOpenChange={(open) => { if (!open) setDiffPath(null); }}>
         <DialogContent className="max-h-[82vh] max-w-[760px] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{diffPath ?? "Diff"}</DialogTitle>
-            <DialogDescription>Read-only diff from commit {entry?.short_sha ?? sha}.</DialogDescription>
+            <DialogTitle>{diffPath ?? tr("Diff")}</DialogTitle>
+            <DialogDescription>
+              {tr("Read-only diff from commit {sha}.", { sha: entry?.short_sha ?? sha })}
+            </DialogDescription>
           </DialogHeader>
           <ErrorCallout error={diff.error} onRetry={() => void diff.reload()} />
           {diff.data ? (
             diff.data.binary ? (
               <div className="rounded-lg border border-border bg-surface-sunken p-3 text-xs text-text-muted">
-                Binary file ({formatBytes(diff.data.size_bytes)}); diff preview is hidden.
+                {tr("Binary file ({size}); diff preview is hidden.", {
+                  size: formatBytes(diff.data.size_bytes),
+                })}
               </div>
             ) : diff.data.truncated ? (
               <div className="rounded-lg border border-border bg-surface-sunken p-3 text-xs text-text-muted">
-                File is too large for inline diff ({formatBytes(diff.data.size_bytes)}). Inspect it in your editor.
+                {tr("File is too large for inline diff ({size}). Inspect it in your editor.", {
+                  size: formatBytes(diff.data.size_bytes),
+                })}
               </div>
             ) : (
               <pre className="mono-wrap max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-sunken p-3 text-2xs">
-                {diff.data.diff || "(no textual diff)"}
+                {diff.data.diff || tr("(no textual diff)")}
               </pre>
             )
           ) : (
-            <div className="text-xs text-text-muted">Loading diff…</div>
+            <div className="text-xs text-text-muted">{tr("Loading diff…")}</div>
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDiffPath(null)}>
-              Close
+              {tr("Close")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -296,27 +316,29 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
         onOpenChange={(open) => {
           if (!open) setRestoreTarget(null);
         }}
-        title={restoreTarget?.label ?? "Restore"}
-        description="Creates a new forward commit (history is never rewritten) and syncs it like a normal change. L2 confirmation."
-        confirmLabel={restoring ? "Restoring…" : "Restore and sync"}
+        title={restoreTarget?.label ?? tr("Restore")}
+        description={tr(
+          "Creates a new forward commit (history is never rewritten) and syncs it like a normal change. L2 confirmation.",
+        )}
+        confirmLabel={restoring ? tr("Restoring…") : tr("Restore and sync")}
         onConfirm={() => void confirmRestore()}
       >
         <div className="grid gap-2 text-xs">
           <ErrorCallout error={previewError} />
-          {previewLoading ? <div className="text-text-muted">Computing preview…</div> : null}
+          {previewLoading ? <div className="text-text-muted">{tr("Computing preview…")}</div> : null}
           {preview ? (
             <>
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg bg-surface-sunken px-2 py-1.5">
-                  <div className="text-2xs text-text-subtle">Modified</div>
+                  <div className="text-2xs text-text-subtle">{tr("Modified")}</div>
                   <div className="font-mono">{preview.modified}</div>
                 </div>
                 <div className="rounded-lg bg-surface-sunken px-2 py-1.5">
-                  <div className="text-2xs text-text-subtle">Added</div>
+                  <div className="text-2xs text-text-subtle">{tr("Added")}</div>
                   <div className="font-mono">{preview.added}</div>
                 </div>
                 <div className="rounded-lg bg-surface-sunken px-2 py-1.5">
-                  <div className="text-2xs text-text-subtle">Deleted</div>
+                  <div className="text-2xs text-text-subtle">{tr("Deleted")}</div>
                   <div className="font-mono">{preview.deleted}</div>
                 </div>
               </div>
@@ -325,10 +347,12 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
                   {preview.paths.slice(0, 20).map((path) => (
                     <div key={path}>{path}</div>
                   ))}
-                  {preview.paths.length > 20 ? <div>+{preview.paths.length - 20} more…</div> : null}
+                  {preview.paths.length > 20 ? (
+                    <div>{tr("+{count} more…", { count: preview.paths.length - 20 })}</div>
+                  ) : null}
                 </div>
               ) : (
-                <div className="text-text-muted">No file changes for this selection.</div>
+                <div className="text-text-muted">{tr("No file changes for this selection.")}</div>
               )}
             </>
           ) : null}

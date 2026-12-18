@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/api";
+import { getLanguage, tr } from "@/i18n";
 
 export interface ApiState<T> {
   data: T | null;
@@ -32,7 +33,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): ApiState<T
           setData(res.data ?? null);
           setError(null);
         } else {
-          setError(res.error ?? { error_code: "unknown_error", message: "Request failed" });
+          setError(res.error ?? { error_code: "unknown_error", message: tr("Request failed") });
         }
       })
       .finally(() => {
@@ -100,25 +101,29 @@ export function useDebounced<T>(value: T, delay = 150): T {
   return debounced;
 }
 
+function localeTag(): string {
+  return getLanguage() === "zh" ? "zh-CN" : "en-US";
+}
+
 export function formatNumber(value: number | undefined | null): string {
   if (value === undefined || value === null || Number.isNaN(value)) return "0";
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+  return new Intl.NumberFormat(localeTag(), { maximumFractionDigits: 1 }).format(value);
 }
 
 export function formatEpoch(epoch?: number | null): string {
   if (!epoch) return "—";
   const date = new Date(epoch * 1000);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString();
+  return date.toLocaleString(localeTag());
 }
 
 export function formatRelative(epoch?: number | null): string {
   if (!epoch) return "—";
   const seconds = Math.floor(Date.now() / 1000) - epoch;
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
+  if (seconds < 60) return tr("just now");
+  if (seconds < 3600) return tr("{count}m ago", { count: Math.floor(seconds / 60) });
+  if (seconds < 86400) return tr("{count}h ago", { count: Math.floor(seconds / 3600) });
+  return tr("{count}d ago", { count: Math.floor(seconds / 86400) });
 }
 
 export function humanizeSecretName(name: string): string {

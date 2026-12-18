@@ -9,6 +9,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { api } from "@/api";
+import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -48,12 +49,24 @@ interface AgentsResponse {
 }
 
 function agentStatus(agent: AgentHostStatus): { label: string; tone: ReturnType<typeof toneForStatus> } {
-  if (!agent.installed) return { label: "Not detected", tone: "absent" };
-  if (!agent.enabled) return { label: "Detected · Off", tone: "off" };
+  if (!agent.installed) return { label: tr("Not detected"), tone: "absent" };
+  if (!agent.enabled) return { label: tr("Detected · Off"), tone: "off" };
   if (agent.drift_count > 0 || agent.global_instructions_status === "malformed" || agent.mcp_status === "stale") {
-    return { label: "Needs attention", tone: "warn" };
+    return { label: tr("Needs attention"), tone: "warn" };
   }
-  return { label: "Connected", tone: "ok" };
+  return { label: tr("Connected"), tone: "ok" };
+}
+
+function deliveryStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    synced: "Synced",
+    missing: "Missing",
+    stale: "Stale",
+    outdated: "Outdated",
+    malformed: "Malformed",
+    unsupported: "Unsupported",
+  };
+  return tr(labels[status] ?? status);
 }
 
 function bindingFor(data: unknown, agentId: string): AgentProviderBinding | null {
@@ -87,22 +100,22 @@ function AgentsListPage() {
     });
     setSyncBusy(false);
     if (res.ok) {
-      toast.success("All agents synced");
+      toast.success(tr("All agents synced"));
       await state.reload();
       await bindings.reload();
     } else {
-      toast.error(res.error?.message ?? "Sync failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Sync failed"), { description: res.error?.next_action });
     }
   }
 
   return (
     <div>
       <PageHeader
-        title="Agents"
-        subtitle="Local coding hosts connected through Coffer's skills, MCP gateway and instructions."
+        title={tr("Agents")}
+        subtitle={tr("Local coding hosts connected through Coffer's skills, MCP gateway and instructions.")}
         actions={
           <Button size="sm" onClick={() => void syncAll()} loading={syncBusy}>
-            <RefreshCw /> Sync all
+            <RefreshCw /> {tr("Sync all")}
           </Button>
         }
       />
@@ -113,7 +126,7 @@ function AgentsListPage() {
           {state.data.agents.map((agent) => {
             const status = agentStatus(agent);
             const binding = bindingFor(bindings.data, agent.id);
-            const model = binding ? `${binding.provider} / ${binding.model}` : "Host default";
+            const model = binding ? `${binding.provider} / ${binding.model}` : tr("Host default");
             return (
               <EntityCard
                 key={agent.id}
@@ -122,10 +135,15 @@ function AgentsListPage() {
                 subtitle={agent.root_dir}
                 pill={<StatusPill tone={status.tone} label={status.label} />}
                 rows={[
-                  { label: "Skills", value: `${agent.synced_skills} linked${agent.drift_count ? ` · ${agent.drift_count} drift` : ""}` },
-                  { label: "MCP gateway", value: agent.mcp_status },
-                  { label: "Instructions", value: agent.global_instructions_status },
-                  { label: "Model", value: model },
+                  {
+                    label: tr("Skills"),
+                    value: agent.drift_count
+                      ? tr("{count} linked · {drift} drift", { count: agent.synced_skills, drift: agent.drift_count })
+                      : tr("{count} linked", { count: agent.synced_skills }),
+                  },
+                  { label: tr("MCP gateway"), value: deliveryStatusLabel(agent.mcp_status) },
+                  { label: tr("Instructions"), value: deliveryStatusLabel(agent.global_instructions_status) },
+                  { label: tr("Model"), value: model },
                 ]}
                 onClick={agent.installed ? () => navigate(`/agents/${agent.id}`) : undefined}
                 disabled={!agent.installed}
@@ -136,7 +154,7 @@ function AgentsListPage() {
                       variant="outline"
                       onClick={() => navigate(`/agents/${agent.id}`)}
                     >
-                      Open
+                      {tr("Open")}
                     </Button>
                   ) : undefined
                 }
@@ -195,12 +213,12 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     });
     setBusy(false);
     if (res.ok) {
-      if (!dryRun) toast.success(`${agent?.display_name ?? agentId} synced`);
+      if (!dryRun) toast.success(tr("{name} synced", { name: agent?.display_name ?? agentId }));
       await agents.reload();
       await bindings.reload();
       await skills.reload();
     } else {
-      toast.error(res.error?.message ?? "Sync failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Sync failed"), { description: res.error?.next_action });
     }
   }
 
@@ -212,11 +230,11 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     });
     setBusy(false);
     if (res.ok) {
-      toast.success(enabled ? "Agent enabled" : "Agent disabled and unsynced");
+      toast.success(enabled ? tr("Agent enabled") : tr("Agent disabled and unsynced"));
       await agents.reload();
       await bindings.reload();
     } else {
-      toast.error(res.error?.message ?? "Failed to update agent", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Failed to update agent"), { description: res.error?.next_action });
     }
   }
 
@@ -229,11 +247,11 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     });
     setBusy(false);
     if (res.ok) {
-      toast.success("Model projected");
+      toast.success(tr("Model projected"));
       await bindings.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Projection failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Projection failed"), { description: res.error?.next_action });
     }
   }
 
@@ -245,11 +263,11 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     });
     setBusy(false);
     if (res.ok) {
-      toast.success("Restored host default");
+      toast.success(tr("Restored host default"));
       await bindings.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Failed to reset projection", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Failed to reset projection"), { description: res.error?.next_action });
     }
   }
 
@@ -261,12 +279,12 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     });
     setAdopting(null);
     if (res.ok) {
-      toast.success(`Adopted ${entry.name ?? entry.dir_name}`);
+      toast.success(tr("Adopted {name}", { name: entry.name ?? entry.dir_name }));
       await unmanaged.reload();
       await skills.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "Adopt failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Adopt failed"), { description: res.error?.next_action });
     }
   }
 
@@ -278,12 +296,12 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     });
     setBusy(false);
     if (res.ok) {
-      toast.success(`Adopted ${res.data?.adopted?.length ?? 0} MCP server(s)`);
+      toast.success(tr("Adopted {count} MCP server(s)", { count: res.data?.adopted?.length ?? 0 }));
       await mcp.reload();
       await ownMcp.reload();
       await agents.reload();
     } else {
-      toast.error(res.error?.message ?? "MCP adopt failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("MCP adopt failed"), { description: res.error?.next_action });
     }
   }
 
@@ -293,8 +311,8 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
   if (!agent) {
     return (
       <div>
-        <DetailHeader title="Agent not found" onBack={() => navigate("/agents")} />
-        <ErrorCallout error={agents.error ?? { error_code: "agent_not_found", message: "Agent not found" }} />
+        <DetailHeader title={tr("Agent not found")} onBack={() => navigate("/agents")} />
+        <ErrorCallout error={agents.error ?? { error_code: "agent_not_found", message: tr("Agent not found") }} />
       </div>
     );
   }
@@ -310,14 +328,14 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
         actions={
           <>
             <Button size="sm" variant="outline" disabled={!agent.installed || busy} onClick={() => void syncOne()}>
-              <RefreshCw /> Sync now
+              <RefreshCw /> {tr("Sync now")}
             </Button>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void copyText(agent.root_dir).then((ok) => toast.success(ok ? "Config path copied" : "Copy failed"))}
+              onClick={() => void copyText(agent.root_dir).then((ok) => toast.success(ok ? tr("Config path copied") : tr("Copy failed")))}
             >
-              <FolderOpen /> Copy config path
+              <FolderOpen /> {tr("Copy config path")}
             </Button>
           </>
         }
@@ -328,17 +346,17 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
       {!agent.installed ? (
         <EmptyState
           icon={<Bot className="size-5" />}
-          title={`${agent.display_name} isn't installed`}
-          description="Install the host and run it once; it will appear here automatically."
+          title={tr("{name} isn't installed", { name: agent.display_name })}
+          description={tr("Install the host and run it once; it will appear here automatically.")}
         />
       ) : (
         <>
-          <DetailSection title="Overview">
+          <DetailSection title={tr("Overview")}>
             <div className="grid gap-3 rounded-xl border border-border bg-surface-raised p-4 md:grid-cols-2">
               <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-sunken/50 px-3 py-2">
                 <div>
-                  <div className="text-xs font-label text-text">Enabled for Coffer</div>
-                  <div className="text-2xs text-text-muted">Deliver skills, gateway entry, instructions and model projection</div>
+                  <div className="text-xs font-label text-text">{tr("Enabled for Coffer")}</div>
+                  <div className="text-2xs text-text-muted">{tr("Deliver skills, gateway entry, instructions and model projection")}</div>
                 </div>
                 <Switch
                   checked={agent.enabled}
@@ -353,24 +371,24 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                 <PathLine value={agent.root_dir} />
                 <div className="mt-2 grid gap-1 text-xs text-text-muted">
                   <div className="flex justify-between gap-2">
-                    <span>Skills dir</span>
+                    <span>{tr("Skills dir")}</span>
                     <span className="mono-wrap truncate">{agent.skills_dir}</span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span>MCP config</span>
+                    <span>{tr("MCP config")}</span>
                     <span className="mono-wrap truncate">{agent.mcp_path ?? "—"}</span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span>Provider config</span>
+                    <span>{tr("Provider config")}</span>
                     <span className="mono-wrap truncate">{agent.provider_file ?? "—"}</span>
                   </div>
                 </div>
               </div>
               <div className="md:col-span-2 mt-1 flex flex-wrap items-end gap-3 border-t border-border-subtle pt-3">
-                <FormRow label="Model provider" className="min-w-[170px] flex-1">
+                <FormRow label={tr("Model provider")} className="min-w-[170px] flex-1">
                   <Select value={provider} onValueChange={setProvider}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Host default" />
+                      <SelectValue placeholder={tr("Host default")} />
                     </SelectTrigger>
                     <SelectContent>
                       {(providers.data?.providers ?? [])
@@ -383,7 +401,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     </SelectContent>
                   </Select>
                 </FormRow>
-                <FormRow label="Model" className="min-w-[180px] flex-1">
+                <FormRow label={tr("Model")} className="min-w-[180px] flex-1">
                   <input
                     className="h-control-md w-full rounded-md border border-border bg-surface-raised px-2.5 text-sm text-text outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                     value={model}
@@ -399,19 +417,19 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                 </FormRow>
                 <div className="flex items-center gap-2 pb-0.5">
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => void useHostDefault()}>
-                    Use host default
+                    {tr("Use host default")}
                   </Button>
                   <Button size="sm" disabled={busy || !provider || agent.provider_status === "unsupported"} onClick={() => void projectModel()}>
-                    Change model
+                    {tr("Change model")}
                   </Button>
                 </div>
                 {agent.provider_status === "unsupported" ? (
                   <div className="w-full text-2xs text-text-muted">
-                    Coffer can't set the model for {agent.display_name}. Configure it in {agent.display_name}.
+                    {tr("Coffer can't set the model for {name}. Configure it in {name}.", { name: agent.display_name })}
                   </div>
                 ) : binding ? (
                   <div className="w-full text-2xs text-success">
-                    Projected: {binding.provider} / {binding.model}
+                    {tr("Projected: {provider} / {model}", { provider: binding.provider, model: binding.model })}
                   </div>
                 ) : null}
               </div>
@@ -420,17 +438,17 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
 
           <Tabs defaultValue="skills">
             <TabsList>
-              <TabsTrigger value="skills">Skills</TabsTrigger>
-              <TabsTrigger value="mcp">MCP servers</TabsTrigger>
-              <TabsTrigger value="sessions">Sessions</TabsTrigger>
+              <TabsTrigger value="skills">{tr("Skills")}</TabsTrigger>
+              <TabsTrigger value="mcp">{tr("MCP servers")}</TabsTrigger>
+              <TabsTrigger value="sessions">{tr("Sessions")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="skills">
               <DetailSection
-                title={`Delivered skills · ${deliveredSkills.length}`}
+                title={tr("Delivered skills · {count}", { count: deliveredSkills.length })}
                 action={
                   <Button size="sm" variant="ghost" onClick={() => navigate("/skills")}>
-                    Open Skills
+                    {tr("Open Skills")}
                   </Button>
                 }
               >
@@ -444,18 +462,18 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     >
                       <Sparkles className="size-3.5 shrink-0 text-text-subtle" />
                       <span className="truncate text-xs font-medium">{skill.name}</span>
-                      <StatusPill tone={skill.valid ? "ok" : "error"} label={skill.valid ? "Valid" : "Invalid"} className="ml-auto" />
+                      <StatusPill tone={skill.valid ? "ok" : "error"} label={skill.valid ? tr("Valid") : tr("Invalid")} className="ml-auto" />
                     </button>
                   ))}
                   {deliveredSkills.length === 0 ? (
-                    <div className="col-span-full py-3 text-center text-xs text-text-muted">No vault skills yet.</div>
+                    <div className="col-span-full py-3 text-center text-xs text-text-muted">{tr("No vault skills yet.")}</div>
                   ) : null}
                 </div>
               </DetailSection>
-              <DetailSection title={`Agent-owned skills · ${ownSkills.length}`}>
+              <DetailSection title={tr("Agent-owned skills · {count}", { count: ownSkills.length })}>
                 {ownSkills.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
-                    No unmanaged skills found in {agent.display_name}'s folders.
+                    {tr("No unmanaged skills found in {name}'s folders.", { name: agent.display_name })}
                   </div>
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
@@ -473,10 +491,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                             disabled={entry.foreign_link}
                             onClick={() => void adoptSkill(entry)}
                           >
-                            Adopt
+                            {tr("Adopt")}
                           </Button>
                         ) : (
-                          <StatusPill tone="error" label={entry.reason ?? "Invalid"} />
+                          <StatusPill tone="error" label={entry.reason ?? tr("Invalid")} />
                         )}
                       </div>
                     ))}
@@ -487,29 +505,29 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
 
             <TabsContent value="mcp">
               <DetailSection
-                title="Coffer MCP gateway"
+                title={tr("Coffer MCP gateway")}
                 action={
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => void adoptAgentMcp()}>
-                      <Plug /> Adopt agent MCP servers
+                      <Plug /> {tr("Adopt agent MCP servers")}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => navigate("/tools")}>
-                      Open Tools
+                      {tr("Open Tools")}
                     </Button>
                   </div>
                 }
               >
                 <div className="mb-3 flex items-center justify-between rounded-xl border border-border bg-surface-raised px-3 py-2.5 text-xs">
                   <span>
-                    Gateway entry in {agent.display_name}:{" "}
-                    <span className="font-label">{agent.mcp_status}</span>
+                    {tr("Gateway entry in {name}:", { name: agent.display_name })}{" "}
+                    <span className="font-label">{deliveryStatusLabel(agent.mcp_status)}</span>
                   </span>
                   <span className="mono-wrap truncate text-text-muted">{agent.mcp_path ?? "—"}</span>
                 </div>
                 {(ownMcp.data?.candidates ?? []).length > 0 ? (
                   <div className="mb-3 overflow-hidden rounded-xl border border-border bg-surface-raised">
                     <div className="border-b border-border-subtle px-3 py-2 text-2xs font-label uppercase tracking-[0.08em] text-text-subtle">
-                      Agent-owned MCP servers · {ownMcp.data?.candidates.length}
+                      {tr("Agent-owned MCP servers · {count}", { count: ownMcp.data?.candidates.length ?? 0 })}
                     </div>
                     {(ownMcp.data?.candidates ?? []).map((candidate) => (
                       <div key={candidate.name} className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0">
@@ -519,7 +537,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                           <div className="mono-wrap truncate text-2xs text-text-muted">{candidate.summary}</div>
                         </div>
                         {candidate.already_managed ? (
-                          <StatusPill tone="ok" label="Managed" />
+                          <StatusPill tone="ok" label={tr("Adopted")} />
                         ) : (
                           <Button
                             size="sm"
@@ -529,11 +547,11 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                               setBusy(true);
                               const res = await api(`/v1/agents/${agentId}/mcp/adopt`, { method: "POST", body: JSON.stringify({ names: [candidate.name] }) });
                               setBusy(false);
-                              if (res.ok) { toast.success(`Adopted ${candidate.name}`); await ownMcp.reload(); await mcp.reload(); }
-                              else toast.error(res.error?.message ?? "Adopt failed");
+                              if (res.ok) { toast.success(tr("Adopted {name}", { name: candidate.name })); await ownMcp.reload(); await mcp.reload(); }
+                              else toast.error(res.error?.message ?? tr("Adopt failed"));
                             }}
                           >
-                            Adopt
+                            {tr("Adopt")}
                           </Button>
                         )}
                       </div>
@@ -555,7 +573,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                   ))}
                   {(mcp.data?.servers ?? []).length === 0 ? (
                     <div className="col-span-full rounded-xl border border-dashed border-border py-4 text-center text-xs text-text-muted">
-                      No MCP servers configured in Coffer.
+                      {tr("No MCP servers configured in Coffer.")}
                     </div>
                   ) : null}
                 </div>
@@ -564,18 +582,18 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
 
             <TabsContent value="sessions">
               <DetailSection
-                title={`Channel conversations · ${channelSessions.length}`}
+                title={tr("Channel conversations · {count}", { count: channelSessions.length })}
                 action={
                   <Button size="sm" variant="ghost" onClick={() => navigate("/channels")}>
-                    Open Channels
+                    {tr("Open Channels")}
                   </Button>
                 }
               >
                 {channelSessions.length === 0 ? (
                   <EmptyState
                     icon={<Terminal className="size-5" />}
-                    title="No channel conversations yet"
-                    description="Conversations started from Coffer channels for this agent appear here."
+                    title={tr("No channel conversations yet")}
+                    description={tr("Conversations started from Coffer channels for this agent appear here.")}
                   />
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
@@ -597,10 +615,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                           <Button
                             size="sm"
                             variant="ghost"
-                            title="Copy resume command"
-                            onClick={() => void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) => toast.success(ok ? "Resume command copied" : "Copy failed"))}
+                            title={tr("Copy resume command")}
+                            onClick={() => void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) => toast.success(ok ? tr("Resume command copied") : tr("Copy failed")))}
                           >
-                            <Copy /> Resume
+                            <Copy /> {tr("Resume")}
                           </Button>
                         </div>
                       );
@@ -614,9 +632,9 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
           <ConfirmDialog
             open={confirmDisable}
             onOpenChange={setConfirmDisable}
-            title={`Disable ${agent.display_name}?`}
-            description="Coffer will remove its skill links, MCP entry, instructions block and model projection. Your own files stay untouched."
-            confirmLabel="Disable agent"
+            title={tr("Disable {name}?", { name: agent.display_name })}
+            description={tr("Coffer will remove its skill links, MCP entry, instructions block and model projection. Your own files stay untouched.")}
+            confirmLabel={tr("Disable agent")}
             onConfirm={() => toggleEnabled(false)}
           />
         </>
