@@ -45,14 +45,6 @@ pub struct ToolPolicyUpdate {
     pub reach: Option<Vec<String>>,
 }
 
-fn risk_rank(risk: RiskLevel) -> u8 {
-    match risk {
-        RiskLevel::Read => 0,
-        RiskLevel::Write => 1,
-        RiskLevel::Destructive => 2,
-    }
-}
-
 pub async fn handle_get_tool_policy(State(state): State<Arc<DaemonState>>) -> Response {
     match state.policy.load() {
         Ok(doc) => Json(ToolPolicyResponse::from(&doc)).into_response(),
@@ -101,30 +93,18 @@ pub async fn handle_update_tool_policy(
         }
     };
     if let Some(reach) = req.reach {
-        let allowed_ids = ["claude", "codex", "antigravity", "cursor", "opencode"];
-        let mut cleaned: Vec<String> = reach
-            .into_iter()
-            .map(|value| value.trim().to_ascii_lowercase())
-            .filter(|value| !value.is_empty())
-            .collect();
-        cleaned.sort();
-        cleaned.dedup();
-        if let Some(unknown) = cleaned
-            .iter()
-            .find(|id| !allowed_ids.contains(&id.as_str()))
-        {
-            return api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_agent_id",
-                format!("unknown agent id in reach: {unknown}"),
-                "Use claude, codex, antigravity, cursor or opencode",
-            );
-        }
-        if cleaned.is_empty() {
-            doc.tool_reach.remove(&tool.uid);
-        } else {
-            doc.tool_reach.insert(tool.uid.clone(), cleaned.clone());
-        }
+        let cleaned = match coffer_app::tool_policy::normalize_reach(reach) {
+            Ok(cleaned) => cleaned,
+            Err(unknown) => {
+                return api_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_agent_id",
+                    format!("unknown agent id in reach: {unknown}"),
+                    "Use claude, codex, antigravity or opencode",
+                );
+            }
+        };
+        coffer_app::tool_policy::apply_reach(&mut doc, &tool.uid, &cleaned);
         if let Err(err) = state.policy.save(&doc) {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -147,11 +127,7 @@ pub async fn handle_update_tool_policy(
         return Json(json!({"ok": true, "policy": ToolPolicyResponse::from(&doc)})).into_response();
     }
     if let Some(enabled) = req.enabled {
-        if enabled {
-            doc.disabled_tools.remove(&tool.uid);
-        } else {
-            doc.disabled_tools.insert(tool.uid.clone());
-        }
+        coffer_app::tool_policy::apply_enabled(&mut doc, &tool.uid, enabled);
         if let Err(err) = state.policy.save(&doc) {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -177,12 +153,8 @@ pub async fn handle_update_tool_policy(
             "Pass `{ \"enabled\": true }` or `{ \"risk\": \"write\" }`",
         );
     };
-    let current = doc
-        .overrides
-        .get(&tool.uid)
-        .copied()
-        .unwrap_or(tool.declared_risk);
-    if risk_rank(requested) < risk_rank(current) {
+    let current = coffer_app::tool_policy::current_risk(&doc, &tool.uid, tool.declared_risk);
+    if coffer_app::tool_policy::needs_downgrade_approval(current, requested) {
         let digest = canonical_call_digest(
             &tool.uid,
             "policy_risk",
@@ -232,11 +204,12 @@ pub async fn handle_update_tool_policy(
             ),
         };
     }
-    if requested == tool.declared_risk {
-        doc.overrides.remove(&tool.uid);
-    } else {
-        doc.overrides.insert(tool.uid.clone(), requested);
-    }
+    coffer_app::tool_policy::apply_risk_override(
+        &mut doc,
+        &tool.uid,
+        tool.declared_risk,
+        requested,
+    );
     if let Err(err) = state.policy.save(&doc) {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

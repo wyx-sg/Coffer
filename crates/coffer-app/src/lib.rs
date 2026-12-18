@@ -12,6 +12,7 @@ pub mod secret_policy;
 pub mod skill_governance;
 pub mod supervisor;
 pub mod sync_doctor;
+pub mod tool_policy;
 
 use coffer_domain::SecurityTier;
 use coffer_ipc::StatusSnapshot;
