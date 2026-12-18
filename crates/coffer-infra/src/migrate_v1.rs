@@ -12,7 +12,8 @@ use crate::migrate_v1_channels::{convert_channels, copy_http_tools};
 use crate::migrate_v1_copy::{copy_tree_clean, copy_tree_exact, copy_whitelist};
 use crate::migrate_v1_fernet::FernetKey;
 use crate::migrate_v1_inputs::{absolute_lexical, assign_names, decrypt_all_secrets, load_notes};
-use crate::migrate_v1_provider_mcp::{convert_mcp, convert_providers, read_reach};
+use crate::migrate_v1_provider_mcp::{convert_mcp, convert_providers};
+use crate::migrate_v1_reach::read_reach;
 use crate::migrate_v1_runsdb::init_and_import;
 pub use crate::migrate_v1_types::{MigrateError, MigrateOptions};
 use crate::migrate_v1_types::{MigrationCounts, MigrationReport, SecretMapping};
@@ -196,7 +197,7 @@ fn execute_migration(
     decrypted: &[(String, zeroize::Zeroizing<String>)],
     map: &BTreeMap<String, String>,
     mut skipped: Vec<String>,
-) -> Result<(MigrationCounts, Vec<String>), MigrateError> {
+) -> Result<(MigrationCounts, Vec<String>, Vec<String>), MigrateError> {
     if target_abs.exists() && opts.force_empty_target {
         fs::remove_dir_all(target_abs).map_err(|e| MigrateError::Failed(e.to_string()))?;
     }
@@ -273,7 +274,7 @@ fn execute_migration(
         http_tools,
         active_threads_imported,
     };
-    Ok((counts, whitelist))
+    Ok((counts, whitelist, skipped))
 }
 
 /// Execute (or dry-run) the v1 → v2 migration.
@@ -322,15 +323,8 @@ pub fn run_migration(opts: &MigrateOptions) -> Result<MigrationReport, MigrateEr
             started,
         ));
     }
-    let (counts, whitelist) = execute_migration(
-        opts,
-        &source_abs,
-        &target_abs,
-        &decrypted,
-        &map,
-        skipped.clone(),
-    )?;
-    let mut final_skipped = skipped;
+    let (counts, whitelist, mut final_skipped) =
+        execute_migration(opts, &source_abs, &target_abs, &decrypted, &map, skipped)?;
     final_skipped.sort();
     final_skipped.dedup();
     let report = build_report(

@@ -64,7 +64,11 @@ fn apply_channel_fields(
     if let Some(v) = json_f64(value, &["new_conversation_after_idle_hours", "idle_hours"]) {
         cfg.new_conversation_after_idle_hours = v;
     }
-    cfg.directories = json_string_list(value, &["directories", "dirs"]);
+    let home = std::env::var("HOME").unwrap_or_default();
+    cfg.directories = json_string_list(value, &["directories", "dirs"])
+        .into_iter()
+        .map(|raw| raw.replace("${HOME}", &home).replace("$HOME", &home))
+        .collect();
     cfg.direct_reply_style = json_str(value, &["direct_reply_style"]).unwrap_or_default();
     cfg.group_reply_style = json_str(value, &["group_reply_style"]).unwrap_or_default();
     cfg.api_base_url = json_str(value, &["api_base_url"]);
@@ -117,13 +121,14 @@ pub fn convert_channels(
                 .unwrap_or("channel");
             let uid = json_str(&value, &["uid", "id"]).unwrap_or_else(|| stem.to_owned());
             let name = json_str(&value, &["name"]).unwrap_or_else(|| uid.clone());
+            let config = value.get("config").unwrap_or(&value);
             let channel_type = infer_channel_type(
                 &uid,
                 &name,
-                json_str(&value, &["channel_type", "type", "provider"]),
+                json_str(config, &["channel_type", "type", "provider"]),
             );
             let mut cfg = default_channel(&uid, &name, &channel_type);
-            apply_channel_fields(&uid, &value, &mut cfg, map)?;
+            apply_channel_fields(&uid, config, &mut cfg, map)?;
             cfg.validate()
                 .map_err(|e| format!("channel {uid} invalid after migration: {e}"))?;
             channels.push(cfg);
@@ -145,7 +150,13 @@ fn parse_peer_list(value: &Value) -> Vec<ChannelPeerView> {
                     let sender_id = json_str(item, &["sender_id", "sender", "user_id"])?;
                     let display_name =
                         json_str(item, &["display_name", "name"]).unwrap_or_default();
-                    let paired_at = item.get("paired_at").and_then(Value::as_i64).unwrap_or(0);
+                    let paired_at = item
+                        .get("paired_at")
+                        .and_then(|v| {
+                            v.as_i64()
+                                .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+                        })
+                        .unwrap_or(0);
                     Some(ChannelPeerView {
                         chat_id,
                         sender_id,
@@ -175,7 +186,8 @@ pub fn convert_peers(source: &Path, target_local: &Path) -> Result<usize, String
             doc.peers.insert(uid.clone(), parsed);
         }
     } else if let Some(map) = value.as_object() {
-        for (uid, list) in map {
+        for (uid, entry) in map {
+            let list = entry.get("peers").unwrap_or(entry);
             let parsed = parse_peer_list(list);
             total += parsed.len();
             doc.peers.insert(uid.clone(), parsed);

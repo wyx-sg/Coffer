@@ -8,6 +8,7 @@ use coffer_domain::SecretRef;
 use serde_json::Value;
 
 use crate::mcp_config::{McpServerConfig, McpTransportConfig, save_mcp_servers};
+use crate::migrate_v1_reach::reach_enabled;
 use crate::providers::{ProviderEntry, ProviderKind, save_providers};
 
 pub type RefMap = BTreeMap<String, String>;
@@ -76,67 +77,6 @@ pub fn json_string_list(value: &Value, keys: &[&str]) -> Vec<String> {
     out
 }
 
-fn collect_bools(value: &Value, found: &mut bool, any: &mut bool) {
-    match value {
-        Value::Bool(b) => {
-            *found = true;
-            if *b {
-                *any = true;
-            }
-        }
-        Value::Object(map) => {
-            for v in map.values() {
-                collect_bools(v, found, any);
-            }
-        }
-        Value::Array(items) => {
-            for v in items {
-                collect_bools(v, found, any);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn walk_reach(value: &Value, name: &str, found: &mut bool, any: &mut bool) {
-    match value {
-        Value::Object(map) => {
-            for (k, v) in map {
-                if k == name {
-                    collect_bools(v, found, any);
-                }
-                walk_reach(v, name, found, any);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                if let Some(map) = item.as_object()
-                    && map
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .is_some_and(|n| n == name)
-                {
-                    collect_bools(item, found, any);
-                }
-                walk_reach(item, name, found, any);
-            }
-        }
-        _ => {}
-    }
-}
-
-pub fn reach_enabled(reach: &Value, name: &str) -> Option<bool> {
-    let mut found = false;
-    let mut any_enabled = false;
-    walk_reach(reach, name, &mut found, &mut any_enabled);
-    found.then_some(any_enabled)
-}
-
-pub fn read_reach(source: &Path) -> Option<Value> {
-    let raw = fs::read_to_string(source.join("local/reach.json")).ok()?;
-    serde_json::from_str(&raw).ok()
-}
-
 fn parse_protocol(raw: &str) -> Result<ProviderKind, String> {
     let lower = raw.trim().to_ascii_lowercase();
     if lower.contains("anthropic") || lower.contains("claude") {
@@ -169,6 +109,32 @@ fn parse_windows(config: &Value) -> BTreeMap<String, u64> {
         }
     }
     windows
+}
+
+fn parse_models_and_windows(config: &Value) -> (Vec<String>, BTreeMap<String, u64>) {
+    let mut windows = parse_windows(config);
+    let mut models = Vec::new();
+    if let Some(arr) = config.get("models").and_then(Value::as_array) {
+        for item in arr {
+            if let Some(text) = item.as_str() {
+                models.push(text.to_owned());
+                continue;
+            }
+            let Some(id) = json_str(item, &["id", "name", "model", "slug"]) else {
+                continue;
+            };
+            if let Some(window) = item
+                .get("context_window")
+                .or_else(|| item.get("context_length"))
+                .or_else(|| item.get("window"))
+                .and_then(Value::as_u64)
+            {
+                windows.insert(id.clone(), window);
+            }
+            models.push(id);
+        }
+    }
+    (models, windows)
 }
 
 pub fn convert_providers(
@@ -216,8 +182,7 @@ pub fn convert_providers(
             .and_then(|r| reach_enabled(r, &name))
             .or_else(|| json_bool(&value, &["enabled"]))
             .unwrap_or(true);
-        let models = json_string_list(config, &["models"]);
-        let model_windows = parse_windows(config);
+        let (models, model_windows) = parse_models_and_windows(config);
         entries.push(ProviderEntry {
             name,
             kind,
@@ -232,20 +197,21 @@ pub fn convert_providers(
     Ok((entries.len(), skipped))
 }
 
-fn parse_transport(name: &str, value: &Value, map: &RefMap) -> Result<McpTransportConfig, String> {
-    let transport = value.get("transport").unwrap_or(value);
-    let kind = json_str(transport, &["type", "transport", "kind"])
-        .or_else(|| json_str(value, &["transport_type"]))
-        .unwrap_or_else(|| {
-            if transport.get("command").is_some() {
-                "stdio".to_owned()
-            } else {
-                "http".to_owned()
-            }
-        })
-        .to_ascii_lowercase();
+fn expand_home(raw: &str) -> String {
+    let Ok(home) = std::env::var("HOME") else {
+        return raw.to_owned();
+    };
+    raw.replace("${HOME}", &home).replace("$HOME", &home)
+}
+
+fn parse_transport_node(
+    name: &str,
+    transport: &Value,
+    kind: &str,
+    map: &RefMap,
+) -> Result<Option<McpTransportConfig>, String> {
     if kind == "stdio" || kind == "local" {
-        let command = json_str(transport, &["command"]).unwrap_or_default();
+        let command = expand_home(&json_str(transport, &["command"]).unwrap_or_default());
         if command.is_empty() {
             return Err(format!("mcp server {name}: missing command"));
         }
@@ -255,7 +221,7 @@ fn parse_transport(name: &str, value: &Value, map: &RefMap) -> Result<McpTranspo
             .map(|arr| {
                 arr.iter()
                     .filter_map(Value::as_str)
-                    .map(str::to_owned)
+                    .map(expand_home)
                     .collect()
             })
             .unwrap_or_default();
@@ -264,20 +230,23 @@ fn parse_transport(name: &str, value: &Value, map: &RefMap) -> Result<McpTranspo
             .and_then(Value::as_object)
             .map(|obj| {
                 obj.iter()
-                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), expand_home(s))))
                     .collect()
             })
             .unwrap_or_default();
         if let Some(refs) = transport.get("secret_refs").and_then(Value::as_object) {
             for (env_key, raw) in refs {
-                let raw = raw.as_str().unwrap_or_default();
-                let rewritten = rewrite_required(raw, map, &format!("mcp server {name}"))?;
+                let rewritten = rewrite_required(
+                    raw.as_str().unwrap_or_default(),
+                    map,
+                    &format!("mcp server {name}"),
+                )?;
                 env.insert(env_key.clone(), rewritten);
             }
         }
-        Ok(McpTransportConfig::Stdio { command, args, env })
-    } else {
-        let url = json_str(transport, &["url", "endpoint"]).unwrap_or_default();
+        Ok(Some(McpTransportConfig::Stdio { command, args, env }))
+    } else if matches!(kind, "http" | "sse" | "streamable_http" | "streamable-http") {
+        let url = expand_home(&json_str(transport, &["url", "endpoint"]).unwrap_or_default());
         if url.is_empty() {
             return Err(format!("mcp server {name}: missing url"));
         }
@@ -286,18 +255,23 @@ fn parse_transport(name: &str, value: &Value, map: &RefMap) -> Result<McpTranspo
             .and_then(Value::as_object)
             .map(|obj| {
                 obj.iter()
-                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), expand_home(s))))
                     .collect()
             })
             .unwrap_or_default();
         if let Some(refs) = transport.get("secret_refs").and_then(Value::as_object) {
             for (header_key, raw) in refs {
-                let raw = raw.as_str().unwrap_or_default();
-                let rewritten = rewrite_required(raw, map, &format!("mcp server {name}"))?;
+                let rewritten = rewrite_required(
+                    raw.as_str().unwrap_or_default(),
+                    map,
+                    &format!("mcp server {name}"),
+                )?;
                 headers.insert(header_key.clone(), rewritten);
             }
         }
-        Ok(McpTransportConfig::Http { url, headers })
+        Ok(Some(McpTransportConfig::Http { url, headers }))
+    } else {
+        Ok(None)
     }
 }
 
@@ -330,7 +304,27 @@ pub fn convert_mcp(
             .and_then(|s| s.to_str())
             .unwrap_or("server");
         let name = json_str(&value, &["name"]).unwrap_or_else(|| stem.to_owned());
-        let transport = parse_transport(&name, &value, map)?;
+        let config = value.get("config").unwrap_or(&value);
+        let node = config
+            .get("transport")
+            .or_else(|| value.get("transport"))
+            .unwrap_or(config);
+        let kind = json_str(node, &["type", "transport", "kind"])
+            .or_else(|| json_str(&value, &["transport_type"]))
+            .unwrap_or_else(|| {
+                if node.get("command").is_some() {
+                    "stdio".to_owned()
+                } else {
+                    "http".to_owned()
+                }
+            })
+            .to_ascii_lowercase();
+        let Some(transport) = parse_transport_node(&name, node, &kind, map)? else {
+            skipped.push(format!(
+                "mcp/{stem}: unsupported transport type `{kind}` (not migrated)"
+            ));
+            continue;
+        };
         let pref_enabled = fs::read_to_string(pref_dir.join(format!("{stem}.json")))
             .ok()
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())

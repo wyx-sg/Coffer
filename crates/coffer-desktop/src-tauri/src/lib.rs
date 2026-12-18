@@ -20,6 +20,8 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             uninstall::uninstall_coffer
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             tray::setup(app)?;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.hide();

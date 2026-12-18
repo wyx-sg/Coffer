@@ -131,8 +131,23 @@ pub fn init_and_import(
     let source_tables = table_names(&source)?;
     let target = Connection::open(target_db).map_err(|e| format!("open target runs.db: {e}"))?;
     let mut total = 0usize;
-    for table in EXACT_TABLES {
-        total += copy_exact_table(&source, &target, table, &source_tables)?;
+    let legacy_v1_threads = if source_tables.contains("channel_thread_conversations") {
+        table_columns(&source, "channel_thread_conversations")?
+            .iter()
+            .any(|c| c == "resource_uid")
+    } else {
+        false
+    };
+    if legacy_v1_threads {
+        total += crate::migrate_v1_legacy_threads::import_legacy_schema(
+            &source,
+            &target,
+            &source_tables,
+        )?;
+    } else {
+        for table in EXACT_TABLES {
+            total += copy_exact_table(&source, &target, table, &source_tables)?;
+        }
     }
     if source_tables.contains("channel_conversations") {
         let (_cols, rows) = row_map(&source, "channel_conversations")?;
