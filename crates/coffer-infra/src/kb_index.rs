@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS kb_docs(
   headings_json TEXT NOT NULL DEFAULT '[]',
   body TEXT NOT NULL,
   verified_at TEXT,
+  description TEXT,
+  doc_type TEXT,
+  malformed INTEGER NOT NULL DEFAULT 0,
   mtime_ns INTEGER NOT NULL,
   size_bytes INTEGER NOT NULL,
   is_source INTEGER NOT NULL DEFAULT 0,
@@ -104,7 +107,35 @@ impl KbIndex {
     fn open_conn(path: &Path) -> Result<Connection, String> {
         let conn = Connection::open(path).map_err(|e| e.to_string())?;
         conn.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
+        Self::ensure_columns(&conn)?;
         Ok(conn)
+    }
+
+    fn ensure_columns(conn: &Connection) -> Result<(), String> {
+        let mut stmt = conn
+            .prepare("PRAGMA table_info(kb_docs)")
+            .map_err(|e| e.to_string())?;
+        let columns: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        for (name, ddl) in [
+            (
+                "description",
+                "ALTER TABLE kb_docs ADD COLUMN description TEXT",
+            ),
+            ("doc_type", "ALTER TABLE kb_docs ADD COLUMN doc_type TEXT"),
+            (
+                "malformed",
+                "ALTER TABLE kb_docs ADD COLUMN malformed INTEGER NOT NULL DEFAULT 0",
+            ),
+        ] {
+            if !columns.iter().any(|c| c == name) {
+                conn.execute(ddl, []).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
@@ -193,12 +224,15 @@ impl KbIndex {
                 serde_json::to_string(&page.headings).unwrap_or_else(|_| "[]".to_owned());
             conn.execute(
                 "INSERT INTO kb_docs
-                 (path, collection, title, summary, aliases_json, headings_json, body, verified_at, mtime_ns, size_bytes, is_source, out_links_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, '[]')
+                 (path, collection, title, summary, aliases_json, headings_json, body, verified_at,
+                  description, doc_type, malformed, mtime_ns, size_bytes, is_source, out_links_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, '[]')
                  ON CONFLICT(path) DO UPDATE SET
                    collection=excluded.collection, title=excluded.title, summary=excluded.summary,
                    aliases_json=excluded.aliases_json, headings_json=excluded.headings_json,
                    body=excluded.body, verified_at=excluded.verified_at,
+                   description=excluded.description, doc_type=excluded.doc_type,
+                   malformed=excluded.malformed,
                    mtime_ns=excluded.mtime_ns, size_bytes=excluded.size_bytes, is_source=excluded.is_source",
                 params![
                     rel,
@@ -209,6 +243,9 @@ impl KbIndex {
                     headings_json,
                     page.body,
                     page.verified_at,
+                    page.description,
+                    page.doc_type,
+                    i64::from(page.malformed),
                     file.mtime_ns,
                     file.size_bytes,
                     i64::from(page.is_source),

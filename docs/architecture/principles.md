@@ -5,7 +5,7 @@ Coffer's lasting constitution. When a spec, a doc, or an implementation disagree
 ## 1. Local-First, Always
 
 - Your vault (`~/.coffer/vault/`), encrypted secrets, audit trail, and LLM proxy live on your machine — never on a Coffer cloud.
-- No account, no mandatory telemetry, no remote control plane. Backup and machine migration use your own private Git repository (`coffer vault push / pull / init --from`).
+- No account, no mandatory telemetry, no remote control plane. Multi-machine sync uses your own private Git repository as transport, with Coffer enforcing conflict, plaintext-secret, deletion-breaker and rollback-safety policy (`coffer sync ...`).
 - Coffer is single-user personal infrastructure. Features that only make sense for multi-tenant enterprise SaaS do not belong here.
 
 ## 2. Capabilities, Never Keys

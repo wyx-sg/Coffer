@@ -13,8 +13,9 @@ import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/AppUi";
 import { AgentBrandIcon, CofferEmblem } from "./BrandIcons";
-import { copyText, formatNumber } from "@/lib/hooks";
-import type { PendingApproval, RemoteSessionItem, StatusSnapshot, UsageSummary } from "@/types";
+import { copyText, formatNumber, formatRelative } from "@/lib/hooks";
+import { syncStateLabel, syncStateTone } from "@/lib/sync";
+import type { PendingApproval, RemoteSessionItem, StatusSnapshot, SyncStatusResponse, UsageSummary } from "@/types";
 import { useResolvedTheme } from "@/theme";
 
 export function ApprovalInbox({
@@ -105,19 +106,22 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [sessions, setSessions] = useState<RemoteSessionItem[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatusResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [s, u, a, sess] = await Promise.all([
+    const [s, u, a, sess, sync] = await Promise.all([
       api<StatusSnapshot>("/v1/status"),
       api<UsageSummary>("/v1/usage?window=today"),
       api<{ pending: PendingApproval[] }>("/v1/approvals"),
       api<{ sessions: RemoteSessionItem[] }>("/v1/sessions?limit=3"),
+      api<SyncStatusResponse>("/v1/sync/status"),
     ]);
     if (s.ok && s.data) setStatus(s.data);
     if (u.ok && u.data) setUsage(u.data);
     if (a.ok && a.data) setApprovals(a.data.pending ?? []);
     if (sess.ok && sess.data) setSessions((sess.data.sessions ?? []).slice(0, 3));
+    if (sync.ok && sync.data) setSyncStatus(sync.data);
   }, []);
 
   useEffect(() => {
@@ -189,6 +193,26 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
           />
         </div>
       </div>
+
+      {syncStatus ? (
+        <div className="flex items-center justify-between rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs">
+          <span className="flex items-center gap-2 text-text-muted">
+            Sync
+            {syncStatus.needs_you.length > 0 ? (
+              <span className="text-warning">{syncStatus.needs_you.length} need you</span>
+            ) : null}
+          </span>
+          <span className="flex items-center gap-2">
+            {syncStatus.last_synced_at ? (
+              <span className="text-2xs text-text-subtle">{formatRelative(syncStatus.last_synced_at)}</span>
+            ) : null}
+            <StatusPill
+              tone={syncStatus.configured ? syncStateTone(syncStatus.state) : "off"}
+              label={syncStatus.configured ? syncStateLabel(syncStatus.state) : "Not set up"}
+            />
+          </span>
+        </div>
+      ) : null}
 
       <div>
         <div className="mb-2 flex items-center justify-between">

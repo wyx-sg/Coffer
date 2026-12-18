@@ -50,7 +50,7 @@ def test_kb_lint_rules_links_frontmatter_and_exit_codes(driver) -> None:
         acct / "pages" / "service" / "auth-svc.md",
         "---\n"
         "title: auth-svc 服务\n"
-        "verified: 2025-01-01\n"
+        "verified_at: 2025-01-01\n"
         "aliases: [dup-alias]\n"
         "---\n"
         "# auth-svc\nauth service.\n"
@@ -114,7 +114,6 @@ def test_kb_lint_rules_links_frontmatter_and_exit_codes(driver) -> None:
         "missing_title",
     } <= kinds
     assert "duplicate_alias" in kinds
-    assert "legacy_verified_field" in kinds
     assert "stale_document" in kinds
     assert "missing_sources" in kinds
     assert "missing_applies_to" in kinds
@@ -163,7 +162,7 @@ def test_kb_search_four_signals_filters_cache_and_mcp(driver, isolated_home: Pat
         acct / "pages" / "service" / "auth-svc.md",
         "---\n"
         "title: auth-svc 服务说明\n"
-        "verified: 2026-12-01\n"
+        "verified_at: 2026-12-01\n"
         "sources: [wiki]\n"
         "applies_to: live\n"
         "---\n"
@@ -224,7 +223,7 @@ def test_kb_search_four_signals_filters_cache_and_mcp(driver, isolated_home: Pat
     # Fulltext Chinese query.
     zh = driver.cli("kb", "search", "登录失败", "--json").json()
     assert zh["hits"][0]["path"] == "acct/pages/known-issue/auth-token-skew.md"
-    # Legacy verified fallback on service page.
+    # Verified metadata on service page.
     verified_hit = next(
         h for h in driver.cli("kb", "search", "authentication service", "--json").json()["hits"]
         if h["path"] == "acct/pages/service/auth-svc.md"

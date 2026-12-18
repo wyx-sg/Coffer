@@ -1,215 +1,888 @@
-import { useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Copy, Database, GitBranch, HardDrive, Laptop, RefreshCw, Settings2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  CloudDownload,
+  CloudUpload,
+  Copy,
+  GitBranch,
+  Info,
+  Laptop,
+  Pause,
+  Play,
+  RefreshCw,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import { api } from "@/api";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   ConfirmDialog,
   DetailSection,
+  EmptyState,
   EntityCard,
   EntityGrid,
   ErrorCallout,
   FormRow,
   PageHeader,
-  PathLine,
+  SectionHeader,
+  SearchField,
+  SkeletonCards,
   StatusPill,
 } from "@/components/AppUi";
-import { copyText, formatEpoch, formatNumber, useApi } from "@/lib/hooks";
-import type { DbStatus, StatusSnapshot, VaultGitStatus } from "@/types";
-
-interface SyncResponse {
-  action: string;
-  changed: boolean;
-  detail: string;
-}
+import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useDebounced } from "@/lib/hooks";
+import { openVaultRel, runSyncNow, syncStateLabel, syncStateTone } from "@/lib/sync";
+import type {
+  SyncHistoryResponse,
+  SyncHoldView,
+  SyncMachinesResponse,
+  SyncRemoteCheckResponse,
+  SyncStatusResponse,
+} from "@/types";
 
 export function SyncPage() {
   const { toast } = useToast();
-  const git = useApi<VaultGitStatus>("/v1/vault/git");
-  const db = useApi<DbStatus>("/v1/db/status");
-  const status = useApi<StatusSnapshot>("/v1/status");
-  const [remoteOpen, setRemoteOpen] = useState(false);
-  const [remoteUrl, setRemoteUrl] = useState("");
-  const [pullOpen, setPullOpen] = useState(false);
+  const status = useApi<SyncStatusResponse>("/v1/sync/status");
+  const machines = useApi<SyncMachinesResponse>("/v1/sync/machines");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const debouncedHistoryQuery = useDebounced(historyQuery, 250);
+  const historyUri = `/v1/sync/history?limit=12${debouncedHistoryQuery.trim() ? `&path=${encodeURIComponent(debouncedHistoryQuery.trim())}` : ""}`;
+  const historyApi = useApi<SyncHistoryResponse>(historyUri);
   const [busy, setBusy] = useState<string | null>(null);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [notSyncedOpen, setNotSyncedOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [forgetName, setForgetName] = useState<string | null>(null);
+  const [moveSecretHold, setMoveSecretHold] = useState<SyncHoldView | null>(null);
+  const [secretName, setSecretName] = useState("");
+  const [showAllNeeds, setShowAllNeeds] = useState(false);
 
-  const remote = git.data?.remote_url ?? "";
-  const initialized = git.data?.initialized ?? false;
-  const lastBackup = db.data?.backups?.[0];
+  const statusData = status.data;
+  const configured = !!statusData?.configured && statusData?.state !== "not_set_up";
 
-  async function runVault(action: "push" | "pull") {
-    setBusy(action);
-    const res = await api<SyncResponse>(`/v1/vault/${action}`, { method: "POST", body: "{}" });
+  const reloadAll = useCallback(async () => {
+    await Promise.all([status.reload(), machines.reload(), historyApi.reload()]);
+  }, [status, machines, historyApi]);
+
+  useEffect(() => {
+    if (!configured) return;
+    const timer = setInterval(() => void status.reload(), 6000);
+    return () => clearInterval(timer);
+  }, [configured, status]);
+
+  async function syncNow() {
+    setBusy("run");
+    const res = await runSyncNow(false);
     setBusy(null);
     if (res.ok && res.data) {
-      toast.success(`Vault ${action} complete`, { description: res.data.detail });
-      await git.reload();
+      const round = res.data.round;
+      if (round.status === "error") {
+        toast.error(round.detail || "Sync failed", { description: round.error_code ?? undefined });
+      } else if (round.status === "held") {
+        toast.info("Sync held for review", { description: round.detail });
+      } else {
+        toast.success(round.detail || "Sync complete");
+      }
+      await reloadAll();
     } else {
-      toast.error(res.error?.message ?? `Vault ${action} failed`, { description: res.error?.next_action });
+      toast.error(res.error?.message ?? "Sync failed", { description: res.error?.next_action });
+      await reloadAll();
     }
   }
 
-  async function saveRemote() {
-    setBusy("remote");
-    const res = await api<VaultGitStatus>("/v1/vault/git/remote", {
+  async function pauseSync(body: Record<string, unknown>) {
+    setBusy("pause");
+    const res = await api("/v1/sync/pause", { method: "POST", body: JSON.stringify(body) });
+    setBusy(null);
+    if (res.ok) {
+      toast.success("Auto sync paused");
+      setPauseOpen(false);
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Pause failed", { description: res.error?.next_action });
+    }
+  }
+
+  async function resumeSync() {
+    setBusy("resume");
+    const res = await api("/v1/sync/resume", { method: "POST", body: "{}" });
+    setBusy(null);
+    if (res.ok) {
+      toast.success("Auto sync resumed");
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Resume failed", { description: res.error?.next_action });
+    }
+  }
+
+  async function holdAction(id: string, action: string) {
+    setBusy(`hold:${id}:${action}`);
+    const res = await api(`/v1/sync/holds/${encodeURIComponent(id)}/${action}`, {
       method: "POST",
-      body: JSON.stringify({ remote_url: remoteUrl.trim() }),
+      body: "{}",
     });
     setBusy(null);
     if (res.ok) {
-      toast.success(remoteUrl.trim() ? "Vault remote saved" : "Vault remote cleared");
-      setRemoteOpen(false);
-      await git.reload();
+      toast.success(
+        action === "allow"
+          ? "Marked as not a secret — it will sync on the next round"
+          : action === "restore"
+            ? "Files restored / kept locally"
+            : "Hold confirmed",
+      );
+      await reloadAll();
     } else {
-      toast.error(res.error?.message ?? "Remote update failed", { description: res.error?.next_action });
+      toast.error(res.error?.message ?? "Hold action failed", { description: res.error?.next_action });
     }
   }
 
-  async function backupNow() {
-    setBusy("backup");
-    const res = await api<{ path: string }>("/v1/db/backup", { method: "POST", body: "{}" });
+  async function stopSyncing() {
+    setBusy("stop");
+    const res = await api("/v1/sync/remote", { method: "DELETE" });
     setBusy(null);
     if (res.ok) {
-      toast.success("Backup created", { description: res.data?.path });
-      await db.reload();
-    } else toast.error(res.error?.message ?? "Backup failed", { description: res.error?.next_action });
+      toast.success("Stopped syncing on this Mac", { description: "Vault files and Git history are preserved." });
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Stop syncing failed", { description: res.error?.next_action });
+    }
   }
 
-  const machineHome = status.data?.home_dir ?? "~/.coffer";
-  const initCommand = remote ? `coffer vault init --from ${remote}` : "coffer vault init --from <git-url>";
+  async function renameSelf() {
+    const name = renameValue.trim();
+    if (!name) {
+      toast.error("Machine name is required");
+      return;
+    }
+    setBusy("rename");
+    const res = await api("/v1/sync/machines/self", {
+      method: "PATCH",
+      body: JSON.stringify({ name, expected_head: statusData?.head ?? null }),
+    });
+    setBusy(null);
+    if (res.ok) {
+      toast.success("Machine renamed");
+      setRenameOpen(false);
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Rename failed", { description: res.error?.next_action });
+    }
+  }
+
+  async function forgetMachine() {
+    if (!forgetName) return;
+    const target = forgetName;
+    setForgetName(null);
+    setBusy(`forget:${target}`);
+    const res = await api(`/v1/sync/machines/${encodeURIComponent(target)}/forget`, {
+      method: "POST",
+      body: JSON.stringify({ expected_head: statusData?.head ?? null }),
+    });
+    setBusy(null);
+    if (res.ok) {
+      toast.success("Machine forgotten", {
+        description: "Its descriptor was removed; rotate secrets if the machine was lost.",
+      });
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Forget failed", { description: res.error?.next_action });
+    }
+  }
+
+  async function moveSecret() {
+    if (!moveSecretHold) return;
+    const name = secretName.trim();
+    if (!name) {
+      toast.error("Secret name is required");
+      return;
+    }
+    setBusy("move-secret");
+    const res = await api(`/v1/sync/holds/${encodeURIComponent(moveSecretHold.id)}/move-to-secret`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+    setBusy(null);
+    if (res.ok) {
+      toast.success(`Moved literal into secret://${name}`);
+      setMoveSecretHold(null);
+      setSecretName("");
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Move to secret failed", { description: res.error?.next_action });
+    }
+  }
+
+  if (!statusData && status.loading) {
+    return (
+      <div>
+        <PageHeader title="Sync" subtitle="Multi-machine vault convergence through your own private Git repository." />
+        <SkeletonCards count={4} />
+      </div>
+    );
+  }
+
+  if (!configured) {
+    return (
+      <div>
+        <PageHeader
+          title="Sync"
+          subtitle="Keep this vault the same on all your Macs, through a private Git repository you own."
+          actions={<StatusPill tone="off" label="Not set up" />}
+        />
+        <ErrorCallout error={status.error} onRetry={() => void status.reload()} />
+        <div className="mb-4 grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
+                <CloudUpload className="size-4" />
+              </span>
+              <span className="text-sm font-label">Start syncing from this Mac</span>
+            </div>
+            <p className="text-xs text-text-muted">
+              Use an empty private repository. This Mac's vault becomes the first copy.
+            </p>
+            <Button size="sm" className="mt-3" onClick={() => navigate("/sync/setup?mode=start")}>
+              Start…
+            </Button>
+          </div>
+          <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-border-subtle bg-surface-sunken">
+                <CloudDownload className="size-4" />
+              </span>
+              <span className="text-sm font-label">Join a vault you already sync</span>
+            </div>
+            <p className="text-xs text-text-muted">
+              Bring this Mac in sync with your other Macs. Nothing here is lost; a backup is saved first.
+            </p>
+            <Button size="sm" variant="outline" className="mt-3" onClick={() => navigate("/sync/setup?mode=join")}>
+              Join…
+            </Button>
+          </div>
+        </div>
+        <div className="flex items-start gap-2 rounded-xl border border-border bg-surface-raised/60 p-3 text-2xs text-text-muted">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-text-subtle" />
+          <div>
+            Your files are stored as plain text in that repository, except secrets (encrypted). Files larger than 10 MB
+            are skipped by default. Machine-local settings (channels.toml, pairing, proxy tokens, runs.db) never sync.
+          </div>
+        </div>
+        <div className="mt-6 flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void copyText("coffer sync --help").then((ok) => toast.success(ok ? "CLI hint copied" : "Copy failed"))}>
+            <Copy /> Copy CLI
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const needs = statusData?.needs_you ?? [];
+  const visibleNeeds = showAllNeeds ? needs : needs.slice(0, 5);
+  const lastError = statusData?.last_round?.error_code
+    ? {
+        error_code: statusData.last_round.error_code,
+        message: statusData.last_round.detail || "Sync needs attention",
+        next_action: statusData.remote?.next_action ?? "Retry sync or inspect the remote settings",
+      }
+    : null;
+  const machineList = machines.data?.machines ?? [];
 
   return (
     <div>
       <PageHeader
         title="Sync"
-        subtitle="Multi-machine vault convergence through your own private Git repository."
+        subtitle="Git does transport and history; Coffer enforces safety policy."
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={() => { setRemoteUrl(remote); setRemoteOpen(true); }}>
-              <Settings2 /> {remote ? "Change remote…" : "Set remote…"}
+            <StatusPill tone={syncStateTone(statusData?.state ?? "")} label={syncStateLabel(statusData?.state ?? "")} />
+            {statusData?.paused ? (
+              <Button size="sm" variant="outline" loading={busy === "resume"} onClick={() => void resumeSync()}>
+                <Play /> Resume
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setPauseOpen(true)}>
+                <Pause /> Pause
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setRemoteOpen(true)}>
+              <Settings2 /> Remote settings…
             </Button>
-            <Button size="sm" variant="outline" loading={busy === "push"} disabled={!remote} onClick={() => void runVault("push")}>
-              <ArrowUpFromLine /> Push
-            </Button>
-            <Button size="sm" loading={busy === "pull"} disabled={!remote} onClick={() => setPullOpen(true)}>
-              <ArrowDownToLine /> Pull
+            <Button size="sm" loading={busy === "run"} onClick={() => void syncNow()}>
+              <RefreshCw /> Sync now
             </Button>
           </>
         }
       />
-      <ErrorCallout error={git.error ?? db.error} onRetry={() => void git.reload()} />
+      <ErrorCallout error={status.error ?? machines.error} onRetry={() => void reloadAll()} />
+      {lastError ? <ErrorCallout error={lastError} title="Sync error" onRetry={() => void syncNow()} /> : null}
+      {statusData?.paused ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs text-text-muted">
+          <span>
+            Auto sync is paused{statusData.paused_until ? ` until ${formatEpoch(statusData.paused_until)}` : ""}.
+          </span>
+          <Button size="sm" variant="outline" loading={busy === "resume"} onClick={() => void resumeSync()}>
+            <Play /> Resume
+          </Button>
+        </div>
+      ) : null}
 
       <div className="mb-4 rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-9 items-center justify-center rounded-xl border border-border-subtle bg-surface-sunken"><GitBranch className="size-4" /></span>
+            <span className="flex size-9 items-center justify-center rounded-xl border border-border-subtle bg-surface-sunken">
+              <GitBranch className="size-4" />
+            </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-label">Vault Git backup</span>
-                <StatusPill tone={remote ? "ok" : "warn"} label={remote ? "Remote configured" : "No remote"} />
-                <StatusPill tone={initialized ? "ok" : "off"} label={initialized ? "Git initialized" : "Not initialized"} />
+                <span className="mono-wrap break-all text-sm font-label">
+                  {statusData?.remote?.display_url || "No remote configured"}
+                </span>
+                <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-2xs text-text-muted">
+                  {statusData?.branch || "main"}
+                </span>
+                <StatusPill tone={statusData?.auto_sync ? "ok" : "off"} label={statusData?.auto_sync ? "Auto sync on" : "Manual"} />
               </div>
-              <div className="mt-1 break-all font-mono text-xs text-text-muted">
-                {remote || "Set a private Git remote (SSH or HTTPS) to sync vault/ between machines."}
-              </div>
-              <div className="mt-1 text-2xs text-text-muted">
-                Only the vault (knowledge, skills, instructions, providers, mcp.toml, http-tools, encrypted secrets) travels through Git.
-                Machine-local settings (channels.toml, pairing, proxy tokens, runs.db, derived indexes) stay on each machine.
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-text-muted">
+                <span>
+                  Last synced {statusData?.last_synced_at ? formatRelative(statusData.last_synced_at) : "not yet"}
+                </span>
+                <span>{statusData?.unsynced_changes ?? 0} unsynced local change(s)</span>
+                {statusData?.behind ? <span>{statusData.behind} commit(s) behind remote</span> : null}
+                {statusData?.not_synced.length ? (
+                  <button
+                    type="button"
+                    className="text-accent-text hover:underline"
+                    onClick={() => setNotSyncedOpen(true)}
+                  >
+                    Not synced: {statusData.not_synced.length} large file(s) ›
+                  </button>
+                ) : null}
+                {statusData?.key_state === "differs" ? (
+                  <span className="text-warning">Key differs — secrets stay locked here</span>
+                ) : null}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <DetailSection title="Machines & onboarding">
-        <div className="grid gap-3 rounded-xl border border-border bg-surface-raised p-4 md:grid-cols-2">
-          <div className="rounded-lg border border-border-subtle bg-surface-sunken/50 p-3">
-            <div className="mb-1 flex items-center gap-2 text-xs font-label"><Laptop className="size-3.5" /> This machine</div>
-            <PathLine value={machineHome} />
-            <div className="mt-1 text-2xs text-text-muted">
-              Daemon {status.data?.daemon_running ? "running" : "stopped"} · tier {status.data?.security_tier ?? "—"}
-            </div>
+      {needs.length > 0 ? (
+        <DetailSection
+          title={`Needs you · ${needs.length}`}
+          action={
+            needs.length > 5 ? (
+              <Button size="sm" variant="ghost" onClick={() => setShowAllNeeds((v) => !v)}>
+                {showAllNeeds ? "Show fewer" : `+${needs.length - 5} more`}
+              </Button>
+            ) : null
+          }
+        >
+          <div className="grid gap-2">
+            {visibleNeeds.map((item) => (
+              <div key={item.id} className="rounded-xl border border-border bg-surface-raised p-3 shadow-lifted">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span
+                      className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${
+                        item.severity === "error"
+                          ? "bg-danger-soft text-danger"
+                          : item.severity === "warn"
+                            ? "bg-warning-soft text-warning"
+                            : "bg-accent-soft text-accent-text"
+                      }`}
+                    >
+                      {item.severity === "error" ? <AlertTriangle className="size-3.5" /> : <Info className="size-3.5" />}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-label text-text">{item.title}</div>
+                      <div className="mt-0.5 text-2xs text-text-muted">{item.detail}</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item.kind === "conflict" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => navigate(`/sync/conflicts/${encodeURIComponent(item.id)}`)}
+                      >
+                        Review ›
+                      </Button>
+                    ) : null}
+                    {item.kind === "plaintext_hold" && item.path ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void openVaultRel(`/${item.path}`, { line: item.line }).then((res) => {
+                            if (!res.ok) toast.error(res.error?.message ?? "Could not open file");
+                          })}
+                        >
+                          Open in editor
+                        </Button>
+                        {item.path.endsWith(".toml") ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSecretName("");
+                              setMoveSecretHold({
+                                id: item.id,
+                                kind: "plaintext",
+                                paths: item.path ? [item.path] : [],
+                                message: item.title,
+                                detail: item.detail,
+                                created_at: 0,
+                                count: 1,
+                              });
+                            }}
+                          >
+                            Move to secret…
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busy === `hold:${item.id}:allow`}
+                          onClick={() => void holdAction(item.id, "allow")}
+                        >
+                          Not a secret
+                        </Button>
+                      </>
+                    ) : null}
+                    {item.kind === "outbound_deletion_hold" ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busy === `hold:${item.id}:restore`}
+                          onClick={() => void holdAction(item.id, "restore")}
+                        >
+                          Restore files
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busy === `hold:${item.id}:apply`}
+                          onClick={() => void holdAction(item.id, "apply")}
+                        >
+                          Sync deletions
+                        </Button>
+                      </>
+                    ) : null}
+                    {item.kind === "inbound_deletion_hold" ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busy === `hold:${item.id}:apply`}
+                          onClick={() => void holdAction(item.id, "apply")}
+                        >
+                          Apply deletions
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busy === `hold:${item.id}:restore`}
+                          onClick={() => void holdAction(item.id, "restore")}
+                        >
+                          Keep files here
+                        </Button>
+                      </>
+                    ) : null}
+                    {item.kind === "key_differs" ? (
+                      <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>
+                        Import key backup…
+                      </Button>
+                    ) : null}
+                    {item.kind === "last_error" ? (
+                      <Button size="sm" variant="outline" loading={busy === "run"} onClick={() => void syncNow()}>
+                        Retry sync
+                      </Button>
+                    ) : null}
+                    {item.kind === "remote_rewritten" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          void copyText(JSON.stringify(statusData, null, 2)).then((ok) =>
+                            toast.success(ok ? "Diagnostics copied" : "Copy failed"),
+                          )
+                        }
+                      >
+                        <Copy /> Copy diagnostics
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-          <div className="rounded-lg border border-border-subtle bg-surface-sunken/50 p-3">
-            <div className="mb-1 flex items-center gap-2 text-xs font-label"><HardDrive className="size-3.5" /> Join a new machine</div>
-            <p className="text-2xs text-text-muted">
-              Clone the vault with the CLI, then import your encrypted master-key backup separately — the key never enters Git.
-            </p>
-            <div className="mt-2 flex items-center gap-2">
-              <code className="mono-wrap min-w-0 flex-1 truncate rounded bg-code px-2 py-1 text-2xs">{initCommand}</code>
-              <Button size="sm" variant="outline" onClick={() => void copyText(initCommand).then((ok) => toast.success(ok ? "Command copied" : "Copy failed"))}><Copy /> Copy</Button>
-            </div>
-          </div>
-        </div>
-      </DetailSection>
+        </DetailSection>
+      ) : null}
 
-      <DetailSection title="Conflict & safety model">
-        <div className="grid gap-2 rounded-xl border border-border bg-surface-raised p-4 text-xs text-text-muted">
-          <div>· Push commits the current vault snapshot, then pushes to the configured private remote; Pull only fast-forwards and stops on divergence.</div>
-          <div>· Conflicts are never silently overwritten: resolve them in Git or with your editor/agent, then push.</div>
-          <div>· Secrets are stored encrypted (`vault/secrets/*.enc`). The master key never leaves a machine; use `.cfk` backup + passphrase for another machine.</div>
-          <div>· Machine-local config, channel pairing, proxy tokens, runs.db and derived indexes are excluded from sync by location.</div>
-        </div>
-      </DetailSection>
-
-      <DetailSection title="Local database backups">
+      <SectionHeader title="Machines" count={machineList.length} />
+      {machines.loading && !machines.data ? (
+        <SkeletonCards count={2} />
+      ) : (
         <EntityGrid>
-          <EntityCard
-            icon={<Database className="size-4" />}
-            title="runs.db"
-            subtitle={db.data?.path ?? "~/.coffer/runs.db"}
-            pill={<StatusPill tone={db.data?.exists ? "ok" : "off"} label={db.data?.exists ? `schema v${db.data.schema_version}` : "Missing"} />}
-            rows={[
-              { label: "Size", value: `${formatNumber((db.data?.size_bytes ?? 0) / 1024)} KB` },
-              { label: "WAL", value: db.data?.wal_present ? "Present" : "No" },
-              { label: "Backups", value: String(db.data?.backups?.length ?? 0) },
-              { label: "Latest", value: lastBackup ? formatEpoch(lastBackup.created_at) : "None" },
-            ]}
-            footer={<Button size="sm" variant="outline" loading={busy === "backup"} onClick={() => void backupNow()}><RefreshCw /> Back up now</Button>}
-          />
-          <EntityCard
-            icon={<Database className="size-4" />}
-            title="Backup rotation"
-            subtitle="Daily automatic backup (once per UTC day) · 7 kept"
-            pill={<StatusPill tone="ok" label="Automatic" />}
-            rows={[
-              { label: "Directory", value: "~/.coffer/backups" },
-              { label: "Retention", value: "7 snapshots" },
-              { label: "Engine", value: "VACUUM INTO" },
-              { label: "WAL safe", value: "Yes" },
-            ]}
-            disabled
-          />
+          {machineList.map((machine) => (
+            <EntityCard
+              key={machine.machine_id}
+              icon={<Laptop className="size-4" />}
+              title={machine.name || machine.machine_id}
+              subtitle={`${machine.platform} · Coffer ${machine.coffer_version}`}
+              pill={
+                machine.is_self ? (
+                  <StatusPill tone="info" label="This Mac" />
+                ) : !machine.key_matches ? (
+                  <StatusPill tone="warn" label="Key differs" />
+                ) : machine.stale ? (
+                  <StatusPill tone="off" label="Stale" />
+                ) : (
+                  <StatusPill tone="ok" label="Up to date" />
+                )
+              }
+              rows={[
+                { label: "Last sync", value: machine.last_sync_at ? formatRelative(machine.last_sync_at) : "Never" },
+                { label: "Key", value: machine.key_matches ? "✓ same" : "differs" },
+                { label: "Machine ID", value: machine.machine_id.slice(0, 14) },
+                { label: "Self", value: machine.is_self ? "Yes" : "No" },
+              ]}
+              footer={
+                machine.is_self ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setRenameValue(machine.name);
+                      setRenameOpen(true);
+                    }}
+                  >
+                    Rename
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setForgetName(machine.machine_id)}>
+                    Forget…
+                  </Button>
+                )
+              }
+            />
+          ))}
+          {machineList.length === 0 ? (
+            <EmptyState
+              className="entity-grid-span"
+              title="No machine descriptors yet"
+              description="Run Sync now once to register this Mac in the vault."
+            />
+          ) : null}
         </EntityGrid>
+      )}
+
+      <SectionHeader
+        title="History"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchField value={historyQuery} onChange={setHistoryQuery} placeholder="Search files…" />
+            <Button size="sm" variant="ghost" onClick={() => navigate("/sync/history")}>
+              View all ›
+            </Button>
+          </div>
+        }
+      />
+      <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
+        {(historyApi.data?.entries ?? []).map((entry) => (
+          <button
+            key={entry.sha}
+            type="button"
+            onClick={() => navigate(`/sync/history/${entry.sha}`)}
+            className="flex w-full items-center gap-3 border-b border-border-subtle px-3 py-2 text-left text-xs last:border-0 hover:bg-surface-hover"
+          >
+            <span className="w-[72px] shrink-0 font-mono text-2xs text-text-subtle">{formatRelative(entry.timestamp)}</span>
+            <span className="w-[110px] shrink-0 truncate text-2xs text-text-muted">
+              {entry.machine ? entry.machine.slice(0, 12) : entry.actor || entry.author}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate font-label">{entry.subject}</span>
+                {entry.exec_surface ? <StatusPill tone="warn" label="exec surface" /> : null}
+              </span>
+              <span className="mono-wrap mt-0.5 block truncate text-2xs text-text-subtle">
+                {entry.files_changed} file(s){entry.sample_paths.length ? ` · ${entry.sample_paths.join(" · ")}` : ""}
+              </span>
+            </span>
+            <span className="shrink-0 text-2xs text-text-subtle">{entry.short_sha}</span>
+          </button>
+        ))}
+        {!historyApi.loading && (historyApi.data?.entries.length ?? 0) === 0 ? (
+          <div className="px-3 py-5 text-center text-xs text-text-muted">
+            {historyQuery ? "No commits match that path." : "No synced commits yet."}
+          </div>
+        ) : null}
+      </div>
+
+      <DetailSection className="mt-8" title="Danger zone">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2.5">
+          <div className="text-xs text-text-muted">
+            Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.
+          </div>
+          <Button size="sm" variant="danger" onClick={() => setStopOpen(true)}>
+            <Trash2 /> Stop syncing on this Mac…
+          </Button>
+        </div>
       </DetailSection>
 
-      <Dialog open={remoteOpen} onOpenChange={setRemoteOpen}>
-        <DialogContent className="max-w-[480px]">
-          <DialogHeader><DialogTitle>Vault Git remote</DialogTitle></DialogHeader>
-          <div className="grid gap-3">
-            <FormRow label="Remote URL" hint="Leave empty to clear the remote. Example: git@github.com:me/coffer-vault.git">
-              <Input value={remoteUrl} onChange={(e) => setRemoteUrl(e.target.value)} placeholder="git@github.com:me/coffer-vault.git" className="font-mono text-xs" />
-            </FormRow>
+      <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Pause auto sync</DialogTitle>
+            <DialogDescription>Manual Sync now still works while paused.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Button variant="outline" loading={busy === "pause"} onClick={() => void pauseSync({ for_seconds: 3600 })}>
+              Pause for 1 hour
+            </Button>
+            <Button
+              variant="outline"
+              loading={busy === "pause"}
+              onClick={() => {
+                const now = new Date();
+                const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0).getTime();
+                void pauseSync({ until: Math.floor(next / 1000) });
+              }}
+            >
+              Pause until tomorrow
+            </Button>
+            <Button variant="outline" loading={busy === "pause"} onClick={() => void pauseSync({})}>
+              Pause until I resume
+            </Button>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRemoteOpen(false)}>Cancel</Button>
-            <Button loading={busy === "remote"} onClick={() => void saveRemote()}>Save remote</Button>
+            <Button variant="ghost" onClick={() => setPauseOpen(false)}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={notSyncedOpen} onOpenChange={setNotSyncedOpen}>
+        <DialogContent className="max-h-[80vh] max-w-[560px] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Not synced · large files</DialogTitle>
+            <DialogDescription>
+              Files above the remote size limit are skipped to avoid bloating Git history forever.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            {(statusData?.not_synced ?? []).map((file) => (
+              <div key={file.path} className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs">
+                <span className="mono-wrap min-w-0 flex-1 truncate">{file.path}</span>
+                <span className="shrink-0 text-2xs text-text-muted">{formatBytes(file.size)}</span>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() =>
+                void copyText((statusData?.not_synced ?? []).map((f) => f.path).join("\n")).then((ok) =>
+                  toast.success(ok ? "Paths copied" : "Copy failed"),
+                )
+              }
+            >
+              <Copy /> Copy paths
+            </Button>
+            <Button variant="ghost" onClick={() => setNotSyncedOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <RemoteSettingsDialog
+        open={remoteOpen}
+        onOpenChange={setRemoteOpen}
+        currentUrl={statusData?.remote?.display_url ?? ""}
+        onSaved={() => void reloadAll()}
+      />
+
+      <ConfirmDialog
+        open={stopOpen}
+        onOpenChange={setStopOpen}
+        title="Stop syncing on this Mac?"
+        description="Coffer removes the remote configuration from local sync state. Your vault files, .git history and machine descriptor remain; other machines keep syncing."
+        confirmLabel="Stop syncing"
+        onConfirm={() => void stopSyncing()}
+      />
+
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+        <DialogContent className="max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Rename this Mac</DialogTitle>
+          </DialogHeader>
+          <FormRow label="Machine name">
+            <Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} placeholder="MacBook Pro" />
+          </FormRow>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRenameOpen(false)}>
+              Cancel
+            </Button>
+            <Button loading={busy === "rename"} onClick={() => void renameSelf()}>
+              Save name
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <ConfirmDialog
-        open={pullOpen}
-        onOpenChange={setPullOpen}
-        title="Pull vault updates?"
-        description="Local changes will be fast-forward merged; divergence/conflicts stop the pull. Commit or push local work first if needed."
-        confirmLabel="Pull"
-        destructive={false}
-        onConfirm={() => runVault("pull")}
+        open={!!forgetName}
+        onOpenChange={(open) => {
+          if (!open) setForgetName(null);
+        }}
+        title={`Forget machine ${forgetName ?? ""}?`}
+        description="Removes its descriptor from the vault. That machine still holds the vault key and encrypted secrets — rotate credentials if it was lost."
+        confirmLabel="Forget machine"
+        onConfirm={() => void forgetMachine()}
       />
+
+      <Dialog open={!!moveSecretHold} onOpenChange={(open) => { if (!open) setMoveSecretHold(null); }}>
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Move literal to secret</DialogTitle>
+            <DialogDescription>
+              Stores the literal value encrypted in vault/secrets and replaces it with a secret:// reference.
+            </DialogDescription>
+          </DialogHeader>
+          <FormRow label="Secret name">
+            <Input value={secretName} onChange={(event) => setSecretName(event.target.value)} placeholder="JIRA_TOKEN" />
+          </FormRow>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setMoveSecretHold(null)}>
+              Cancel
+            </Button>
+            <Button loading={busy === "move-secret"} onClick={() => void moveSecret()}>
+              Create secret & replace
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function RemoteSettingsDialog({
+  open,
+  onOpenChange,
+  currentUrl,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  currentUrl: string;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const [url, setUrl] = useState("");
+  const [check, setCheck] = useState<SyncRemoteCheckResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setUrl("");
+      setCheck(null);
+      setError(null);
+    }
+  }, [open]);
+
+  async function runCheck() {
+    if (!url.trim()) {
+      setError("Remote URL is required");
+      return;
+    }
+    setBusy("check");
+    setError(null);
+    const res = await api<SyncRemoteCheckResponse>("/v1/sync/remote/check", {
+      method: "POST",
+      body: JSON.stringify({ url: url.trim() }),
+    });
+    setBusy(null);
+    if (res.ok && res.data) {
+      setCheck(res.data);
+      if (!res.data.ok) setError(res.data.remote.detail ?? res.data.remote.error_code ?? "Remote check failed");
+    } else {
+      setError(res.error?.message ?? "Remote check failed");
+    }
+  }
+
+  async function applyRemote() {
+    setBusy("save");
+    setError(null);
+    const res = await api<{ ok: boolean; round?: { detail?: string } | null; status?: SyncStatusResponse }>("/v1/sync/remote", {
+      method: "PUT",
+      body: JSON.stringify({ url: url.trim() }),
+    });
+    setBusy(null);
+    if (res.ok && res.data) {
+      toast.success("Remote updated", { description: res.data.round?.detail });
+      onOpenChange(false);
+      onSaved();
+    } else {
+      setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : "Remote update failed");
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle>Remote settings</DialogTitle>
+          <DialogDescription>Credentials are never stored in the URL; use SSH keys or git credential helper.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <FormRow label="Current remote">
+            <div className="mono-wrap break-all rounded-lg border border-border bg-surface-sunken px-2.5 py-2 text-xs">
+              {currentUrl || "Not configured"}
+            </div>
+          </FormRow>
+          <FormRow label="New remote URL" hint="Use an empty private repo or the same vault's repo. Example: git@github.com:me/coffer-vault.git">
+            <Input
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="git@github.com:me/coffer-vault.git"
+              className="font-mono text-xs"
+            />
+          </FormRow>
+          {check ? (
+            <div className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-2xs text-text-muted">
+              <div>{check.remote.display_url}</div>
+              <div>
+                reachable: {String(check.remote.reachable)} · auth: {String(check.remote.auth_ok)} · repo:{" "}
+                {check.remote.repo_kind ?? "?"} {check.remote.branch ? `· branch ${check.remote.branch}` : ""}
+              </div>
+            </div>
+          ) : null}
+          {error ? (
+            <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button variant="outline" loading={busy === "check"} onClick={() => void runCheck()}>
+            Check
+          </Button>
+          <Button loading={busy === "save"} disabled={!check?.ok} onClick={() => void applyRemote()}>
+            <Check /> Use this remote
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

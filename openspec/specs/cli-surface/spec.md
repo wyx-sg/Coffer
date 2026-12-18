@@ -3,13 +3,13 @@
 ## Requirements
 
 ### Requirement: Full capability parity with the desktop app
-Every non-Touch-ID action in Coffer.app SHALL exist in coffer CLI covering status, doctor, daemon status, tool/tools, secret, provider, proxy token, run, session, approval, skill, kb, agents, vault, usage, log, resume, channel, db, service, update check, uninstall, notify, config experiment, migrate from-v1; macOS Tier 1 CLI SHALL never expose approve or reject.
+Every non-Touch-ID action in Coffer.app SHALL exist in coffer CLI covering status, doctor, daemon status, tool/tools, secret, provider, proxy token, run, session, approval, skill, kb, agents, sync, usage, log, resume, channel, db, service, update check, uninstall, notify, config experiment, migrate from-v1; macOS Tier 1 CLI SHALL never expose approve or reject.
 
 ### Requirement: AI-Native machine-readable JSON contract
 Every `coffer` subcommand SHALL support `--json` output. Failure responses SHALL return structured fields (`error_code`, `message`, `request_state`, `next_action`) suitable for automated agent decision-making and recovery without scraping human prose.
 
 ### Requirement: Safe diagnostics and dry-run previews
-`coffer doctor --json` SHALL report daemon reachability, active security tier, proxy health, and agent symlink status. `coffer tool call --dry-run` SHALL render the resolved request with redacted secrets without transmitting bytes to the upstream service.
+`coffer doctor --json` SHALL report daemon reachability, active security tier, proxy health, agent symlink status, and knowledge/sync checks. `coffer tool call --dry-run` SHALL render the resolved request with redacted secrets without transmitting bytes to the upstream service.
 
 ### Requirement: Correlated trace IDs and log CLI
 Every CLI, MCP-shim, daemon, and model-proxy request SHALL carry and echo a sanitized `X-Coffer-Trace` header (at most 64 safe chars). `coffer log` SHALL query audit logs by default and support `--daemon`, `--mcp`, `--trace`, `--limit`, `--since`, and `--json`.

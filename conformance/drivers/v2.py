@@ -60,6 +60,7 @@ _V2_CAPABILITIES: frozenset[str] = frozenset(
         "gateway.risk_policy",
         "ops.log_cli",
         "ops.migrate_v1",
+        "sync.mvp",
         "ops.system_notify",
         "ops.uninstall",
         "ops.launch_agent",

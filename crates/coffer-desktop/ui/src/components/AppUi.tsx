@@ -91,6 +91,7 @@ export function EntityCard({
   pill,
   rows,
   footer,
+  footerLeft,
   onClick,
   disabled,
   className,
@@ -103,6 +104,7 @@ export function EntityCard({
   pill?: ReactNode;
   rows?: { label: string; value: ReactNode }[];
   footer?: ReactNode;
+  footerLeft?: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
@@ -160,7 +162,7 @@ export function EntityCard({
         {secondary ? <div className="mt-1 truncate text-xs text-text-muted">{secondary}</div> : null}
       </div>
       <div className="flex h-7 min-w-0 shrink-0 items-center justify-between gap-2">
-        <div className="min-w-0 truncate text-2xs text-text-subtle" />
+        <div className="min-w-0 truncate text-2xs text-text-subtle">{footerLeft}</div>
         <div
           className="flex shrink-0 items-center gap-2"
           onClick={(event) => event.stopPropagation()}

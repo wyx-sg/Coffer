@@ -80,6 +80,7 @@ ALL_CAPABILITIES: frozenset[str] = frozenset(
         "ops.uninstall",
         "ops.system_notify",
         "ops.migrate_v1",
+        "sync.mvp",
     }
 )
 

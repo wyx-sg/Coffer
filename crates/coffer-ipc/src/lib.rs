@@ -5,16 +5,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod channel;
+pub mod kb_types;
 pub mod ops_types;
 pub mod skill_kb_types;
+pub mod sync_types;
+pub mod sync_types_ops;
 pub use channel::{
     ChannelActionResponse, ChannelConfig, ChannelListResponse, ChannelNotifyRequest,
     ChannelNotifyResponse, ChannelPeerView, ChannelPlaceView, ChannelReadThreadRequest,
     ChannelReadThreadResponse, ChannelStatusResponse, ChannelSummary, ChannelThreadMessage,
     ChannelsConfigFile, PairingClaimRequest, PairingIssueResponse,
 };
+pub use kb_types::*;
 pub use ops_types::*;
 pub use skill_kb_types::*;
+pub use sync_types::*;
+pub use sync_types_ops::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSnapshot {

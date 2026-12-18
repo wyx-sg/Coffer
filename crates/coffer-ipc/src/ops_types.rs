@@ -105,7 +105,14 @@ pub struct ServiceStatusResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OsOpenRequest {
+    #[serde(default)]
     pub path: String,
+    #[serde(default)]
+    pub vault_rel: Option<String>,
+    #[serde(default)]
+    pub editor: Option<String>,
+    #[serde(default)]
+    pub line: Option<u32>,
     #[serde(default)]
     pub reveal: bool,
 }

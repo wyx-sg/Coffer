@@ -5,7 +5,6 @@ use std::process::ExitCode;
 
 use coffer_app::collect_status;
 use coffer_domain::RequestState;
-use coffer_infra::env_hardening::detect_untrusted_proxy_env;
 use coffer_infra::master_key;
 use coffer_infra::{CofferPaths, HostEnvironment};
 use coffer_ipc::{
@@ -58,69 +57,6 @@ pub async fn cmd_status(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
             println!(
                 "warning: proxy is degraded: {}",
                 proxy.degraded_reason.as_deref().unwrap_or("unknown")
-            );
-        }
-    }
-    Ok(())
-}
-
-pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
-    let daemon_ok = matches!(
-        uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await,
-        Ok((200, _))
-    );
-    let proxy_status = uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None)
-        .await
-        .ok()
-        .and_then(|(code, body)| {
-            if code == 200 {
-                serde_json::from_str::<StatusSnapshot>(&body).ok()
-            } else {
-                None
-            }
-        })
-        .and_then(|s| s.proxy);
-    let untrusted_env = detect_untrusted_proxy_env();
-    let tier = coffer_infra::detect_security_tier().as_str();
-    let git_ok = paths.vault_dir().join(".git").exists();
-    let agents = coffer_infra::agent_sync::agents_status(
-        paths,
-        &coffer_infra::reconciler::user_home_dir(),
-        None,
-    )
-    .ok();
-    if json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "version": env!("CARGO_PKG_VERSION"),
-                "home_dir": paths.home().display().to_string(),
-                "security_tier": tier,
-                "daemon_reachable": daemon_ok,
-                "vault_git_initialized": git_ok,
-                "untrusted_proxy_env": untrusted_env,
-                "proxy": proxy_status,
-                "agents": agents.as_ref().map(|a| &a.agents),
-                "skill_drift": agents.as_ref().map(|a| &a.skill_drift),
-                "global_md": agents.as_ref().map(|a| &a.global_md),
-            })
-        );
-    } else {
-        println!(
-            "home={}  tier={}  daemon={}  vault_git={}",
-            paths.home().display(),
-            tier,
-            if daemon_ok { "reachable" } else { "stopped" },
-            if git_ok { "ok" } else { "uninitialized" }
-        );
-        if let Some(proxy) = proxy_status
-            && proxy.status == "degraded"
-        {
-            println!(
-                "warning: proxy degraded: {}",
-                proxy
-                    .degraded_reason
-                    .unwrap_or_else(|| "unknown".to_owned())
             );
         }
     }

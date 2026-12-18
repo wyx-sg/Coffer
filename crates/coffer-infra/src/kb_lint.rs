@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use coffer_domain::kb_links::normalize_kb_key;
-use coffer_ipc::{KbLintFinding, KbLintResponse};
+use coffer_ipc::{KbLintFinding, KbLintGroup, KbLintResponse};
 
 use crate::global_delivery::global_md_status;
 use crate::kb_lint_page::{finding, lint_page, validate_declaration};
@@ -110,6 +110,17 @@ pub(super) fn normalize_existing_path(knowledge_root: &Path, rel: &str) -> PathB
 pub fn lint_knowledge(
     paths: &CofferPaths,
     filter_collection: Option<&str>,
+    today_epoch_days: i64,
+) -> KbLintResponse {
+    lint_knowledge_filtered(paths, filter_collection, None, today_epoch_days)
+}
+
+/// Lint with optional document path filter (recomputes counts and groups).
+#[must_use]
+pub fn lint_knowledge_filtered(
+    paths: &CofferPaths,
+    filter_collection: Option<&str>,
+    path_filter: Option<&str>,
     today_epoch_days: i64,
 ) -> KbLintResponse {
     let knowledge_root = paths.knowledge_dir();
@@ -226,13 +237,104 @@ pub fn lint_knowledge(
                 .unwrap_or_else(|| "global.md exceeds 80 lines".to_owned()),
         ));
     }
+    if let Some(path) = path_filter {
+        findings.retain(|f| f.path.as_deref() == Some(path));
+    }
     let error_count = findings.iter().filter(|f| f.severity == "error").count();
     let warning_count = findings.iter().filter(|f| f.severity == "warning").count();
+    let groups = build_groups(&findings);
     KbLintResponse {
         collections_checked: in_scope_collections.len(),
         docs_checked,
         error_count,
         warning_count,
         findings,
+        groups,
     }
 }
+
+fn group_kind_message(kind: &str) -> &'static str {
+    match kind {
+        "missing_readme" => "Collection README.md is missing",
+        "malformed_frontmatter" => "Malformed YAML frontmatter",
+        "invalid_readme_declaration" => "README rules/entry declaration is invalid",
+        "duplicate_alias" => "Alias is used by more than one document",
+        "missing_title" => "Document has no frontmatter title or # Heading",
+        "invalid_verified_at" => "verified_at is not a valid YYYY-MM-DD date",
+        "stale_document" => "Documents older than their staleness threshold",
+        "missing_sources" => "Frontmatter is missing `sources`",
+        "missing_applies_to" => "Frontmatter is missing `applies_to`",
+        "dead_link" => "Links point to missing or invalid targets",
+        "ambiguous_link" => "Wiki links match multiple documents",
+        "outside_link" => "Links escape the knowledge root",
+        "global_md_too_long" => "global.md exceeds the recommended 80 lines",
+        _ => "Knowledge lint findings",
+    }
+}
+
+fn build_groups(findings: &[KbLintFinding]) -> Vec<KbLintGroup> {
+    let mut grouped: BTreeMap<(String, String), Vec<&KbLintFinding>> = BTreeMap::new();
+    for finding in findings {
+        grouped
+            .entry((finding.kind.clone(), finding.severity.clone()))
+            .or_default()
+            .push(finding);
+    }
+    let mut groups: Vec<KbLintGroup> = grouped
+        .into_iter()
+        .map(|((kind, severity), items)| {
+            let mut files: Vec<String> = Vec::new();
+            for item in &items {
+                let label = match item.path.clone() {
+                    Some(path) => match item.line {
+                        Some(line) => format!("- {path}:{line} — {}", item.message),
+                        None => format!("- {path} — {}", item.message),
+                    },
+                    None => format!("- {} — {}", item.collection.clone().unwrap_or_default(), item.message),
+                };
+                if files.len() < 200 {
+                    files.push(label);
+                }
+            }
+            let collection = items
+                .first()
+                .and_then(|f| f.collection.clone())
+                .unwrap_or_default();
+            let command = if collection.is_empty() {
+                "coffer kb lint --json".to_owned()
+            } else {
+                format!("coffer kb lint {collection} --json")
+            };
+            let rules_line = if collection.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "Collection rules: vault/knowledge/{collection}/README.md.\n"
+                )
+            };
+            let agent_prompt = format!(
+                "Fix Coffer knowledge lint findings of kind `{kind}` ({severity}) — {}.\n{rules_line}Affected files:\n{}\nConstraints: only change the frontmatter or links needed for these findings; do not delete document content; do not change collection privacy settings; finish by running `{command}` and confirm this kind has no remaining findings.",
+                group_kind_message(&kind),
+                files.join("\n")
+            );
+            let message = group_kind_message(&kind).to_owned();
+            KbLintGroup {
+                kind,
+                severity,
+                count: items.len(),
+                message,
+                agent_prompt,
+            }
+        })
+        .collect();
+    groups.sort_by(|a, b| {
+        let rank = |s: &str| if s == "error" { 0 } else { 1 };
+        rank(&a.severity)
+            .cmp(&rank(&b.severity))
+            .then_with(|| b.count.cmp(&a.count))
+            .then_with(|| a.kind.cmp(&b.kind))
+    });
+    groups
+}
+
+fn _keep_import(_: KbLintFinding) {}

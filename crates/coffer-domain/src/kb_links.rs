@@ -10,12 +10,14 @@ use unicode_normalization::UnicodeNormalization;
 pub struct WikiLink {
     pub target: String,
     pub label: Option<String>,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkdownLink {
     pub target: String,
     pub is_image: bool,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -120,6 +122,14 @@ fn mask_inline_code(line: &str) -> String {
 
 /// Extract `[[wiki]]` links and standard Markdown links/images/reference definitions.
 #[must_use]
+fn line_of_offset(masked: &str, offset: usize) -> usize {
+    masked
+        .get(..offset)
+        .map(|prefix| prefix.bytes().filter(|b| *b == b'\n').count() + 1)
+        .unwrap_or(1)
+}
+
+#[must_use]
 pub fn extract_links(body: &str) -> ExtractedLinks {
     let masked = strip_code_regions(body);
     let mut links = ExtractedLinks::default();
@@ -138,7 +148,15 @@ pub fn extract_links(body: &str) -> ExtractedLinks {
             .get(2)
             .map(|m| m.as_str().trim().to_owned())
             .filter(|s| !s.is_empty());
-        links.wiki.push(WikiLink { target, label });
+        let line = cap
+            .get(0)
+            .map(|m| line_of_offset(&masked, m.start()))
+            .unwrap_or(1);
+        links.wiki.push(WikiLink {
+            target,
+            label,
+            line,
+        });
     }
     let Ok(md_re) = Regex::new(r"(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)") else {
         return links;
@@ -147,9 +165,14 @@ pub fn extract_links(body: &str) -> ExtractedLinks {
         if let Some(target) = cap.get(2) {
             let raw = target.as_str().trim();
             if !is_external_link(raw) {
+                let line = cap
+                    .get(0)
+                    .map(|m| line_of_offset(&masked, m.start()))
+                    .unwrap_or(1);
                 links.markdown.push(MarkdownLink {
                     target: raw.to_owned(),
                     is_image: cap.get(1).is_some_and(|m| m.as_str() == "!"),
+                    line,
                 });
             }
         }
@@ -161,9 +184,14 @@ pub fn extract_links(body: &str) -> ExtractedLinks {
         if let Some(target) = cap.get(1) {
             let raw = target.as_str().trim();
             if !is_external_link(raw) {
+                let line = cap
+                    .get(0)
+                    .map(|m| line_of_offset(&masked, m.start()))
+                    .unwrap_or(1);
                 links.markdown.push(MarkdownLink {
                     target: raw.to_owned(),
                     is_image: false,
+                    line,
                 });
             }
         }

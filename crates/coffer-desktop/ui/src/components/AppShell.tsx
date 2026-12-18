@@ -32,8 +32,12 @@ import { SecretsPage } from "@/pages/SecretsPage";
 import { ProvidersPage } from "@/pages/ProvidersPage";
 import { ChannelsPage } from "@/pages/ChannelsPage";
 import { SyncPage } from "@/pages/SyncPage";
+import { SyncConflictPage } from "@/pages/SyncConflictPage";
+import { SyncHistoryDetailPage, SyncHistoryPage } from "@/pages/SyncHistoryPage";
+import { SyncSetupPage } from "@/pages/SyncSetupPage";
 import { SettingsPage } from "@/pages/SettingsPage";
-import type { PendingApproval, RemoteSessionItem, StatusSnapshot } from "@/types";
+import { syncSummary } from "@/lib/sync";
+import type { PendingApproval, RemoteSessionItem, StatusSnapshot, SyncStatusResponse } from "@/types";
 
 interface NavItem {
   to: string;
@@ -74,7 +78,12 @@ function renderRoute(pathname: string): ReactNode {
   if (root === "secrets") return <SecretsPage secretName={a} />;
   if (root === "providers") return <ProvidersPage providerName={a} />;
   if (root === "channels") return <ChannelsPage channelUid={a} />;
-  if (root === "sync") return <SyncPage />;
+  if (root === "sync") {
+    if (a === "conflicts" && b) return <SyncConflictPage id={b} />;
+    if (a === "history") return b ? <SyncHistoryDetailPage sha={b} /> : <SyncHistoryPage />;
+    if (a === "setup") return <SyncSetupPage />;
+    return <SyncPage />;
+  }
   if (root === "settings") return <SettingsPage section={a} />;
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
@@ -90,6 +99,8 @@ export function AppShell() {
   const setTheme = useSetThemePreference();
   const [status, setStatus] = useState<StatusSnapshot | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatusResponse | null>(null);
+  const [doctorChecks, setDoctorChecks] = useState<{ category?: string; severity?: string }[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
@@ -97,12 +108,14 @@ export function AppShell() {
   const [sessions, setSessions] = useState<RemoteSessionItem[]>([]);
 
   const refreshHeader = useCallback(async () => {
-    const [s, a] = await Promise.all([
+    const [s, a, sync] = await Promise.all([
       api<StatusSnapshot>("/v1/status"),
       api<{ pending: PendingApproval[] }>("/v1/approvals"),
+      api<SyncStatusResponse>("/v1/sync/status"),
     ]);
     if (s.ok && s.data) setStatus(s.data);
     if (a.ok && a.data) setApprovals(a.data.pending ?? []);
+    if (sync.ok && sync.data) setSyncStatus(sync.data);
   }, []);
 
   useEffect(() => {
@@ -110,6 +123,20 @@ export function AppShell() {
     const timer = setInterval(() => void refreshHeader(), 6000);
     return () => clearInterval(timer);
   }, [refreshHeader]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadDoctor = async () => {
+      const res = await api<{ checks?: { category?: string; severity?: string }[] }>("/v1/doctor");
+      if (!cancelled && res.ok && res.data) setDoctorChecks(res.data.checks ?? []);
+    };
+    void loadDoctor();
+    const timer = setInterval(() => void loadDoctor(), 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -125,12 +152,13 @@ export function AppShell() {
   useEffect(() => {
     if (!paletteOpen) return;
     void (async () => {
-      const [tools, secrets, skills, providers, channels] = await Promise.all([
+      const [tools, secrets, skills, providers, channels, collections] = await Promise.all([
         api<{ tools: { name: string; description: string; group: string }[] }>("/v1/tools"),
         api<{ items: { name: string }[] }>("/v1/secrets/details"),
         api<{ skills: { name: string; description: string }[] }>("/v1/skills"),
         api<{ providers: { name: string; kind: string }[] }>("/v1/providers"),
         api<{ channels: { uid: string; name: string }[] }>("/v1/channels"),
+        api<{ collections: { name: string; title?: string | null }[] }>("/v1/knowledge/collections"),
       ]);
       const objects: { label: string; sub: string; to: string }[] = [];
       for (const tool of tools.data?.tools ?? []) objects.push({ label: tool.name, sub: `Tool · ${tool.group}`, to: `/tools/http/${encodeURIComponent(tool.group)}` });
@@ -138,6 +166,7 @@ export function AppShell() {
       for (const skill of skills.data?.skills ?? []) objects.push({ label: skill.name, sub: "Skill", to: `/skills/${encodeURIComponent(skill.name)}` });
       for (const provider of providers.data?.providers ?? []) objects.push({ label: provider.name, sub: `Provider · ${provider.kind}`, to: `/providers/${encodeURIComponent(provider.name)}` });
       for (const channel of channels.data?.channels ?? []) objects.push({ label: channel.name, sub: "Channel", to: `/channels/${encodeURIComponent(channel.uid)}` });
+      for (const col of collections.data?.collections ?? []) objects.push({ label: col.title || col.name, sub: "Knowledge", to: `/knowledge/c/${encodeURIComponent(col.name)}` });
       setPaletteObjects(objects);
     })();
   }, [paletteOpen]);
@@ -148,20 +177,33 @@ export function AppShell() {
 
   const activeKey = pathname.split("/").filter(Boolean)[0] ?? "agents";
   const channelAttention = status?.channel_attention?.length ?? 0;
+  const knowledgeAttention = doctorChecks.some(
+    (check) => check.category === "knowledge" && (check.severity === "warn" || check.severity === "error"),
+  );
+  const summary = syncSummary(syncStatus);
+  const syncDotClass =
+    summary.tone === "ok"
+      ? "bg-success"
+      : summary.tone === "warn"
+        ? "bg-warning"
+        : summary.tone === "error"
+          ? "bg-danger"
+          : "bg-text-subtle";
   const dotFor = (key: string) => {
     if (key === "channels" && channelAttention > 0) return true;
     if (key === "providers" && status?.proxy?.status === "degraded") return true;
+    if (key === "knowledge" && knowledgeAttention) return true;
     return false;
   };
 
   const paletteActions = [
     { label: "Sync all agents", sub: "Action", run: async () => { await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) }); navigate("/agents"); } },
-    { label: "Vault: Push now", sub: "Action", run: async () => { await api("/v1/vault/push", { method: "POST", body: "{}" }); } },
+    { label: "Sync now", sub: "Action", run: async () => { await api("/v1/sync/run", { method: "POST", body: JSON.stringify({ dry_run: false, actor: "ui", trigger: "palette" }) }); navigate("/sync"); } },
     { label: "Copy proxy URL", sub: "Action", run: async () => { await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`); } },
     { label: "Copy diagnostics", sub: "Action", run: async () => { await copyText(JSON.stringify(status ?? {}, null, 2)); } },
     { label: "Toggle theme", sub: "Action", run: async () => { setTheme(theme === "dark" ? "light" : "dark"); } },
     ...NAV.map((item) => ({ label: item.label, sub: "Page", run: async () => navigate(item.to) })),
-    { label: "Sync", sub: "Page", run: async () => navigate("/sync") },
+    { label: "Open Sync", sub: "Page", run: async () => navigate("/sync") },
     { label: "Settings", sub: "Page", run: async () => navigate("/settings/general") },
   ];
   const q = paletteQuery.trim().toLowerCase();
@@ -217,7 +259,12 @@ export function AppShell() {
             >
               <RefreshCw className={`size-[15px] ${activeKey === "sync" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
               <span className="flex-1 truncate">Sync</span>
-              <span className="text-2xs text-text-subtle">Git</span>
+              {summary.phrase ? (
+                <span className="flex items-center gap-1 text-2xs text-text-subtle">
+                  <span className={`size-1.5 rounded-full ${syncDotClass}`} />
+                  {summary.phrase}
+                </span>
+              ) : null}
             </button>
             <button
               type="button"
@@ -286,13 +333,17 @@ export function AppShell() {
                 onChange={(e) => setPaletteQuery(e.target.value)}
                 placeholder="Search pages, objects and actions…"
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && filteredActions[0] && filteredObjects.length === 0) {
-                    void filteredActions[0].run();
-                    setPaletteOpen(false);
-                  }
-                  if (event.key === "Enter" && filteredObjects[0] && filteredActions.length === 0) {
+                  if (event.key !== "Enter") return;
+                  const exactAction = filteredActions.find(
+                    (action) => action.label.toLowerCase() === paletteQuery.trim().toLowerCase(),
+                  );
+                  if (exactAction) {
+                    void exactAction.run().finally(() => setPaletteOpen(false));
+                  } else if (filteredObjects[0]) {
                     navigate(filteredObjects[0].to);
                     setPaletteOpen(false);
+                  } else if (filteredActions[0]) {
+                    void filteredActions[0].run().finally(() => setPaletteOpen(false));
                   }
                 }}
               />

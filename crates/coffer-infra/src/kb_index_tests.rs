@@ -40,6 +40,7 @@ fn indexes_searches_filters_and_rebuilds_after_delete() {
         exclude_collections: None,
         limit: Some(5),
         include_sources: false,
+        simulate_group_turn: false,
     };
     let res = index.search(&paths, &req, false).unwrap();
     assert_eq!(res.hits[0].path, "acct/pages/service/auth.md");
@@ -59,6 +60,7 @@ fn indexes_searches_filters_and_rebuilds_after_delete() {
                 exclude_collections: Some(vec!["acct".to_owned()]),
                 limit: None,
                 include_sources: false,
+                simulate_group_turn: false,
             },
             false,
         )

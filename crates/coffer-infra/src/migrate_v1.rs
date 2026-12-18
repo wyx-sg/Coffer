@@ -247,6 +247,7 @@ fn execute_migration(
     )
     .map_err(|e| MigrateError::Failed(e.to_string()))?;
     let skills = count_skill_dirs(&target_vault.join("skills"));
+    let _ = crate::kb_migrate::rewrite_legacy_verified_dir(&target_vault.join("knowledge"));
     let knowledge_docs = count_files(&target_vault.join("knowledge"), "md");
     let whitelist = copy_whitelist(&source_vault(source_abs), &target_vault, WHITELIST)
         .map_err(|e| MigrateError::Failed(e.to_string()))?;

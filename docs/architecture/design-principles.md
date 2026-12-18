@@ -19,11 +19,11 @@ Coffer's UI/UX bar matches flagship native macOS developer tools: **Linear, Thin
   - `Agents` — five fixed hosts (Claude Code, Codex, Antigravity, Cursor, OpenCode): cards, model/provider projection, and per-host Skills / MCP servers / channel-only Sessions (including adopt of agent-owned skills and MCP entries)
   - `Tools` — MCP servers (tools, prompts, resources, logs) and declarative HTTP tool groups (`test | LIVE`, read-only TOML, minimal Test drawer); per-tool enable switch, risk override (upgrades immediate, downgrades via `policy_downgrade` approval) and per-agent reach
   - `Skills` — card library, Requirements banner/drawer, Import, Unmanaged adopt, History/rollback; no embedded SKILL.md editor or standalone CLIs page
-  - `Knowledge` — Global instructions fixed card, collection cards and collection document views with external-editor handoff, link checks, search test and tidy prompt
+  - `Knowledge` — Global instructions fixed card (host delivery status, Sync to agents, create/open external editor), collection cards (docs/sources/health), collection page with Documents / Sources / Problems tabs, folder + status/type filters, create-only New document/New collection, trash Undo, link checks, agent search test, copy fix/tidy prompts; documents open directly in the external editor (no preview drawer)
   - `Secrets` — encrypted `secret://` cards with readable labels, destinations/bindings, revoke, replace, presence-gated reveal and delete
   - `Providers` — proxy telemetry bar (today's basic usage), provider cards, health probes, endpoint/model IDs and projection usage
   - `Channels` — channel cards, minimal Add dialog, Overview (owners, pairing, send test, all channel conversations) and full Settings form for `ChannelConfig`
-- The footer pins `Sync` (multi-machine vault sync page with status/machines/history/conflicts; Git transport + Coffer policy) and `Settings` (`General`, `Security`, `Backup & data`, `Service`, `About`).
+- The footer pins `Sync` and `Settings`. `/sync` is Git transport + Coffer policy: status and needs-you queue, auto sync (default on, 30s debounce + 10m interval, pause/resume), machine cards, history, conflict detail (newer-wins temporary resolution with review), setup/join flow, restore and stop-syncing danger zone. `Settings` has `General`, `Security`, `Backup & data`, `Service`, `About`; Backup & data links to Sync instead of duplicating remote forms.
 - No Overview, Conversations, Memory, Scheduled Tasks, Activity, standalone CLIs, or generic bulk-admin pages. Empty states are concise and contextual; no duplicated first-run onboarding cards.
 
 ## 4. Visual Craft, Brand Identity & Tactile Motion

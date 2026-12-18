@@ -32,10 +32,11 @@ import {
   PathLine,
   StatusPill,
 } from "@/components/AppUi";
-import { copyText, formatBytes, formatEpoch, navigate, useApi } from "@/lib/hooks";
+import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi } from "@/lib/hooks";
+import { syncStateLabel, syncStateTone } from "@/lib/sync";
 import { getLanguage, setLanguage, useTranslation, type Language } from "@/i18n";
 import { useSetThemePreference, useThemePreference, type ThemePreference } from "@/theme";
-import type { DbStatus, ProviderEntry, SecretSummaryItem, ServiceStatus, StatusSnapshot, UsageSummary, VaultGitStatus } from "@/types";
+import type { DbStatus, ProviderEntry, SecretSummaryItem, ServiceStatus, StatusSnapshot, SyncStatusResponse, UsageSummary } from "@/types";
 
 const SECTIONS = [
   { id: "general", label: "General", icon: Monitor },
@@ -303,21 +304,29 @@ function SecuritySettings() {
 
 function BackupSettings() {
   const { toast } = useToast();
-  const git = useApi<VaultGitStatus>("/v1/vault/git");
+  const sync = useApi<SyncStatusResponse>("/v1/sync/status");
   const db = useApi<DbStatus>("/v1/db/status");
+  const status = useApi<StatusSnapshot>("/v1/status");
   const [busy, setBusy] = useState(false);
   return (
     <div>
-      <ErrorCallout error={git.error ?? db.error} onRetry={() => void git.reload()} />
-      <Card title="Vault Git backup">
+      <ErrorCallout error={sync.error ?? db.error} onRetry={() => void sync.reload()} />
+      <Card title="Sync">
         <div className="flex items-center justify-between gap-3 text-xs">
           <div className="min-w-0">
             <div className="text-2xs text-text-subtle">Remote</div>
-            <div className="mono-wrap break-all">{git.data?.remote_url || "Not configured"}</div>
+            <div className="mono-wrap break-all">{sync.data?.remote?.display_url || "Not configured"}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-2xs text-text-muted">
+              <StatusPill
+                tone={sync.data?.configured ? syncStateTone(sync.data?.state ?? "") : "off"}
+                label={sync.data?.configured ? syncStateLabel(sync.data?.state ?? "") : "Not set up"}
+              />
+              {sync.data?.last_synced_at ? <span>Last synced {formatRelative(sync.data.last_synced_at)}</span> : null}
+              {sync.data?.configured ? null : <span>Set up sync to keep this vault the same on all your Macs.</span>}
+            </div>
           </div>
           <Button size="sm" variant="outline" onClick={() => navigate("/sync")}>Open Sync</Button>
         </div>
-        <div className="text-2xs text-text-muted">Full multi-machine sync, remote configuration and new-machine onboarding live on the Sync page.</div>
       </Card>
       <Card title="Local database">
         <div className="grid gap-2 text-xs sm:grid-cols-3">
@@ -342,7 +351,7 @@ function BackupSettings() {
         </Button>
       </Card>
       <Card title="Vault folder">
-        <PathLine value={`${"~/.coffer"}/vault`} />
+        <PathLine value={`${status.data?.home_dir ?? "~/.coffer"}/vault`} />
         <div className="text-2xs text-text-muted">Open the vault in Finder or your editor to inspect Markdown, TOML and encrypted secret files.</div>
       </Card>
     </div>

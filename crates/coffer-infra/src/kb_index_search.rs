@@ -1,9 +1,9 @@
 //! Knowledge search over the incremental SQLite index with collection filters.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use coffer_domain::kb_frontmatter::{is_page_stale, stale_threshold_days};
+use coffer_domain::kb_frontmatter::{VerificationState, stale_threshold_days, verification_state};
 use coffer_domain::kb_search::{KbDocInput, search_kb};
 use coffer_ipc::{KbSearchRequest, KbSearchResponse};
 
@@ -25,6 +25,8 @@ impl KbIndex {
         request: &KbSearchRequest,
         group_turn: bool,
     ) -> Result<KbSearchResponse, String> {
+        let started = Instant::now();
+        let effective_group_turn = group_turn || request.simulate_group_turn;
         let knowledge_dir = paths.knowledge_dir();
         self.sync(&knowledge_dir)?;
         let collections: BTreeMap<String, KbCollection> = list_collections(&knowledge_dir)
@@ -42,6 +44,17 @@ impl KbIndex {
             .into_iter()
             .collect();
         let today = today_epoch_days();
+        let excluded_by_privacy: Vec<String> = collections
+            .values()
+            .filter(|col| {
+                col.config.is_private_for_group()
+                    && whitelist
+                        .as_ref()
+                        .is_none_or(|allowed| allowed.contains(&col.name))
+                    && !excluded.contains(&col.name)
+            })
+            .map(|col| col.name.clone())
+            .collect();
         let conn = self.lock_conn()?;
         let mut stmt = conn
             .prepare(
@@ -91,17 +104,15 @@ impl KbIndex {
                 continue;
             }
             let config = collections.get(&collection).map(|c| &c.config);
-            if group_turn && config.is_some_and(|c| c.is_private_for_group()) {
+            if effective_group_turn && config.is_some_and(|c| c.is_private_for_group()) {
                 continue;
             }
-            let stale = match config {
-                Some(cfg) => is_page_stale(
-                    verified_at.as_deref(),
-                    stale_threshold_days(&path, cfg),
-                    today,
-                ),
-                None => is_page_stale(verified_at.as_deref(), 180, today),
-            };
+            let threshold = config.map_or(180, |cfg| stale_threshold_days(&path, cfg));
+            let stale = is_source == 0
+                && matches!(
+                    verification_state(verified_at.as_deref(), threshold, today),
+                    VerificationState::Stale
+                );
             let aliases: Vec<String> = serde_json::from_str(&aliases_json).unwrap_or_default();
             let headings: Vec<String> = serde_json::from_str(&headings_json).unwrap_or_default();
             let out_links: Vec<String> = serde_json::from_str(&out_links_json).unwrap_or_default();
@@ -145,6 +156,8 @@ impl KbIndex {
             total_candidates,
             docs: hits.clone(),
             hits,
+            excluded_collections: excluded_by_privacy,
+            elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         })
     }
 }

@@ -1,0 +1,67 @@
+//! Multi-machine vault sync: Git transport with Coffer-owned policy.
+//! Round engine layout: preflight/settle, remote fetch/guards/merge, CAS apply, records.
+
+pub mod backup;
+pub mod conflicts;
+pub mod git;
+pub mod git_merge;
+pub mod git_objects;
+pub mod history;
+pub mod holds;
+pub mod join;
+pub mod join_local;
+pub mod machines;
+pub mod records;
+pub mod remote;
+pub mod restore;
+pub mod round;
+pub mod round_apply;
+pub mod round_merge;
+pub mod round_remote;
+pub mod round_settle;
+pub mod scan;
+pub mod state;
+pub mod status;
+
+/// Structured sync error mapped to the daemon error envelope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncError {
+    pub code: &'static str,
+    pub message: String,
+    pub next_action: String,
+}
+
+impl SyncError {
+    #[must_use]
+    pub fn new(
+        code: &'static str,
+        message: impl Into<String>,
+        next_action: impl Into<String>,
+    ) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            next_action: next_action.into(),
+        }
+    }
+}
+
+impl From<git::GitError> for SyncError {
+    fn from(err: git::GitError) -> Self {
+        Self::new(
+            "sync_git_failed",
+            err.message(),
+            "Check git is installed (2.40+) and the vault repository is valid",
+        )
+    }
+}
+
+impl From<String> for SyncError {
+    fn from(message: String) -> Self {
+        Self::new(
+            "sync_io_failed",
+            message,
+            "Check permissions on ~/.coffer/vault and ~/.coffer/local/sync",
+        )
+    }
+}

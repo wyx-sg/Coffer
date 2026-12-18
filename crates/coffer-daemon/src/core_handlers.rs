@@ -51,6 +51,15 @@ pub(crate) async fn handle_set_secret(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SecretSetRequest>,
 ) -> Response {
+    if crate::sync_doctor::vault_key_differs(&state) {
+        return api_error(
+            StatusCode::CONFLICT,
+            "key_differs",
+            "Local master key differs from this vault's key; secrets are read-only on this Mac"
+                .to_owned(),
+            "Import the matching key backup (.cfk) in Settings › Security, then retry",
+        );
+    }
     match state.secrets.set(&req.name, req.value.as_bytes()) {
         Ok(secret_ref) => {
             if req.label.is_some() || req.description.is_some() {
@@ -87,6 +96,15 @@ pub(crate) async fn handle_delete_secret(
     State(state): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    if crate::sync_doctor::vault_key_differs(&state) {
+        return api_error(
+            StatusCode::CONFLICT,
+            "key_differs",
+            "Local master key differs from this vault's key; secrets are read-only on this Mac"
+                .to_owned(),
+            "Import the matching key backup (.cfk) in Settings › Security, then retry",
+        );
+    }
     match state.secrets.remove(&name) {
         Ok(secret_ref) => {
             coffer_infra::secret_meta::remove_secret_meta(

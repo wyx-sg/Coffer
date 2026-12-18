@@ -187,16 +187,28 @@ pub async fn handle_os_open_file(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<OsOpenRequest>,
 ) -> Response {
-    let raw = req.path.trim();
-    if raw.is_empty() || raw.contains("..") {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "path_outside_vault",
-            "path must be a file inside the vault".to_owned(),
-            "Only files under ~/.coffer/vault/ can be opened",
-        );
-    }
-    let candidate = std::path::PathBuf::from(raw);
+    let candidate = if let Some(rel) = req.vault_rel.as_deref().filter(|v| !v.trim().is_empty()) {
+        let Some(safe) = coffer_infra::kb_mutations::sanitize_vault_relative(rel) else {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_vault_rel",
+                "vault_rel contains an unsafe path segment".to_owned(),
+                "Use a relative path like `knowledge/team/doc.md`",
+            );
+        };
+        state.paths.vault_dir().join(safe)
+    } else {
+        let raw = req.path.trim();
+        if raw.is_empty() || raw.contains("..") {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "path_outside_vault",
+                "path must be a file inside the vault".to_owned(),
+                "Only files under ~/.coffer/vault/ can be opened",
+            );
+        }
+        std::path::PathBuf::from(raw)
+    };
     let Ok(canonical_vault) = state.paths.vault_dir().canonicalize() else {
         return api_error(
             StatusCode::BAD_REQUEST,
@@ -209,7 +221,7 @@ pub async fn handle_os_open_file(
         return api_error(
             StatusCode::NOT_FOUND,
             "path_not_found",
-            format!("path not found: {raw}"),
+            format!("path not found: {}", candidate.display()),
             "Refresh the list and retry",
         );
     };
@@ -221,7 +233,12 @@ pub async fn handle_os_open_file(
             "Only files under ~/.coffer/vault/ can be opened",
         );
     }
-    if let Err(err) = os_open::open_path(&canonical_path, req.reveal) {
+    if let Err(err) = os_open::open_path_with_options(
+        &canonical_path,
+        req.reveal,
+        req.editor.as_deref(),
+        req.line,
+    ) {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "os_open_failed",

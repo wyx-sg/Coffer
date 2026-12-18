@@ -12,7 +12,7 @@ The main window SHALL present seven object sidebar items (`Agents`, `Tools`, `Sk
 Product configuration (Agents, Tools, Skills, Secrets, Providers, Channels, Settings) SHALL be fully operable in the UI with CLI parity; content/declarative files stay in external editors without embedded `<textarea>`/Markdown editors or form builders. MCP Prompts/Resources and per-tool enable, risk and agent reach SHALL be supported.
 
 ### Requirement: Unified cards, search and navigation
-Every card page SHALL use fixed-height 152px `EntityCard` grids (2 columns wide, 1 narrow), unified status pills, page search (`?q=`), contextual empty/error states, and external-editor handoff; Agents present five fixed hosts with Skills, MCP servers and channel-only Sessions, and Channels merge all channel sessions.
+Every card page SHALL use fixed-height 152px `EntityCard` grids (2 columns wide, 1 narrow), unified pills, page search (`?q=`), empty/error states, and external-editor handoff. Agents list five hosts with Skills/MCP/channel-only Sessions; Channels merge sessions; Knowledge opens docs in the external editor with Documents/Sources/Problems and Undo-able trash.
 
 ### Requirement: UDS-only IPC with zero production TCP surface
 `Coffer.app` SHALL proxy all WebView API requests to the local daemon exclusively over Unix Domain Socket through Tauri IPC, exposing zero TCP control-plane ports in release builds. Sensitive approval resolve, secret reveal and key export/import routes SHALL use dedicated presence-gated Tauri commands.
@@ -22,3 +22,6 @@ Every card page SHALL use fixed-height 152px `EntityCard` grids (2 columns wide,
 
 ### Requirement: Signed in-app updates, autostart, and clean uninstall
 `Coffer.app` SHALL manage opt-in macOS LaunchAgent autostart, verify update archives against a compile-time public key before user-confirmed install (running `coffer doctor` and `work doctor` after upgrade), and support clean uninstall preserving `vault/` unless explicitly purged with Touch ID.
+
+### Requirement: Dedicated Sync workspace with safe setup and recovery
+The footer SHALL link to `/sync` (status phrase/dot) with conflict detail, history/diff, and setup/join routes. `/sync` SHALL expose needs-you actions, machine cards, history, restore previews, pause/resume, remote settings and stop syncing. Secrets writes SHALL fail with `key_differs` when local and vault keys differ; no plaintext SHALL appear in DOM or agent prompts for holds.

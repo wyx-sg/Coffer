@@ -26,7 +26,11 @@ def test_skill_history_rollback_protects_dirty_and_other_paths(driver, isolated_
     kb_dir.mkdir(parents=True)
     (kb_dir / "README.md").write_text("# Demo\n")
     (kb_dir / "page.md").write_text("# Page\noriginal\n")
-    assert driver.cli("vault", "init").exit_code == 0
+    if getattr(driver, "name", "") == "v2":
+        if not (vault / ".git").exists():
+            run_git(["init", "-b", "main"], cwd=vault)
+    else:
+        assert driver.cli("vault", "init").exit_code == 0
     # Commit baseline through git directly for deterministic revisions.
     run_git(["add", "-A"], cwd=vault)
     run_git(["commit", "-m", "v1 skills"], cwd=vault)

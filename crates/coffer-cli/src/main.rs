@@ -7,8 +7,10 @@ mod channel_cmd;
 mod channel_cmd_add;
 mod channel_config_cmd;
 mod cli_defs;
+mod doctor_cmd;
 mod extra_cmd;
 mod kb_cmd;
+mod kb_cmd_util;
 mod mcp_cmd;
 mod mcp_shim;
 mod migrate_cmd;
@@ -20,6 +22,9 @@ mod secret_key_cmd;
 mod session_cmd;
 mod skill_cmd;
 mod skill_cmd_common;
+mod sync_cmd;
+mod sync_cmd_extra;
+mod sync_cmd_local;
 mod tool_cmd;
 mod uds_client;
 
@@ -80,7 +85,7 @@ fn main() -> ExitCode {
 async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, AgentErrorEnvelope> {
     match command {
         Command::Status => basic_cmd::cmd_status(paths, json).await.map(|()| 0),
-        Command::Doctor => basic_cmd::cmd_doctor(paths, json).await.map(|()| 0),
+        Command::Doctor => doctor_cmd::cmd_doctor(paths, json).await.map(|()| 0),
         Command::Daemon {
             dev_http,
             e2e_tcp_port,
@@ -166,7 +171,7 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
         } => extra_cmd::cmd_resume(paths, session_id, channel, json)
             .await
             .map(|()| 0),
-        Command::Vault { action } => extra_cmd::cmd_vault(action, paths, json).map(|()| 0),
+        Command::Sync { action } => sync_cmd::run_sync_cmd(action, paths, json).await,
         Command::Channel { action } => channel_cmd::run_channel_cmd(action, paths, json)
             .await
             .map(|()| 0),

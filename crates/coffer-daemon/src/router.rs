@@ -11,13 +11,12 @@ use axum::routing::{delete, get, post};
 use coffer_infra::uds_auth::{PeerIdentity, signed_peer_verification_available};
 
 use crate::DaemonState;
-use crate::{
-    api_error, channel_handlers, channels, mcp_providers, ops_routes, provider_ext, trace_layer,
-};
+use crate::{api_error, channel_handlers, mcp_providers, ops_routes, provider_ext, trace_layer};
 
 pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
     Router::new()
         .route("/v1/status", get(crate::handle_status))
+        .route("/v1/doctor", get(crate::doctor::handle_doctor))
         .route(
             "/v1/secrets",
             get(crate::handle_list_secrets).post(crate::handle_set_secret),
@@ -237,21 +236,6 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
                 .delete(crate::vault_content::handle_delete_skill),
         )
         .route(
-            "/v1/knowledge",
-            get(crate::routes::handle_knowledge)
-                .post(crate::vault_content::handle_save_knowledge_doc)
-                .delete(crate::vault_content::handle_delete_knowledge_doc),
-        )
-        .route(
-            "/v1/knowledge/doc",
-            get(crate::vault_content::handle_get_knowledge_doc),
-        )
-        .route(
-            "/v1/knowledge/collections",
-            get(crate::kb_routes::handle_collections),
-        )
-        .route("/v1/knowledge/lint", post(crate::kb_routes::handle_lint))
-        .route(
             "/v1/channels",
             get(channel_handlers::handle_list_channels)
                 .post(channel_handlers::handle_upsert_channel),
@@ -270,6 +254,8 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         )
         .merge(crate::router_groups::channel_extra_routes())
         .merge(crate::router_groups::agent_extra_routes())
+        .merge(crate::router_groups::knowledge_routes())
+        .merge(crate::router_groups::sync_routes())
         .route(
             "/v1/channels/{uid}/status",
             get(channel_handlers::handle_channel_status),
@@ -289,10 +275,6 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         .route(
             "/v1/channels/{uid}/restart",
             post(channel_handlers::handle_restart_channel),
-        )
-        .route(
-            "/v1/knowledge/search",
-            post(crate::kb_routes::handle_search),
         )
         .route(
             "/v1/approvals",
@@ -315,13 +297,6 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/approvals/{id}/verify",
             post(crate::approval_handlers::handle_verify_approval),
         )
-        .route("/v1/vault/git", get(channels::handle_get_vault_git))
-        .route(
-            "/v1/vault/git/remote",
-            post(channels::handle_set_vault_remote),
-        )
-        .route("/v1/vault/push", post(channels::handle_vault_push))
-        .route("/v1/vault/pull", post(channels::handle_vault_pull))
         .layer(middleware::from_fn(sensitive_peer_guard))
         .layer(middleware::from_fn_with_state(
             std::sync::Arc::clone(&state),

@@ -146,10 +146,10 @@ pub(crate) enum Command {
         #[arg(long)]
         channel: Option<String>,
     },
-    /// Back up or restore `~/.coffer/vault/` via Git
-    Vault {
+    /// Multi-machine vault sync (status, conflicts, holds, setup, join, history)
+    Sync {
         #[command(subcommand)]
-        action: crate::extra_cmd::VaultCommand,
+        action: crate::sync_cmd::SyncCommand,
     },
     /// Submit, query and verify out-of-band R3 approvals (no approve/reject)
     Approval {

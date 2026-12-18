@@ -235,6 +235,30 @@ def main() -> int:
         if not wait_http(f"http://127.0.0.1:{tcp_port}/v1/status", time.monotonic() + 12.0):
             raise RuntimeError("e2e daemon did not become ready")
         seed_runtime_data(f"http://127.0.0.1:{tcp_port}", coffer_home)
+        bare = home / "remote.git"
+        subprocess.run(
+            ["git", "init", "--bare", str(bare)],
+            cwd=str(home),
+            env=env,
+            capture_output=True,
+            check=True,
+        )
+        import urllib.error
+
+        sync_url = f"http://127.0.0.1:{tcp_port}/v1/sync/remote"
+        sync_req = urllib.request.Request(
+            sync_url,
+            data=json.dumps({"url": str(bare)}).encode("utf-8"),
+            method="PUT",
+            headers={"Host": f"127.0.0.1:{tcp_port}", "content-type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(sync_req, timeout=30) as resp:
+                sync_body = resp.read().decode()
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"could not configure e2e sync remote: HTTP {exc.code} {exc.read().decode()}") from exc
+        if not json.loads(sync_body).get("ok"):
+            raise RuntimeError(f"e2e sync setup did not succeed: {sync_body}")
 
         vite_port = free_port()
         vite_env = dict(os.environ)

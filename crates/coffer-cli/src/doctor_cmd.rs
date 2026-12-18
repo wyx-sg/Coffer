@@ -1,0 +1,115 @@
+//! `coffer doctor` handler: daemon `/v1/doctor` first with local fallback diagnostics.
+
+use coffer_infra::CofferPaths;
+use coffer_infra::env_hardening::detect_untrusted_proxy_env;
+use coffer_ipc::{AgentErrorEnvelope, StatusSnapshot};
+
+pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
+    let daemon_ok = matches!(
+        crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await,
+        Ok((200, _))
+    );
+    if let Ok((200, body)) =
+        crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/doctor", None).await
+    {
+        if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_owned())
+                );
+            } else {
+                println!(
+                    "home={}  tier={}  ok={}",
+                    report
+                        .get("home_dir")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(""),
+                    report
+                        .get("security_tier")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(""),
+                    report.get("ok").and_then(|v| v.as_bool()).unwrap_or(true)
+                );
+                for check in report
+                    .get("checks")
+                    .and_then(|v| v.as_array())
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[])
+                {
+                    let severity = check
+                        .get("severity")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("ok");
+                    if severity != "ok" {
+                        println!(
+                            "[{severity}] {}: {}",
+                            check.get("id").and_then(|v| v.as_str()).unwrap_or(""),
+                            check.get("message").and_then(|v| v.as_str()).unwrap_or("")
+                        );
+                    }
+                }
+            }
+            return Ok(());
+        }
+    }
+    let proxy_status =
+        crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None)
+            .await
+            .ok()
+            .and_then(|(code, body)| {
+                if code == 200 {
+                    serde_json::from_str::<StatusSnapshot>(&body).ok()
+                } else {
+                    None
+                }
+            })
+            .and_then(|s| s.proxy);
+    let untrusted_env = detect_untrusted_proxy_env();
+    let tier = coffer_infra::detect_security_tier().as_str();
+    let git_ok = paths.vault_dir().join(".git").exists();
+    let agents = coffer_infra::agent_sync::agents_status(
+        paths,
+        &coffer_infra::reconciler::user_home_dir(),
+        None,
+    )
+    .ok();
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "version": env!("CARGO_PKG_VERSION"),
+                "home_dir": paths.home().display().to_string(),
+                "security_tier": tier,
+                "daemon_reachable": daemon_ok,
+                "vault_git_initialized": git_ok,
+                "untrusted_proxy_env": untrusted_env,
+                "proxy": proxy_status,
+                "agents": agents.as_ref().map(|a| &a.agents),
+                "skill_drift": agents.as_ref().map(|a| &a.skill_drift),
+                "global_md": agents.as_ref().map(|a| &a.global_md),
+                "ok": true,
+                "checks": [],
+            })
+        );
+    } else {
+        println!(
+            "home={}  tier={}  daemon={}  vault_git={}",
+            paths.home().display(),
+            tier,
+            if daemon_ok { "reachable" } else { "stopped" },
+            if git_ok { "ok" } else { "uninitialized" }
+        );
+        if let Some(proxy) = proxy_status
+            && proxy.status == "degraded"
+        {
+            println!(
+                "warning: proxy degraded: {}",
+                proxy
+                    .degraded_reason
+                    .unwrap_or_else(|| "unknown".to_owned())
+            );
+        }
+    }
+    Ok(())
+}

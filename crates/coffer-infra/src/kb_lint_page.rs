@@ -94,16 +94,6 @@ pub(super) fn lint_page(
                 "verified_at must be a valid YYYY-MM-DD date",
             ));
         } else {
-            if page.used_legacy_verified {
-                findings.push(finding(
-                    "warning",
-                    "legacy_verified_field",
-                    &page.collection,
-                    Some(page.rel_path.clone()),
-                    Some(verified.clone()),
-                    "legacy `verified` field used; prefer `verified_at`",
-                ));
-            }
             let threshold = stale_threshold_days(&page.rel_path, &col.config);
             if let Some(age) = lint_stale_days(verified, threshold, today) {
                 findings.push(finding(
@@ -152,6 +142,7 @@ pub(super) fn lint_page(
                 findings.push(KbLintFinding {
                     severity: "error".to_owned(),
                     kind,
+                    line: Some(wiki.line + page.body_line_offset),
                     collection: Some(page.collection.clone()),
                     path: Some(page.rel_path.clone()),
                     target: Some(wiki.target),
@@ -162,8 +153,9 @@ pub(super) fn lint_page(
         }
     }
     for link in links.markdown {
-        match resolve_markdown_target(&page.rel_path, &page.collection, &link.target) {
-            Err(LinkResolveError::OutsideKnowledgeRoot) => findings.push(finding(
+        let mut item = match resolve_markdown_target(&page.rel_path, &page.collection, &link.target)
+        {
+            Err(LinkResolveError::OutsideKnowledgeRoot) => Some(finding(
                 "error",
                 "outside_link",
                 &page.collection,
@@ -171,29 +163,31 @@ pub(super) fn lint_page(
                 Some(link.target.clone()),
                 "link escapes the knowledge root",
             )),
-            Err(LinkResolveError::HiddenPath) | Err(LinkResolveError::Invalid) => {
-                findings.push(finding(
-                    "error",
-                    "dead_link",
-                    &page.collection,
-                    Some(page.rel_path.clone()),
-                    Some(link.target.clone()),
-                    "link target is invalid or hidden",
-                ));
-            }
+            Err(LinkResolveError::HiddenPath) | Err(LinkResolveError::Invalid) => Some(finding(
+                "error",
+                "dead_link",
+                &page.collection,
+                Some(page.rel_path.clone()),
+                Some(link.target.clone()),
+                "link target is invalid or hidden",
+            )),
             Ok(resolved) => {
                 let target_path = knowledge_root.join(&resolved);
-                if !target_path.exists() {
-                    findings.push(finding(
+                (!target_path.exists()).then(|| {
+                    finding(
                         "error",
                         "dead_link",
                         &page.collection,
                         Some(page.rel_path.clone()),
                         Some(link.target.clone()),
                         &format!("link target does not exist: {resolved}"),
-                    ));
-                }
+                    )
+                })
             }
+        };
+        if let Some(finding) = item.as_mut() {
+            finding.line = Some(link.line + page.body_line_offset);
+            findings.push(finding.clone());
         }
     }
 }
@@ -209,6 +203,7 @@ pub(super) fn finding(
     KbLintFinding {
         severity: severity.to_owned(),
         kind: kind.to_owned(),
+        line: None,
         collection: (!collection.is_empty()).then(|| collection.to_owned()),
         path,
         target,

@@ -26,6 +26,11 @@ pub fn read_global_md(paths: &CofferPaths) -> Option<String> {
 pub fn global_md_status(paths: &CofferPaths) -> GlobalMdStatus {
     let path = paths.vault_dir().join("instructions").join("global.md");
     let exists = path.exists();
+    let mtime = fs::metadata(&path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
     let content = fs::read_to_string(&path).unwrap_or_default();
     let line_count = content.lines().count();
     let too_long = line_count > GLOBAL_MD_MAX_LINES;
@@ -39,6 +44,8 @@ pub fn global_md_status(paths: &CofferPaths) -> GlobalMdStatus {
                 "global_md_too_long: global.md has {line_count} lines (recommended <= {GLOBAL_MD_MAX_LINES})"
             )
         }),
+        mtime,
+        hosts: Vec::new(),
     }
 }
 

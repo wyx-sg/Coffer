@@ -8,13 +8,14 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use coffer_infra::agent_manifest::{default_coffer_bin, manifest_by_id};
 use coffer_infra::agent_sync::{agents_status, agents_sync, agents_unsync};
-use coffer_infra::global_delivery::global_md_status;
+use coffer_infra::global_hosts::{auto_redeliver_inline, global_status_with_hosts, init_global_md};
 use coffer_infra::reconciler::user_home_dir;
 use coffer_infra::skill_config::set_agent_enabled;
 use coffer_infra::sqlite::AuditRecord;
 use coffer_ipc::{
     AgentToggleRequest, AgentToggleResponse, AgentsStatusResponse, AgentsSyncRequest,
-    AgentsSyncResponse, AgentsUnsyncRequest, AgentsUnsyncResponse, GlobalMdStatus,
+    AgentsSyncResponse, AgentsUnsyncRequest, AgentsUnsyncResponse, GlobalInitResponse,
+    GlobalMdStatus,
 };
 use serde::Deserialize;
 
@@ -42,7 +43,38 @@ pub async fn handle_status(
 }
 
 pub async fn handle_global_status(State(state): State<Arc<DaemonState>>) -> Response {
-    Json::<GlobalMdStatus>(global_md_status(&state.paths)).into_response()
+    let paths = state.paths.clone();
+    let user_home = user_home_dir();
+    let _ = auto_redeliver_inline(&paths, &user_home);
+    Json::<GlobalMdStatus>(global_status_with_hosts(&paths, &user_home)).into_response()
+}
+
+pub async fn handle_global_init(State(state): State<Arc<DaemonState>>) -> Response {
+    match init_global_md(&state.paths) {
+        Ok((created, path)) => {
+            if created {
+                let _ = state.db.record_audit(AuditRecord {
+                    actor: "ui".to_owned(),
+                    action: "agents.global.init".to_owned(),
+                    target: path.clone(),
+                    outcome: "ok".to_owned(),
+                    detail: String::new(),
+                });
+            }
+            Json(GlobalInitResponse {
+                ok: true,
+                created,
+                path,
+            })
+            .into_response()
+        }
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "global_init_failed",
+            err,
+            "Check ~/.coffer/vault/instructions permissions",
+        ),
+    }
 }
 
 pub async fn handle_sync(

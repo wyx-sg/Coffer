@@ -240,6 +240,7 @@ pub(super) async fn handle_builtin_call(
                 exclude_collections,
                 limit: Some(limit.unwrap_or(8).clamp(1, 20)),
                 include_sources,
+                simulate_group_turn: false,
             };
             match state.kb_index.search(&state.paths, &request, group_turn) {
                 Ok(response) => builtin_ok(

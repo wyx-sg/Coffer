@@ -120,6 +120,51 @@ impl CofferPaths {
         self.home.join("runs.db")
     }
 
+    #[must_use]
+    pub fn vault_meta_dir(&self) -> PathBuf {
+        self.vault_dir().join(".coffer")
+    }
+
+    #[must_use]
+    pub fn sync_dir(&self) -> PathBuf {
+        self.local_dir().join("sync")
+    }
+
+    #[must_use]
+    pub fn sync_state_path(&self) -> PathBuf {
+        self.sync_dir().join("state.toml")
+    }
+
+    #[must_use]
+    pub fn sync_trusted_path(&self) -> PathBuf {
+        self.sync_dir().join("trusted.toml")
+    }
+
+    #[must_use]
+    pub fn sync_holds_dir(&self) -> PathBuf {
+        self.sync_dir().join("holds")
+    }
+
+    #[must_use]
+    pub fn sync_stash_dir(&self) -> PathBuf {
+        self.sync_dir().join("apply-stash")
+    }
+
+    #[must_use]
+    pub fn sync_conflict_export_dir(&self) -> PathBuf {
+        self.sync_dir().join("conflicts")
+    }
+
+    #[must_use]
+    pub fn sync_join_plan_path(&self) -> PathBuf {
+        self.sync_dir().join("join-plan.json")
+    }
+
+    #[must_use]
+    pub fn sync_lock_path(&self) -> PathBuf {
+        self.run_dir().join("sync.lock")
+    }
+
     /// Create the core directory layout with strict `0700` permissions on sensitive directories.
     pub fn ensure_layout(&self) -> io::Result<()> {
         for dir in [

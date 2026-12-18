@@ -51,9 +51,10 @@ async function textVisible(page, text, timeout = 10000) {
 }
 
 async function clickNav(page, label) {
-  const inNav = page.locator("aside nav").getByRole("button", { name: label, exact: true });
+  const pattern = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+  const inNav = page.locator("aside nav").getByRole("button", { name: pattern });
   if ((await inNav.count()) > 0) await inNav.first().click();
-  else await page.locator("aside").getByRole("button", { name: label, exact: true }).first().click();
+  else await page.locator("aside").getByRole("button", { name: pattern }).first().click();
   await page.waitForTimeout(160);
 }
 
@@ -143,8 +144,9 @@ async function main() {
     await textVisible(page, "Global instructions");
     await textVisible(page, "team");
     await go(page, "/knowledge/c/team");
-    await textVisible(page, "team");
     await textVisible(page, "Documents");
+    await textVisible(page, "Sources");
+    await textVisible(page, "Problems");
     assert((await page.locator("textarea").count()) === 0, "Knowledge page must not render a textarea");
 
     step = "Secrets add/reveal boundary/delete";
@@ -189,8 +191,19 @@ async function main() {
 
     step = "Sync";
     await page.locator("aside").getByRole("button", { name: /^Sync/ }).click();
-    await textVisible(page, "Vault Git backup");
-    await textVisible(page, "Local database backups");
+    await textVisible(page, "Sync now");
+    await textVisible(page, "Machines");
+    await textVisible(page, "History");
+    await textVisible(page, "Up to date");
+    await textVisible(page, "This Mac");
+    await assertCardHeights(page, "Sync machines");
+    await go(page, "/sync/setup");
+    await textVisible(page, "Set up Sync");
+    await textVisible(page, "Join a vault you already sync");
+    assert(
+      !(await page.locator("body").innerText()).includes("Vault Git backup"),
+      "legacy Vault Git backup wording must not return",
+    );
 
     step = "Settings";
     await clickNav(page, "Settings");

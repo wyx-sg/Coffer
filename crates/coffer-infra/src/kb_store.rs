@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 
 use coffer_domain::kb_frontmatter::{KbCollectionConfig, parse_collection_config, parse_kb_page};
 use coffer_domain::kb_search::{derive_summary, extract_headings};
-use coffer_ipc::KbCollectionSummary;
-
-use crate::paths::CofferPaths;
+use std::time::UNIX_EPOCH;
 
 #[derive(Debug, Clone)]
 pub struct KbCollection {
@@ -22,15 +20,19 @@ pub struct KbPageInfo {
     pub rel_path: String,
     pub collection: String,
     pub title: String,
+    pub description: Option<String>,
     pub summary: String,
+    pub doc_type: Option<String>,
     pub aliases: Vec<String>,
     pub headings: Vec<String>,
     pub body: String,
+    pub body_line_offset: usize,
     pub verified_at: Option<String>,
-    pub used_legacy_verified: bool,
     pub malformed: bool,
     pub parse_error: Option<String>,
     pub is_source: bool,
+    pub mtime: i64,
+    pub size: i64,
 }
 
 pub fn list_collections(knowledge_dir: &Path) -> Vec<KbCollection> {
@@ -58,26 +60,6 @@ pub fn list_collections(knowledge_dir: &Path) -> Vec<KbCollection> {
     }
     collections.sort_by(|a, b| a.name.cmp(&b.name));
     collections
-}
-
-pub fn list_collection_summaries(paths: &CofferPaths) -> Vec<KbCollectionSummary> {
-    list_collections(&paths.knowledge_dir())
-        .into_iter()
-        .map(|col| {
-            let page_files = collect_collection_pages(&col);
-            KbCollectionSummary {
-                name: col.name.clone(),
-                rules: col.config.rules.clone(),
-                entry: col.config.entry.clone(),
-                uploads: col.config.uploads.clone(),
-                stale_days: col.config.stale_days,
-                visibility: col.config.visibility.clone(),
-                allow_group_chat: col.config.allow_group_chat,
-                private_for_group: col.config.is_private_for_group(),
-                doc_count: page_files.len(),
-            }
-        })
-        .collect()
 }
 
 /// Collect Markdown page files excluding `README.md` and the collection's uploads dir.
@@ -113,6 +95,37 @@ fn collect_pages_recursive(dir: &Path, uploads: &str, is_root: bool, out: &mut V
     }
 }
 
+/// Collect Markdown files under the collection's uploads/sources directory.
+pub fn collect_source_pages(col: &KbCollection) -> Vec<PathBuf> {
+    let uploads = col.config.uploads.trim_matches('/').to_owned();
+    if uploads.is_empty() {
+        return Vec::new();
+    }
+    let root = col.dir.join(&uploads);
+    let mut files = Vec::new();
+    collect_md_recursive(&root, &mut files);
+    files.sort();
+    files
+}
+
+fn collect_md_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            collect_md_recursive(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("md") {
+            out.push(path);
+        }
+    }
+}
+
 pub fn parse_page(knowledge_dir: &Path, collection: &str, file: &Path) -> Option<KbPageInfo> {
     let content = fs::read_to_string(file).ok()?;
     let meta = parse_kb_page(&content);
@@ -126,6 +139,11 @@ pub fn parse_page(knowledge_dir: &Path, collection: &str, file: &Path) -> Option
         _ => ("", content.as_str()),
     };
     let _ = front;
+    let body_start = content.len().saturating_sub(body.len());
+    let body_line_offset = content
+        .get(..body_start)
+        .map(|prefix| prefix.bytes().filter(|b| *b == b'\n').count())
+        .unwrap_or(0);
     let title = meta
         .title
         .clone()
@@ -145,6 +163,17 @@ pub fn parse_page(knowledge_dir: &Path, collection: &str, file: &Path) -> Option
         });
     let summary = derive_summary(meta.description.as_deref(), body);
     let headings = extract_headings(body);
+    let (mtime, size) = std::fs::metadata(file)
+        .map(|m| {
+            let modified = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+                .unwrap_or(0);
+            (modified, i64::try_from(m.len()).unwrap_or(i64::MAX))
+        })
+        .unwrap_or((0, 0));
     let is_source = rel
         .strip_prefix(&format!("{collection}/"))
         .is_some_and(|rest| rest.starts_with("sources/"));
@@ -152,15 +181,19 @@ pub fn parse_page(knowledge_dir: &Path, collection: &str, file: &Path) -> Option
         rel_path: rel,
         collection: collection.to_owned(),
         title,
+        description: meta.description,
         summary,
+        doc_type: meta.doc_type,
         aliases: meta.aliases,
         headings,
         body: body.to_owned(),
+        body_line_offset,
         verified_at: meta.verified_at,
-        used_legacy_verified: meta.used_legacy_verified,
         malformed: meta.malformed,
         parse_error: meta.parse_error,
         is_source,
+        mtime,
+        size,
     })
 }
 
