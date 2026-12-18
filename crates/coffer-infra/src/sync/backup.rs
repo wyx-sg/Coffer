@@ -87,10 +87,10 @@ pub fn backup_vault_before_join(paths: &CofferPaths) -> Result<String, SyncError
             "Check ~/.coffer/backups permissions",
         )
     })?;
-    if git::is_repo(&vault) {
-        if let Some(head) = git::head_commit(&vault) {
-            let _ = git::run_ok(&vault, &["update-ref", "refs/coffer/pre-join", &head]);
-        }
+    if git::is_repo(&vault)
+        && let Some(head) = git::head_commit(&vault)
+    {
+        let _ = git::run_ok(&vault, &["update-ref", "refs/coffer/pre-join", &head]);
     }
     Ok(target.display().to_string())
 }

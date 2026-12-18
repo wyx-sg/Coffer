@@ -104,16 +104,14 @@ pub fn local_hashes(
 pub fn remote_config(paths: &CofferPaths, entries: &[TreeEntry]) -> VaultSyncConfig {
     let _ = paths;
     let vault = paths.vault_dir();
-    if let Some(entry) = entries.iter().find(|e| e.path == ".coffer/sync.toml") {
-        if let Ok(bytes) = git::cat_blob(&vault, &entry.sha) {
-            if let Ok(mut cfg) = toml::from_str::<VaultSyncConfig>(&String::from_utf8_lossy(&bytes))
-            {
-                if cfg.max_file_size.trim().is_empty() {
-                    cfg.max_file_size = "10MB".to_owned();
-                }
-                return cfg;
-            }
+    if let Some(entry) = entries.iter().find(|e| e.path == ".coffer/sync.toml")
+        && let Ok(bytes) = git::cat_blob(&vault, &entry.sha)
+        && let Ok(mut cfg) = toml::from_str::<VaultSyncConfig>(&String::from_utf8_lossy(&bytes))
+    {
+        if cfg.max_file_size.trim().is_empty() {
+            cfg.max_file_size = "10MB".to_owned();
         }
+        return cfg;
     }
     crate::sync::state::read_sync_config(&vault)
 }

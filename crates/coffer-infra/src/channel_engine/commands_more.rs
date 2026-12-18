@@ -120,11 +120,10 @@ impl EngineRuntime {
             .recent_channel_replies(&self.config.uid, &inbound.chat_id, 1)
             .await
             .unwrap_or_default();
-        if ids.is_empty() {
-            if let Some(row) = recent.first() {
-                ids =
-                    serde_json::from_str::<Vec<String>>(&row.message_ids_json).unwrap_or_default();
-            }
+        if ids.is_empty()
+            && let Some(row) = recent.first()
+        {
+            ids = serde_json::from_str::<Vec<String>>(&row.message_ids_json).unwrap_or_default();
         }
         if ids.is_empty() {
             self.send_command_reply(inbound, "Nothing to delete.", None)

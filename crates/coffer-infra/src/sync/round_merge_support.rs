@@ -37,10 +37,10 @@ pub(super) fn blobs_look_binary(
     right: Option<&TreeEntry>,
 ) -> bool {
     for entry in [left, right].into_iter().flatten() {
-        if let Ok(bytes) = git::cat_blob(vault, &entry.sha) {
-            if is_binary_bytes(&bytes) {
-                return true;
-            }
+        if let Ok(bytes) = git::cat_blob(vault, &entry.sha)
+            && is_binary_bytes(&bytes)
+        {
+            return true;
         }
     }
     false

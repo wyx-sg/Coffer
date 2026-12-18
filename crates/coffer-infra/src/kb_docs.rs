@@ -175,17 +175,15 @@ pub fn list_docs(
         out
     };
     let mut incoming: HashMap<String, Vec<String>> = HashMap::new();
-    if let Ok(conn) = index.lock_conn() {
-        if let Ok(mut stmt) =
+    if let Ok(conn) = index.lock_conn()
+        && let Ok(mut stmt) =
             conn.prepare("SELECT from_path, to_path FROM kb_links ORDER BY from_path")
-        {
-            if let Ok(rows) = stmt.query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            }) {
-                for row in rows.flatten() {
-                    incoming.entry(row.1).or_default().push(row.0);
-                }
-            }
+        && let Ok(rows) = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+    {
+        for row in rows.flatten() {
+            incoming.entry(row.1).or_default().push(row.0);
         }
     }
     let kind = kind_filter.unwrap_or("all");
@@ -197,10 +195,10 @@ pub fn list_docs(
         if !row.is_source && kind == "sources" {
             continue;
         }
-        if let Some(filter) = collection_filter {
-            if filter != row.collection {
-                continue;
-            }
+        if let Some(filter) = collection_filter
+            && filter != row.collection
+        {
+            continue;
         }
         let col = collections.get(&row.collection);
         let threshold = col.map_or(180, |c| stale_threshold_days(&row.path, &c.config));

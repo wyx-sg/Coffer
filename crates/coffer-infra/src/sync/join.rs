@@ -80,14 +80,14 @@ pub fn join(
             "Run Join preview again",
         ));
     }
-    if let Some(local) = state::read_vault_meta(&vault) {
-        if local.vault_id != meta.vault_id {
-            return Err(SyncError::new(
-                "vault_id_mismatch",
-                "This local vault belongs to a different Coffer vault",
-                "Use the repository created for this vault",
-            ));
-        }
+    if let Some(local) = state::read_vault_meta(&vault)
+        && local.vault_id != meta.vault_id
+    {
+        return Err(SyncError::new(
+            "vault_id_mismatch",
+            "This local vault belongs to a different Coffer vault",
+            "Use the repository created for this vault",
+        ));
     }
     let config = remote_config(paths, &entries);
     let not_synced =

@@ -72,28 +72,24 @@ pub(super) async fn send_text(
             "parse_mode": "HTML",
             "disable_notification": idx > 0,
         });
-        if !thread_id.is_empty() {
-            if let Ok(thread) = thread_id.parse::<i64>() {
-                if let Some(obj) = body.as_object_mut() {
-                    obj.insert("message_thread_id".to_owned(), json!(thread));
-                }
-            }
+        if !thread_id.is_empty()
+            && let Ok(thread) = thread_id.parse::<i64>()
+            && let Some(obj) = body.as_object_mut()
+        {
+            obj.insert("message_thread_id".to_owned(), json!(thread));
         }
-        if idx == 0 {
-            if let Some(reply) = reply_to {
-                if let Ok(reply_id) = reply.parse::<i64>() {
-                    if let Some(obj) = body.as_object_mut() {
-                        obj.insert("reply_to_message_id".to_owned(), json!(reply_id));
-                    }
-                }
-            }
+        if idx == 0
+            && let Some(reply) = reply_to
+            && let Ok(reply_id) = reply.parse::<i64>()
+            && let Some(obj) = body.as_object_mut()
+        {
+            obj.insert("reply_to_message_id".to_owned(), json!(reply_id));
         }
-        if idx + 1 == total {
-            if let Some(buttons) = &buttons {
-                if let Some(obj) = body.as_object_mut() {
-                    obj.insert("reply_markup".to_owned(), render_keyboard(buttons));
-                }
-            }
+        if idx + 1 == total
+            && let Some(buttons) = &buttons
+            && let Some(obj) = body.as_object_mut()
+        {
+            obj.insert("reply_markup".to_owned(), render_keyboard(buttons));
         }
         let (status, payload) = adapter.post_json("sendMessage", &body, 30).await?;
         let payload = if status == 400 && is_entity_error(&payload) {

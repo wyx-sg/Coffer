@@ -217,10 +217,11 @@ pub fn display_remote_url(raw: &str) -> String {
         }
         return trimmed.to_owned();
     }
-    if let Some((left, right)) = trimmed.split_once('@') {
-        if !left.contains('/') && !left.contains(':') {
-            return right.replace(':', "/");
-        }
+    if let Some((left, right)) = trimmed.split_once('@')
+        && !left.contains('/')
+        && !left.contains(':')
+    {
+        return right.replace(':', "/");
     }
     trimmed.to_owned()
 }

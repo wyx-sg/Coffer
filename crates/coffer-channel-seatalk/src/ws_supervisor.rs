@@ -250,10 +250,10 @@ async fn handle_frame(
             FrameFlow::Break
         }
         "event" => {
-            if let Some(data) = frame.get("data") {
-                if let Some(event) = parse_envelope(adapter, data).await {
-                    let _ = events.send(event);
-                }
+            if let Some(data) = frame.get("data")
+                && let Some(event) = parse_envelope(adapter, data).await
+            {
+                let _ = events.send(event);
             }
             FrameFlow::Continue
         }

@@ -96,21 +96,23 @@ pub fn parse_git_url(raw: &str) -> Result<ParsedGitUrl, GitUrlError> {
     }
 
     // SCP-style: git@host:org/repo.git
-    if let Some((user_host, path)) = trimmed.split_once(':') {
-        if user_host.contains('@') && !path.starts_with('/') && !path.is_empty() {
-            let user = user_host.split('@').next().unwrap_or("");
-            if user.contains(':') || user.is_empty() || user_host.contains(':') {
-                return Err(GitUrlError::CredentialsNotAllowed);
-            }
-            if !matches!(user, "git" | "ssh") {
-                return Err(GitUrlError::CredentialsNotAllowed);
-            }
-            return Ok(ParsedGitUrl {
-                url: trimmed.to_owned(),
-                git_ref: None,
-                subpath: None,
-            });
+    if let Some((user_host, path)) = trimmed.split_once(':')
+        && user_host.contains('@')
+        && !path.starts_with('/')
+        && !path.is_empty()
+    {
+        let user = user_host.split('@').next().unwrap_or("");
+        if user.contains(':') || user.is_empty() || user_host.contains(':') {
+            return Err(GitUrlError::CredentialsNotAllowed);
         }
+        if !matches!(user, "git" | "ssh") {
+            return Err(GitUrlError::CredentialsNotAllowed);
+        }
+        return Ok(ParsedGitUrl {
+            url: trimmed.to_owned(),
+            git_ref: None,
+            subpath: None,
+        });
     }
     // Relative/local bare paths are accepted only as plain paths (no scheme/credentials).
     if trimmed.contains('@') || trimmed.contains("::") {

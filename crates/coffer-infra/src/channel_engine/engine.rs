@@ -130,10 +130,10 @@ impl EngineRuntime {
                     Some(buf) if buf.generation == generation => self.state.bursts.remove(&key),
                     _ => None,
                 };
-                if let Some(buf) = ready {
-                    if !buf.items.is_empty() {
-                        self.enqueue_batch(&key, buf.items, buf.read_only).await;
-                    }
+                if let Some(buf) = ready
+                    && !buf.items.is_empty()
+                {
+                    self.enqueue_batch(&key, buf.items, buf.read_only).await;
                 }
             }
         }

@@ -100,11 +100,11 @@ fn ensure_symlink(link: &Path, expected: &Path, warnings: &mut Vec<String>) -> b
         }
         Err(_) => {}
     }
-    if let Some(parent) = link.parent() {
-        if let Err(err) = fs::create_dir_all(parent) {
-            warnings.push(format!("cannot create {}: {err}", parent.display()));
-            return false;
-        }
+    if let Some(parent) = link.parent()
+        && let Err(err) = fs::create_dir_all(parent)
+    {
+        warnings.push(format!("cannot create {}: {err}", parent.display()));
+        return false;
     }
     #[cfg(unix)]
     {

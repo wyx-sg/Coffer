@@ -215,14 +215,12 @@ pub(crate) fn seal_for(
 ) -> Result<(String, String), SyncError> {
     let sender = sender_keypair(sender_seed)?;
     let recipient = decode_pubkey(recipient_pubkey_b64, "invalid_device_pubkey")?;
-    let mut rng = rand::rngs::OsRng;
-    let (encapped, ciphertext) = single_shot_seal::<Aead, Kdf, Kem, _>(
+    let (encapped, ciphertext) = single_shot_seal::<Aead, Kdf, Kem>(
         &OpModeS::<Kem>::Auth(sender),
         &recipient,
         info,
         master_key,
         info,
-        &mut rng,
     )
     .map_err(|err| {
         SyncError::new(

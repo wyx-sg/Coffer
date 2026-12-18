@@ -238,10 +238,10 @@ pub async fn handle_save_knowledge_doc(
                 "Refresh the knowledge list",
             ));
         }
-        if let Some(parent) = full.parent() {
-            if let Err(err) = fs::create_dir_all(parent) {
-                return Err(io_fail(err, "Check vault/knowledge permissions"));
-            }
+        if let Some(parent) = full.parent()
+            && let Err(err) = fs::create_dir_all(parent)
+        {
+            return Err(io_fail(err, "Check vault/knowledge permissions"));
         }
         if let Err(err) = fs::write(&full, &content) {
             return Err(io_fail(err, "Check vault/knowledge permissions"));

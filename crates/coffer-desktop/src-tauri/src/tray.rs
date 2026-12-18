@@ -39,8 +39,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit Coffer", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&status, &sep, &open, &updates, &restart, &quit])?;
     TrayIconBuilder::with_id("coffer-tray")
-        .icon(tray_image(false))
-        .icon_as_template(true)
+        .icon_templated(tray_image(false))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

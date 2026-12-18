@@ -338,24 +338,24 @@ pub fn ensure_managed_gitignore(vault: &Path, extra_excludes: &[String]) -> Resu
         .iter()
         .position(|l| l.trim() == GITIGNORE_END);
     let mut output = String::new();
-    if let (Some(start), Some(end)) = (start_idx, end_idx) {
-        if start < end {
-            for line in existing_lines.get(..start).unwrap_or(&[]) {
-                output.push_str(line);
-                output.push('\n');
-            }
-            output.push_str(GITIGNORE_START);
+    if let (Some(start), Some(end)) = (start_idx, end_idx)
+        && start < end
+    {
+        for line in existing_lines.get(..start).unwrap_or(&[]) {
+            output.push_str(line);
             output.push('\n');
-            for line in &lines {
-                output.push_str(line);
-                output.push('\n');
-            }
-            output.push_str(GITIGNORE_END);
+        }
+        output.push_str(GITIGNORE_START);
+        output.push('\n');
+        for line in &lines {
+            output.push_str(line);
             output.push('\n');
-            for line in existing_lines.get(end + 1..).unwrap_or(&[]) {
-                output.push_str(line);
-                output.push('\n');
-            }
+        }
+        output.push_str(GITIGNORE_END);
+        output.push('\n');
+        for line in existing_lines.get(end + 1..).unwrap_or(&[]) {
+            output.push_str(line);
+            output.push('\n');
         }
     }
     if output.is_empty() {

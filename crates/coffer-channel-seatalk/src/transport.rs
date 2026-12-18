@@ -130,10 +130,10 @@ pub(crate) async fn send_message(
     thread_id: &str,
     mut message: Value,
 ) -> Result<String, String> {
-    if !thread_id.is_empty() {
-        if let Some(obj) = message.as_object_mut() {
-            obj.insert("thread_id".to_owned(), Value::String(thread_id.to_owned()));
-        }
+    if !thread_id.is_empty()
+        && let Some(obj) = message.as_object_mut()
+    {
+        obj.insert("thread_id".to_owned(), Value::String(thread_id.to_owned()));
     }
     let (path, body) = if chat_kind == "group" {
         (

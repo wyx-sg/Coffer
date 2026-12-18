@@ -197,13 +197,12 @@ fn resume_or_fallback(resume: &str, stdout: &str) -> String {
     let mut fallback = String::new();
     for line in stdout.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with('{') {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
-                if let Some(sid) = value.get("session_id").and_then(serde_json::Value::as_str) {
-                    fallback = sid.to_owned();
-                    break;
-                }
-            }
+        if trimmed.starts_with('{')
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed)
+            && let Some(sid) = value.get("session_id").and_then(serde_json::Value::as_str)
+        {
+            fallback = sid.to_owned();
+            break;
         }
     }
     fallback
@@ -308,13 +307,12 @@ fn parse_codex_jsonl(stdout: &str) -> (String, String) {
                     .and_then(|i| i.get("type"))
                     .and_then(serde_json::Value::as_str)
                     == Some("agent_message");
-                if is_message {
-                    if let Some(text) = item
+                if is_message
+                    && let Some(text) = item
                         .and_then(|i| i.get("text"))
                         .and_then(serde_json::Value::as_str)
-                    {
-                        reply.push_str(text);
-                    }
+                {
+                    reply.push_str(text);
                 }
             }
             _ => {}

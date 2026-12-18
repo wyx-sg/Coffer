@@ -187,10 +187,10 @@ pub async fn run_kb_cmd(
             let payload = serde_json::to_string(&request)
                 .map_err(|e| envelope("encode_failed", e.to_string(), "Retry"))?;
             let mut headers: Vec<(&str, String)> = Vec::new();
-            if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
-                if !token.trim().is_empty() {
-                    headers.push(("x-coffer-channel-turn-token", token));
-                }
+            if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN")
+                && !token.trim().is_empty()
+            {
+                headers.push(("x-coffer-channel-turn-token", token));
             }
             let response: KbSearchResponse = match uds_client::send_json_with_headers(
                 &paths.daemon_sock(),

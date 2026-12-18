@@ -166,27 +166,27 @@ impl ApprovalService {
                 false,
             );
         }
-        if let Some(expected_nonce) = nonce {
-            if grant.nonce != expected_nonce {
-                return invalid(
-                    "nonce_mismatch",
-                    row.business_key,
-                    &status,
-                    row.expires_at,
-                    false,
-                );
-            }
+        if let Some(expected_nonce) = nonce
+            && grant.nonce != expected_nonce
+        {
+            return invalid(
+                "nonce_mismatch",
+                row.business_key,
+                &status,
+                row.expires_at,
+                false,
+            );
         }
-        if let Some(row_nonce) = row.nonce.as_deref() {
-            if grant.nonce != row_nonce {
-                return invalid(
-                    "nonce_mismatch",
-                    row.business_key,
-                    &status,
-                    row.expires_at,
-                    false,
-                );
-            }
+        if let Some(row_nonce) = row.nonce.as_deref()
+            && grant.nonce != row_nonce
+        {
+            return invalid(
+                "nonce_mismatch",
+                row.business_key,
+                &status,
+                row.expires_at,
+                false,
+            );
         }
         match ApprovalKind::parse(&row.kind) {
             Some(kind) if kind == grant.kind => {}

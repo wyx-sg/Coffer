@@ -176,10 +176,10 @@ fn openssh_private_key(
 }
 
 fn read_or_create_seed(path: &Path) -> Result<Zeroizing<[u8; 32]>, SyncError> {
-    if let Ok(raw) = fs::read_to_string(path) {
-        if let Ok(seed) = crate::master_key::decode_hex_key(&raw) {
-            return Ok(seed);
-        }
+    if let Ok(raw) = fs::read_to_string(path)
+        && let Ok(seed) = crate::master_key::decode_hex_key(&raw)
+    {
+        return Ok(seed);
     }
     let mut seed = Zeroizing::new([0u8; 32]);
     rand::rngs::OsRng

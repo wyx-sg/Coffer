@@ -313,15 +313,15 @@ fn err(code: &str, message: String, next_action: &str) -> AgentErrorEnvelope {
 
 fn turn_headers() -> Vec<(&'static str, String)> {
     let mut headers = Vec::new();
-    if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
-        if !token.trim().is_empty() {
-            headers.push(("x-coffer-channel-turn-token", token));
-        }
+    if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN")
+        && !token.trim().is_empty()
+    {
+        headers.push(("x-coffer-channel-turn-token", token));
     }
-    if let Ok(session) = std::env::var("COFFER_TOOL_SESSION") {
-        if !session.trim().is_empty() {
-            headers.push(("x-coffer-tool-session", session));
-        }
+    if let Ok(session) = std::env::var("COFFER_TOOL_SESSION")
+        && !session.trim().is_empty()
+    {
+        headers.push(("x-coffer-tool-session", session));
     }
     headers
 }

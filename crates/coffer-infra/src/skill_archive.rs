@@ -123,7 +123,10 @@ fn extract_zip(source: &Path, dest: &Path) -> Result<(), SkillArchiveError> {
         let entry = archive
             .by_index(i)
             .map_err(|e| SkillArchiveError::Corrupt(e.to_string()))?;
-        let raw_name = entry.name().to_owned();
+        let raw_name = entry
+            .name()
+            .map_err(|e| SkillArchiveError::Corrupt(e.to_string()))?
+            .into_owned();
         if is_junk_entry(&raw_name) {
             continue;
         }
@@ -152,7 +155,10 @@ fn extract_zip(source: &Path, dest: &Path) -> Result<(), SkillArchiveError> {
         let mut entry = archive
             .by_index(i)
             .map_err(|e| SkillArchiveError::Corrupt(e.to_string()))?;
-        let raw_name = entry.name().to_owned();
+        let raw_name = entry
+            .name()
+            .map_err(|e| SkillArchiveError::Corrupt(e.to_string()))?
+            .into_owned();
         let Some(rel) =
             safe_archive_entry_path(&raw_name).map_err(SkillArchiveError::UnsafeEntries)?
         else {

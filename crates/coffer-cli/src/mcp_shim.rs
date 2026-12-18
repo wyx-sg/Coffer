@@ -284,10 +284,10 @@ fn call_headers(session_token: Option<&str>, agent: Option<&str>) -> Vec<(&'stat
     if let Some(agent) = agent {
         headers.push(("x-coffer-agent", agent.to_owned()));
     }
-    if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN") {
-        if !token.trim().is_empty() {
-            headers.push(("x-coffer-channel-turn-token", token));
-        }
+    if let Ok(token) = std::env::var("COFFER_CHANNEL_TURN_TOKEN")
+        && !token.trim().is_empty()
+    {
+        headers.push(("x-coffer-channel-turn-token", token));
     }
     if let Some(token) = session_token {
         headers.push(("x-coffer-tool-session", token.to_owned()));

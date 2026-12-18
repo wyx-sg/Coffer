@@ -86,16 +86,15 @@ pub fn fetch_remote(
             "Retry sync",
         ));
     };
-    if let Some(last) = state.last_seen_remote_tip.as_deref() {
-        if last != remote_tip
-            && !git::is_ancestor(&vault, last, &remote_tip).map_err(round_settle::git_err)?
-        {
-            return Err(SyncError::new(
-                "remote_rewritten",
-                "The remote's history was rewritten. Coffer stopped syncing so nothing is lost.",
-                "Inspect the remote or use `Keep syncing from this Mac` (L3) after verifying",
-            ));
-        }
+    if let Some(last) = state.last_seen_remote_tip.as_deref()
+        && last != remote_tip
+        && !git::is_ancestor(&vault, last, &remote_tip).map_err(round_settle::git_err)?
+    {
+        return Err(SyncError::new(
+            "remote_rewritten",
+            "The remote's history was rewritten. Coffer stopped syncing so nothing is lost.",
+            "Inspect the remote or use `Keep syncing from this Mac` (L3) after verifying",
+        ));
     }
     crate::sync::verify::verify_remote_commits(
         paths,
@@ -329,10 +328,10 @@ fn apply_keep_local_overrides(
     let mut overrides: std::collections::BTreeMap<String, Option<git::TreeEntry>> =
         std::collections::BTreeMap::new();
     for path in &state.keep_local_inbound {
-        if let Some(entry) = local_entries.get(path) {
-            if !result_entries.contains(path) {
-                overrides.insert(path.clone(), Some(entry.clone()));
-            }
+        if let Some(entry) = local_entries.get(path)
+            && !result_entries.contains(path)
+        {
+            overrides.insert(path.clone(), Some(entry.clone()));
         }
     }
     if overrides.is_empty() {

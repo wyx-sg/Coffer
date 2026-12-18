@@ -118,27 +118,27 @@ fn write_local_only_entries(vault: &Path, entries: &BTreeSet<String>) -> Result<
     let end = lines.iter().position(|l| l.trim() == LOCAL_ONLY_END);
     let mut found_block = false;
     let mut output = String::new();
-    if let (Some(start), Some(end)) = (start, end) {
-        if start < end {
-            found_block = true;
-            for line in lines.get(..start).unwrap_or(&[]) {
-                output.push_str(line);
+    if let (Some(start), Some(end)) = (start, end)
+        && start < end
+    {
+        found_block = true;
+        for line in lines.get(..start).unwrap_or(&[]) {
+            output.push_str(line);
+            output.push('\n');
+        }
+        if !entries.is_empty() {
+            output.push_str(LOCAL_ONLY_START);
+            output.push('\n');
+            for entry in entries {
+                output.push_str(entry);
                 output.push('\n');
             }
-            if !entries.is_empty() {
-                output.push_str(LOCAL_ONLY_START);
-                output.push('\n');
-                for entry in entries {
-                    output.push_str(entry);
-                    output.push('\n');
-                }
-                output.push_str(LOCAL_ONLY_END);
-                output.push('\n');
-            }
-            for line in lines.get(end + 1..).unwrap_or(&[]) {
-                output.push_str(line);
-                output.push('\n');
-            }
+            output.push_str(LOCAL_ONLY_END);
+            output.push('\n');
+        }
+        for line in lines.get(end + 1..).unwrap_or(&[]) {
+            output.push_str(line);
+            output.push('\n');
         }
     }
     if !found_block {

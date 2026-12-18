@@ -41,12 +41,11 @@ pub fn parse_command(text: &str, bot_username: Option<&str>) -> ParsedCommand {
         Some((name, target)) => (name, Some(target)),
         None => (raw_name, None),
     };
-    if let Some(target) = target {
-        if let Some(bot) = bot_username {
-            if !target.eq_ignore_ascii_case(bot) {
-                return ParsedCommand::OtherBot;
-            }
-        }
+    if let Some(target) = target
+        && let Some(bot) = bot_username
+        && !target.eq_ignore_ascii_case(bot)
+    {
+        return ParsedCommand::OtherBot;
     }
     let name = name.to_ascii_lowercase();
     let arg = {

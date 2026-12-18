@@ -66,10 +66,10 @@ pub fn action(
     let action = action_name.trim().to_ascii_lowercase();
     match (hold.kind.as_str(), action.as_str()) {
         ("plaintext", "allow") => {
-            if let Some(blob) = hold.blob.as_deref().filter(|v| !v.is_empty()) {
-                if !state.plaintext_allow_hashes.iter().any(|h| h == blob) {
-                    state.plaintext_allow_hashes.push(blob.to_owned());
-                }
+            if let Some(blob) = hold.blob.as_deref().filter(|v| !v.is_empty())
+                && !state.plaintext_allow_hashes.iter().any(|h| h == blob)
+            {
+                state.plaintext_allow_hashes.push(blob.to_owned());
             }
         }
         ("outbound_deletion", "restore") => {

@@ -58,10 +58,10 @@ pub fn scan_staged(
     let allowed: BTreeSet<&str> = allowed_hashes.iter().map(String::as_str).collect();
     let mut outcome = StagedScanOutcome::default();
     for (path, entry) in staged {
-        if let Some(old) = base.get(path) {
-            if old.sha == entry.sha {
-                continue;
-            }
+        if let Some(old) = base.get(path)
+            && old.sha == entry.sha
+        {
+            continue;
         }
         if path.starts_with(".coffer/") {
             continue;
@@ -334,15 +334,15 @@ pub fn scan_history(
         if let Some(added) = line.strip_prefix('+') {
             let mut hits = scan_text(added);
             hits.extend(scan_known_values(added, &values));
-            if let Some(first) = hits.first() {
-                if let Some(path) = current_path.as_ref() {
-                    findings.push(StagedFinding {
-                        path: path.clone(),
-                        line: u32::try_from(new_line).unwrap_or(u32::MAX),
-                        kind: first.kind.clone(),
-                        blob_hash: content_hash_hex(added.as_bytes()),
-                    });
-                }
+            if let Some(first) = hits.first()
+                && let Some(path) = current_path.as_ref()
+            {
+                findings.push(StagedFinding {
+                    path: path.clone(),
+                    line: u32::try_from(new_line).unwrap_or(u32::MAX),
+                    kind: first.kind.clone(),
+                    blob_hash: content_hash_hex(added.as_bytes()),
+                });
             }
             new_line = new_line.saturating_add(1);
         } else if line.starts_with(' ') {

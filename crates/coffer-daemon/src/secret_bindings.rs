@@ -54,10 +54,10 @@ pub async fn ensure_bindings(
 ) -> Vec<String> {
     let mut ids = Vec::new();
     for (secret, target, summary) in requests {
-        if let Err(id) = ensure_binding(state, secret, target, summary).await {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
+        if let Err(id) = ensure_binding(state, secret, target, summary).await
+            && !ids.contains(&id)
+        {
+            ids.push(id);
         }
     }
     ids

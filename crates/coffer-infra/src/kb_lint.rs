@@ -170,17 +170,17 @@ pub fn lint_knowledge_filtered(
                 ));
             }
             for (field, value) in [("rules", &col.config.rules), ("entry", &col.config.entry)] {
-                if let Some(decl) = value {
-                    if let Err(reason) = validate_declaration(&col.dir, &knowledge_root, decl) {
-                        findings.push(finding(
-                            "warning",
-                            "invalid_readme_declaration",
-                            &col.name,
-                            Some(format!("{}/README.md", col.name)),
-                            Some(decl.clone()),
-                            &format!("{field}: {reason}"),
-                        ));
-                    }
+                if let Some(decl) = value
+                    && let Err(reason) = validate_declaration(&col.dir, &knowledge_root, decl)
+                {
+                    findings.push(finding(
+                        "warning",
+                        "invalid_readme_declaration",
+                        &col.name,
+                        Some(format!("{}/README.md", col.name)),
+                        Some(decl.clone()),
+                        &format!("{field}: {reason}"),
+                    ));
                 }
             }
         }

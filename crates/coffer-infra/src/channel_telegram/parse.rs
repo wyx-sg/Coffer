@@ -62,10 +62,10 @@ pub(super) async fn dispatch_update(
         if let Some(event) = parse_callback(adapter, callback).await {
             let _ = events.send(AdapterEvent::Callback(event));
         }
-    } else if let Some(member) = update.get("my_chat_member") {
-        if let Some(event) = parse_membership(adapter, member) {
-            let _ = events.send(AdapterEvent::Lifecycle(event));
-        }
+    } else if let Some(member) = update.get("my_chat_member")
+        && let Some(event) = parse_membership(adapter, member)
+    {
+        let _ = events.send(AdapterEvent::Lifecycle(event));
     }
 }
 
@@ -228,57 +228,56 @@ fn detect_mention(message: &Value, text: &str, bot_username: &str) -> bool {
 
 fn media_descriptors(message: &Value) -> Vec<MediaDescriptor> {
     let mut out = Vec::new();
-    if let Some(photos) = message.get("photo").and_then(Value::as_array) {
-        if let Some(last) = photos.last() {
-            if let Some(file_id) = last.get("file_id").and_then(Value::as_str) {
-                out.push(MediaDescriptor {
-                    file_id: file_id.to_owned(),
-                    filename: "photo.jpg".to_owned(),
-                    mime: "image/jpeg".to_owned(),
-                    kind: "photo".to_owned(),
-                });
-            }
-        }
+    if let Some(photos) = message.get("photo").and_then(Value::as_array)
+        && let Some(last) = photos.last()
+        && let Some(file_id) = last.get("file_id").and_then(Value::as_str)
+    {
+        out.push(MediaDescriptor {
+            file_id: file_id.to_owned(),
+            filename: "photo.jpg".to_owned(),
+            mime: "image/jpeg".to_owned(),
+            kind: "photo".to_owned(),
+        });
     }
-    if let Some(doc) = message.get("document") {
-        if let Some(file_id) = doc.get("file_id").and_then(Value::as_str) {
-            out.push(MediaDescriptor {
-                file_id: file_id.to_owned(),
-                filename: doc
-                    .get("file_name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("document.bin")
-                    .to_owned(),
-                mime: doc
-                    .get("mime_type")
-                    .and_then(Value::as_str)
-                    .unwrap_or("application/octet-stream")
-                    .to_owned(),
-                kind: "document".to_owned(),
-            });
-        }
+    if let Some(doc) = message.get("document")
+        && let Some(file_id) = doc.get("file_id").and_then(Value::as_str)
+    {
+        out.push(MediaDescriptor {
+            file_id: file_id.to_owned(),
+            filename: doc
+                .get("file_name")
+                .and_then(Value::as_str)
+                .unwrap_or("document.bin")
+                .to_owned(),
+            mime: doc
+                .get("mime_type")
+                .and_then(Value::as_str)
+                .unwrap_or("application/octet-stream")
+                .to_owned(),
+            kind: "document".to_owned(),
+        });
     }
     for (field, kind, mime) in [
         ("voice", "voice", "audio/ogg"),
         ("audio", "audio", "audio/mpeg"),
     ] {
-        if let Some(item) = message.get(field) {
-            if let Some(file_id) = item.get("file_id").and_then(Value::as_str) {
-                let filename =
-                    item.get("file_name")
-                        .and_then(Value::as_str)
-                        .unwrap_or(if kind == "voice" {
-                            "voice.ogg"
-                        } else {
-                            "audio.mp3"
-                        });
-                out.push(MediaDescriptor {
-                    file_id: file_id.to_owned(),
-                    filename: filename.to_owned(),
-                    mime: mime.to_owned(),
-                    kind: kind.to_owned(),
-                });
-            }
+        if let Some(item) = message.get(field)
+            && let Some(file_id) = item.get("file_id").and_then(Value::as_str)
+        {
+            let filename =
+                item.get("file_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(if kind == "voice" {
+                        "voice.ogg"
+                    } else {
+                        "audio.mp3"
+                    });
+            out.push(MediaDescriptor {
+                file_id: file_id.to_owned(),
+                filename: filename.to_owned(),
+                mime: mime.to_owned(),
+                kind: kind.to_owned(),
+            });
         }
     }
     out

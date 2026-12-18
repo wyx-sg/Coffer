@@ -199,10 +199,8 @@ pub fn skill_rollback(
             let _ = copy_dir(&backup_dir, &working);
         }
     };
-    if had_working {
-        if let Err(err) = fs::remove_dir_all(&working) {
-            return Err(RollbackError::Failed(err.to_string()));
-        }
+    if had_working && let Err(err) = fs::remove_dir_all(&working) {
+        return Err(RollbackError::Failed(err.to_string()));
     }
     if let Err(err) = run_git(vault_dir, &["checkout", &commit, "--", &spec]) {
         restore();

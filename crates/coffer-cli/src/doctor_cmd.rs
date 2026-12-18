@@ -11,47 +11,46 @@ pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
     );
     if let Ok((200, body)) =
         crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/doctor", None).await
+        && let Ok(report) = serde_json::from_str::<serde_json::Value>(&body)
     {
-        if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
-            if json {
-                println!(
-                    "{}",
-                    serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_owned())
-                );
-            } else {
-                println!(
-                    "home={}  tier={}  ok={}",
-                    report
-                        .get("home_dir")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or(""),
-                    report
-                        .get("security_tier")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or(""),
-                    report.get("ok").and_then(|v| v.as_bool()).unwrap_or(true)
-                );
-                for check in report
-                    .get("checks")
-                    .and_then(|v| v.as_array())
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[])
-                {
-                    let severity = check
-                        .get("severity")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("ok");
-                    if severity != "ok" {
-                        println!(
-                            "[{severity}] {}: {}",
-                            check.get("id").and_then(|v| v.as_str()).unwrap_or(""),
-                            check.get("message").and_then(|v| v.as_str()).unwrap_or("")
-                        );
-                    }
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_owned())
+            );
+        } else {
+            println!(
+                "home={}  tier={}  ok={}",
+                report
+                    .get("home_dir")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+                report
+                    .get("security_tier")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+                report.get("ok").and_then(|v| v.as_bool()).unwrap_or(true)
+            );
+            for check in report
+                .get("checks")
+                .and_then(|v| v.as_array())
+                .map(Vec::as_slice)
+                .unwrap_or(&[])
+            {
+                let severity = check
+                    .get("severity")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ok");
+                if severity != "ok" {
+                    println!(
+                        "[{severity}] {}: {}",
+                        check.get("id").and_then(|v| v.as_str()).unwrap_or(""),
+                        check.get("message").and_then(|v| v.as_str()).unwrap_or("")
+                    );
                 }
             }
-            return Ok(());
         }
+        return Ok(());
     }
     let proxy_status =
         crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None)

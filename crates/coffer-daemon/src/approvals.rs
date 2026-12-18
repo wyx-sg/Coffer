@@ -123,14 +123,14 @@ impl ApprovalService {
         let now = now_unix();
         let ttl = input.ttl_secs.clamp(1, 1800);
         let mut business_key = input.business_key;
-        if input.kind == ApprovalKind::DestructiveToolCall && business_key.is_none() {
-            if let Ok(Some(existing)) = self
+        if input.kind == ApprovalKind::DestructiveToolCall
+            && business_key.is_none()
+            && let Ok(Some(existing)) = self
                 .db
                 .find_pending_approval_by_digest(&input.target_digest, now)
                 .await
-            {
-                return Ok((existing, false));
-            }
+        {
+            return Ok((existing, false));
         }
         let mut id = self.next_id();
         for _ in 0..32 {

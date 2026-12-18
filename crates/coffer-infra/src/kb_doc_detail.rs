@@ -95,11 +95,10 @@ pub fn doc_detail(
         }
         if let Ok(mut stmt) =
             conn.prepare("SELECT from_path FROM kb_links WHERE to_path = ?1 ORDER BY from_path")
+            && let Ok(rows) = stmt.query_map(params![rel_path], |row| row.get::<_, String>(0))
         {
-            if let Ok(rows) = stmt.query_map(params![rel_path], |row| row.get::<_, String>(0)) {
-                for row in rows.flatten() {
-                    incoming.push(row);
-                }
+            for row in rows.flatten() {
+                incoming.push(row);
             }
         }
     }

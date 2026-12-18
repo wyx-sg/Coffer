@@ -95,10 +95,10 @@ pub(crate) async fn send_typing(
 ) -> Result<(), String> {
     let (path, body) = if chat_kind == "group" {
         let mut body = json!({"group_id": chat_id});
-        if !thread_id.is_empty() {
-            if let Some(obj) = body.as_object_mut() {
-                obj.insert("thread_id".to_owned(), Value::String(thread_id.to_owned()));
-            }
+        if !thread_id.is_empty()
+            && let Some(obj) = body.as_object_mut()
+        {
+            obj.insert("thread_id".to_owned(), Value::String(thread_id.to_owned()));
         }
         ("/messaging/v2/group_chat_typing", body)
     } else {

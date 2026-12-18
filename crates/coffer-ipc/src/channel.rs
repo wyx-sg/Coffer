@@ -91,12 +91,13 @@ impl ChannelConfig {
             ("bot_token_secret", self.bot_token_secret.as_deref()),
             ("app_secret_ref", self.app_secret_ref.as_deref()),
         ] {
-            if let Some(raw) = value {
-                if !raw.trim().is_empty() && !raw.starts_with("secret://") {
-                    return Err(format!(
-                        "{field} must be a secret://<name> reference, never a plaintext secret"
-                    ));
-                }
+            if let Some(raw) = value
+                && !raw.trim().is_empty()
+                && !raw.starts_with("secret://")
+            {
+                return Err(format!(
+                    "{field} must be a secret://<name> reference, never a plaintext secret"
+                ));
             }
         }
         if self.channel_type == "telegram"

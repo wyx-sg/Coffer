@@ -27,10 +27,10 @@ impl TurnRegistry {
     }
 
     pub fn register(&self, token: &str, context: TurnContext) {
-        if !token.is_empty() {
-            if let Ok(mut guard) = self.inner.lock() {
-                guard.insert(token.to_owned(), context);
-            }
+        if !token.is_empty()
+            && let Ok(mut guard) = self.inner.lock()
+        {
+            guard.insert(token.to_owned(), context);
         }
     }
 

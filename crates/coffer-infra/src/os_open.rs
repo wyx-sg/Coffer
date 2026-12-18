@@ -169,10 +169,10 @@ pub fn open_path_with_options(
     }
     if !reveal {
         validate_openable(path)?;
-        if let Some(editor) = editor {
-            if let Some(Ok(())) = try_editor(path, editor, line) {
-                return Ok(());
-            }
+        if let Some(editor) = editor
+            && let Some(Ok(())) = try_editor(path, editor, line)
+        {
+            return Ok(());
         }
     }
     open_default(path, reveal, line)

@@ -60,10 +60,10 @@ fn verify_change(
     if let Err(detail) = check_no_symlink_ancestors(vault, path) {
         return Ok(Err(format!("{detail}: {path}")));
     }
-    if new.is_some() {
-        if let Err(detail) = check_ancestors_for_new(vault, path, from_entries, to_entries)? {
-            return Ok(Err(detail));
-        }
+    if new.is_some()
+        && let Err(detail) = check_ancestors_for_new(vault, path, from_entries, to_entries)?
+    {
+        return Ok(Err(detail));
     }
     match old {
         Some(old_entry) => {

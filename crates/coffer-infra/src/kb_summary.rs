@@ -57,13 +57,14 @@ fn readme_title_description(content: &str) -> (Option<String>, Option<String>) {
     let mut started = false;
     for line in body.lines() {
         let trimmed = line.trim();
-        if title.is_none() && !started {
-            if let Some(heading) = trimmed.strip_prefix("# ") {
-                let clean = heading.trim();
-                if !clean.is_empty() {
-                    title = Some(clean.to_owned());
-                    continue;
-                }
+        if title.is_none()
+            && !started
+            && let Some(heading) = trimmed.strip_prefix("# ")
+        {
+            let clean = heading.trim();
+            if !clean.is_empty() {
+                title = Some(clean.to_owned());
+                continue;
             }
         }
         if trimmed.is_empty() {

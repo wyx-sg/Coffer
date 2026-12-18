@@ -142,17 +142,17 @@ pub async fn run_provider_cmd(
             let body = ok_body(code, body, "providers_list_failed")?;
             if json {
                 println!("{body}");
-            } else if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
-                if let Some(items) = parsed.get("providers").and_then(Value::as_array) {
-                    for item in items {
-                        println!(
-                            "{}  {}  {}  enabled={}",
-                            item.get("name").and_then(Value::as_str).unwrap_or(""),
-                            item.get("kind").and_then(Value::as_str).unwrap_or(""),
-                            item.get("base_url").and_then(Value::as_str).unwrap_or(""),
-                            item.get("enabled").and_then(Value::as_bool).unwrap_or(true)
-                        );
-                    }
+            } else if let Ok(parsed) = serde_json::from_str::<Value>(&body)
+                && let Some(items) = parsed.get("providers").and_then(Value::as_array)
+            {
+                for item in items {
+                    println!(
+                        "{}  {}  {}  enabled={}",
+                        item.get("name").and_then(Value::as_str).unwrap_or(""),
+                        item.get("kind").and_then(Value::as_str).unwrap_or(""),
+                        item.get("base_url").and_then(Value::as_str).unwrap_or(""),
+                        item.get("enabled").and_then(Value::as_bool).unwrap_or(true)
+                    );
                 }
             }
             Ok(())

@@ -28,7 +28,7 @@ default-members = [
 version = "1.0.0-alpha.1"
 edition = "2024"
 license = "MIT"
-rust-version = "1.85"
+rust-version = "1.92"
 repository = "https://github.com/wyx-sg/Coffer"
 
 [workspace.dependencies]
@@ -38,9 +38,9 @@ base64 = "0.22"
 bytes = "1"
 chacha20poly1305 = "0.10"
 clap = { version = "4.5", features = ["derive"] }
-ed25519-dalek = { version = "2.1.1", default-features = false, features = ["std", "fast", "zeroize"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 hkdf = "0.12"
-hpke = { version = "0.12.0", default-features = false, features = ["alloc", "x25519"] }
+hpke = { version = "0.15.3", default-features = false, features = ["alloc", "x25519", "getrandom", "chacha"] }
 hmac = "0.12"
 http-body-util = "0.1"
 hyper = { version = "1.6", features = ["client", "http1", "server"] }
@@ -48,7 +48,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 libc = "0.2"
 rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
-rusqlite = { version = "0.35", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 semver = "1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -63,9 +63,9 @@ toml = "0.8"
 toml_edit = "0.25"
 url = "2"
 tower = "0.5"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 zeroize = { version = "1.8", features = ["derive"] }
-x25519-dalek = { version = "2.0.1", default-features = false, features = ["static_secrets", "zeroize", "alloc"] }
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

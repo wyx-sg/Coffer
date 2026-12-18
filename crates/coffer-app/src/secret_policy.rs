@@ -151,7 +151,7 @@ pub fn encode_binding_id(target: &str) -> String {
 
 #[must_use]
 pub fn decode_binding_id(raw: &str) -> Option<String> {
-    if raw.len() % 2 != 0 || !raw.is_ascii() {
+    if !raw.len().is_multiple_of(2) || !raw.is_ascii() {
         return None;
     }
     let mut bytes = Vec::with_capacity(raw.len() / 2);
