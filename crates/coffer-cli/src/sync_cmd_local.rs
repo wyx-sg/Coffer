@@ -231,6 +231,7 @@ pub(crate) async fn resolve(
     other: bool,
     edited: bool,
     delete: bool,
+    undo: bool,
     expected_head: Option<String>,
 ) -> Result<i32, AgentErrorEnvelope> {
     let choices = [
@@ -238,6 +239,7 @@ pub(crate) async fn resolve(
         (other, "other"),
         (edited, "edited"),
         (delete, "delete"),
+        (undo, "undo"),
     ];
     let selected: Vec<&str> = choices
         .into_iter()
@@ -247,22 +249,39 @@ pub(crate) async fn resolve(
     if selected.len() != 1 {
         return Err(envelope(
             "invalid_arguments",
-            "Pass exactly one of --keep, --other, --edited or --delete".to_owned(),
+            "Pass exactly one of --keep, --other, --edited, --delete or --undo".to_owned(),
             "Example: `coffer sync resolve <id> --keep`",
         ));
     }
-    let body = json!({
-        "choice": selected.first().copied().unwrap_or("keep"),
-        "expected_head": expected_head,
+    let choice = selected.first().copied().unwrap_or("keep");
+    let result = if choice == "undo" {
+        call(
+            paths,
+            "POST",
+            &format!("/v1/sync/conflicts/{id}/undo"),
+            Some(json!({})),
+        )
+        .await?
+    } else {
+        let body = json!({
+            "choice": choice,
+            "expected_head": expected_head,
+        });
+        call(
+            paths,
+            "POST",
+            &format!("/v1/sync/conflicts/{id}/resolve"),
+            Some(body),
+        )
+        .await?
+    };
+    print_result(json, &result, |_| {
+        if choice == "undo" {
+            println!("Conflict {id} restored");
+        } else {
+            println!("Conflict {id} resolved");
+        }
     });
-    let result = call(
-        paths,
-        "POST",
-        &format!("/v1/sync/conflicts/{id}/resolve"),
-        Some(body),
-    )
-    .await?;
-    print_result(json, &result, |_| println!("Conflict {id} resolved"));
     Ok(0)
 }
 

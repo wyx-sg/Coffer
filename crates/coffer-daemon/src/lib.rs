@@ -30,6 +30,7 @@ mod secret_ext;
 mod skills_routes;
 mod startup_guard;
 mod sync_admin_handlers;
+mod sync_config_handlers;
 mod sync_conflict_handlers;
 mod sync_doctor;
 mod sync_handlers;

@@ -26,6 +26,21 @@ export function SyncConflictPage({ id }: { id: string }) {
     if (detail.error?.error_code === "conflict_not_found") return;
   }, [detail.error]);
 
+  async function undoOther() {
+    const res = await api(`/v1/sync/conflicts/${encodeURIComponent(id)}/undo`, {
+      method: "POST",
+      body: "{}",
+    });
+    if (res.ok) {
+      toast.success("Restored the current version", {
+        description: "The conflict record is open again for review.",
+      });
+      navigate(`/sync/conflicts/${encodeURIComponent(id)}`);
+    } else {
+      toast.error(res.error?.message ?? "Undo failed", { description: res.error?.next_action });
+    }
+  }
+
   async function resolve(choice: string) {
     setBusy(choice);
     const res = await api(`/v1/sync/conflicts/${encodeURIComponent(id)}/resolve`, {
@@ -34,12 +49,18 @@ export function SyncConflictPage({ id }: { id: string }) {
     });
     setBusy(null);
     if (res.ok) {
-      toast.success(choice === "keep" ? "Kept current version" : choice === "other" ? "Used other version" : choice === "delete" ? "File deleted" : "Marked resolved");
-      if (choice !== "edited") {
-        navigate("/sync");
+      if (choice === "other") {
+        toast.success("Used other version", { undo: () => void undoOther() });
       } else {
-        navigate("/sync");
+        toast.success(
+          choice === "keep"
+            ? "Kept current version"
+            : choice === "delete"
+              ? "File deleted"
+              : "Marked resolved",
+        );
       }
+      navigate("/sync");
     } else {
       toast.error(res.error?.message ?? "Resolve failed", { description: res.error?.next_action });
     }

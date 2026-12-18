@@ -12,6 +12,18 @@ use crate::sync::git::{
     run_ok, run_vec,
 };
 
+fn ignored_untracked(vault: &Path, path: &str) -> bool {
+    let tracked = run_allow_fail(vault, &["ls-files", "--error-unmatch", "--", path])
+        .map(|out| out.success)
+        .unwrap_or(false);
+    if tracked {
+        return false;
+    }
+    run_allow_fail(vault, &["check-ignore", "--quiet", "--", path])
+        .map(|out| out.success)
+        .unwrap_or(false)
+}
+
 pub fn add_all_excluding(vault: &Path, exclude_paths: &[String]) -> Result<(), GitError> {
     let mut args = vec![
         "add".to_owned(),
@@ -20,6 +32,9 @@ pub fn add_all_excluding(vault: &Path, exclude_paths: &[String]) -> Result<(), G
         ".".to_owned(),
     ];
     for path in exclude_paths {
+        if ignored_untracked(vault, path) {
+            continue;
+        }
         args.push(format!(":(exclude,literal){path}"));
     }
     let out = run_vec(vault, &args)?;

@@ -282,7 +282,7 @@ pub fn join(
     let mut local_state = state::load_state(paths);
     let _machine = state::ensure_self_machine(paths, &mut local_state, local_key_fingerprint)
         .map_err(|err| SyncError::new("sync_machine_failed", err, "Check vault permissions"))?;
-    crate::sync::state::ensure_managed_gitignore(&vault, &config.exclude, &config.allow_large)
+    crate::sync::state::ensure_managed_gitignore(&vault, &config.exclude)
         .map_err(|err| SyncError::new("sync_gitignore_failed", err, "Check vault permissions"))?;
     let mut large_paths: Vec<String> = not_synced.iter().map(|f| f.path.clone()).collect();
     if plan.key_state == "differs" {

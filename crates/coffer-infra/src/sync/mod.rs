@@ -2,6 +2,7 @@
 //! Round engine layout: preflight/settle, remote fetch/guards/merge, CAS apply, records.
 
 pub mod backup;
+pub mod config;
 pub mod conflicts;
 pub mod git;
 pub mod git_merge;

@@ -303,7 +303,7 @@ pub fn ensure_self_machine(
     Ok(machine)
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct VaultSyncConfig {
     #[serde(default)]
     pub max_file_size: String,
@@ -330,11 +330,7 @@ pub fn read_sync_config(vault: &Path) -> VaultSyncConfig {
 }
 
 /// Maintain the Coffer-managed `.gitignore` marker block (preserves user lines).
-pub fn ensure_managed_gitignore(
-    vault: &Path,
-    extra_excludes: &[String],
-    allow_large: &[String],
-) -> Result<(), String> {
+pub fn ensure_managed_gitignore(vault: &Path, extra_excludes: &[String]) -> Result<(), String> {
     let mut lines: Vec<String> = vec![
         ".DS_Store".to_owned(),
         "__pycache__/".to_owned(),
@@ -343,7 +339,7 @@ pub fn ensure_managed_gitignore(
         "*.bak".to_owned(),
         ".trash/".to_owned(),
     ];
-    for item in extra_excludes.iter().chain(allow_large.iter()) {
+    for item in extra_excludes {
         let trimmed = item.trim();
         if !trimmed.is_empty() && !lines.iter().any(|l| l == trimmed) {
             lines.push(trimmed.to_owned());

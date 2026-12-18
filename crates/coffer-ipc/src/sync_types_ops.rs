@@ -266,6 +266,19 @@ pub struct SyncExcludedResponse {
     pub limit_bytes: u64,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SyncExcludedActionRequest {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncExcludedActionResponse {
+    pub ok: bool,
+    pub path: String,
+    pub action: String,
+    pub status: SyncStatusResponse,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncScanRequest {
     #[serde(default)]

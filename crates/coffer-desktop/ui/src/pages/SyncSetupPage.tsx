@@ -381,8 +381,8 @@ export function SyncSetupPage() {
                 <ShieldAlert className="size-3.5" /> Key differs: secrets stay locked on this Mac until you import your
                 key backup (.cfk).
               </span>
-              <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>
-                Open Security settings
+              <Button size="sm" variant="outline" onClick={() => navigate("/settings/security?import=1")}>
+                Import key backup…
               </Button>
             </div>
           ) : null}
@@ -432,8 +432,8 @@ export function SyncSetupPage() {
               Open Agents
             </Button>
             {joinResult?.status.key_state === "differs" || preview?.key_state === "differs" ? (
-              <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>
-                Open Security settings
+              <Button size="sm" variant="outline" onClick={() => navigate("/settings/security?import=1")}>
+                Import key backup…
               </Button>
             ) : null}
           </div>

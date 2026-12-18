@@ -65,6 +65,24 @@ pub async fn handle_conflict_resolve(
     }
 }
 
+pub async fn handle_conflict_undo(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let id_for_audit = id.clone();
+    match blocking(&state, move |paths, _secrets, _fp| {
+        sync_conflicts::undo(&paths, &id)
+    })
+    .await
+    {
+        Ok(response) => {
+            record_sync_audit(&state, "conflict.undo", &id_for_audit, "ok", String::new());
+            Json::<SyncResolveResponse>(response).into_response()
+        }
+        Err(response) => response,
+    }
+}
+
 pub async fn handle_conflict_export(
     State(state): State<Arc<DaemonState>>,
     Path(id): Path<String>,

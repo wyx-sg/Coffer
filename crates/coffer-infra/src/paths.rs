@@ -156,6 +156,11 @@ impl CofferPaths {
     }
 
     #[must_use]
+    pub fn sync_undo_dir(&self) -> PathBuf {
+        self.sync_dir().join("undo")
+    }
+
+    #[must_use]
     pub fn sync_join_plan_path(&self) -> PathBuf {
         self.sync_dir().join("join-plan.json")
     }

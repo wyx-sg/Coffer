@@ -195,6 +195,32 @@ export function SyncPage() {
     }
   }
 
+  async function excludedAction(path: string, action: "allow_large" | "keep_local") {
+    setBusy(`excluded:${path}:${action}`);
+    const endpoint = action === "allow_large" ? "allow-large" : "keep-local";
+    const res = await api<{ ok: boolean; path: string; action: string; status: SyncStatusResponse }>(
+      `/v1/sync/excluded/${endpoint}`,
+      { method: "POST", body: JSON.stringify({ path }) },
+    );
+    setBusy(null);
+    if (res.ok) {
+      toast.success(
+        action === "allow_large" ? "Added to the sync allow list" : "Kept on this Mac only",
+        {
+          description:
+            action === "allow_large"
+              ? "Coffer will include this large file in sync rounds."
+              : "Excluded locally via .git/info/exclude; other Macs will not receive it.",
+        },
+      );
+      await reloadAll();
+    } else {
+      toast.error(res.error?.message ?? "Could not update this file", {
+        description: res.error?.next_action,
+      });
+    }
+  }
+
   async function moveSecret() {
     if (!moveSecretHold) return;
     const name = secretName.trim();
@@ -496,7 +522,11 @@ export function SyncPage() {
                       </>
                     ) : null}
                     {item.kind === "key_differs" ? (
-                      <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => navigate("/settings/security?import=1")}
+                      >
                         Import key backup…
                       </Button>
                     ) : null}
@@ -671,18 +701,43 @@ export function SyncPage() {
       </Dialog>
 
       <Dialog open={notSyncedOpen} onOpenChange={setNotSyncedOpen}>
-        <DialogContent className="max-h-[80vh] max-w-[560px] overflow-y-auto">
+        <DialogContent className="max-h-[80vh] max-w-[640px] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Not synced · large files</DialogTitle>
             <DialogDescription>
-              Files above the remote size limit are skipped to avoid bloating Git history forever.
+              Files above the remote size limit are skipped to avoid bloating Git history forever. Sync anyway
+              writes allow_large to vault/.coffer/sync.toml; Keep this Mac only excludes the file locally in
+              .git/info/exclude.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
             {(statusData?.not_synced ?? []).map((file) => (
-              <div key={file.path} className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs">
-                <span className="mono-wrap min-w-0 flex-1 truncate">{file.path}</span>
+              <div
+                key={file.path}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs"
+              >
+                <span className="mono-wrap min-w-0 flex-1 truncate" title={file.path}>
+                  {file.path}
+                </span>
                 <span className="shrink-0 text-2xs text-text-muted">{formatBytes(file.size)}</span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={busy === `excluded:${file.path}:allow_large`}
+                    onClick={() => void excludedAction(file.path, "allow_large")}
+                  >
+                    Sync anyway
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={busy === `excluded:${file.path}:keep_local`}
+                    onClick={() => void excludedAction(file.path, "keep_local")}
+                  >
+                    Keep this Mac only
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

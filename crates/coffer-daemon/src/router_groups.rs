@@ -141,6 +141,10 @@ pub(crate) fn sync_routes() -> Router<Arc<DaemonState>> {
             "/v1/sync/conflicts/{id}/export",
             post(crate::sync_conflict_handlers::handle_conflict_export),
         )
+        .route(
+            "/v1/sync/conflicts/{id}/undo",
+            post(crate::sync_conflict_handlers::handle_conflict_undo),
+        )
         .route("/v1/sync/holds", get(crate::sync_handlers::handle_holds))
         .route(
             "/v1/sync/holds/{id}/move-to-secret",
@@ -186,6 +190,14 @@ pub(crate) fn sync_routes() -> Router<Arc<DaemonState>> {
         .route(
             "/v1/sync/excluded",
             get(crate::sync_handlers::handle_excluded),
+        )
+        .route(
+            "/v1/sync/excluded/allow-large",
+            post(crate::sync_config_handlers::handle_allow_large),
+        )
+        .route(
+            "/v1/sync/excluded/keep-local",
+            post(crate::sync_config_handlers::handle_keep_local),
         )
         .route("/v1/sync/scan", post(crate::sync_handlers::handle_scan))
 }

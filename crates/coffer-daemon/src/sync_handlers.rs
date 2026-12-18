@@ -27,9 +27,11 @@ pub(crate) fn key_fingerprint(state: &DaemonState) -> String {
 
 pub(crate) fn sync_error_response(err: SyncError) -> Response {
     let status = match err.code {
-        "conflict_not_found" | "hold_not_found" | "machine_not_found" | "commit_not_found" => {
-            StatusCode::NOT_FOUND
-        }
+        "conflict_not_found"
+        | "conflict_undo_unavailable"
+        | "hold_not_found"
+        | "machine_not_found"
+        | "commit_not_found" => StatusCode::NOT_FOUND,
         "sync_head_changed" | "remote_not_empty" | "remote_moved" | "vault_id_mismatch" => {
             StatusCode::CONFLICT
         }

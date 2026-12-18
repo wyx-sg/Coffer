@@ -179,6 +179,13 @@ pub fn resolve(
     match choice.as_str() {
         "keep" | "edited" => {}
         "other" => {
+            records::save_conflict_undo(paths, id, &record).map_err(|err| {
+                SyncError::new(
+                    "sync_io_failed",
+                    err,
+                    "Check ~/.coffer/local/sync permissions",
+                )
+            })?;
             if record.other.deleted || record.other.blob.trim().is_empty() {
                 delete_target(&vault, &record.path)?;
             } else {
@@ -197,11 +204,47 @@ pub fn resolve(
     records::remove_conflict(&vault, id).map_err(|err| {
         SyncError::new("sync_io_failed", err, "Check ~/.coffer/vault permissions")
     })?;
+    if choice != "other" {
+        let _ = records::remove_conflict_undo(paths, id);
+    }
     Ok(SyncResolveResponse {
         ok: true,
         id: id.to_owned(),
         path: record.path,
         choice,
+    })
+}
+
+/// Undo a recent "Use other version": restore the kept version and reopen the conflict record.
+pub fn undo(paths: &CofferPaths, id: &str) -> Result<SyncResolveResponse, SyncError> {
+    let vault = paths.vault_dir();
+    let record = records::read_conflict_undo(paths, id).ok_or_else(|| {
+        SyncError::new(
+            "conflict_undo_unavailable",
+            format!("No recent Undo is available for conflict {id}"),
+            "Refresh the Sync page",
+        )
+    })?;
+    if record.kept.deleted || record.kept.blob.trim().is_empty() {
+        delete_target(&vault, &record.path)?;
+    } else {
+        write_target(&vault, &record.path, &record.kept.blob)?;
+    }
+    records::write_conflict(&vault, &record).map_err(|err| {
+        SyncError::new("sync_io_failed", err, "Check ~/.coffer/vault permissions")
+    })?;
+    records::remove_conflict_undo(paths, id).map_err(|err| {
+        SyncError::new(
+            "sync_io_failed",
+            err,
+            "Check ~/.coffer/local/sync permissions",
+        )
+    })?;
+    Ok(SyncResolveResponse {
+        ok: true,
+        id: id.to_owned(),
+        path: record.path,
+        choice: "undo".to_owned(),
     })
 }
 

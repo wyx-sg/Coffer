@@ -34,7 +34,7 @@ pub enum SyncCommand {
     Show { sha: String },
     /// List unresolved conflicts
     Conflicts,
-    /// Resolve a conflict (keep | other | edited | delete)
+    /// Resolve a conflict (keep | other | edited | delete) or undo a recent "other"
     Resolve {
         id: String,
         #[arg(long)]
@@ -45,6 +45,8 @@ pub enum SyncCommand {
         edited: bool,
         #[arg(long)]
         delete: bool,
+        #[arg(long)]
+        undo: bool,
         #[arg(long)]
         expected_head: Option<String>,
     },
@@ -226,6 +228,7 @@ pub async fn run_sync_cmd(
             other,
             edited,
             delete,
+            undo,
             expected_head,
         } => {
             crate::sync_cmd_local::resolve(
@@ -236,6 +239,7 @@ pub async fn run_sync_cmd(
                 other,
                 edited,
                 delete,
+                undo,
                 expected_head,
             )
             .await

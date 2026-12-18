@@ -110,6 +110,38 @@ pub fn list_conflicts(vault: &Path) -> Vec<ConflictRecord> {
     records
 }
 
+pub fn save_conflict_undo(
+    paths: &CofferPaths,
+    id: &str,
+    record: &ConflictRecord,
+) -> Result<(), String> {
+    if conflict_path(&paths.vault_dir(), id).is_none() {
+        return Err("invalid conflict id".to_owned());
+    }
+    let dir = paths.sync_undo_dir();
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string(record).map_err(|e| e.to_string())?;
+    fs::write(dir.join(format!("{id}.json")), text).map_err(|e| e.to_string())
+}
+
+pub fn read_conflict_undo(paths: &CofferPaths, id: &str) -> Option<ConflictRecord> {
+    conflict_path(&paths.vault_dir(), id)?;
+    let raw = fs::read_to_string(paths.sync_undo_dir().join(format!("{id}.json"))).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn remove_conflict_undo(paths: &CofferPaths, id: &str) -> Result<(), String> {
+    if conflict_path(&paths.vault_dir(), id).is_none() {
+        return Err("invalid conflict id".to_owned());
+    }
+    let path = paths.sync_undo_dir().join(format!("{id}.json"));
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 pub fn create_conflict_record(
     path: &str,
     kind: &str,

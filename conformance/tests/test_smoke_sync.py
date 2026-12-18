@@ -195,6 +195,103 @@ def test_sync_rollback_guard_refuses_rewritten_remote(
     assert any(item["kind"] == "remote_rewritten" for item in status["needs_you"])
 
 
+@requires("sync.mvp")
+def test_sync_conflict_use_other_undo_reopens_record(
+    driver, isolated_home: Path, home_factory, driver_factory, fake_agents
+) -> None:
+    bare, second, second_cm = _start_pair(driver, isolated_home, home_factory, driver_factory, fake_agents)
+    try:
+        doc = driver.vault() / "knowledge" / "team" / "doc.md"
+        _write(doc, "first mac edit\n")
+        assert driver.cli("sync", "now", "--json").exit_code == 0
+        second_doc = second.vault() / "knowledge" / "team" / "doc.md"
+        _write(second_doc, "second mac edit\n")
+        res = second.cli("sync", "now", "--json")
+        assert res.exit_code == 0, res.stderr
+        data = res.json()
+        conflict = next(item for item in data["status"]["needs_you"] if item["kind"] == "conflict")
+        sock = second.vault().parent / "run" / "daemon.sock"
+        with _uds(sock) as http:
+            detail = http.get(f"/v1/sync/conflicts/{conflict['id']}")
+            assert detail.status_code == 200, detail.text
+            body = detail.json()
+            original_current = body["current_text"]
+            other_text = body["other_text"]
+            resolved = http.post(
+                f"/v1/sync/conflicts/{conflict['id']}/resolve",
+                json={"choice": "other", "expected_head": data["status"]["head"]},
+            )
+            assert resolved.status_code == 200, resolved.text
+            assert second_doc.read_text() == other_text
+            assert second.cli("sync", "status", "--json").json()["conflicts_count"] == 0
+            undo = http.post(f"/v1/sync/conflicts/{conflict['id']}/undo", json={})
+            assert undo.status_code == 200, undo.text
+            assert second_doc.read_text() == original_current
+            reopened = http.get(f"/v1/sync/conflicts/{conflict['id']}")
+            assert reopened.status_code == 200, reopened.text
+            reopened_body = reopened.json()
+            assert {reopened_body["current_text"], reopened_body["other_text"]} == {
+                original_current,
+                other_text,
+            }
+            again = http.post(f"/v1/sync/conflicts/{conflict['id']}/undo", json={})
+            assert again.status_code == 404
+            assert again.json()["error_code"] == "conflict_undo_unavailable"
+        kept = second.cli("sync", "resolve", conflict["id"], "--keep", "--json")
+        assert kept.exit_code == 0, kept.stderr
+        assert second.cli("sync", "status", "--json").json()["conflicts_count"] == 0
+    finally:
+        second_cm.__exit__(None, None, None)
+
+
+@requires("sync.mvp")
+def test_sync_large_file_allow_and_keep_local(driver, isolated_home: Path) -> None:
+    bare = _bare(isolated_home)
+    assert driver.cli("sync", "remote", "set", str(bare), "--json").exit_code == 0
+    big = driver.vault() / "notes" / "big.bin"
+    big.parent.mkdir(parents=True, exist_ok=True)
+    big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+    _write(driver.vault() / "notes" / "small.md", "small\n")
+    assert driver.cli("sync", "now", "--json").exit_code == 0
+    status = driver.cli("sync", "status", "--json").json()
+    assert any(item["path"] == "notes/big.bin" for item in status["not_synced"])
+    sock = driver.vault().parent / "run" / "daemon.sock"
+    with _uds(sock) as http:
+        allowed = http.post("/v1/sync/excluded/allow-large", json={"path": "notes/big.bin"})
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.json()["action"] == "allow_large"
+    status_after = driver.cli("sync", "status", "--json").json()
+    assert not any(item["path"] == "notes/big.bin" for item in status_after["not_synced"])
+    assert "notes/big.bin" in (driver.vault() / ".coffer" / "sync.toml").read_text()
+    gitignore = (driver.vault() / ".gitignore").read_text()
+    assert "notes/big.bin" not in gitignore
+    tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)
+    assert "notes/big.bin" in tree
+
+    keep = driver.vault() / "notes" / "keep.bin"
+    keep.write_bytes(b"y" * (10 * 1024 * 1024 + 1))
+    assert driver.cli("sync", "now", "--json").exit_code == 0
+    status_keep = driver.cli("sync", "status", "--json").json()
+    assert any(item["path"] == "notes/keep.bin" for item in status_keep["not_synced"])
+    with _uds(sock) as http:
+        kept = http.post("/v1/sync/excluded/keep-local", json={"path": "notes/keep.bin"})
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["action"] == "keep_local"
+    assert keep.exists()
+    info_exclude = (driver.vault() / ".git" / "info" / "exclude").read_text()
+    assert "notes/keep.bin" in info_exclude
+    status_after_keep = driver.cli("sync", "status", "--json").json()
+    assert not any(item["path"] == "notes/keep.bin" for item in status_after_keep["not_synced"])
+    after_keep = driver.cli("sync", "now", "--json")
+    assert after_keep.exit_code == 0, after_keep.stdout + after_keep.stderr
+    tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)
+    assert "notes/keep.bin" not in tree
+    with _uds(sock) as http:
+        tracked = http.post("/v1/sync/excluded/keep-local", json={"path": "notes/small.md"})
+        assert tracked.status_code == 400, tracked.text
+        assert tracked.json()["error_code"] == "sync_path_tracked"
+
+
 @requires("sync.mvp", "ops.sqlite_migrations")
 def test_sync_rounds_persist_in_runs_db_v5(driver, isolated_home: Path) -> None:
     import sqlite3

@@ -32,7 +32,7 @@ import {
   PathLine,
   StatusPill,
 } from "@/components/AppUi";
-import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi } from "@/lib/hooks";
+import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useHashLocation } from "@/lib/hooks";
 import { syncStateLabel, syncStateTone } from "@/lib/sync";
 import { getLanguage, setLanguage, useTranslation, type Language } from "@/i18n";
 import { useSetThemePreference, useThemePreference, type ThemePreference } from "@/theme";
@@ -167,11 +167,12 @@ function GeneralSettings() {
 
 function SecuritySettings() {
   const { toast } = useToast();
+  const { search } = useHashLocation();
   const status = useApi<StatusSnapshot>("/v1/status");
   const fingerprint = useApi<{ fingerprint: string; security_tier: string }>("/v1/secrets/key/fingerprint");
   const details = useApi<{ items: SecretSummaryItem[] }>("/v1/secrets/details");
   const [exportOpen, setExportOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(search.get("import") === "1");
   const [passphrase, setPassphrase] = useState("");
   const [passphrase2, setPassphrase2] = useState("");
   const [outPath, setOutPath] = useState("");
@@ -294,8 +295,24 @@ function SecuritySettings() {
         onConfirm={() => void importBackup()}
       >
         <div className="grid gap-3">
-          <FormRow label="Backup JSON (.cfk contents)"><Input value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder="Paste .cfk JSON or use Copy from backup file" className="font-mono text-xs" /></FormRow>
-          <FormRow label="Passphrase"><PasswordInput value={importPass} onChange={(e) => setImportPass(e.target.value)} /></FormRow>
+          <FormRow label="Choose a .cfk file (optional)" hint="The file is read into the form below; nothing is uploaded.">
+            <input
+              type="file"
+              accept=".cfk,application/json"
+              className="text-xs"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                void file.text().then((text) => setBackupText(text));
+              }}
+            />
+          </FormRow>
+          <FormRow label="Backup JSON (.cfk contents)">
+            <Input value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder="Paste .cfk JSON or choose a file above" className="font-mono text-xs" />
+          </FormRow>
+          <FormRow label="Passphrase" hint="CLI alternative: coffer secret key import /path/to/backup.cfk">
+            <PasswordInput value={importPass} onChange={(e) => setImportPass(e.target.value)} />
+          </FormRow>
         </div>
       </ConfirmDialog>
     </div>

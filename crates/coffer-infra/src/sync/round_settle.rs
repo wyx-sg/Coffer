@@ -100,7 +100,7 @@ pub fn preflight(
         git::init_repo(&vault).map_err(git_err)?;
     }
     let config = read_sync_config(&vault);
-    ensure_managed_gitignore(&vault, &config.exclude, &config.allow_large).map_err(|err| {
+    ensure_managed_gitignore(&vault, &config.exclude).map_err(|err| {
         SyncError::new(
             "sync_gitignore_failed",
             err,

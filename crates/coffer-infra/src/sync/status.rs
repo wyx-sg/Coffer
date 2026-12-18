@@ -139,9 +139,13 @@ pub fn compute_status(
     }
     .to_owned();
     let config = state::read_sync_config(&vault);
+    let local_only = crate::sync::config::local_only_paths(&vault);
     let not_synced =
         scan::list_large_files(&vault, config.max_file_size_bytes(), &config.allow_large)
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|file| !local_only.contains(&file.path))
+            .collect::<Vec<_>>();
     let unsynced_changes = if git::is_repo(&vault) {
         git::run_allow_fail(&vault, &["status", "--porcelain"])
             .map(|out| out.stdout.lines().filter(|l| !l.trim().is_empty()).count())
