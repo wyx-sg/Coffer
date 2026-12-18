@@ -30,6 +30,9 @@ pub enum UdsAuthError {
     UidMismatch { peer: u32, expected: u32 },
 }
 
+/// Bundle identifier of the signed Coffer.app peer (matches `tauri.conf.json`).
+pub const COFFER_BUNDLE_ID: &str = "dev.coffer.desktop";
+
 /// Whether this build can verify a signed Coffer.app peer.
 #[must_use]
 pub fn signed_peer_verification_available() -> bool {
@@ -43,7 +46,7 @@ pub fn peer_identity_from_fd(fd: i32) -> Result<PeerIdentity, UdsAuthError> {
     {
         let (uid, pid) = peer_uid_pid(fd)?;
         let is_signed =
-            signed_peer_verification_available() && verify_signed_peer(fd, "dev.coffer.app");
+            signed_peer_verification_available() && verify_signed_peer(fd, COFFER_BUNDLE_ID);
         Ok(PeerIdentity {
             uid,
             pid,

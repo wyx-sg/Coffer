@@ -311,12 +311,28 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
         .with_state(state)
 }
 
+fn signed_peer_required() -> bool {
+    let debug_or_e2e = cfg!(any(debug_assertions, feature = "e2e"));
+    if !debug_or_e2e {
+        return true;
+    }
+    std::env::var("COFFER_REQUIRE_SIGNED_PEER").ok().as_deref() == Some("1")
+}
+
 async fn sensitive_peer_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let sensitive = (path.starts_with("/v1/approvals/") && path.ends_with("/resolve"))
         || path == "/v1/secrets/key/export"
         || path == "/v1/secrets/key/import";
-    if sensitive && signed_peer_verification_available() {
+    if sensitive && signed_peer_required() {
+        if !signed_peer_verification_available() {
+            return api_error(
+                StatusCode::FORBIDDEN,
+                "peer_not_authorized",
+                "signed peer verification is not available in this build".to_owned(),
+                "Use a signed Coffer.app build compiled with COFFER_TEAM_ID",
+            );
+        }
         let peer = req
             .extensions()
             .get::<ConnectInfo<PeerIdentity>>()
