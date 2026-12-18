@@ -20,3 +20,8 @@ Coffer `v2` ships as MIT-licensed `v1.0.0+` from native Rust builds (zero PyInst
 2. `crates/coffer-desktop` Rust Clippy + UI production build (`npm run build`) pass cleanly.
 3. Black-box `python3 evals/rust_v2_eval.py` benchmark verified against the release binary.
 4. No `#[cfg(feature = "e2e")]` or `--dev-http` endpoints are enabled in release binaries.
+5. `scripts/package-macos.sh` builds release `coffer-proxy` and `coffer`, renders `@TEAM_ID@` in `crates/coffer-desktop/entitlements/coffer.entitlements` from `APPLE_TEAM_ID`, bundles both sidecars into `Coffer.app/Contents/MacOS/`, and verifies signatures, the rendered Team ID entitlement and that the bundled CLI has no Keychain entitlement. Release `cargo build` for the desktop shell fails fast if either sidecar is missing or if `APPLE_TEAM_ID` is unset.
+
+## Bundled CLI
+
+`Coffer.app/Contents/MacOS/coffer` is the zero-Keychain-entitlement CLI shipped with the app; it talks to the signed daemon over UDS and never links the Keychain reader. Standalone CLI tarballs (below) remain separate release assets for Linux and CLI-only macOS installs.

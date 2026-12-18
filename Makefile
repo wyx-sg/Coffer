@@ -30,6 +30,7 @@ verify: verify-fast deny
 
 verify-desktop:
 	cargo build -p coffer-proxy --bin coffer-proxy
+	cargo build -p coffer-cli --bin coffer
 	npm --prefix crates/coffer-desktop/ui run build
 	cargo clippy -p coffer-desktop --all-targets -- -D warnings
 	cargo test -p coffer-desktop

@@ -46,11 +46,12 @@
       "dmg"
     ],
     "macOS": {
-      "entitlements": "../entitlements/coffer.entitlements.in",
+      "entitlements": "../entitlements/coffer.entitlements",
       "minimumSystemVersion": "13.0"
     },
     "externalBin": [
-      "binaries/coffer-proxy"
+      "binaries/coffer-proxy",
+      "binaries/coffer"
     ],
     "resources": [
       "resources/bridges"

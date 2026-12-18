@@ -196,3 +196,4 @@ evals/captured/
 /crates/coffer-desktop/src-tauri/binaries/*
 !/crates/coffer-desktop/src-tauri/binaries/.gitkeep
 /crates/coffer-desktop/src-tauri/gen/
+/crates/coffer-desktop/entitlements/coffer.entitlements
