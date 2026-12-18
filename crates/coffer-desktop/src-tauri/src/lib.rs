@@ -7,7 +7,7 @@ mod uds_bridge;
 mod uninstall;
 mod updater;
 
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = tauri::Builder::default()
@@ -24,7 +24,8 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             tray::setup(app)?;
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.hide();
+                let _ = window.show();
+                let _ = window.set_focus();
             }
             health_watch::spawn(app.handle().clone());
             updater::spawn_post_upgrade_selfcheck(app.handle().clone());
@@ -41,8 +42,19 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().pubkey(pubkey).build());
     }
-    builder
-        .run(tauri::generate_context!())
+    let app = builder
+        .build(tauri::generate_context!())
         .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
+    app.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = event {
+            if let Some(window) = app_handle.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app_handle, event);
+    });
     Ok(())
 }
