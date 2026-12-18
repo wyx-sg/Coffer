@@ -8,7 +8,7 @@ from what it knows: which agent, this machine, the settings folder to keep, the
 program Coffer looks for and the ``PATH`` it looks on. Two prompts:
 
 * :func:`agent_install_handoff` — while no supported type is installed, one
-  prompt offering either (Overview's first run, a conversation with no agent);
+  prompt offering either (the Agents page's first run, a conversation with no agent);
 * :func:`agent_program_handoff` — one type whose program is not found
   (``config_only`` or ``missing``): install it, or reinstall it beside the
   folder it left behind.
@@ -78,7 +78,7 @@ def agent_install_handoff(rows: Sequence[AgentTypeDetection], facts: MachineFact
                 "confirm it runs with `<program> --version`.",
                 "If a settings folder above already exists, keep it and everything in it.",
                 "Leave signing in to the agent to me.",
-                _come_back("Scan again on the Overview"),
+                _come_back("Scan again on the Agents page"),
             ),
         )
     )

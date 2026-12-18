@@ -4,12 +4,10 @@
 //
 // One pragmatic happy path against the real daemon: register a codex agent
 // whose config dir is seeded with a config.toml carrying one direct MCP
-// entry and one plugin, then walk the detail page's tabs and assert each
-// workspace facet renders real (file-derived) data:
+// entry, then walk the detail page's tabs and assert each workspace facet
+// renders real (file-derived) data:
 //   - MCP servers tab shows the seeded direct entry,
-//   - Skills tab lists the built-in skill Coffer delivers to every agent,
-//   - Plugins tab shows the plugin parsed out of the same config.toml, with
-//     the "cache missing" badge its absent cache dir earns it.
+//   - Skills tab lists the built-in skill Coffer delivers to every agent.
 //
 // Acceptance coverage for the amendment scenarios lives in the backend
 // suites (audit already green), so this spec carries no acceptance marker.
@@ -33,22 +31,13 @@ beforeEachInjectToken();
 function mkSeededConfigDir(): string {
   const dir = path.join(os.tmpdir(), `coffer-e2e-ws-cfg-${Date.now()}`);
   fs.mkdirSync(dir, { recursive: true });
-  // Codex keeps MCP entries AND plugin state in config.toml, so one seeded file
-  // feeds two tabs. The plugin's cache dir is absent; the row still renders
-  // (with a "cache missing" badge), which is all we assert.
+  // Codex keeps its MCP entries in config.toml.
   fs.writeFileSync(
     path.join(dir, "config.toml"),
     [
       "[mcp_servers.e2e-direct]",
       'command = "echo"',
       'args = ["hello"]',
-      "",
-      "[marketplaces.e2e-market]",
-      'source_type = "github"',
-      'source = "owner/repo"',
-      "",
-      '[plugins."e2e-plugin@e2e-market"]',
-      "enabled = true",
       "",
     ].join("\n"),
   );
@@ -72,7 +61,7 @@ async function deleteAgentByApi(name: string): Promise<void> {
   }
 }
 
-test("agent workspace tabs render MCP entries, plugins and the delivered skill", async ({
+test("agent workspace tabs render MCP entries and the delivered skill", async ({
   page,
 }) => {
   // The daemon reads this agent's config through a program on its PATH; the
@@ -112,15 +101,6 @@ test("agent workspace tabs render MCP entries, plugins and the delivered skill",
     // so it is named in the "From Coffer" row (Coffer's skills are not listed one by one).
     await page.getByRole("tab", { name: /^skills/i }).click();
     await expect(page.getByTestId("from-coffer-skills").getByText(/coffer-guide/)).toBeVisible({
-      timeout: 10_000,
-    });
-
-    // Plugins tab — the plugin parsed out of the same config.toml renders.
-    // Plugins sits in the tab bar's More menu.
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^plugins/i }).click();
-    await expect(page).toHaveURL(/\/agents\/codex\/plugins$/);
-    await expect(page.getByText("e2e-plugin", { exact: true })).toBeVisible({
       timeout: 10_000,
     });
   } finally {

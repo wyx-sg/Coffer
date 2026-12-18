@@ -3,7 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-06-21
 **Deciders**: Yuxing Wu
-**Related**: [The Desktop Shell Hosts the Shared Frontend](desktop-shell-over-a-shared-frontend.md), [Daemon Auth and Origin Guard](daemon-auth-and-origin-guard.md), spec daemon "Open and reveal existing absolute paths", spec daemon "Browse folders without reading files", spec daemon "Open the host's native folder picker", spec agent-registry "Open config files in an external editor or reveal them", spec agent-registry "Offer a folder picker for a custom config directory", spec web-ui "Let the user choose an external editor", PRs #182, #190, #323
+**Related**: [The Desktop Shell Hosts the Shared Frontend](desktop-shell-over-a-shared-frontend.md), [Daemon Auth and Origin Guard](daemon-auth-and-origin-guard.md), spec daemon "Open and reveal existing absolute paths", spec daemon "Browse folders without reading files", spec daemon "Open the host's native folder picker", spec agent-registry "Offer a folder picker for a custom config directory", spec web-ui "Let the user choose an external editor", PRs #182, #190, #323
 
 ## Context
 

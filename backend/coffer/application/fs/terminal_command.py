@@ -16,12 +16,10 @@ from coffer.domain.fs_terminal_errors import FsTerminalInvalid
 
 #: Agent type key -> the program a terminal runs, the arguments that resume a
 #: session (``{id}`` is the session id), and the flag a first message follows
-#: (``""``: it is the first argument). DeepSeek Harness ships no terminal
-#: interface, so it is not here.
+#: (``""``: it is the first argument).
 AGENT_PROGRAMS: dict[str, tuple[str, str, str]] = {
     "claude_code": ("claude", "--resume {id}", ""),
     "codex": ("codex", "resume {id}", ""),
-    "cursor": ("cursor-agent", "--resume {id}", ""),
     "opencode": ("opencode", "--session {id}", "--prompt"),
 }
 
@@ -51,11 +49,6 @@ def resume_command(agent: str, session_id: str, cwd: str) -> str:
     check_session_id(session_id)
     args = AGENT_PROGRAMS[agent][1].format(id=session_id)
     return f"cd {quote(cwd)} && {program} {args}"
-
-
-def blank_command(agent: str, cwd: str) -> str:
-    """Start a new session with no first message."""
-    return f"cd {quote(cwd)} && {program_for(agent)}"
 
 
 def prompt_command(agent: str, prompt_file: Path, cwd: str) -> str:

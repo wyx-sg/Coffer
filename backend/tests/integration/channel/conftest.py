@@ -409,7 +409,7 @@ class ChannelEnv:
     adapter_factory: Any
     created_adapters: list[FakeChannelAdapter] = field(default_factory=list)
     #: The kinds ``resources`` knows, so a test can register one more (the
-    #: scheduled-task kind, wired beside the channel's in the daemon).
+    #: the task kind the daemon wires beside the channel's).
     kinds: dict[str, Any] = field(default_factory=dict)
 
     async def conversations(self) -> list[Conversation]:

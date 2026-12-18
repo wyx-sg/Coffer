@@ -1,16 +1,16 @@
 """Bridge from an agent's native sessions to the turn platform's conversations.
 
-The agent kind lists, renames and deletes an agent's own sessions; a session a
-channel conversation points at is also that conversation (spec agent-registry
-"List an agent's native sessions through the agent", "Rename and delete a native
-session through the agent"). The agent kind declares what it needs as a port and
-this composition root satisfies it with the chat kind's service and orchestrator,
-so neither kind imports the other.
+The channel conversation index is the one session listing; a session a channel
+conversation points at is also that conversation (spec agent-registry "List
+every agent's sessions in one list", "Rename and delete a native session
+through the agent"). The agent kind declares what it needs as a port and this
+composition root satisfies it with the chat kind's service and orchestrator, so
+neither kind imports the other.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 from coffer.application.agent.agent_sessions_listing import AgentSessionsListing, ListedSession
 from coffer.application.agent.native_session_service import NativeSessionService
@@ -108,23 +108,9 @@ class ChatChannelIndex:
 class ChatSessionConversations:
     """``SessionConversations`` over the chat service and the turn orchestrator."""
 
-    def __init__(
-        self, *, chat: ChatService, orchestrator: TurnOrchestrator, resources: ResourceService
-    ) -> None:
+    def __init__(self, *, chat: ChatService, orchestrator: TurnOrchestrator) -> None:
         self._chat = chat
         self._orchestrator = orchestrator
-        self._resources = resources
-
-    async def linked(self, session_ids: Sequence[str]) -> Mapping[str, SessionConversation]:
-        by_session = await self._chat.conversations_of_sessions(session_ids)
-        if not by_session:
-            return {}
-        convs = list(by_session.values())
-        extras = await conversation_extras(convs, self._resources, get_channel_places())
-        return {
-            session_id: session_conversation(conv, extras)
-            for session_id, conv in by_session.items()
-        }
 
     async def retitle(self, session_id: str, title: str) -> None:
         for conv in (await self._chat.conversations_of_sessions([session_id])).values():
@@ -190,15 +176,10 @@ def wire_session_conversations(
     agents: AgentService,
 ) -> None:
     """Join the sessions service and the turn platform, both ways (after ``wire_chat``)."""
-    sessions.bind_indexed(chat)
-    sessions.link_conversations(
-        ChatSessionConversations(chat=chat, orchestrator=orchestrator, resources=resources)
-    )
+    sessions.link_conversations(ChatSessionConversations(chat=chat, orchestrator=orchestrator))
     chat.link_sessions(AgentConversationSessions(agents=agents, sessions=sessions))
     set_agent_sessions_listing(
-        AgentSessionsListing(
-            agents=agents, sessions=sessions, index=ChatChannelIndex(chat=chat, resources=resources)
-        )
+        AgentSessionsListing(index=ChatChannelIndex(chat=chat, resources=resources))
     )
 
 

@@ -56,7 +56,7 @@ beforeEach(() => {
 
 describe("FeatureGate", () => {
   acceptance("experimental-features", "a switched-off feature's page is not found", async () => {
-    daemon({ knowledge: false, scheduled_tasks: true });
+    daemon({ knowledge: false });
     renderGate();
 
     expect(await screen.findByText("the not-found page")).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("FeatureGate", () => {
   });
 
   test("a switched-on feature's page renders", async () => {
-    daemon({ knowledge: true, scheduled_tasks: false });
+    daemon({ knowledge: true });
     renderGate();
 
     expect(await screen.findByText("the fake page")).toBeInTheDocument();
@@ -92,7 +92,6 @@ describe("FeatureGate", () => {
 describe("the route table", () => {
   const GATED: Record<string, string[]> = {
     knowledge: ["/knowledge", "/knowledge/abc/history"],
-    scheduled_tasks: ["/scheduled-tasks"],
   };
 
   acceptance("web-ui", "a switched-off feature's address is not found", () => {

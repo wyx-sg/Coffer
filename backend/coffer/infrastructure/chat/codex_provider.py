@@ -143,8 +143,8 @@ class CodexAppServerProvider:
         # The turn's token, for the turn-scoped tools (the ``coffer`` entry in
         # Codex's config passes ``COFFER_TURN_TOKEN`` through to the shim).
         overrides.update(turn_tokens.turn_env(conversation_id))
-        # The PATH the CLIs page checks commands on (spec skill-manager "Check
-        # every required command where the agent runs").
+        # The user's real PATH, so an agent finds what the person's terminal
+        # finds.
         overrides.update(await asyncio.to_thread(user_path_env))
         env = {**os.environ, **overrides} if overrides else None
         system_context = await compose_system_context(

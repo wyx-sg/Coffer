@@ -1,7 +1,7 @@
 # Experimental Features Instead of a Release Branch
 
 **Status**: Accepted
-**Date**: 2026-10-09
+**Date**: 2026-12-18
 **Deciders**: Yuxing Wu (project owner)
 **Related**: spec experimental-features, [Distribution](distribution-pyinstaller.md), [The Daemon Binds a Fixed Port](daemon-binds-a-fixed-port.md), [The Desktop Shell Hosts the Shared Frontend](desktop-shell-over-a-shared-frontend.md), [principles](../../docs-site/architecture/principles.md), PR #430
 
@@ -39,11 +39,10 @@ Forces on the answer:
 
 `main` keeps every feature, and the shipped build carries all of it. A registry
 (`backend/coffer/domain/features.py`) names the experimental ones with the REST
-prefixes and resource kinds each owns. It holds four entries: `knowledge`,
-`memory`, `sync` and `models` (Model providers, the local model proxy and
-Usage). Conversations and Channels, like the shell, Agents, the MCP gateway,
-Skills, Secrets, Activity and Settings, are always on and own no entry. Each
-feature's state is resolved per read (`backend/coffer/application/features.py`):
+prefixes and resource kinds each owns. It holds one entry: `knowledge`.
+Model providers (with Usage), Conversations, Channels, like the shell, Agents,
+the MCP gateway, Skills, Secrets, Sync and Settings, are always on and own no
+entry. Each feature's state is resolved per read (`backend/coffer/application/features.py`):
 
 1. a pin in `COFFER_FEATURES` (`<key>=on,<other-key>=off`), read once at start;
    a write to a pinned feature answers 409 `FEATURE_PINNED`;
@@ -63,24 +62,20 @@ Gates act at request time, on every surface:
 - **MCP**: each builtin tool records its owning feature
   (`application/builtin_tools.py`). While it is off the tool is absent from
   `tools/list`, and a call to it answers exactly as a call to an unknown tool.
-- **Workers**: sync convergence, the knowledge sweep and the memory sync read
-  the switch at the top of each round and skip it.
+- **Workers**: the knowledge sweep reads the switch at the top of each round
+  and skips it.
 - **CLI**: groups stay registered; a `FEATURE_DISABLED` answer becomes one line
   naming `coffer config set feature.<key> on`.
 - **Web**: `/api/v1/daemon/status` carries `features`; a switched-off feature
-  looks absent — no sidebar entry, palette hit, Overview tile or page section,
+  looks absent — no sidebar entry, palette hit or page section,
   and its address shows the not-found page — and a switched-on feature's entry
   is labelled Experimental. Settings carries a Features tab, in every build,
-  with the four switches; it is the one place that switches them besides
-  the CLI.
+  with the one switch; it is the one place that switches it besides the CLI.
 - **Agent-facing side effects** follow the switch through subscribers: a
   feature that put something in front of agents withdraws it when switched off
   and puts it back when switched on (spec experimental-features "Withdraw what a
   switched-off feature put in front of agents"): `knowledge` withdraws
-  the knowledge sections of `coffer-guide` and the channel `/kb`; `models` withdraws the provider projection from agents' own
-  configuration and empties the model proxy. `memory` withdraws its
-  session-start hook from every agent; the topic files stay in the vault
-  ([Keep Memory in One Place](keep-memory-in-one-place-agents-write-themselves.md)).
+  the knowledge sections of `coffer-guide` and the channel `/kb`.
 
 One security detail survives from the earlier channel design and is not a
 feature default: a build made from a tag carries a stamp
@@ -125,9 +120,8 @@ Cons: a release user can never switch a feature on to try it; the OpenAPI
 document and the generated client would differ between builds; and the release
 would run a code shape nobody tests day to day. It loses on testability.
 Today it would also need a one-time refactor first: the always-on code reaches
-the four features directly in about seventy places outside their own packages
-(the composition root, the `coffer-guide` sections, the channel `/kb`, the
-provider projection, usage metering at the proxy). Each feature would have to
+the gated feature directly in places outside its own package (the composition
+root, the `coffer-guide` sections, the channel `/kb`). Each feature would have to
 become a package that registers its routes, tools, workers, CLI groups, kinds
 and extension points through one interface — a layout that cuts across the
 layers [Code Layout Is Layer-First](code-layout-layer-first.md) keeps apart, and
@@ -161,7 +155,7 @@ exactly this kind of setting and needs no second place to look.
 LaunchDarkly, Unleash, or a remote JSON of flags. Pros: targeting, gradual
 rollout, a dashboard. Cons: a network dependency and an account for a
 local-first, single-user tool, and a remote party deciding what a local vault
-exposes. It loses; four boolean keys per machine need none of it.
+exposes. It loses; one boolean key per machine needs none of it.
 
 ### Option G — Integration branches: features merge into both `next` and `main`
 
@@ -190,7 +184,7 @@ default, and let the desktop app pick a stable or preview update feed. Pros: a
 build to try everything at once without touching Settings, and earlier access to
 always-on changes than a tag gives. Cons: a second build whose defaults differ
 (Option A2's flaw), a second updater manifest and channel switch to maintain, and
-nothing a person cannot already get: switching the four features on in Settings →
+nothing a person cannot already get: switching the feature on in Settings →
 Features gives the same code and the same behaviour. Not adopted; it stays the
 answer if trying `main` between tags becomes a need of its own.
 
@@ -200,10 +194,10 @@ answer if trying `main` between tags becomes a need of its own.
 experimental, and are off by default in every build. Each machine can switch each
 one at runtime, from the Features tab of Settings or `coffer config set
 feature.<key> on|off`, and the switch applies at request time on every
-surface.** The four features (`knowledge`, `memory`, `sync`, `models`) are
-independent, and the dependencies between them are soft — no feature fails
-because another is off; a surface that would embed its data leaves that section
-out (spec experimental-features "Keep dependencies between features soft").
+surface.** The one gated feature (`knowledge`) is independent; no other
+capability fails when it is off, and a surface that would embed its data leaves
+that section out (spec experimental-features "Keep dependencies between
+features soft").
 Rules a change must respect:
 
 - State resolves pin → machine setting → off; the machine setting never syncs.

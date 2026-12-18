@@ -24,6 +24,7 @@ from starlette.testclient import TestClient
 
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
+from tests.support.audit_read import audit_get
 
 TOKEN = "test-token-002"
 
@@ -113,7 +114,7 @@ def test_agent_register_without_name_defaults_to_type(tmp_path, monkeypatch):
         assert r.status_code == 201, r.text
         assert r.json()["name"] == "claude-code"
         uid = r.json()["uid"]
-        audit = c.get("/api/v1/audit", params={"resource_uid": uid}).json()["entries"]
+        audit = audit_get(c, params={"resource_uid": uid}).json()["entries"]
         assert "resource_created" in [e["event_type"] for e in audit]
 
 
@@ -372,20 +373,27 @@ def test_candidates_endpoint_reports_marker_present_agents(tmp_path, monkeypatch
 
 
 def test_candidates_offers_exactly_the_manifest_types(tmp_path, monkeypatch):
-    """Only the exposed agent types (Claude Code, Codex) are offered as candidates.
+    """Only the exposed agent types in the manifest are offered as candidates.
 
-    Discovery enumerates the ``enabled=True`` manifest records and nothing else —
-    an on-disk marker for a product Coffer does not manage must not surface.
+    Discovery enumerates the enabled manifest records and nothing else — an
+    on-disk marker for a product Coffer does not manage must not surface.
     """
     app = _app(tmp_path, monkeypatch, 59621)
-    for subpath in (".claude", ".codex"):
+    for subpath in (
+        ".claude",
+        ".codex",
+        ".gemini/config",
+        ".config/opencode",
+        ".cursor",
+        ".dsh",
+    ):
         (tmp_path / subpath).mkdir(parents=True)
 
     with _client(app) as c:
         r = c.get("/api/v1/agents/candidates")
         assert r.status_code == 200, r.text
         types = {cand["type"] for cand in r.json()["candidates"]}
-        assert types == {"claude_code", "codex"}, types
+        assert types == {"claude_code", "codex", "antigravity", "opencode"}, types
         # Discovery is read-only — nothing was registered.
         assert c.get("/api/v1/agents").json()["items"] == []
 

@@ -2,8 +2,8 @@
 
 The daemon's own ``PATH`` is often the truncated one a GUI launch gets, so a
 program is looked up on the user's login-shell ``PATH`` merged with the
-inherited one. Kind-agnostic: agent detection finds an agent's program on it,
-and the skill kind finds the commands a skill requires on it.
+inherited one. Kind-agnostic: agent detection finds an agent's program on it
+and MCP servers' launchers are looked up on it.
 """
 
 from __future__ import annotations
@@ -58,7 +58,8 @@ def _merge(first: str, second: str) -> str:
 def user_path_env() -> dict[str, str]:
     """``PATH`` set to the agent's real ``PATH``, for an agent Coffer starts.
 
-    The CLIs page checks a command on this ``PATH``, so an agent Coffer starts
+    MCP servers' launchers and agent programs are checked on this ``PATH``,
+    so an agent Coffer starts
     for a conversation gets the same one: a daemon whose own ``PATH`` is stale
     (a launchd plist written before the person's shell changed, or a GUI
     launch whose login-shell probe timed out) would otherwise hand its agents

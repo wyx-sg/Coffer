@@ -14,6 +14,7 @@ from tests.integration.surfaces.http.test_agent_unmanaged_skills import (
     _register_agent,
     _write_skill_folder,
 )
+from tests.support.audit_read import audit_get
 
 
 @pytest.mark.acceptance(spec="skill-manager", scenario="the unmanaged-skill list holds skill rows")
@@ -118,7 +119,7 @@ def test_a_skill_is_scoped_switched_off_and_on_through_the_resource_routes(tmp_p
         assert c.post(f"/api/v1/resources/{uid}/enable").status_code == 200
         assert first_link.exists() and not second_link.exists()
 
-        trail = c.get("/api/v1/audit", params={"resource_uid": uid, "limit": 500}).json()["entries"]
+        trail = audit_get(c, params={"resource_uid": uid, "limit": 500}).json()["entries"]
         changes = [
             e["event_type"]
             for e in reversed(trail)

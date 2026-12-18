@@ -11,7 +11,7 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 
 <LinkList>
 
-- [智能体](/zh/guides/agents) 注册 Claude Code、Codex、Antigravity、Cursor、OpenCode 和 DeepSeek Harness，并管理它们的配置。
+- [智能体](/zh/guides/agents) 注册 Claude Code、Codex、Antigravity 或 OpenCode，并管理它们的 MCP 条目、技能、模型和对话。
 - [连接客户端](/zh/guides/connect-a-client) 用一个条目把智能体接入 Coffer。
 - [MCP 服务器](/zh/guides/mcp-servers) 一次注册上游服务器，所有智能体共用。
 - [自定义工具](/zh/guides/custom-tools) 把 HTTP API 变成工具。
@@ -27,7 +27,6 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 <LinkList>
 
 - [技能](/zh/guides/skills) 导入技能库并投递出去。
-- [命令行工具](/zh/guides/clis) 找出缺失的命令行工具，把修复交给你的智能体。
 - [编写技能库](/zh/guides/writing-skill-libraries) 组织能在智能体之间通用的技能。
 - [知识](/zh/guides/knowledge) 每个智能体都能读写的 Markdown。
 
@@ -37,11 +36,10 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 
 <LinkList>
 
-- [对话](/zh/guides/chat) 在浏览器里驱动智能体。
+- [对话](/zh/guides/chat) 查看消息渠道开启的对话，并在终端里打开其中一个。
 - [消息渠道](/zh/guides/channels) 在 Telegram 或 SeaTalk 里和智能体对话。
 - [Telegram](/zh/guides/channels-telegram) 配对一个 Telegram 机器人。
 - [SeaTalk](/zh/guides/channels-seatalk) 配对一个 SeaTalk 机器人。
-- [定时任务](/zh/guides/scheduled-tasks) 让智能体到点运行一段提示词，每次都是一个新会话。
 
 </LinkList>
 
@@ -61,7 +59,6 @@ description: Coffer 的全部任务型指南集中在一页，按你要做的事
 - [运行守护进程](/zh/guides/daemon) 启动、停止和检查守护进程。
 - [手工编辑保险库](/zh/guides/vault-files) 编辑保险库里的普通文件，并通过 git 或你的智能体找回较早的版本。
 - [保险库同步](/zh/guides/vault-sync) 通过 git 让每台 Mac 共用一个保险库。
-- [活动与审计](/zh/guides/activity) 查看改了什么，以及每一次工具调用。
 - [实验功能](/zh/guides/experimental-features) 开关尚未就绪的能力。
 - [故障排查](/zh/guides/troubleshooting) 修复常见故障。
 - [常见问题](/zh/guides/faq) 常见疑问的简答。

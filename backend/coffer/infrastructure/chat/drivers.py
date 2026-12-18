@@ -1,7 +1,6 @@
 """The driver facet implementations: Claude Code over the Agent SDK, Codex over
-``codex app-server``, and OpenCode, Cursor and DeepSeek Harness over their
-one-shot commands (ADR agent-mechanisms-are-optional-facets-on-the-descriptor;
-ADR cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands).
+``codex app-server``, and OpenCode over its one-shot command (ADR
+agent-mechanisms-are-optional-facets-on-the-descriptor).
 
 Each driver declares the agent it serves by ``agent_key`` and builds its
 ``AgentProvider`` from :class:`DriverDeps`, the chat kind's dependencies. The
@@ -28,8 +27,6 @@ from coffer.infrastructure.chat.claude_sdk_provider import (
 from coffer.infrastructure.chat.cli_provider import CliProvider
 from coffer.infrastructure.chat.cli_turn import CliAgent
 from coffer.infrastructure.chat.codex_provider import CodexAppServerProvider
-from coffer.infrastructure.chat.cursor_print import CursorPrint
-from coffer.infrastructure.chat.dsh_headless import DshHeadless
 from coffer.infrastructure.chat.opencode_run import OpenCodeRun
 
 if TYPE_CHECKING:
@@ -111,9 +108,7 @@ class CliDriver:
 DRIVERS: tuple[ClaudeSdkDriver | CodexAppServerDriver | CliDriver, ...] = (
     ClaudeSdkDriver(),
     CodexAppServerDriver(),
-    CliDriver(CursorPrint(), program="cursor-agent", display_name="Cursor"),
     CliDriver(OpenCodeRun(), program="opencode", display_name="OpenCode"),
-    CliDriver(DshHeadless(), program="dsh", display_name="DeepSeek Harness"),
 )
 
 __all__ = ["DRIVERS", "ClaudeSdkDriver", "CliDriver", "CodexAppServerDriver", "DriverDeps"]

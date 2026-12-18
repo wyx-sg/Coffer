@@ -3,7 +3,7 @@
 // Coffer can't connect an agent that isn't installed and leaves the folder as
 // it is. Two sections, no banner: "Install {name}" (one line, Check again and
 // the hand-off to an agent) and "Left in {dir}" (what Coffer last knew: the
-// version, the files, the model and provider, when it was last seen).
+// version, the model and provider, when it was last seen).
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
 
@@ -12,13 +12,11 @@ import { Section } from "@/components/Section";
 import { Button } from "@/components/ui/button";
 import { abbreviateHomePath, agentProgramName, agentTypeLabel } from "@/lib/agents/display";
 import type { AgentOut, AgentTypeOut } from "@/lib/api/agents";
-import { useAgentConfigFiles } from "@/lib/hooks/useAgents";
 import { formatMoment } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import type { OverviewActions } from "../AgentOverviewTab";
 import { InfoRow, SectionLine } from "./OverviewParts";
-import { baseName } from "./paths";
 import { useDetectionCheck } from "./useDetectionCheck";
 import { useProviderLabel } from "./useProviderLabel";
 
@@ -33,9 +31,7 @@ interface Props {
 export function ConfigLeftBehindCard({ agent, typeRow }: Props) {
   const { t, i18n } = useTranslation();
   const { checking, check } = useDetectionCheck();
-  const configFiles = useAgentConfigFiles(agent.uid);
   const provider = useProviderLabel(agent);
-  const files = (configFiles.data ?? []).filter((f) => f.exists).map((f) => baseName(f.path));
   const name = agentTypeLabel(agent.type);
   const dir = abbreviateHomePath(agent.config_dir);
   const version = typeRow.version ?? agent.version;
@@ -65,9 +61,6 @@ export function ConfigLeftBehindCard({ agent, typeRow }: Props) {
         <dl className="flex flex-col">
           <InfoRow label={t(`${K}.lastVersion`)} mono={!!version}>
             {version ? `v${version.replace(/^v/, "")}` : t("common.emptyValue")}
-          </InfoRow>
-          <InfoRow label={t(`${K}.files`)} mono={files.length > 0}>
-            {files.length > 0 ? files.join(", ") : t("common.emptyValue")}
           </InfoRow>
           <InfoRow label={t("agents.overviewTab.model.model")} mono={!!agent.model}>
             {agent.model ?? t("common.emptyValue")}

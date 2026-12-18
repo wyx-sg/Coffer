@@ -1,23 +1,23 @@
 ---
 title: 对话与轮次
-description: Coffer 怎样在 Claude Code 或 Codex 上为即时通讯消息渠道运行一个轮次、在消息渠道里呈现它、只保留对话的索引，并把会话交给你的终端。
+description: Coffer 怎样在 Claude Code、Codex 或 OpenCode 上为即时通讯消息渠道运行一个轮次、在消息渠道里呈现它、只保留对话的索引，并把会话交给你的终端。
 ---
 
 # 对话与轮次 {#chat-and-turns}
 
-本页讲 Coffer 的轮次平台：对话索引、按对话一次只跑一个轮次的编排器、驱动 Claude Code 和 Codex 的适配器、把轮次流式推给发起它的消息渠道的内存事件总线、即时通讯消息渠道如何接入，以及「对话」和「会话」列表如何把一个会话交给你的终端。它写给想了解机制及其背后原因的工程师。日常使用见[对话指南](/zh/guides/chat)和[消息渠道指南](/zh/guides/channels)。
+本页讲 Coffer 的轮次平台：对话索引、按对话一次只跑一个轮次的编排器、驱动 Claude Code、Codex 和 OpenCode 的适配器、把轮次流式推给发起它的消息渠道的内存事件总线、即时通讯消息渠道如何接入，以及「对话」和「会话」列表如何把一个会话交给你的终端。它写给想了解机制及其背后原因的工程师。日常使用见[对话指南](/zh/guides/chat)和[消息渠道指南](/zh/guides/channels)。
 
 ## 问题 {#the-problem}
 
 保险库的所有者想在手机上（通过 Telegram 或 SeaTalk）触达运行在桌面上的编程智能体。无论是谁发起的，轮次都必须以同样的方式到达智能体，必须能从聊天里被打断和继续，而且任何轮次都不能悄无声息地结束，包括守护进程在回复中途死掉的时候。Coffer 还必须让开智能体的路：智能体本来就有自己的会话记录和自己的界面（Claude 桌面应用、Codex 应用、终端），所以 Coffer 不重建聊天客户端，也不保存一份说过的话的副本。
 
-还有一个成本约束。Coffer 驱动两个智能体和两个即时通讯平台，而且两边都会继续增加。如果每个消息渠道都得认识每个智能体，集成成本就是 N × M。这个设计把它保持在 N + M。
+还有一个成本约束。Coffer 驱动多个智能体和两个即时通讯平台，而且两边都会继续增加。如果每个消息渠道都得认识每个智能体，集成成本就是 N × M。这个设计把它保持在 N + M。
 
 ## 设计决策 {#design-decisions}
 
 **一个轮次平台，消息渠道是它的客户端。** 对话、待处理队列、轮次生命周期和事件流属于同一个平台。每个消息渠道都是它的客户端。消息一到编排器，下游就不知道它来自哪个消息渠道，智能体也分不出 SeaTalk 的轮次和 Telegram 的轮次。
 
-**智能体自己的会话就是记录。** Coffer 为每个对话保存一行索引（哪个消息渠道线程、哪个智能体、哪个目录、哪个原生会话 id），不保存任何说过的话。智能体每个轮次都恢复自己的会话，所以上下文留在智能体存放它的地方。想读或继续一个对话的人，在智能体自己的界面里做；Coffer 的 Web 界面把它们和所有智能体的其他会话列在一起，并通过每行的打开按钮在终端里打开该会话。
+**智能体自己的会话就是记录。** Coffer 为每个对话保存一行索引（哪个消息渠道线程、哪个智能体、哪个目录、哪个原生会话 id），不保存任何说过的话。智能体每个轮次都恢复自己的会话，所以上下文留在智能体存放它的地方。想读或继续一个对话的人，在智能体自己的界面里做；Coffer 的 Web 界面列出它保存的消息渠道对话，并通过每行的打开按钮在终端里打开该会话。
 
 **随便发，排队，从不拒绝。** 轮次运行期间发的消息会进入每个对话一个的 FIFO 待处理队列。每条排队的消息成为它自己的轮次，消息不会合并。消息渠道每个对话最多接受十条待处理消息；第十一条会被丢弃并说明原因（见[入站流水线](#the-inbound-pipeline)）。
 
@@ -25,7 +25,7 @@ description: Coffer 怎样在 Claude Code 或 Codex 上为即时通讯消息渠�
 
 **适配器自成一体。** 编排器只给适配器轮次的提示词和附件，别的什么都不给。适配器自带模型、工具和配置。增加第三个智能体，意味着注册一个提供方和一个适配器。对话索引、编排器和消息渠道都不用变。
 
-**完全权限，所有者配对是关卡。** 两个智能体都不做逐工具审批运行（Claude Code 用 `bypassPermissions`；Codex 用 `never` 询问加 `danger-full-access`）。信任边界是驱动对话的已配对所有者，而不是一个在手机上没人在场回答的逐工具提示。
+**完全权限，所有者配对是关卡。** Claude Code 和 Codex 不做逐工具审批运行（Claude Code 用 `bypassPermissions`；Codex 用 `never` 询问加 `danger-full-access`），OpenCode 的一次性轮次也同样带着它的全部权限运行。信任边界是驱动对话的已配对所有者，而不是一个在手机上没人在场回答的逐工具提示。
 
 ## 对话模型 {#conversation-model}
 
@@ -34,12 +34,12 @@ description: Coffer 怎样在 Claude Code 或 Codex 上为即时通讯消息渠�
 | 字段 | 含义 |
 | --- | --- |
 | `id` | 不透明的对话 id。 |
-| `agent_key` | 对话所属的智能体（`claude_code` 或 `codex`）。没有存储默认值：每个写入方都明确指定智能体。 |
+| `agent_key` | 对话所属的智能体（`claude_code`、`codex` 或 `opencode`）。没有存储默认值：每个写入方都明确指定智能体。 |
 | `agent_config` | 由提供方拥有的 JSON：`cwd`、`session_id`（智能体自己的会话，用于恢复）和 `model`。 |
-| `title` | 起初是占位符。除非所有者已经重命名过，否则会被替换成第一条用户消息的文字。重命名也会重命名原生会话。 |
-| `channel_uid`、`peer_chat_id` | 拥有这个对话的消息渠道线程。存的是消息渠道不可变的 uid，所以重命名后仍然有效。每一行都有。 |
+| `title` | 起初是占位符。除非所有者已经重命名过，否则会被替换成第一条用户消息的文字。重命名会在智能体能做的时候请它重命名自己的会话；OpenCode 没有重命名命令，所以只改 Coffer 的标题。 |
+| `channel_uid`、`peer_chat_id` | 拥有这个对话的消息渠道线程。存的是消息渠道不可变的 uid，所以重命名后仍然有效。每一行都有：对话只从消息渠道产生。 |
 
-轮次流式输出的是带类型的事件联合体，它是线上契约，不是存储。智能体自己的会话保存消息、工具调用和结果，「会话」列表从智能体那里读取它们。轮次同样**不**写进[审计日志](/zh/architecture/observability)：轮次不是不可逆的，不涉及安全敏感，事后也不是看不见的，因为智能体的会话里有它。
+轮次流式输出的是带类型的事件联合体，它是线上契约，不是存储。智能体自己的会话保存消息、工具调用和结果；「会话」标签页列出 Coffer 为这个智能体保存的消息渠道对话，从不读取智能体的会话存储。轮次同样**不**写进[审计日志](/zh/architecture/observability)：轮次不是不可逆的，不涉及安全敏感，事后也不是看不见的，因为智能体的会话里有它。
 
 ::: warning 旧会话会随智能体的清理而消失
 因为 Coffer 不留副本，对话只和智能体的会话一样长寿。Claude Code 会在 `cleanupPeriodDays`（默认约 30 天）之后删除会话。会话被清理的消息渠道对话会作为全新会话继续。如何修改这个设置见[对话](/zh/guides/chat#chat-and-the-agent-s-own-sessions)。
@@ -49,13 +49,13 @@ description: Coffer 怎样在 Claude Code 或 Codex 上为即时通讯消息渠�
 
 每个轮次都在对话的 `cwd` 里运行。没有指定时，它在 Coffer 管理的工作区 `~/.coffer/content/workspace` 里运行，首次使用时创建。明确指定的 `cwd` 必须是已存在的目录，否则在写入任何东西之前创建对话就会失败。
 
-上游会话 id 会在每个轮次之后写回 `agent_config.session_id`，所以下一个轮次恢复同一个 Claude Code 会话或 Codex 线程。平台只把新的提示词和附件交给智能体，从不交历史，因为被恢复的会话已经保存了历史。全新会话（第一个轮次，或下面的重试）从没有历史开始。
+上游会话 id 会在每个轮次之后写回 `agent_config.session_id`，所以下一个轮次恢复同一个 Claude Code 会话、Codex 线程或 OpenCode 会话。平台只把新的提示词和附件交给智能体，从不交历史，因为被恢复的会话已经保存了历史。全新会话（第一个轮次，或下面的重试）从没有历史开始。
 
 如果智能体不再认识存下的会话 id，这个轮次会作为全新会话重试**一次**。只有第二次失败才成为轮次错误。没有这次重试，一个过期的 id 会让对话永久不可用，而不只是不连续。
 
 ### 轮次使用哪份智能体配置 {#which-agent-configuration-a-turn-runs-against}
 
-轮次使用该类型唯一一个已登记智能体的配置目录运行。这也正是选择器里提供模型的那个智能体。当这个目录不是该类型的标准位置时，拉起的进程会得到 `CLAUDE_CONFIG_DIR=<config_dir>`（Claude Code）或 `CODEX_HOME=<config_dir>`（Codex），与守护进程自己的环境合并。任何 key 都不通过环境传递：使用 API key 的[模型提供商](/zh/guides/providers)连接经由 Coffer 的模型代理访问。对于标准位置，环境保持不变，所以进程的行为和你自己运行命令行时完全一样。这很重要，因为 Coffer 把技能投递到、并把它的 MCP 条目安装到那个目录里。读取别的目录的轮次会看不到它们。
+轮次使用该类型唯一一个已登记智能体的配置目录运行。这也正是选择器里提供模型的那个智能体。当这个目录不是该类型的标准位置时，拉起的进程会得到 `CLAUDE_CONFIG_DIR=<config_dir>`（Claude Code）、`CODEX_HOME=<config_dir>`（Codex）或 `OPENCODE_CONFIG_DIR=<config_dir>`（OpenCode），与守护进程自己的环境合并。任何 key 都不通过环境传递：使用 API key 的[模型提供商](/zh/guides/providers)连接经由 Coffer 的模型代理访问。对于标准位置，环境保持不变，所以进程的行为和你自己运行命令行时完全一样。这很重要，因为 Coffer 把 MCP 条目和提供商投射装进那个目录，并把技能投递到该智能体读取的文件夹。读取别的目录的轮次会看不到它们。
 
 ## 轮次编排器 {#the-turn-orchestrator}
 
@@ -163,13 +163,13 @@ stateDiagram-v2
 
 | 路由 | 用途 |
 | --- | --- |
-| `GET /api/v1/agent-sessions` | 按最近活动列出每个受管智能体的会话，由各智能体自己的列表合并而成；对话页面读的就是它。`q` 搜索标题和目录，`source` 接受 `local` 和消息渠道 uid，`agent` 限定要询问的智能体。当有对话使用该会话时，每行带 `running`、`needs_you`、`cwd` 和消息渠道。 |
+| `GET /api/v1/agent-sessions` | 从消息渠道对话索引按最近活动列出每一个消息渠道对话；对话页面读的就是它。`q` 搜索标题和目录，`source` 接受逗号分隔的消息渠道 uid（不传表示所有消息渠道；本地会话不是来源），`agent` 按逗号分隔的智能体键缩小范围。一行带可为空的 `session_id`（还没跑过轮次时为空）、`conversation_id`、`running`、`cwd` 和消息渠道绑定；应答只带 `sessions` 和 `next_cursor`。 |
 | `GET\|PATCH\|DELETE /api/v1/chat/conversations/{id}` | 读取一个；重命名（智能体先重命名它的会话）；删除（智能体先删除它的会话）。 |
 | `POST /api/v1/chat/conversations/{id}/interrupt` | 停止正在运行的轮次并暂停队列。`204`。 |
 | `GET /api/v1/agent-providers` | 已注册的智能体，带显示名和可用性。 |
 | `GET /api/v1/agent-providers/{agent_key}/models` | 为一个智能体提供的模型；未知的键返回 404。 |
 
-对话没有创建对话或发送消息的路由：消息通过消息渠道在进程内进入。智能体的会话在 `GET /api/v1/agents/{uid}/sessions` 下列出（见[原生会话](#native-sessions)），对话页面则一次列出所有智能体的会话（见[所有智能体会话的一个列表](#all-agent-sessions)）。没有单独列出对话的路由：有了跨智能体的列表后，只含消息渠道的那个列表已被移除。
+对话没有创建对话或发送消息的路由：消息通过消息渠道在进程内进入。智能体的消息渠道对话在 `GET /api/v1/agents/{uid}/sessions` 下列出（见[会话与终端](#native-sessions)），全部消息渠道对话则在 `GET /api/v1/agent-sessions` 下一次列出（见[所有消息渠道对话的一个列表](#all-agent-sessions)）。
 
 ::: info 命令行上
 对话由消息渠道驱动，所以没有命令能发起对话或发送消息。对话页面对一个对话所做的操作，和其他页面操作一样都有命令：`coffer agent session all` 列出所有智能体的会话，`coffer conversation rename`、`interrupt` 和 `delete` 调用和页面相同的路由（[CLI 覆盖表](/zh/reference/cli-coverage#conversation)）。
@@ -203,14 +203,18 @@ Codex 适配器通过 `codex app-server` 驱动 Codex：stdio 上的 JSON-RPC 2.
 通知被映射为平台事件，但只映射本轮次自己线程的通知，也就是 `thread/start` 或 `thread/resume` 返回的那个线程。同一个 app-server 上还跑着 Codex 后台的记忆整理智能体，以及本轮次派生的子智能体，各自在自己的线程上；它们的文字不是回复，它们的 `turn/completed` 也不会结束本轮次。取消时，适配器发送 `turn/interrupt`，保存线程 id 并关闭进程。
 
 ::: details 为什么每个轮次一个子进程，而不是池化的智能体
-两个适配器都为每个轮次开一个新会话，并续接智能体自己存储的会话。智能体的状态在智能体自己的文件里，而不在一个 Coffer 需要监管、做健康检查、并在守护进程重启后恢复的常驻进程里。代价是每个轮次都要启动进程。好处是崩溃或卡住的智能体只影响一个轮次，守护进程重启时除了进行中的轮次什么都不会丢。
+SDK 和 app-server 适配器都为每个轮次开一个新会话，并续接智能体自己存储的会话。智能体的状态在智能体自己的文件里，而不在一个 Coffer 需要监管、做健康检查、并在守护进程重启后恢复的常驻进程里。代价是每个轮次都要启动进程。好处是崩溃或卡住的智能体只影响一个轮次，守护进程重启时除了进行中的轮次什么都不会丢。
 :::
+
+### OpenCode：一次性命令 {#opencode-the-one-shot-command}
+
+OpenCode 适配器通过 OpenCode 的一次性命令为每个轮次运行一个进程：`opencode run --format json --auto`（2.x 上带 `--standalone`，让轮次留在 Coffer 启动的进程里、可以被停止），`--session <id>` 恢复会话，`--model` 指定绑定的模型，提示词前加 `--`。本轮的的系统上下文通过 `OPENCODE_CONFIG_CONTENT` 作为额外的一个 `instructions` 文件合并在用户自己的配置之上，所以用户的指令保留，Coffer 的指令叠在上面。标准输出的每一行是一个 JSON 对象（`step_start`、`text`、`tool_use`、带 token 计数的 `step_finish`、`error`），映射为同样的平台事件；回复整条消息一次到达。智能体不认识的会话 id 会作为全新会话重试一次；`error` 行以 `opencode_error` 结束轮次；进程非零退出且没有错误行时以 `opencode-run_failed` 结束并引用其 stderr。取消会停掉这个进程。
 
 ### 适配器被告知的内容 {#what-the-adapter-is-told}
 
-智能体在自己的系统提示词之上收到的附加内容，都在一个地方组合，两个提供方共用，顺序始终如下：
+智能体在自己的系统提示词之上收到的附加内容，都在一个地方组合，每个适配器共用，顺序始终如下：
 
-1. 对于由消息渠道驱动的对话，消息渠道的系统提示词，分两部分（ADR [channel-prompt-fixed-note-and-editable-style](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/channel-prompt-fixed-note-and-editable-style.md)）。**渠道说明**写明平台、会话类型和消息渠道，说明那里能渲染哪些 Markdown，只有最后一次工具调用之后的完整答案才会发出，在传输层会折叠时把长内容放在 `## Details` 下，用 `MEDIA:` 行发文件，需要所有者回答时在回复里问、所有问题放在一条消息里，并且不要引用或提到它自己的技能、指令或本机文件路径；运行中的传输层能读取会话串时，还会写明 `coffer__channel_read_thread`；在允许其他人提问的群里，还会说明标着 `asker: not an owner` 的轮次可以做什么。接着在一行 `Reply style:` 之后是这个对话聊天类型（私聊或群聊）的**回复风格**：消息渠道配置里所有者改写的版本，或者 Coffer 的默认风格（像人发消息一样：先用一两句给出答案，不讲过程、不列顾虑，大约 8 行，完整报告只在对方要的时候以文件发送，图表用 PNG 文件，证据原文引用）。两部分都在 `coffer.domain.chat.channel_prompt` 里组合，消息渠道的设置标签页也渲染同一份文字，所以页面上看到的就是智能体收到的。对话层并不为此导入消息渠道类型：消息渠道类型发布一个读取器，返回这段说明所需的信息，由对话的会话串记录、已保存的配置和运行中传输层声明的能力构建。读取器在每个轮次都读取配置，两个适配器每个轮次（无论是否续接）都会发送组合好的上下文，所以修改从下一个轮次起生效。
+1. 对于由消息渠道驱动的对话，消息渠道的系统提示词，分两部分（ADR [channel-prompt-fixed-note-and-editable-style](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/channel-prompt-fixed-note-and-editable-style.md)）。**渠道说明**写明平台、会话类型和消息渠道，说明那里能渲染哪些 Markdown，只有最后一次工具调用之后的完整答案才会发出，在传输层会折叠时把长内容放在 `## Details` 下，用 `MEDIA:` 行发文件，需要所有者回答时在回复里问、所有问题放在一条消息里，并且不要引用或提到它自己的技能、指令或本机文件路径；运行中的传输层能读取会话串时，还会写明 `coffer__channel_read_thread`；在允许其他人提问的群里，还会说明标着 `asker: not an owner` 的轮次可以做什么。接着在一行 `Reply style:` 之后是这个对话聊天类型（私聊或群聊）的**回复风格**：消息渠道配置里所有者改写的版本，或者 Coffer 的默认风格（像人发消息一样：先用一两句给出答案，不讲过程、不列顾虑，大约 8 行，完整报告只在对方要的时候以文件发送，图表用 PNG 文件，证据原文引用）。两部分都在 `coffer.domain.chat.channel_prompt` 里组合，消息渠道的设置标签页也渲染同一份文字，所以页面上看到的就是智能体收到的。对话层并不为此导入消息渠道类型：消息渠道类型发布一个读取器，返回这段说明所需的信息，由对话的会话串记录、已保存的配置和运行中传输层声明的能力构建。读取器在每个轮次都读取配置，每个适配器每个轮次（无论是否续接）都会发送组合好的上下文，所以修改从下一个轮次起生效。
 3. 在每个轮次上，一段模型说明：写明 Coffer 让智能体用的是哪个模型，或者说明正在用智能体自己的默认模型，并附几个备选。智能体看不到 Coffer 的选择，被问到时会自己编一个，所以这段说明写明它优先于智能体自己的猜测。
 
 ## 附件与文档提取 {#attachments-and-document-extraction}
@@ -224,7 +228,7 @@ Codex 适配器通过 `codex app-server` 驱动 Codex：stdio 上的 JSON-RPC 2.
 每个适配器随后按各自的形态物化附件，顺序如下：
 
 1. **音频**在指定了语音转文字连接时会被转写并折叠进提示词（见[内部引擎](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/internal-engine/spec.md)）。这默认是关的。这是用户内容唯一可能为转写离开机器的地方。没有连接，或者任何失败时，音频会作为普通文件交出。
-2. **其余一切**（包括图片和文档）都会成为 `[Attachments]` 块里写明保存路径的一行，Claude Code 和 Codex 都一样。智能体用自己的工具打开文件；Coffer 不内联、不转换，因为能读磁盘文件的智能体不需要 Coffer 再做一个读取器。
+2. **其余一切**（包括图片和文档）都会成为 `[Attachments]` 块里写明保存路径的一行，每个智能体都一样。智能体用自己的工具打开文件；Coffer 不内联、不转换，因为能读磁盘文件的智能体不需要 Coffer 再做一个读取器。
 
 ## 消息渠道作为第二个界面 {#channels-as-a-second-surface}
 
@@ -300,18 +304,9 @@ flowchart TD
 - **按会话串的历史。** 会话串开启的每个对话都记录在该会话串名下。`/resume` 只读这份历史，所以一个会话可以回到它自己之前的对话，但永远到达不了来自 Web 或另一个会话的对话，即使伪造了按钮值也不行。
 - **卡片只带用得上的操作。** `/status` 是带 Model 和 Dir 按钮的卡片，轮次运行时还有 Stop，停止后有排队消息被暂停时还有 Continue 和 Discard；`/help` 是不带按钮的文字。命令按钮带着命令的名字，点一下执行的和手动输入完全一样，并经过和消息相同的所有者关卡。Continue 和 Discard 带着被停止对话的 id，作用于它暂停的队列（`TurnOrchestrator.resume_held` / `drop_held`），只对这个聊天线程自己的对话生效。
 
-### 定时轮次 {#scheduled-turns}
-
-[定时任务](/zh/guides/scheduled-tasks)是 Coffer 按时间发给智能体的一段提示词，每次运行都是一个新会话（ADR [automation-is-a-scheduled-prompt](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/automation-is-a-scheduled-prompt.md)）。任务是一个只在本机的 `scheduled_task` 资源：计划（一次、每小时、每天、每周、cron、手动，都可以带一个 IANA 时区）、智能体，以及可选的模型和运行所在的文件夹。提示词不在资源里，而是任务自己文件夹 `content/workspace/scheduled-tasks/<uid>/` 里的 `PROMPT.md`（ADR [a-scheduled-task-s-prompt-is-a-file-in-its-own-folder](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/a-scheduled-task-s-prompt-is-a-file-in-its-own-folder.md)）；资源里带提示词会被拒绝。机制就这么多：它不绑聊天，也没有模板；一次运行要怎么用聊天、写报告或走流程，写在提示词里，或者交给提示词点名的 skill。
-
-- **调度器**是一个可唤醒循环 `scheduled-tasks`，睡到最早的到期时间；任何任务被写入都会唤醒它。时间点从每个任务的锚点算起，锚点存在 `local/scheduled-task-anchors.json`：调度器上一次处理完的时间点，或者它第一次看到任务以当前计划启用的时刻，所以恢复任务或修改计划都不会触发运行（ADR [a-missed-run-is-caught-up-within-seven-days](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/a-missed-run-is-caught-up-within-seven-days.md)）。到期的时间点交给执行器；迟到的时间点只有在任务开着补跑、且原定时间在 7 天内时才运行，否则记为已跳过。只补跑最近错过的那一次。任务上一次运行还没结束时到期的那一次会被跳过。一次性任务运行后被关闭，连续失败三次的重复任务会被暂停。
-- **执行器**先读 `PROMPT.md`（文件缺失或为空，这次运行就失败），再用任务的智能体和模型，在任务指定的文件夹里（没指定就是任务自己的文件夹；指定的文件夹不存在，这次运行就失败）开一个不属于任何渠道的对话，经编排器发出提示词，和在对话页新开一样。迟到的运行会在提示词后面加一行，说明原定时间和实际运行时间。这次运行随轮次结束记为 `done`、`failed` 或 `stopped`，什么都不发出；需要通知所有者时，由智能体自己用 `coffer__channel_notify`。
-- **运行记录。** 每次运行是 `runs.db` 里 `scheduled_task_runs` 的一行（原定、开始、结束、结果、原因、对话），由保留期清理。守护进程停止时还在运行的那一行，下次启动时记为 `stopped`。
-- **需要处理。** 连续失败三次被暂停的重复任务，是概览页「需要你处理」列表里的一项（`ScheduledTaskAttentionSource`）；除此之外 Coffer 不为任何运行发通知。
-
 ### 聊天之后对话去哪里 {#where-a-conversation-goes-after-the-chat}
 
-消息渠道打开的对话会和每个智能体的会话一起列在对话页面上，但页面从不向聊天发送：没有 Web 回复，也没有镜像端口。人在那里做的是打开会话（见[在终端中打开会话](#opening-a-session-in-a-terminal)），或者停止、重命名、删除它。重命名或删除先作用于智能体自己的会话，再作用于索引行；删除之后，消息渠道的下一条消息会打开一个新的对话。
+消息渠道打开的对话列在对话页面上，但页面从不向聊天发送：没有 Web 回复，也没有镜像端口。人在那里做的是打开会话（见[在终端中打开会话](#opening-a-session-in-a-terminal)），或者停止、重命名、删除它。重命名或删除先作用于智能体自己的会话（如果它有的话），再作用于索引行（OpenCode 没有重命名命令，所以只改 Coffer 的对话标题）；删除之后，消息渠道的下一条消息会打开一个新的对话。
 
 ### 渲染 {#rendering}
 
@@ -327,31 +322,29 @@ flowchart TD
 
 消息渠道只保留它的渲染器 Hook，从不自己维护缓冲区。从聊天里在运行中的轮次后面发的消息会排队，在那个轮次结束时运行。
 
-## 原生会话与终端 {#native-sessions}
+## 会话与终端 {#native-sessions}
 
-Coffer 通过智能体本身读取和修改智能体自己的会话，从不解析它的文件。手写的对话记录解析器、它的摘要缓存和预热任务都没有了。
+Coffer 通过智能体本身修改智能体自己的会话，从不解析它的文件。智能体自己的会话存储不被列出或索引：消息渠道对话索引是唯一的列表，磁盘上的本地会话文件保持原样。
 
 ### 列出、重命名与删除 {#listing-renaming-and-deleting}
 
-智能体类型里的一个原生会话服务，对每种智能体类型有一个小适配器：Claude Code 走 Agent SDK 的会话函数（`list_sessions`、`rename_session`、`delete_session`），Codex 走一个短命的 `codex app-server`（覆盖所有来源类型的 `thread/list`，所以 Coffer 的消息渠道运行的会话也会被列出，还有 `thread/name/set`、`thread/delete`）。登记的智能体的配置目录不是标准位置时，Claude 适配器会在调用期间把 SDK 指向它。路由是 `GET /api/v1/agents/{uid}/sessions`（带 `q`、`limit` 和游标；搜索匹配标题和目录），以及 `.../sessions/{session_id}` 上的 `PATCH` 和 `DELETE`。一行带有会话 id、标题、目录和时间，当有对话在用这个会话时，还带有它的 id、`running`、`needs_you` 和消息渠道，所以两个列表共用一种行和一个对话框。删除一个有对话指向的会话，会连带移除这个对话的索引行。错误是 `AGENT_TYPE_UNSUPPORTED`、`NATIVE_SESSION_NOT_FOUND`、`NATIVE_SESSION_INVALID` 和 `NATIVE_SESSION_BUSY`（另一个进程打开着这个线程时，例如一个 Codex App 窗口，Codex 拒绝改名或删除它）。
+消息渠道对话索引是唯一的列表。`GET /api/v1/agents/{uid}/sessions` 列出一个智能体的消息渠道对话（带 `q`、`limit` 和游标；搜索匹配标题和目录；`total` 为 `null`），`GET /api/v1/agent-sessions` 一次列出全部消息渠道对话。一行带可为空的 `session_id`（还没跑过轮次时为空）、`conversation_id`、标题、目录和时间，当有对话使用这个会话时，还带 `running` 状态和消息渠道绑定，所以两个列表共用一种行和一个对话框。`.../sessions/{session_id}` 上的 `PATCH` 和 `DELETE` 通过智能体重命名和删除：Claude Code 走 Agent SDK 的会话函数（`rename_session`、`delete_session`），Codex 走一个短命的 `codex app-server`（`thread/name/set`、`thread/delete`），OpenCode 走 `opencode session delete`（它没有重命名命令，所以只改 Coffer 的对话标题）。登记的智能体的配置目录不是标准位置时，Claude 适配器在调用期间把 SDK 指向它，Codex 在自己的 `CODEX_HOME` 下运行。删除一个有对话指向的会话会取消它的轮次，并连带移除这个对话的索引行。错误是 `AGENT_TYPE_UNSUPPORTED`（没有原生会话来源，比如 Antigravity）、`NATIVE_SESSION_NOT_FOUND`、`NATIVE_SESSION_INVALID` 和 `NATIVE_SESSION_BUSY`（另一个进程打开着这个线程时，例如一个 Codex App 窗口，Codex 拒绝重命名或删除它）。还没有会话的对话改为通过对话路由重命名或删除。
 
 对话（chat）不能导入智能体类型，所以对话的路由通过在组合根发布的一个端口来重命名和删除。
 
-### 所有智能体会话的一个列表 {#all-agent-sessions}
+### 所有消息渠道对话的一个列表 {#all-agent-sessions}
 
-对话页面读取 `GET /api/v1/agent-sessions`。守护进程并发地向每个受管智能体的原生会话服务要它的列表，并按最近活动合并，所以终端里开启的会话、消息渠道打开的会话和新建对话做出的会话排在同一个顺序里。合并后的一页只有一个不透明的游标，它按智能体记录各自下一条未读行的位置；应答里没有总数，因为 Codex 不全部读完就数不出来。列表读取失败的智能体会被略去并在应答里点名，页面在其他智能体的会话上方显示一行带「重试」的提示。当 `source` 只指定消息渠道时，列表改为翻对话索引而不去问智能体，所以尚未跑过轮次（没有原生会话）的消息渠道对话仍会列出，标为「尚未开始」，没有可以打开的东西。
-
-这次读取里慢的是去问智能体：Codex 回答 `thread/list` 要一秒左右，跟页大小无关。所以守护进程把每个智能体针对某个位置和搜索的上一次应答留在内存里，从不落盘。五秒内再读，直接用这份应答，不去问智能体；五分钟内再读，立刻返回这份应答，同时在后台刷新一次；更旧的就先重新问再返回。同时到达、读同一份应答的请求共用一次询问。智能体按固定大小分页去问，所以第一页之后的各页复用第一次读取留下的应答。通过智能体重命名或删除会话，会丢掉该智能体留下的应答。页面可见时每 30 秒刷新一次；指针移到侧边栏的「对话」上，就会在点击前先取第一页。
+对话页面读取 `GET /api/v1/agent-sessions`。消息渠道对话索引是唯一的来源：守护进程按最近活动从新到旧列出每一个消息渠道对话，用一个绑定筛选条件的游标分页。`source` 缩小到逗号分隔的消息渠道 uid（不传就是全部消息渠道对话；本地会话不是来源），`agent` 缩小到逗号分隔的智能体键，`q` 搜索标题和工作目录。应答带 `sessions` 和 `next_cursor`，没有 `total`；单智能体路由返回同样的行，外加 `total: null`。还没跑过轮次（没有原生会话 id）的消息渠道对话也会列出，标为「尚未开始」，没有可以打开的东西。没有按智能体的读取失败行，也没有合并的原生列表：读取失败就是页面的错误状态，带「重试」。页面可见时每 30 秒刷新一次；指针移到侧边栏的「对话」上，就会在点击前先取第一页。
 
 ### 在终端中打开会话 {#opening-a-session-in-a-terminal}
 
-`POST /api/v1/fs/terminal` 接受终端、智能体、目录，以及至多一个：要恢复的会话，或新会话的提示词；两者都没有时启动一个空白会话，在该目录里不带参数运行智能体（新建对话背后的命令）。`GET /api/v1/fs/terminals` 列出这台机器上找到的终端，只读取是否存在，和 `/fs/editors` 一样。客户端从不发送命令行：守护进程自己构造 `cd '<cwd>' && claude --resume <id>` 或 `codex resume <id>`，之前会检查会话 id 只由字母、数字和连字符组成。提示词放在 `~/.coffer/tmp/handoff/` 下一个 `0600` 的文件里，由命令读取并删除，所以它的文字不会出现在命令行或 shell 历史里。每种终端有一个小适配器来启动它，用参数向量，守护进程里不经过 shell：Terminal 和 iTerm 走 `osascript`，Warp 走启动配置，Orca 走它的 CLI，Linux 终端走它们各自的命令，自定义模板则拆成参数并代入 `{cwd}` 和 `{command}`。
+`POST /api/v1/fs/terminal` 接受终端、智能体、目录，以及 `resume`（要恢复的已有会话）或 `prompt`（新会话的第一条消息）**恰好一个**。两者都没有或都有会在启动任何东西之前被拒绝（`FsTerminalInvalid`）；不存在空白会话启动。`prompt` 是应用里交接操作用的（安装或修复智能体、整理知识、更新技能），对话行则总是发 `resume`。`GET /api/v1/fs/terminals` 列出这台机器上找到的终端，只读取是否存在，和 `/fs/editors` 一样。客户端从不发送命令行：守护进程自己构造 `cd '<cwd>' && claude --resume <id>`、`codex resume <id>` 或 `opencode --session <id>`，之前会检查会话 id 只由字母、数字、连字符和下划线组成。提示词放在 `~/.coffer/tmp/handoff/` 下一个 `0600` 的文件里，由命令读取并删除，所以它的文字不会出现在命令行或 shell 历史里。每种终端有一个小适配器来启动它，用参数向量，守护进程里不经过 shell：Terminal 和 iTerm 走 `osascript`，Warp 走启动配置，Orca 走它的 CLI，Linux 终端走它们各自的命令，自定义模板则拆成参数并代入 `{cwd}` 和 `{command}`。
 
 ### 一个会话，一个地方 {#one-session-one-place}
 
 在 Web 上，轮次正在运行的行会先打开一个对话框：在消息渠道里继续，或者停止轮次（普通的打断），然后打开终端。
 
-反过来，轮次会接管会话。恢复原生会话之前，轮次平台会结束守护进程自己进程树之外、参数里带着这个会话 id 的每个进程（先 SIGTERM，五秒后 SIGKILL）；守护进程自己的子进程永远不动。在智能体自己的列表里选出来打开的会话，参数里没有 id，这一步看不到。Codex 由写入锁兜底：app-server 对 `thread/resume` 回 `-32600`「already has an active writer」时，适配器会把这个会话放开一次再恢复，绝不改开一个新会话代替它。
+反过来，轮次会接管会话。恢复原生会话之前，轮次平台会结束守护进程自己进程树之外、参数里带着这个会话 id 的每个进程（先 SIGTERM，五秒后 SIGKILL）；守护进程自己的子进程永远不动。在智能体自己的界面里打开的会话，参数里可能没有 id，这一步看不到。Codex 由写入锁兜底：app-server 对 `thread/resume` 回 `-32600`「already has an active writer」时，适配器会把这个会话放开一次再恢复，绝不改开一个新会话代替它。
 
 - **Codex 后台服务**（`codex app-server --managed-daemon`）。新版 Codex CLI 会连到这个共享服务上，所以终端关掉后，会话还加载在服务里、拿着锁；如果关终端时那一轮正在等批准，它永远不会卸载。适配器连到它的控制套接字（`$CODEX_HOME/app-server-control/app-server-control.sock`，WebSocket 上的 JSON-RPC），查 `thread/loaded/list`，用 `thread/resume` 加入会话，打断还在进行的那一轮，发 `thread/unsubscribe`，然后轮询直到服务卸载这个会话。Codex 会在会话没有订阅者、也没有在运行之后 60 秒（`thread_unload_delay_secs`）卸载它，所以这种情况下回复会晚一分钟左右；最多等 90 秒。
 - **自带内嵌 app-server 的终端 `codex`。** 打开着 `$CODEX_HOME/thread-writer-locks/<id>.lock` 的那个进程会像上面的终端一样被结束。
@@ -377,7 +370,7 @@ Coffer 通过智能体本身读取和修改智能体自己的会话，从不解�
 
 **把消息渠道当作 MCP 服务器。** MCP 是出站的，从智能体到工具；消息渠道是入站的，从用户到智能体。把消息渠道建模成 MCP 服务器会颠倒数据流，所以 Coffer 不这么做。
 
-**没有审批席位。** 两个智能体都以完全权限运行。发到手机上的审批提示，会让每个轮次卡在一个常常不在看手机的人身上。所有者配对就是关卡。
+**没有审批席位。** 每个能聊天的智能体都以完全权限运行。发到手机上的审批提示，会让每个轮次卡在一个常常不在看手机的人身上。所有者配对就是关卡。
 
 ## 在代码中的位置 {#where-it-lives-in-the-code}
 
@@ -385,7 +378,7 @@ Coffer 通过智能体本身读取和修改智能体自己的会话，从不解�
 | --- | --- |
 | `backend/coffer/domain/chat/` | 对话、智能体配置、附件、事件类型、错误 |
 | `backend/coffer/application/chat/` | 编排器、轮次任务及其看门狗、按对话的状态、总线、适配器契约与注册表 |
-| `backend/coffer/infrastructure/chat/` | Claude SDK 和 Codex app-server 适配器、系统上下文组合、对话索引、文档提取、转写 |
+| `backend/coffer/infrastructure/chat/` | Claude SDK、Codex app-server 和 OpenCode 一次性命令适配器、系统上下文组合、对话索引、文档提取、转写 |
 | `backend/coffer/application/agent/`、`infrastructure/agent/` | 原生会话服务和它按智能体的适配器 |
 | `backend/coffer/application/fs/` | 在终端里打开智能体会话、终端适配器 |
 | `backend/coffer/surfaces/http/` | 对话、打断、智能体提供方、智能体会话和 `/fs/terminal` 路由，以及把它们接起来的组合 |

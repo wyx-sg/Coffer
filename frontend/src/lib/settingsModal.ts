@@ -6,11 +6,16 @@
 // the user was on; the shell keeps rendering that page underneath, so it stays
 // mounted and unchanged. Switching tab replaces that entry, so browser Back
 // always closes the modal rather than stepping through tabs. A fresh load of a
-// Settings route has no background, and the shell puts Overview underneath.
+// Settings route has no background, and the shell puts the landing page underneath.
 import { useCallback } from "react";
 import { useLocation, useNavigate, type Location } from "react-router-dom";
 
-import { isSettingsPath, settingsPath, type SettingsTabId } from "@/lib/navigation";
+import {
+  isSettingsPath,
+  LANDING_PATH,
+  settingsPath,
+  type SettingsTabId,
+} from "@/lib/navigation";
 
 /** What a Settings route's history entry carries. */
 interface SettingsLocationState {
@@ -18,13 +23,13 @@ interface SettingsLocationState {
   backgroundLocation?: Location;
 }
 
-/** Overview — the page under a Settings modal that was loaded directly. */
-const OVERVIEW_LOCATION: Location = {
-  pathname: "/",
+/** The landing page — the page under a Settings modal that was loaded directly. */
+const LANDING_LOCATION: Location = {
+  pathname: LANDING_PATH,
   search: "",
   hash: "",
   state: null,
-  key: "overview",
+  key: "landing",
 };
 
 function backgroundOf(location: Location): Location | undefined {
@@ -37,7 +42,7 @@ function backgroundOf(location: Location): Location | undefined {
 export function usePageLocation(): Location {
   const location = useLocation();
   if (!isSettingsPath(location.pathname)) return location;
-  return backgroundOf(location) ?? OVERVIEW_LOCATION;
+  return backgroundOf(location) ?? LANDING_LOCATION;
 }
 
 /** Whether the Settings modal is open. */
@@ -76,6 +81,6 @@ export function useCloseSettings(): () => void {
       navigate(-1);
       return;
     }
-    navigate("/", { replace: true });
+    navigate(LANDING_PATH, { replace: true });
   }, [location, navigate]);
 }

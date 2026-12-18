@@ -1,5 +1,5 @@
 """The Conversations list's source badge, directory and Running mark (spec chat
-"Show every agent's sessions on the Conversations page").
+"Show every channel conversation on the Conversations page").
 
 Driven through ``GET /api/v1/agent-sessions?source=<channel uids>`` (the
 channel-only listing, read from the conversation index) on the channel fixture's real chat
@@ -44,11 +44,6 @@ from .conftest import ChannelEnv, FakeChannelAdapter, inbound, wait_until
 _TOKEN = "badge-token"
 
 
-class _NoAgents:
-    async def list(self) -> list[Resource]:
-        return []
-
-
 @pytest_asyncio.fixture
 async def client(env: ChannelEnv) -> AsyncIterator[httpx.AsyncClient]:
     places = ChannelPlaces(threads=env.threads)
@@ -57,8 +52,6 @@ async def client(env: ChannelEnv) -> AsyncIterator[httpx.AsyncClient]:
     app.include_router(conversation_router)
     app.include_router(agent_sessions_router)
     listing = AgentSessionsListing(
-        agents=_NoAgents(),
-        sessions=None,  # type: ignore[arg-type]  # the channel-only branch asks no agent
         index=ChatChannelIndex(chat=env.chat, resources=env.resources),
     )
     app.dependency_overrides[get_agent_sessions_listing] = lambda: listing

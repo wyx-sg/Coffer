@@ -76,7 +76,7 @@ Set scope with `coffer mcp|skill|channel reach <name> --agent <agent>` (repeatab
 
 ## Agent
 
-An **agent** is a registered local coding agent: Claude Code (`claude_code`) or Codex (`codex`). A machine has at most one agent of each type, and its name is its type: `claude-code` or `codex`. Registering an agent tells Coffer where its config directory is, by default the type's standard one (`~/.claude`, `~/.codex`). Nothing is registered automatically: the **Agents** page only lists candidates. The agent's own files stay the source of truth. Coffer reads its config, MCP entries, plugins and transcripts when it needs them. It writes only allowlisted entries, atomically and with a backup copy in Coffer's own folder (`~/.coffer/config-backups`).
+An **agent** is a registered local coding agent: Claude Code (`claude_code`), Codex (`codex`), Antigravity (`antigravity`) or OpenCode (`opencode`). A machine has at most one agent of each type, and its name is its type: `claude-code`, `codex`, `antigravity` or `opencode`. Registering an agent tells Coffer where its config directory is, by default the type's standard one (`~/.claude`, `~/.codex`, `~/.gemini/config`, `~/.config/opencode`). Nothing is registered automatically: the **Agents** page only lists candidates. The agent's own files stay the source of truth. Coffer reads its config and MCP entries when it needs them. It writes only allowlisted entries, atomically and with a backup copy in Coffer's own folder (`~/.coffer/config-backups`).
 
 Guide: [Agents](/guides/agents). Architecture: [Resource framework](/architecture/resource-framework).
 
@@ -95,9 +95,9 @@ Besides upstream tools, the gateway always offers Coffer's own tool, prefixed `c
 | `coffer__search_tools` | Ranks the full upstream catalogue against a plain-language query and returns real tool schemas the agent can then call. |
 | `coffer__channel_notify` | Sends you a message, and files, in your direct chat with a [channel](/guides/channels#notifications), for example when a long task in your terminal is done. |
 
-Inside a turn Coffer runs (from the **Conversations** page or a channel), the session also gets a turn-scoped tool, `coffer__channel_read_thread`, which reads a chat thread's earlier messages. An agent started in a terminal never sees it. When an agent needs something from you, it asks in its reply and your next message is the answer; there is no ask tool.
+Inside a channel turn, the session also gets a turn-scoped tool, `coffer__channel_read_thread`, which reads a chat thread's earlier messages. An agent started in a terminal never sees it. When an agent needs something from you, it asks in its reply and your next message is the answer; there is no ask tool.
 
-There is no knowledge or log tool. Agents read and change knowledge pages, which are Markdown files, with their own file tools, and Coffer's records are read with `coffer log audit|mcp|daemon`.
+There is no knowledge or log tool. Agents read and change knowledge pages, which are Markdown files, with their own file tools, and the daemon log is a file at `~/.coffer/logs/daemon.log` and the MCP invocation log is read with `coffer log mcp`.
 
 The gateway takes the calling agent's identity from the MCP handshake. It is not an argument the agent can set.
 
@@ -111,19 +111,19 @@ Guide: [Skills](/guides/skills).
 
 ## Knowledge collections and tidying
 
-A **collection** is a folder under `~/.coffer/vault/knowledge/<collection>/` holding Markdown that you and your agents write together. Its `README.md` says what belongs there, and the collection sets its own format in its own **rules file** (an `AGENTS.md`, say): its layout, the frontmatter its files carry, how it is kept up to date. A new collection can start from the **LLM wiki** template, whose rules keep uploads as sources and have agents compile them into linked pages, or blank. Uploads are converted to Markdown into the collection's uploads folder. The web UI shows files read-only and opens them in your editor; you edit them there, and agents read and edit files with their own file tools, finding them through the catalogue in `coffer-guide`, which sends them to each collection's rules file. Coffer runs no model of its own over your knowledge. **Tidy** on a collection hands tidying it by its rules to your default agent, in a new conversation. Coffer itself checks only that every link leads somewhere, and the Tidy prompt carries the broken links it found; the whole tidy lands as one change you can undo.
+A **collection** is a folder under `~/.coffer/vault/knowledge/<collection>/` holding Markdown that you and your agents write together. Its `README.md` says what belongs there, and the collection sets its own format in its own **rules file** (an `AGENTS.md`, say): its layout, the frontmatter its files carry, how it is kept up to date. A new collection can start from the **LLM wiki** template, whose rules keep uploads as sources and have agents compile them into linked pages, or blank. Uploads are converted to Markdown into the collection's uploads folder. The web UI shows files read-only and opens them in your editor; you edit them there, and agents read and edit files with their own file tools, finding them through the catalogue in `coffer-guide`, which sends them to each collection's rules file. Coffer runs no model of its own over your knowledge. **Tidy** on a collection hands tidying it by its rules to your default hand-off agent, in your preferred terminal. Coffer itself checks only that every link leads somewhere, and the Tidy prompt carries the broken links it found; the whole tidy lands as one change you can undo.
 
 Guide: [Knowledge](/guides/knowledge). Architecture: [Knowledge](/architecture/knowledge).
 
 ## Providers
 
-A **provider** is a model-provider connection: an OpenAI-compatible address (for Codex), an Anthropic-compatible address (for Claude Code), either or both, and one secret ref. Its addresses decide which agents it serves. **Switching** an agent to a provider writes the connection into that agent's native config. Switching back to an agent's own login is a separate action. One provider can also be marked as the default for speech to text, which transcribes voice messages.
+A **provider** is a model-provider connection: an OpenAI-compatible address (for Codex and OpenCode), an Anthropic-compatible address (for Claude Code), either or both, and one secret ref. Its addresses decide which agents it serves. **Switching** an agent to a provider writes the connection into that agent's native config. Switching back to an agent's own login is a separate action. One provider can also be marked as the default for speech to text, which transcribes voice messages.
 
 Guide: [Model providers](/guides/providers).
 
 ## Channels
 
-A **channel** is a Telegram or SeaTalk bot bound to your registered agents. You pair your own IM account with it, then chat with your agents from your phone and receive notifications. A channel's scope names the agents it may drive. A channel stays on the machine that holds it, like an agent, and is not synced. The web **Conversations** page is the other way to drive an agent, and it can watch and continue conversations that started in a channel.
+A **channel** is a Telegram or SeaTalk bot bound to your registered agents. You pair your own IM account with it, then chat with your agents from your phone and receive notifications. A channel's scope names the agents it may drive. A channel stays on the machine that holds it, like an agent, and is not synced. The web **Conversations** page lists the conversations channels started, and lets you open one in your terminal, rename or delete it, or stop a running turn.
 
 Guide: [Channels](/guides/channels), [Conversations](/guides/chat). Architecture: [Chat and turns](/architecture/chat).
 
@@ -135,13 +135,13 @@ Guide: [Secret store](/guides/secret-store). Architecture: [Security model](/arc
 
 ## Audit log
 
-Every lifecycle change to a resource is written to the **audit log** with an actor: `cli`, `api`, `ui`, `system`, `sync`, `channel`, or an agent's name when the agent itself acted. The log sits beside two other records: the **MCP invocation log** (which tool was called, when, how long it took and the outcome, and by default its arguments and result with secrets masked) and the **daemon log**. The web UI's **Activity** page shows all three, each on its own tab.
+Every lifecycle change to a resource is written to the **audit log** with an actor: `cli`, `api`, `ui`, `system`, `sync`, `channel`, or an agent's name when the agent itself acted. The log sits beside two other records: the **MCP invocation log** (which tool was called, when, how long it took and the outcome, and by default its arguments and result with secrets masked) and the **daemon log** (`~/.coffer/logs/daemon.log`). The audit log is kept internally for retention and secret-use records rather than shown on a page of its own.
 
-Guide: [Activity and audit](/guides/activity). Architecture: [Observability](/architecture/observability).
+Architecture: [Observability](/architecture/observability).
 
 ## Experimental features
 
-A capability that is not ready for everyone yet ships as an experimental feature: it starts switched off and you switch it on, machine by machine. Switching one off makes it look absent — its pages, commands and `coffer__` tools disappear — but deletes nothing. When a feature is ready it graduates and loses its switch. Two features are experimental: Knowledge and Scheduled tasks. Settings → Features lists them. Sync and Model providers have graduated and are always on.
+A capability that is not ready for everyone yet ships as an experimental feature: it starts switched off and you switch it on, machine by machine. Switching one off makes it look absent — its pages, commands and `coffer__` tools disappear — but deletes nothing. When a feature is ready it graduates and loses its switch. One feature is experimental: Knowledge. Settings → Features lists it. Sync and Model providers have graduated and are always on.
 
 Guide: [Experimental features](/guides/experimental-features).
 

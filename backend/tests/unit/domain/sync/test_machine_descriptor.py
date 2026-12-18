@@ -1,5 +1,5 @@
 """A machine's descriptor, ``machines/<id>.json`` (spec vault-sync "Carry the
-descriptor fields", "Record plugins as an inventory, not a replicator")."""
+descriptor fields")."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import pytest
 from coffer.domain.sync.machine import (
     AgentInventory,
     MachineDescriptor,
-    Plugin,
     derive_machine_id,
     descriptor_path,
     machine_id_of,
@@ -30,9 +29,7 @@ def test_a_descriptor_round_trips_through_its_file() -> None:
         last_round_at="2026-09-30T08:00:00+00:00",
         last_converged_commit="abc",
         key_fingerprint="0123456789ab",
-        agents=(
-            AgentInventory("codex", "codex", (Plugin("linear", "Linear", "openai", True, "1.2"),)),
-        ),
+        agents=(AgentInventory("codex", "codex"),),
     )
     data = d.to_bytes()
     assert data.endswith(b"\n")

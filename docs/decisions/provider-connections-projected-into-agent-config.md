@@ -7,12 +7,15 @@
 
 ## Context
 
-Claude Code and Codex each decide which LLM endpoint they call from their own
-config file: Claude Code from `env` and `apiKeyHelper` in `~/.claude/settings.json`,
-Codex from `model_provider` and a `[model_providers.<id>]` table in
-`~/.codex/config.toml`. A user who routes an agent through a third-party gateway
-edits those files by hand, in two formats, with the key pasted in as plaintext,
-and does it again on every machine.
+Claude Code, Codex and OpenCode each decide which LLM endpoint they call from
+their own config file: Claude Code from `env` and `apiKeyHelper` in
+`~/.claude/settings.json`, Codex from `model_provider` and a
+`[model_providers.<id>]` table in `~/.codex/config.toml`, OpenCode from a
+`provider` block in `~/.config/opencode/opencode.json`. A user who routes an
+agent through a third-party gateway edits those files by hand, in three
+formats, with the key pasted in as plaintext, and does it again on every
+machine. Antigravity runs only Google-hosted models and has no provider
+projection ([Antigravity Joins Coffer Through Its Config Layer Only](antigravity-joins-at-its-config-layer-only.md)).
 
 Coffer already stores secrets encrypted, syncs resources across machines and
 audits every change. The question is how a gateway account the user registers in
@@ -112,16 +115,18 @@ another program and with the user
 a running agent process does not reload, so a switch between a login and a
 connection reaches it on its next start; the pointer can drift from the file and
 needs the boot check. It wins because the native file is the only place both
-Coffer-driven and user-driven agent processes read.
+Coffer-driven and user-driven agent processes read. OpenCode's projection
+writes a `provider.coffer` block whose key is read from a file Coffer keeps
+([OpenCode Reads Its Proxy Token From a File Coffer Keeps](opencode-reads-its-proxy-token-from-a-file.md)).
 
 ### Option B — A local proxy the agents always call, with no file switching
 
-Point both agents once at a Coffer-hosted endpoint (the claude-code-router /
+Point the agents once at a Coffer-hosted endpoint (the claude-code-router /
 LiteLLM shape). The proxy forwards to whichever connection is chosen, and can
 translate wires.
 
 Pros: switching is instant, even for running processes; one endpoint could serve
-both agents through wire translation; usage metering comes for free.
+each agent through wire translation; usage metering comes for free.
 Cons: a resident component on every model call, adding latency and a new failure
 mode; the proxy sees every prompt and completion, a much larger trust surface than
 a config writer; wire translation between Anthropic Messages and OpenAI Responses
@@ -203,7 +208,8 @@ Rules that follow:
 - Projection writes only the keys listed above, merged into the existing file,
   and never a raw provider key.
 - A new agent type needs a provider projection in its facet; scope decides reach,
-  not the protocol.
+  not the protocol. Today Claude Code, Codex and OpenCode have a projection and
+  Antigravity does not.
 - The `ollama` protocol is retired: creating or editing a connection onto it is
   refused (`PROVIDER_PROTOCOL_RETIRED`), a stored one stays readable and
   deletable, switching an agent onto it is refused, and it is never written into

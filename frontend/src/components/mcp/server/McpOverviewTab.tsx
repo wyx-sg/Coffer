@@ -36,8 +36,6 @@ interface Props {
   tools: ReactNode;
   /** The built-in server's one-line description of the 24-hour block. */
   builtin?: boolean;
-  /** The Activity page on this server's calls, where "View in Activity" goes. */
-  activityHref: string;
 }
 
 export function McpOverviewTab({
@@ -53,7 +51,6 @@ export function McpOverviewTab({
   callout,
   tools,
   builtin = false,
-  activityHref,
 }: Props) {
   const { t } = useTranslation();
   const note =
@@ -75,7 +72,6 @@ export function McpOverviewTab({
           agents={agents}
           summary={summary}
           summaryPending={summaryPending}
-          activityHref={activityHref}
           note={note}
           builtin={builtin}
         />

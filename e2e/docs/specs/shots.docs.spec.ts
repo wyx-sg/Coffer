@@ -76,7 +76,6 @@ const HOME: Array<
     ((page: Page) => Promise<void>)?,
   ]
 > = [
-  ["overview", "/", heading(/sentry/)],
   ["agents", "/agents/claude_code", heading(/Claude Code/)],
   ["model-providers", "/model-providers", heading(/./)],
   ["conversations", "/conversations", heading(/./)],
@@ -84,7 +83,6 @@ const HOME: Array<
   ["mcp-servers", "/mcp-servers/github", serverTested],
   ["custom-tools", "/custom-tools/orders-api", heading(/orders-api/)],
   ["skills", "/skills/gh-triage", skillOpen],
-  ["clis", "/clis", heading(/./)],
   [
     "knowledge",
     "/knowledge",
@@ -113,7 +111,6 @@ const HOME: Array<
       );
     },
   ],
-  ["activity", "/activity", heading(/./)],
   ["sync", "/sync", heading(/./)],
   [
     "settings",

@@ -21,7 +21,7 @@ description: Coffer 背后的设计决策（本地优先、智能体文件是事
 
 ## 智能体自己的文件仍是事实来源 {#the-agent-s-own-files-stay-the-source-of-truth}
 
-**决策。** Coffer 从不把智能体的配置、MCP 条目、插件或对话记录复制到自己的存储里。每次需要时，它都从智能体的文件中读取。Coffer 写入时，只写有文档说明、在允许列表内的条目：它自己的 `coffer` MCP 条目、你在界面里编辑的配置文件，以及插件开关。每次写入都是原子的，并先把上一版复制到 `~/.coffer/config-backups`（在智能体目录之外）。编辑 Codex 的 TOML 时会保留你的注释和顺序。
+**决策。** Coffer 从不把智能体的配置或 MCP 条目复制到自己的存储里。它只从智能体的文件中读取自己管理的条目。Coffer 写入时，只写有文档说明、在允许列表内的条目：它自己的 `coffer` MCP 条目、你纳入托管或移除的 MCP 条目，以及你主动切换的模型提供商投射。每次写入都是原子的，并先把上一版复制到 `~/.coffer/config-backups`（在智能体目录之外）。编辑 Codex 的 TOML 时会保留你的注释和顺序。
 
 **原因。** 智能体设置的第二份副本，在你改动原件的那一刻就过期了，然后就得有人来决定以哪份为准。直接读原件，就没有什么需要调和的。
 
@@ -29,7 +29,7 @@ description: Coffer 背后的设计决策（本地优先、智能体文件是事
 
 - 你可以继续手动编辑 `~/.claude/settings.json` 或 `~/.codex/config.toml`，Coffer 会立刻显示你的改动。
 - 移除 Coffer 后，智能体照常工作。卸掉 Coffer 的 MCP 条目，智能体就回到它们自己的配置。
-- Coffer 从不读写智能体自己的记忆，也不往智能体里加任何钩子。
+- Coffer 从不读写智能体自己的记忆，也不读取钩子和插件。
 
 ## 一个 MCP 端点，而不是每个智能体一份配置 {#one-mcp-endpoint-instead-of-one-config-per-agent}
 

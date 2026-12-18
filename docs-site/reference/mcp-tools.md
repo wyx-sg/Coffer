@@ -44,13 +44,13 @@ Every built-in tool returns a standard MCP `CallToolResult`:
 - Protocol problems (an unknown tool name, a malformed request) are JSON-RPC errors instead.
 
 Every call, successful or not, is recorded in the MCP invocation log under the reserved
-server uid `coffer`, alongside upstream calls. See [Activity and audit](/guides/activity).
+server uid `coffer`, alongside upstream calls; read it with `coffer log mcp --server coffer`.
 
 The gateway also injects two arguments that are not in any public schema:
 
 | Argument | Rule |
 | --- | --- |
-| `agent` | Always set by the gateway to the name of the agent that opened the session (from the shim's `--agent-uid`). A value the client sends is discarded. Used only to label audit entries. |
+| `agent` | Always set by the gateway to the name of the agent that opened the session (from the shim's `--agent-uid`). A value the client sends is discarded. Used to label audit and invocation records. |
 | `cwd` | Filled from the session's launch directory for a tool whose schema declares a `cwd` property, when the client did not send one. |
 
 ## coffer\_\_search\_tools {#coffer-search-tools}
@@ -166,8 +166,8 @@ with `isError: true` and a message saying which.
 
 Sends the owner a message on their phone, in their direct chat with a
 [channel](/guides/channels#notifications), then any files after it. It is for an agent that is
-**not** answering a chat message: one working in a terminal, or in the agent's own scheduled
-task, that wants to say it is done. A turn that came from a chat replies on its own. It never
+**not** answering a chat message: one working in a terminal, or in the agent's own
+automation, that wants to say it is done. A turn that came from a chat replies on its own. It never
 posts to a group. It is offered in every session, not only inside a turn Coffer runs.
 
 ### Input {#input-3}
@@ -215,8 +215,8 @@ separate display title; to use a different name, remove the server and register 
 ### Client-visible name length
 
 Clients add their own prefix, so an agent sees `mcp__coffer__<server>__<tool>`. Model
-provider APIs refuse tool names longer than 64 characters, and Cursor drops tools longer
-than 60. Coffer records that length for every discovered capability as
+provider APIs refuse tool names longer than 64 characters. Coffer records that length for every
+discovered capability as
 `client_name_length`, and the server's **Tools** tab
 flags each tool above 64. `mcp__coffer__` (13) plus a 24-character server name plus `__`
 (2) leaves 25 characters for the upstream tool's own name.
@@ -264,7 +264,7 @@ Coffer is this machine's local vault: it aggregates the user's MCP servers behin
 endpoint, holds what this developer wrote down, and adds its own tool:
 coffer__search_tools (describe an upstream tool you need; results are callable by name).
 Its knowledge is markdown you read with your own file tools. Its own logs: coffer log
-audit|mcp|daemon (files: coffer path logs). The coffer-guide skill is the manual: load it
+mcp --server <name> (files: coffer path logs). The coffer-guide skill is the manual: load it
 for the catalogue, with paths, before asking the developer something they may have
 written down.
 ```
@@ -288,12 +288,11 @@ edit the file in place.
 | To find | Do this |
 | --- | --- |
 | A knowledge document | Read the file under the collection folders the `coffer-guide` skill lists. |
-| What changed in Coffer (registrations, deletions, secret reads, config writes) | `coffer log audit --since 1h` |
-| Which MCP calls failed | `coffer log mcp --status error --since 1h`, or `--server <name>` for one server |
-| What the daemon logged, including tracebacks | `coffer log daemon --errors --since 1h`, or grep the file `coffer path logs` names |
+| Which MCP calls failed | `coffer log mcp --server <name> --status error --since 1h` |
+| What the daemon logged, including tracebacks | grep the file `coffer path logs` names (search for a trace id) |
 
-Every `coffer log` reader takes `--json` for scripts. See
-[Activity and audit](/guides/activity) and [Knowledge](/guides/knowledge).
+The one `coffer log` command is `coffer log mcp`, and it takes `--json` for scripts. See
+[The invocation log](/guides/mcp-servers#the-invocation-log) and [Knowledge](/guides/knowledge).
 
 ## Related
 

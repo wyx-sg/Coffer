@@ -141,7 +141,7 @@ String-valued enum (`StrEnum`). The rows this spec writes:
 | `"retention_updated"`      | When a retention policy is changed                         |
 | `"vault_file_edited"`      | After a hand edit found on disk was committed as a `disk` write (actor `human`; `details` = `{path, version}`, one row per file) |
 | `"vault_file_restored"`    | No longer recorded (a restore is an agent's own commit); the value stays so earlier rows still read |
-| `"attention_ignored"`      | When the user ignores an informational attention item on this machine |
+| `"attention_ignored"`      | When the user ignores an attention item on this machine     |
 | `"attention_unignored"`    | When the user stops ignoring one                           |
 
 The enum is **shared**, which is the point of one audit log: spec mcp-gateway
@@ -294,10 +294,12 @@ yet. The registrations today (`surfaces/http/app_mcp_composition.py`):
 | Table                   | Default (days) | Owning spec                                   |
 | ----------------------- | -------------- | --------------------------------------------- |
 | `audit_log`             | 365            | resource-framework                            |
-| `mcp_invocations`       | 30             | mcp-gateway                                   |
+| `mcp_invocations`       | 30             | mcp-gateway (also covers `usage_requests`)    |
 | `sync_runs`             | 90             | vault-sync                                    |
-| `conversations_archive` | 7              | chat — idle conversations are archived        |
-| `conversations`         | 30             | chat — archived conversations are deleted     |
+| `usage_daily`           | 365            | usage                                         |
+| `attachments`           | 30             | resource-framework — file policy              |
+| `skill_data`            | 30             | resource-framework — file policy              |
+| `config_backups`        | 30             | resource-framework — file policy              |
 
 ## API authentication
 

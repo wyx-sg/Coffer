@@ -1,9 +1,8 @@
-"""Find a command a skill requires where the agent runs it.
+"""Look a command up on the agent's real ``PATH``.
 
-``CommandProbe`` looks the command up on the agent's real ``PATH``
+``CommandProbe`` looks a command up on the agent's real ``PATH``
 (``UserPath``, the login shell's merged with the inherited one). It runs
-nothing: whether a tool is new enough or logged in is the agent's to find out
-when it uses it (ADR agents-check-cli-logins-themselves).
+nothing; MCP servers' launchers use it on their own page.
 """
 
 from __future__ import annotations

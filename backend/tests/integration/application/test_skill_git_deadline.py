@@ -40,13 +40,13 @@ async def test_a_stage_past_the_deadline_is_refused_and_leaves_nothing(
         archives=ZipArchiveReader(),
         status_repo=SkillSourceStatusRepo(),
         staging=StagingRegistry(root=tmp_path / "staging"),
-        deadline_s=0.5,
+        deadline_s=3.0,
     )
     try:
         with pytest.raises(SkillSourceUnreachable) as refused:
             await svc.stage_git("https://example.com/skills.git", None, None)
 
-        assert str(refused.value) == "reading the Git repository did not finish within 0.5 s"
+        assert str(refused.value) == "reading the Git repository did not finish within 3 s"
         assert stage_dirs(svc) == []
         with pytest.raises(ProcessLookupError):
             os.kill(int(pid_file.read_text()), 0)

@@ -26,7 +26,6 @@ _logger = logging.getLogger(__name__)
 _STATUS: dict[str, int] = {
     **VAULT_AND_SYNC_STATUS,
     "RESOURCE_NOT_FOUND": 404,
-    "INVOCATION_NOT_FOUND": 404,
     # Nothing informational is listed under that key to ignore.
     "ATTENTION_NOT_IGNORABLE": 409,
     # custom tools (spec mcp-gateway "Manage custom tools through REST and the Custom tools page")
@@ -108,8 +107,8 @@ _STATUS: dict[str, int] = {
     "HOST_NOT_ALLOWED": 403,
     "ORIGIN_NOT_ALLOWED": 403,
     "BAD_REQUEST": 400,
-    # An agent's own sessions (spec agent-registry "List an agent's native
-    # sessions through the agent").
+    # An agent's own sessions (spec agent-registry "Rename and delete a native
+    # session through the agent").
     "AGENT_TYPE_UNSUPPORTED": 400,
     "NATIVE_SESSION_NOT_FOUND": 404,
     "NATIVE_SESSION_INVALID": 400,
@@ -126,15 +125,8 @@ _STATUS: dict[str, int] = {
     "RESOURCE_NOT_TOGGLEABLE": 409,
     # agent workspace (specs agent-registry/skill-manager amendment)
     "MCP_ENTRY_NOT_FOUND": 404,
-    "PLUGIN_NOT_FOUND": 404,
     "UNMANAGED_SKILL_NOT_FOUND": 404,
     "CONFIG_FILE_STALE": 409,
-    # The commands skills require (spec skill-manager "Serve required commands on REST
-    # and the web").
-    "CLI_NOT_KNOWN": 404,
-    "CLI_TOOL_NOT_DECLARED": 404,
-    "CLI_TOOL_EXISTS": 409,
-    "CLI_TOOL_INVALID": 400,
     # skill sources (spec skill-manager "Add skills from an archive", "Add
     # skills from a Git repository", "Hand a Git-imported skill's update to an
     # agent"): an expired stage is a missing thing; git failing to fetch is
@@ -152,12 +144,8 @@ _STATUS: dict[str, int] = {
     "MCP_ENTRY_SOURCE_AMBIGUOUS": 422,
     "ADOPT_SECRET_UNRESOLVED": 422,
     "MCP_SSE_NOT_SUPPORTED": 422,
-    "MCP_ENTRY_NOT_EDITABLE": 422,
     "ADOPT_SECRET_REF_EXISTS": 409,
     "AGENT_CONFIG_PARSE_ERROR": 422,
-    "PLUGIN_UNINSTALL_UNSUPPORTED": 422,
-    "PLUGIN_UNINSTALL_FAILED": 422,
-    "PLUGIN_TOGGLE_UNSUPPORTED": 422,
     "MCP_INSTALL_UNSUPPORTED": 422,
     "UNMANAGED_SKILL_INVALID": 422,
     # knowledge ingestion (spec knowledge). One code for "this upload is

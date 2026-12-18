@@ -67,7 +67,7 @@ Every key comes from a builder in [`src/lib/api/queryKeys.ts`](https://github.co
 ```ts
 export const agentsKey = ["agents"] as const;
 export const agentKey = (uid: string) => ["agents", uid] as const;
-export const agentConfigFilesKey = (uid: string) => ["agents", uid, "config-files"] as const;
+export const agentConnectionKey = (uid: string) => ["agents", uid, "coffer-connection"] as const;
 ```
 
 - A literal `queryKey: ["…"]` anywhere else is an ESLint error.
@@ -151,7 +151,7 @@ The UI ships English and Simplified Chinese from `src/i18n/locales/en.json` and 
 - Every user-facing string goes through `t(...)`, including `aria-label`s.
 - Keys are nested camelCase paths under the feature's top-level key, for example `handoff.promptCopied`.
 - Add each key to **both** catalogues in the same change. `src/i18n/locales.test.ts` fails on any key that exists in only one.
-- Backend error codes and audit event types need entries as well: `errors.<CODE>` for each error. When you add a `CofferError` subclass or an `AuditEventType`, regenerate the fixture the parity test reads:
+- Backend error codes need entries as well: `errors.<CODE>` for each error. When you add a `CofferError` subclass, regenerate the fixture the parity test reads:
 
   ```sh
   PYTHONPATH=backend .venv/bin/python scripts/dump_i18n_backend_keys.py

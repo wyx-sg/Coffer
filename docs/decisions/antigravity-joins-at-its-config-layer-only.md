@@ -3,7 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-11-19
 **Deciders**: Yuxing Wu
-**Related**: [Per-Agent Behaviour Lives in One Descriptor Record per Agent](agent-descriptor-manifest.md), [Agent Mechanisms Are Optional Facets on the Descriptor](agent-mechanisms-are-optional-facets-on-the-descriptor.md), [Coffer Drives Claude Code Through the Agent SDK and Codex Through `codex app-server`](driving-agents-through-sdk-and-app-server.md), [Skills Reach an Agent as a Directory Link to One Master Folder](cross-platform-skill-delivery.md), [Keep Memory in One Place in the Vault, Written by the Agents Themselves](keep-memory-in-one-place-agents-write-themselves.md), spec agent-registry "Support exactly the Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness agent types", spec agent-registry/antigravity
+**Related**: [Per-Agent Behaviour Lives in One Descriptor Record per Agent](agent-descriptor-manifest.md), [Agent Mechanisms Are Optional Facets on the Descriptor](agent-mechanisms-are-optional-facets-on-the-descriptor.md), [Coffer Drives Claude Code Through the Agent SDK and Codex Through `codex app-server`](driving-agents-through-sdk-and-app-server.md), [Skills Reach an Agent as a Directory Link to One Master Folder](cross-platform-skill-delivery.md), spec agent-registry "Support exactly the Claude Code, Codex, Antigravity and OpenCode agent types", spec agent-registry/antigravity
 
 ## Context
 
@@ -64,42 +64,42 @@ credential reuse the terms forbid.
 
 ### Option A — The config layer only (chosen)
 
-Antigravity is a third agent type whose descriptor names `~/.gemini/config` as
-its config directory, `agy` as its program and `Antigravity.app` as its app
-bundle. It has a projection with two entries — Coffer's MCP entry in
-`mcp_config.json` and skills linked into `skills/` — a config-file allowlist,
-and a dependency probe. It has no provider projection, no driver, no memory
-reader and no session source.
+Antigravity is a supported agent type whose descriptor names
+`~/.gemini/config` as its config directory, `agy` as its program and
+`Antigravity.app` as its app bundle. It has a projection with two entries —
+Coffer's MCP entry in `mcp_config.json` and skills linked into `skills/` — a
+config-file allowlist, and a dependency probe. It has no provider projection,
+no driver and no session source.
 
 Pros: it delivers what Coffer is for — one MCP endpoint and one skill library
 for every agent — through files Antigravity documents for all three surfaces;
 everything it writes is the same shape as what Claude Code receives (a JSON
 `mcpServers` command map), so no new mechanism is needed; it stays inside
-Antigravity's terms. Cons: Antigravity gets no Coffer chat, channels,
-scheduled tasks, model connections or memory sync, and its agent page shows
-tabs with nothing in them until a rule for missing facets lands. It wins
-because each of those gaps is either impossible (models), not allowed (driving
-`agy` on a personal plan) or has nothing to read (memory), and the remaining
-gap — sessions — is something Antigravity's own App already shows.
+Antigravity's terms. Cons: Antigravity gets no Coffer chat, channels or model
+connections; its agent page shows only the tabs it has (Overview, Skills, MCP
+servers — no Sessions tab). It wins because each of those gaps is either
+impossible (models), not allowed (driving `agy` on a personal plan) or has
+nothing to read (sessions), and the remaining gap — sessions — is something
+Antigravity's own App already shows.
 
 ### Option B — Config layer plus sessions read from its local storage
 
 Add a session source over `conversation_summaries.db` and the transcript JSONL.
 
-Pros: Antigravity sessions would appear in Coffer's all-agents session list.
-Cons: the summaries database and the per-conversation files are undocumented
-and have already moved once between versions; a reader is a parser of a closed
-product's internal state that breaks silently on an update; Coffer could list
-but never resume or rename a session, because both need the agent. It lost on
-fragility for a view the App already has. It is kept in `docs/TODO.md` for when
-Google documents the store.
+Pros: Antigravity channel conversations would have rename/delete through the
+agent. Cons: the summaries database and the per-conversation files are
+undocumented and have already moved once between versions; a reader is a parser
+of a closed product's internal state that breaks silently on an update; Coffer
+lists no local sessions anyway, and could not rename a session without the
+agent. It lost on fragility for a view the App already has. It is kept in
+`docs/TODO.md` for when Google documents the store.
 
-### Option C — Full support: drive `agy` headless for chat, channels and scheduled tasks
+### Option C — Full support: drive `agy` headless for chat and channels
 
 Write a driver that runs `agy -p --output-format stream-json`, like the Codex
 driver over `codex app-server`.
 
-Pros: Antigravity would be a chat agent like the other two, and would answer in
+Pros: Antigravity would be a chat agent like the others, and would answer in
 Telegram and SeaTalk. Cons: Google's stated policy is that wrapping `agy` inside
 a third-party tool is not supported on consumer plans, which is the plan the
 owner uses; the risk is the owner's account. MCP tools also start in Ask mode,
@@ -127,12 +127,12 @@ format is documented.
 
 ## Decision
 
-Support Antigravity as a third agent type through its config layer only
+Support Antigravity as a supported agent type through its config layer only
 (Option A). The descriptor gains one value, `app_bundle`, so a product that
 ships as a desktop app reads installed without its CLI on the `PATH`; the
 dependency probe looks for the bundle where the operating system keeps
 applications only when the program is not found. The facet contract test treats
-a missing provider projection, driver or memory reader as an absent facet, as
+a missing provider projection, driver or session source as an absent facet, as
 the facets ADR already intends; only the dependency probe is required of every
 agent.
 
@@ -146,16 +146,12 @@ Two details follow from what Antigravity does:
 
 ## Consequences
 
-- `AgentType` has three members, the Agents page three rows, and the first-run
-  action connects every connectable agent ("Connect all") instead of exactly
-  two.
-- Antigravity never appears in the chat picker, channel agent pickers or
-  scheduled tasks, and no model connection reaches it: those lists already come
-  from the bound driver and provider facets.
-- Antigravity carries no memory hook, so it is not handed memories ([Keep Memory
-  in One Place in the Vault, Written by the Agents Themselves](keep-memory-in-one-place-agents-write-themselves.md)).
-  Writing hub memories as a global `trigger: glob` rule per project is possible
-  and is left for a separate decision.
+- `AgentType` has four members (Claude Code, Codex, Antigravity, OpenCode), the
+  Agents page four rows, and the first-run action connects every connectable
+  agent ("Connect all").
+- Antigravity never appears in the chat picker or channel agent pickers, and no
+  model connection reaches it: those lists already come from the bound driver
+  and provider facets.
 - Nothing is read from `~/.gemini/antigravity*/`, including its OAuth tokens.
 - Antigravity's paths changed once already. Detection reports the App's version,
   and a future move is a change to one descriptor record.

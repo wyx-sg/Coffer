@@ -1,6 +1,6 @@
 ---
 title: Connect a client
-description: Point Claude Code, Codex or any other MCP client at Coffer's gateway through the stdio shim or the HTTP endpoint, and verify the connection.
+description: Point Claude Code, Codex, Antigravity, OpenCode or any other MCP client at Coffer's gateway through the stdio shim or the HTTP endpoint, and verify the connection.
 ---
 
 # Connect a client
@@ -20,7 +20,7 @@ Coffer presents itself to MCP clients as one MCP server. This page explains the 
 
 Both end at the same gateway: each client session gets its own set of upstream server processes, sees the same namespaced tools (`<server>__<tool>`), and is logged in the same invocation log.
 
-## Claude Code and Codex: let Coffer write the entry
+## Registered agents: let Coffer write the entry
 
 For a registered [agent](/guides/agents), connect it to Coffer instead of writing the entry by hand:
 
@@ -47,6 +47,31 @@ Coffer writes the shim's absolute path and the agent's uid:
 [mcp_servers.coffer]
 command = "/Users/you/.coffer/bin/coffer-mcp-shim"
 args = ["--agent-uid", "bc0eff325c015d279faab81ce63e50b2"]
+env_vars = ["COFFER_TURN_TOKEN"]
+tool_timeout_sec = 86400
+```
+
+```json [Antigravity: ~/.gemini/config/mcp_config.json]
+{
+  "mcpServers": {
+    "coffer": {
+      "command": "/Users/you/.coffer/bin/coffer-mcp-shim",
+      "args": ["--agent-uid", "4c9f8a2e7b1d4e3fa6c5b2d1e0f9a8b7"],
+      "timeoutSeconds": 86400
+    }
+  }
+}
+```
+
+```json [OpenCode: ~/.config/opencode/opencode.json]
+{
+  "mcp": {
+    "coffer": {
+      "type": "local",
+      "command": ["/Users/you/.coffer/bin/coffer-mcp-shim", "--agent-uid", "7d2a1c3e4f5b6a7c8d9e0f1a2b3c4d5e"]
+    }
+  }
+}
 ```
 
 :::
@@ -160,7 +185,7 @@ The identity is self-reported, not cryptographically verified. Any local process
 
 3. **List the tools in the client.** In Claude Code, the `/mcp` command shows the `coffer` server and its tools. You should see Coffer's own `coffer__…` tools and your upstream tools as `<server>__<tool>`. When you have many upstream tools, only a budgeted slice is listed; the rest stay callable and `coffer__search_tools` finds them (see [MCP servers](/guides/mcp-servers#many-tools-tiering-and-tool-search)).
 
-4. **Make a call and find it in the log.** Open **Activity → Tool calls**: the call appears with its server, tool, duration and status. `coffer log mcp --limit 5` prints the same rows.
+4. **Make a call and find it in the log.** Open the server's **Overview**: its **Last 24 hours** block shows calls and errors. `coffer log mcp --server <name-or-uid> --limit 5` prints the recent rows with the tool, time, duration and outcome.
 
 ## Troubleshooting
 

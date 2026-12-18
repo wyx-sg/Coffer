@@ -43,7 +43,7 @@ def test_every_management_route_refuses_a_missing_or_wrong_token(
 ) -> None:
     monkeypatch.setenv("COFFER_WEBUI_DIR", str(tmp_path / "no-ui"))
     # Every feature on, so a switched-off feature's gate answers no route first.
-    monkeypatch.setenv("COFFER_FEATURES", "knowledge=on,scheduled_tasks=on")
+    monkeypatch.setenv("COFFER_FEATURES", "knowledge=on")
     app = create_app()
     # Read from the OpenAPI schema: FastAPI 0.141 no longer flattens an included
     # router's routes into ``app.routes``, so walking that list finds nothing.

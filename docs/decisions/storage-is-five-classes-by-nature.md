@@ -217,7 +217,7 @@ Rules a future change must respect:
 - `daemon-config.json` stays directly under `~/.coffer`, not under `local/`: it
   carries the port the daemon binds and is read before any migration can run, so
   it cannot sit in a directory the migration creates.
-- The Overview's dismissed attention items (`attention_ignores`) stay in
+- Dismissed attention items (`attention_ignores`) stay in
   `runs.db` rather than `local/`.
 - Not built yet: a gate (an AST or path check) that `derived/` is never read as
   the only source of a fact. The rule is held by review and by the spec scenario that

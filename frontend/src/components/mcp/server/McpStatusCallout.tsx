@@ -4,8 +4,7 @@
 // Turn on; a secret this Mac does not hold, Add secret (the Secrets page's own
 // dialog for that name); a missing launcher, the install hand-off; a failing
 // server's last error, since when, who can't call it and its last successful
-// call, with View log (stdio) or View errors (HTTP: the Activity page on its
-// failed calls) and the diagnosis hand-off; a rejected key, with Replace key (the
+// call, with View log (stdio) and the diagnosis hand-off; a rejected key, with Replace key (the
 // Secrets page's Replace value dialog on the secret it cites). A test the user just ran speaks here only when
 // it failed (a pass is a toast). Nothing for a healthy server.
 import { useState, type ReactNode } from "react";
@@ -49,7 +48,6 @@ interface Props {
   /** A failed test the user just ran; a passed one is a toast, not shown here. */
   test: TestResult | null;
   onOpenLog: () => void;
-  onViewErrors: () => void;
   onTurnOn: () => void;
   onAddSecret: () => void;
   onReplaceKey: () => void;
@@ -65,16 +63,15 @@ export function McpStatusCallout({
   turnOnNames,
   test,
   onOpenLog,
-  onViewErrors,
   onTurnOn,
   onAddSecret,
   onReplaceKey,
 }: Props) {
   const { t } = useTranslation();
   const [stderr, setStderr] = useState(false);
-  const viewLog = (
-    <CalloutButton onClick={isHttp ? onViewErrors : onOpenLog}>
-      <SquareTerminal aria-hidden /> {t(isHttp ? "mcp.page.viewErrors" : "mcp.page.viewLog")}
+  const viewLog = isHttp ? null : (
+    <CalloutButton onClick={onOpenLog}>
+      <SquareTerminal aria-hidden /> {t("mcp.page.viewLog")}
     </CalloutButton>
   );
   const tools =

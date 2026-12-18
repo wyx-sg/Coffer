@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 
 import { Kbd } from "@/components/ui/kbd";
-import { relativeTime } from "@/lib/clis/format";
+import { relativeTime } from "@/lib/relativeTime";
 import { NAV_ENTRIES, SETTINGS_TABS } from "@/lib/navigation";
 import { shortcutLabel } from "@/lib/shortcuts";
 import { toneTextClass } from "@/lib/statusColors";

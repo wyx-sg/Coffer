@@ -60,7 +60,7 @@ const banners = (g: CustomToolGroup) =>
 beforeEach(() => vi.clearAllMocks());
 
 describe("group banners", () => {
-  test("failing calls say so, link to the group's calls and hand off to an agent", () => {
+  test("failing calls say so and hand off to an agent", () => {
     banners(
       makeGroup({
         name: "status-page",
@@ -72,10 +72,7 @@ describe("group banners", () => {
     expect(
       screen.getByText("Calls to status-page.internal.example are failing"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View calls" })).toHaveAttribute(
-      "href",
-      "/activity?tab=mcp&q=status-page",
-    );
+    expect(screen.queryByRole("link", { name: "View calls" })).toBeNull();
     expect(screen.getByRole("button", { name: /Hand off to|Copy prompt/ })).toBeInTheDocument();
   });
 

@@ -23,8 +23,6 @@ const loc = (location: string) => location as UnmanagedSkillOut["location"];
 // Keep AgentType in sync with the backend domain (`domain/agent/types.py`).
 export type AgentType = Schemas["AgentType"];
 
-export type ConfigFileInfo = Schemas["ConfigFileInfoOut"];
-
 /** An agent's Coffer connection: every part Coffer writes into the agent
  *  (the `mcp` gateway entry), and a state derived from them — `partial` is "needs repair". */
 export type CofferConnection = Schemas["CofferConnectionOut"];
@@ -40,13 +38,6 @@ export type AgentPatch = Schemas["AgentPatch"];
  *  registering it now would succeed. */
 export type AgentTypeOut = Schemas["AgentTypeOut"];
 
-/** One config file read for its read-only preview, secret values hidden. */
-export type ConfigFileContent = Schemas["ConfigFileContentOut"];
-
-/** Every hook in the agent's native config. */
-export type AgentHooksOut = Schemas["AgentHooksOut"];
-export type NativeHook = Schemas["NativeHookOut"];
-
 export const agentsApi = {
   list: () => unwrap(getApiClient().GET("/agents")),
   register: (body: AgentCreate) => unwrap(getApiClient().POST("/agents", { body })),
@@ -55,20 +46,6 @@ export const agentsApi = {
     unwrap(getApiClient().PATCH("/agents/{uid}", { params: { path: { uid } }, body })),
   // One row per supported type, registered or not.
   types: () => unwrap(getApiClient().GET("/agents/types")),
-
-  // Config files are listed and previewed only: Coffer writes none. `child` names
-  // one file under a directory entry, by a relpath the listing returned.
-  listConfigFiles: (uid: string) =>
-    unwrap(getApiClient().GET("/agents/{uid}/config-files", { params: { path: { uid } } })),
-  configFileContent: (uid: string, key: string, child?: string) =>
-    unwrap(
-      getApiClient().GET("/agents/{uid}/config-files/{key}/content", {
-        params: { path: { uid, key }, query: { child: child || undefined } },
-      }),
-    ),
-  // Read-only: every hook the agent's own files and enabled plugins declare.
-  hooks: (uid: string) =>
-    unwrap(getApiClient().GET("/agents/{uid}/hooks", { params: { path: { uid } } })),
 
   connection: (uid: string) =>
     unwrap(getApiClient().GET("/agents/{uid}/coffer-connection", { params: { path: { uid } } })),
@@ -102,31 +79,6 @@ export const agentsApi = {
       getApiClient().POST("/agents/{uid}/mcp-entries/{entry}/adopt", {
         params: { path: { uid, entry } },
         body,
-      }),
-    ),
-
-  // Plugins (spec agent-registry "List an agent's installed plugins without writing anything"). Enable/disable
-  // writes the agent's documented config surface; uninstall drops the entry
-  // (Codex) or delegates to the agent's own CLI (Claude Code).
-  plugins: (uid: string) =>
-    unwrap(getApiClient().GET("/agents/{uid}/plugins", { params: { path: { uid } } })),
-  plugin: (uid: string, id: string) =>
-    unwrap(
-      getApiClient().GET("/agents/{uid}/plugins/{plugin_id}", {
-        params: { path: { uid, plugin_id: id } },
-      }),
-    ),
-  togglePlugin: (uid: string, id: string, enabled: boolean) =>
-    unwrapVoid(
-      getApiClient().PATCH("/agents/{uid}/plugins/{plugin_id}", {
-        params: { path: { uid, plugin_id: id } },
-        body: { enabled },
-      }),
-    ),
-  uninstallPlugin: (uid: string, id: string) =>
-    unwrapVoid(
-      getApiClient().DELETE("/agents/{uid}/plugins/{plugin_id}", {
-        params: { path: { uid, plugin_id: id } },
       }),
     ),
 

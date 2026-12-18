@@ -78,7 +78,7 @@ _PLAIN_INTRO = (
 _KNOWLEDGE = " Its knowledge is markdown you read with your own file tools."
 
 #: Coffer's own records have no tool either; the command line reads them.
-_LOGS = " Its own logs: coffer log audit|mcp|daemon (files: coffer path logs)."
+_LOGS = " Its own logs: coffer log mcp --server <name> (files: coffer path logs)."
 
 _KNOWLEDGE_OUTRO = (
     " The coffer-guide skill is the manual: load it for the catalogue, with "

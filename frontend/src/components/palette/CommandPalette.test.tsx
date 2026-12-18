@@ -29,8 +29,8 @@ const MCP: Row[] = [{ uid: "u-gh", name: "octo-bridge" }];
 const SKILLS = [{ uid: "s-pdf", name: "pdf", bindings: [] }];
 const COLLECTIONS: Row[] = [{ uid: "k-notes", name: "team-notes" }];
 
-const ALL_ON = { knowledge: true, scheduled_tasks: true };
-const ALL_OFF = { knowledge: false, scheduled_tasks: false };
+const ALL_ON = { knowledge: true };
+const ALL_OFF = { knowledge: false };
 let features: Record<string, boolean>;
 let daemonUp: boolean;
 /** Per path: what the list route answers. A function lets a test hang or reject. */
@@ -129,10 +129,10 @@ async function settled() {
 describe("CommandPalette", () => {
   acceptance("web-ui", "the palette jumps to a page", async () => {
     renderPalette();
-    type("act");
-    expect(options()[0]).toBe("Activity");
+    type("sync");
+    expect(options()[0]).toBe("Sync");
     fireEvent.keyDown(input(), { key: "Enter" });
-    expect(screen.getByTestId("location")).toHaveTextContent("/activity");
+    expect(screen.getByTestId("location")).toHaveTextContent("/sync");
     expect(screen.getByTestId("open")).toHaveTextContent("false");
     await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
   });
@@ -153,9 +153,9 @@ describe("CommandPalette", () => {
     renderPalette();
     await settled();
     const pages = () => within(group("Pages")).getAllByRole("option");
-    // An empty query lists every page: 15 sidebar entries + 6 Settings tabs.
+    // An empty query lists every page: 10 sidebar entries + 6 Settings tabs.
     const count = pages().length;
-    expect(count).toBe(20);
+    expect(count).toBe(16);
     const seen: string[] = [];
     for (let i = 0; i < count; i += 1) {
       fireEvent.click(screen.getByText("reopen"));
@@ -185,22 +185,20 @@ describe("CommandPalette", () => {
     features = ALL_OFF;
     renderPalette();
     await settled();
-    // Their pages are not listed, and nothing of theirs is asked for: no
-    // knowledge or scheduled-task list is read.
-    for (const name of ["Knowledge", "Scheduled tasks"]) {
-      type(name);
-      expect(options()).toEqual([]);
-    }
+    // Its page is not listed, and nothing of it is asked for: no knowledge
+    // list is read.
+    type("Knowledge");
+    expect(options()).toEqual([]);
     const asked = call.mock.calls.map(([path]) => path as string);
-    expect(asked.filter((p) => /^\/(knowledge|scheduled-tasks)/.test(p))).toEqual([]);
-    // The always-on pages stay: Model providers, Sync, Activity, Conversations
-    // and Channels.
+    expect(asked.filter((p) => /^\/knowledge/.test(p))).toEqual([]);
+    // The always-on pages stay: Model providers, Sync, Conversations and
+    // Channels.
     type("model providers");
     expect(options()).toContain("Model providers");
     type("sync");
     expect(options()).toContain("Sync");
     type("activity");
-    expect(options()).toEqual(["Activity"]);
+    expect(options()).toEqual([]);
     type("channels");
     expect(options()).toEqual(["Channels"]);
     type("conversations");
@@ -214,25 +212,23 @@ describe("CommandPalette", () => {
     await settled();
     type("knowledge");
     expect(options()).toContain("Knowledge");
-    type("scheduled tasks");
-    expect(options()).toContain("Scheduled tasks");
   });
 
   acceptance("web-ui", "the palette lists pages while objects load", async () => {
     for (const path of Object.keys(callAnswers)) callAnswers[path] = never;
     renderPalette();
-    type("act");
-    expect(within(group("Best match")).getByRole("option")).toHaveTextContent("Activity");
+    type("sync");
+    expect(within(group("Best match")).getByRole("option")).toHaveTextContent("Sync");
     expect(screen.getByText("Loading…")).toBeInTheDocument();
     fireEvent.keyDown(input(), { key: "Enter" });
-    expect(screen.getByTestId("location")).toHaveTextContent("/activity");
+    expect(screen.getByTestId("location")).toHaveTextContent("/sync");
   });
 
   acceptance("web-ui", "a failing kind leaves the rest of the palette working", async () => {
     callAnswers["/skills"] = () => Promise.reject(new ApiError("INTERNAL_ERROR", "boom"));
     renderPalette();
     await settled();
-    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(20);
+    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(16);
     type("o");
     expect(within(group("Skills")).getByText("Skill: couldn't load the list")).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /pdf/ })).not.toBeInTheDocument();
@@ -300,7 +296,7 @@ describe("CommandPalette", () => {
       "Secrets",
       "octo-bridge",
     ]);
-    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(20);
+    expect(within(group("Pages")).getAllByRole("option")).toHaveLength(16);
   });
 
   acceptance("web-ui", "a skill result names the agents that get it", async () => {

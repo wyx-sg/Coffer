@@ -2,7 +2,7 @@
 // The top of the open skill in the Skills page's reading pane (canvas 4.3
 // SkillHeader): a 32px icon tile tinted by the state, the skill's fixed name
 // (18/650 mono — what agents load it by, and the heading), the state pill (In
-// use, Off, Command missing, Tool off, Folder in the way, Source unreachable,
+// use, Off, Tool off, Folder in the way, Source unreachable,
 // Master missing), "Built-in" beside Coffer's own, and one meta line that says
 // where the skill lives, led by the source type —
 //   a folder or archive skill: Folder / Archive · its master folder · Updated Sep 24
@@ -47,8 +47,6 @@ const TONE: Record<SkillStatus, StatusTone> = {
   off: "off",
   masterMissing: "err",
   folderInWay: "warn",
-  commandMissing: "warn",
-  commandNotReady: "warn",
   toolOff: "warn",
   toolNotShared: "warn",
   skillNotShared: "warn",

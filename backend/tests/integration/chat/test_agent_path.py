@@ -1,6 +1,5 @@
-"""An agent Coffer starts for a turn gets the PATH the CLIs page checks
-commands on (spec skill-manager "Check every required command where the
-agent runs")."""
+"""An agent Coffer starts for a turn gets the user's real ``PATH``, the same
+one agent detection and command lookups use."""
 
 from __future__ import annotations
 
@@ -14,10 +13,6 @@ def _login_shell(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     monkeypatch.setattr(user_path, "UserPath", lambda: real(shell_path=lambda: path))
 
 
-@pytest.mark.acceptance(
-    spec="skill-manager",
-    scenario="an agent Coffer starts gets the path its commands are checked on",
-)
 def test_the_users_path_is_set_when_the_daemons_differs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

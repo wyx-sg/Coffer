@@ -158,8 +158,8 @@ The contract also fixes how the UI learns that data changed:
   but the stream then needs its own schema, ordering guarantees and
   redaction, duplicating the REST contract.
 - **Option E3 — keep polling.** Simple and already working, but each hook
-  picks its own interval, changes show up 5–60 s late, and the overview page
-  would need to poll every kind.
+  picks its own interval, changes show up 5–60 s late, and every page would
+  need to poll every kind.
 
 Lists that can grow while being read page by an **opaque cursor**, not by
 `offset` or `since`.
@@ -196,8 +196,8 @@ that schema.
 - The change feed's replay buffer is bounded and lives in the daemon's event
   broker; a client that falls behind receives one `resync`. The envelope
   carries no revision, because a client refetches rather than reconciles.
-- Growing lists (audit, invocations, transcripts) page by an opaque cursor
-  bound to the filters it was issued with.
+- Growing lists (conversations, a server's invocations, sync runs) page by an
+  opaque cursor bound to the filters it was issued with.
 - Built: every frontend call site goes through the generated typed client
   (`unwrap` / `unwrapVoid` / `unwrapOptional`); no hand-written wire type or
   `call<T>()` remains. The chat turn-event stream is part of the contract too

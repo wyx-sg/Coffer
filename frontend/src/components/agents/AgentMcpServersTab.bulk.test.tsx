@@ -29,7 +29,6 @@ vi.mock("@/lib/api/agents", () => ({
     mcpEntries: vi.fn(),
     mcpEntry: vi.fn(),
     connection: vi.fn(),
-    listConfigFiles: vi.fn(),
     removeMcpEntry: vi.fn(),
     adoptMcpEntry: vi.fn(),
   },
@@ -58,6 +57,7 @@ function entry(name: string, extra: Partial<McpEntryOut> = {}): McpEntryOut {
   return {
     name,
     source: "global",
+    source_path: "/Users/me/.claude.json",
     transport: "stdio",
     command: "npx",
     args: ["-y", `@acme/${name}`],
@@ -79,7 +79,7 @@ const POSTGRES = entry("postgres-local", {
 });
 const LINEAR = entry("linear");
 const GITHUB_COPY = entry("github", { matches_resource: "github" });
-const BROKEN_FILE = entry("stale", { source: "project" });
+const BROKEN_FILE = entry("stale", { source: "project", source_path: "/Users/me/p/.mcp.json" });
 
 function stub() {
   vi.mocked(getApiClient).mockReturnValue(
@@ -91,9 +91,6 @@ function stub() {
     items: [POSTGRES, LINEAR, GITHUB_COPY, BROKEN_FILE],
     parse_errors: [{ source: "project", path: "/Users/me/p/.mcp.json", error: "bad json" }],
   });
-  api.listConfigFiles.mockResolvedValue({
-    items: [{ key: "global", path: "/Users/me/.claude.json" }],
-  } as Awaited<ReturnType<typeof agentsApi.listConfigFiles>>);
   api.removeMcpEntry.mockResolvedValue(undefined);
   api.adoptMcpEntry.mockResolvedValue({ uid: "r-1", kind: "mcp_server", name: "x" });
 }

@@ -1,9 +1,8 @@
-"""HTTP coverage for GET /api/v1/agent-sessions — every agent's sessions in one list.
+"""HTTP coverage for GET /api/v1/agent-sessions — every channel conversation in one list.
 
-Boots the real app with a Claude Code and a Codex agent registered; both
-agents' session sources are replaced with fakes that page by offset, so the
-route, the merge, the cursor and the join with the conversation index run for
-real while the agents' own stores stay out of it.
+Boots the real app with a Claude Code and a Codex agent registered and drives
+the route over the conversation index: the listing, its filters, cursor binding
+and the conversation with no session yet all run for real.
 """
 
 from __future__ import annotations
@@ -16,12 +15,7 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from coffer.application.agent.native_session_service import SourcePage
-from coffer.application.agent.session_listing_snapshot import SnapshotSessionSource
-from coffer.domain.agent.native_sessions import NativeSession
-from coffer.domain.agent.types import AgentType
 from coffer.domain.chat.agent_config import AgentConfig
-from coffer.surfaces.http import workspace_dependencies
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.chat.dependencies import get_chat_service
@@ -33,31 +27,6 @@ URL = "/api/v1/agent-sessions"
 
 def _at(hour: int) -> datetime:
     return datetime(2026, 9, 1, hour, tzinfo=UTC)
-
-
-def _row(session_id: str, hour: int) -> NativeSession:
-    return NativeSession(session_id, f"task {session_id}", "/work", _at(hour), _at(hour))
-
-
-class _FakeSource:
-    """Pages over ``rows`` by offset; ``fail`` makes every listing raise."""
-
-    def __init__(self, rows: list[NativeSession]) -> None:
-        self.rows = rows
-        self.fail: Exception | None = None
-        self.calls = 0
-
-    async def list(
-        self, config_dir: pathlib.Path, *, q: str | None, limit: int, position: list[Any] | None
-    ) -> SourcePage:
-        self.calls += 1
-        if self.fail is not None:
-            raise self.fail
-        start = int(position[0]) if position else 0
-        rows = sorted(self.rows, key=lambda r: r.last_activity_at, reverse=True)  # type: ignore[arg-type, return-value]
-        rows = [r for r in rows if not q or q.lower() in r.title.lower()]
-        more = start + limit < len(rows)
-        return SourcePage(rows[start : start + limit], [start + limit] if more else None, None)
 
 
 @pytest.fixture
@@ -80,26 +49,27 @@ def client(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
         yield c
 
 
-def _fake_sources(
-    claude: list[NativeSession], codex: list[NativeSession]
-) -> tuple[_FakeSource, _FakeSource]:
-    service = workspace_dependencies.get_native_session_service()
-    fakes = (_FakeSource(claude), _FakeSource(codex))
-    service._sources[AgentType.CLAUDE_CODE] = fakes[0]  # type: ignore[index]
-    service._sources[AgentType.CODEX] = fakes[1]  # type: ignore[index]
-    return fakes
-
-
-def _conversation(c: TestClient, *, channel_uid: str, session_id: str | None) -> str:
+def _conversation(
+    c: TestClient,
+    *,
+    agent_key: str = "claude_code",
+    channel_uid: str = "chan-1",
+    session_id: str | None = SID_LINKED,
+    title: str = "From the channel",
+    cwd: str = "/work",
+    at: datetime | None = None,
+) -> str:
     chat = get_chat_service()
 
     async def make() -> str:
         conv = await chat.create_conversation(
-            agent_key="claude_code", channel_uid=channel_uid, peer_chat_id="chat-9"
+            agent_key=agent_key, channel_uid=channel_uid, peer_chat_id="chat-9"
         )
-        await chat.rename_conversation(conv.id, new_title="From the channel")
+        await chat.rename_conversation(conv.id, new_title=title)
         if session_id is not None:
-            await chat.set_agent_config(conv.id, AgentConfig(cwd="/work", session_id=session_id))
+            await chat.set_agent_config(conv.id, AgentConfig(cwd=cwd, session_id=session_id))
+        if at is not None:
+            await chat._conversations.touch(conv.id, at)
         return conv.id
 
     return c.portal.call(make)  # type: ignore[union-attr]
@@ -113,12 +83,16 @@ def _ids(body: dict[str, Any]) -> list[str | None]:
     spec="agent-registry", scenario="sessions from two agents are listed in one order"
 )
 def test_two_agents_are_merged_newest_first_and_paged_by_one_cursor(client: TestClient) -> None:
-    _fake_sources([_row("c10", 10), _row("c8", 8)], [_row("x9", 9)])
+    _conversation(
+        client, agent_key="claude_code", channel_uid="chan-1", session_id="c10", at=_at(10)
+    )
+    _conversation(client, agent_key="codex", channel_uid="chan-2", session_id="x9", at=_at(9))
+    _conversation(client, agent_key="claude_code", channel_uid="chan-1", session_id="c8", at=_at(8))
 
     first = client.get(URL, params={"limit": 2}).json()
     assert _ids(first) == ["c10", "x9"]
     assert [s["agent_key"] for s in first["sessions"]] == ["claude_code", "codex"]
-    assert first["next_cursor"] and "total" not in first and first["unavailable"] == []
+    assert first["next_cursor"] and "total" not in first
 
     second = client.get(URL, params={"limit": 2, "cursor": first["next_cursor"]}).json()
     assert _ids(second) == ["c8"]
@@ -127,27 +101,51 @@ def test_two_agents_are_merged_newest_first_and_paged_by_one_cursor(client: Test
 
 @pytest.mark.acceptance(spec="agent-registry", scenario="the listing narrows by source and agent")
 def test_the_listing_narrows_by_source_and_agent_and_binds_its_cursor(client: TestClient) -> None:
-    _fake_sources([_row(SID_LINKED, 10), _row("local-c", 7)], [_row("x9", 9)])
-    _conversation(client, channel_uid="chan-1", session_id=SID_LINKED)
+    _conversation(
+        client,
+        agent_key="claude_code",
+        channel_uid="chan-1",
+        session_id=SID_LINKED,
+        title="Alpha",
+        cwd="/work/alpha",
+        at=_at(10),
+    )
+    _conversation(
+        client,
+        agent_key="codex",
+        channel_uid="chan-2",
+        session_id="x9",
+        title="Beta",
+        cwd="/work/beta",
+        at=_at(9),
+    )
+    _conversation(
+        client,
+        agent_key="claude_code",
+        channel_uid="chan-1",
+        session_id="c7",
+        title="Gamma",
+        cwd="/work/gamma",
+        at=_at(7),
+    )
 
-    assert _ids(client.get(URL, params={"source": "local"}).json()) == ["x9", "local-c"]
     channel = client.get(URL, params={"source": "chan-1"}).json()
-    assert _ids(channel) == [SID_LINKED]
+    assert _ids(channel) == [SID_LINKED, "c7"]
     assert channel["sessions"][0]["channel_binding"]["channel_uid"] == "chan-1"
-    mixed = client.get(URL, params={"source": "local,chan-1"}).json()
-    assert _ids(mixed) == [SID_LINKED, "x9", "local-c"]
     assert _ids(client.get(URL, params={"agent": "codex"}).json()) == ["x9"]
-    assert _ids(client.get(URL, params={"agent": "codex", "source": "local"}).json()) == ["x9"]
-    assert _ids(client.get(URL, params={"q": "local"}).json()) == ["local-c"]
+    assert _ids(client.get(URL, params={"agent": "codex", "source": "chan-2"}).json()) == ["x9"]
+    assert _ids(client.get(URL, params={"q": "alpha"}).json()) == [SID_LINKED]
+    # Local sessions are not a source any more.
+    assert _ids(client.get(URL, params={"source": "local"}).json()) == []
 
-    paged = client.get(URL, params={"source": "local", "limit": 1}).json()
+    paged = client.get(URL, params={"source": "chan-1", "limit": 1}).json()
     assert paged["next_cursor"]
-    for other in ({"source": "chan-1"}, {"source": "local", "agent": "codex"}, {"q": "x"}):
+    for other in ({"source": "chan-2"}, {"source": "chan-1", "agent": "codex"}, {"q": "alpha"}):
         bad = client.get(URL, params={**other, "cursor": paged["next_cursor"]})
         assert bad.status_code == 400
         assert bad.json()["error"]["code"] == "CURSOR_INVALID"
-    ok = client.get(URL, params={"source": "local", "limit": 1, "cursor": paged["next_cursor"]})
-    assert _ids(ok.json()) == ["local-c"]
+    ok = client.get(URL, params={"source": "chan-1", "limit": 1, "cursor": paged["next_cursor"]})
+    assert ok.status_code == 200
 
 
 @pytest.mark.acceptance(
@@ -157,7 +155,6 @@ def test_the_listing_narrows_by_source_and_agent_and_binds_its_cursor(client: Te
 def test_a_channel_conversation_without_a_session_is_listed_under_its_channel(
     client: TestClient,
 ) -> None:
-    _fake_sources([_row("c10", 10)], [])
     conv_id = _conversation(client, channel_uid="chan-2", session_id=None)
 
     body = client.get(URL, params={"source": "chan-2"}).json()
@@ -168,56 +165,3 @@ def test_a_channel_conversation_without_a_session_is_listed_under_its_channel(
     assert row["title"] == "From the channel" and row["agent_key"] == "claude_code"
     assert row["channel_binding"]["channel_uid"] == "chan-2"
     assert body["next_cursor"] is None and "total" not in body
-    # It is not a local session, so it is not listed without its channel.
-    assert _ids(client.get(URL).json()) == ["c10"]
-
-
-@pytest.mark.acceptance(
-    spec="agent-registry", scenario="one agent failing leaves the others listed"
-)
-def test_one_agent_failing_leaves_the_others_listed(client: TestClient) -> None:
-    _claude, codex = _fake_sources([_row("c10", 10)], [_row("x9", 9)])
-    codex.fail = RuntimeError("codex app-server did not start")
-
-    body = client.get(URL).json()
-
-    assert _ids(body) == ["c10"]
-    assert body["unavailable"] == [{"agent": "codex", "reason": "codex app-server did not start"}]
-    assert body["next_cursor"]  # Codex's position is kept for a retry
-
-    codex.fail = None
-    retry = client.get(URL, params={"cursor": body["next_cursor"]}).json()
-    assert _ids(retry) == ["x9"] and retry["unavailable"] == []
-
-
-@pytest.mark.acceptance(
-    spec="agent-registry", scenario="a repeated read is answered without asking the agent again"
-)
-def test_a_repeated_read_is_answered_without_asking_the_agent_again(client: TestClient) -> None:
-    rows = [_row(f"{i:02d}c", i % 24) for i in range(40)]
-    claude, codex = _FakeSource(rows), _FakeSource([_row("x9", 9)])
-    claude.rename = _noop  # type: ignore[attr-defined]
-    service = workspace_dependencies.get_native_session_service()
-    service._sources[AgentType.CLAUDE_CODE] = SnapshotSessionSource(claude)  # type: ignore[index]
-    service._sources[AgentType.CODEX] = SnapshotSessionSource(codex)  # type: ignore[index]
-
-    first = client.get(URL, params={"limit": 10}).json()
-    assert len(first["sessions"]) == 10 and (claude.calls, codex.calls) == (1, 1)
-
-    again = client.get(URL, params={"limit": 10}).json()
-    assert again["sessions"] == first["sessions"]
-    following = client.get(URL, params={"limit": 10, "cursor": first["next_cursor"]}).json()
-    assert len(following["sessions"]) == 10
-    assert (claude.calls, codex.calls) == (1, 1)  # neither agent was asked again
-
-    uid = next(
-        a["uid"] for a in client.get("/api/v1/agents").json()["items"] if a["type"] == "claude_code"
-    )
-    r = client.patch(f"/api/v1/agents/{uid}/sessions/{SID_LINKED}", json={"title": "Renamed"})
-    assert r.status_code == 204, r.text
-    client.get(URL, params={"limit": 10})
-    assert (claude.calls, codex.calls) == (2, 1)  # only the renamed agent is asked again
-
-
-async def _noop(*_args: Any) -> None:
-    return None

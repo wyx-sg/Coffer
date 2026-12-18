@@ -27,7 +27,7 @@ installation of Coffer.
 
 Conversations and the audit log are excluded deliberately: they are records of
 what happened *on a machine*, and a merged history of two machines' activity
-would be a different feature with a different shape (see `/activity`).
+would be a different feature with a different shape.
 
 Out of scope:
 
@@ -109,27 +109,13 @@ capability switches (`state/mcp-preferences/<server>.json`) and Coffer's own
 settings — the
 speech-to-text model
 (`state/settings/internal-engine.json`). A state document names its owner by
-uid; an area with nothing but its defaults has no document. The plugin
-inventory is not a state area: it is carried in each machine's descriptor (see
-"Record plugins as an inventory, not a replicator").
+uid; an area with nothing but its defaults has no document.
 
 #### Scenario: each shared state area reaches the working tree
 - **GIVEN** a switched-off MCP capability and a non-default Coffer setting
 - **WHEN** each is stored
 - **THEN** each is a vault document under its area, named by its owner, and when each capability was first and last seen stays in `derived/`
 - **AND** Coffer settings at their defaults have no document
-
-### Requirement: Record plugins as an inventory, not a replicator
-The plugin inventory MUST be an **inventory, not a replicator**: each machine's
-descriptor lists the agents registered there and the plugins each has, and
-nothing MUST write any of it into any agent's configuration — a descriptor is
-never applied. An agent whose plugins cannot be read is listed with none.
-
-#### Scenario: an arriving plugin inventory writes nothing into an agent
-- **GIVEN** a machine with an agent that has a plugin
-- **WHEN** it runs a round
-- **THEN** its descriptor lists the agent's type and the plugin
-- **AND** no machine applies that list to an agent's configuration
 
 ### Requirement: Carry secrets as ciphertext only
 Stored secrets MUST travel as Fernet **ciphertext only** — the files
@@ -340,14 +326,15 @@ MUST survive a remote that moved on meanwhile.
 ### Requirement: Carry the descriptor fields
 A descriptor MUST carry its `format_version`, `machine_id`, `name`, `os`,
 `hostname`, `coffer_version`, `last_round_at`, `last_converged_commit`,
-`key_fingerprint`, and the agents registered on that machine with their plugins.
-A descriptor from a newer build MUST still be read for the fields this build
-knows.
+`key_fingerprint`, and the agents registered on that machine, each as
+`{type, name}` — an inventory only; nothing applies a descriptor's agent list to
+any machine. A descriptor from a newer build MUST still be read for the fields
+this build knows.
 
 #### Scenario: a descriptor carries what the machines table shows
 - **GIVEN** a machine with an agent registered and a master key
 - **WHEN** it runs a round
-- **THEN** its descriptor carries its format version, name, operating system, hostname, Coffer version, when it last ran a round, the commit it last converged at, its key fingerprint and its agents
+- **THEN** its descriptor carries its format version, name, operating system, hostname, Coffer version, when it last ran a round, the commit it last converged at, its key fingerprint and its agents, each with its type and name
 - **AND** the descriptor reads back to the same fields
 
 ### Requirement: Publish this machine's pointer in its descriptor
@@ -574,7 +561,7 @@ waiting on an edit, waiting for a join or for a join's differing files, unable
 to sign in, paused in a synchronised folder, or refused for its layout — MUST
 say so where the user already is, not only on the page built for it.
 `GET /api/v1/sync/status` MUST report the problem, the attention list MUST carry
-an item naming what to do (which Overview lists under Needs you), and the desktop
+an item naming what to do (read by page banners, the desktop menu bar and `coffer attention`), and the desktop
 shell MUST raise it as a notification and mark its icon. A
 vault that needs a human converges no further, so a question nobody sees is an
 outage that looks like silence.
@@ -590,18 +577,17 @@ a notice that re-raised itself on each would interrupt the user hourly with
 something they read the first time. A mark keyed on what is wrong asks once, and
 asks again only when the answer would be different.
 
-The attention list's sync items MUST be named by their situation, so ignoring one — on the Overview
-or from the Sync page, which share the key — hides that situation and no other: the conflicts item
+The attention list's sync items MUST be named by their situation, so ignoring one — from the Sync page's
+ignore control, which shares the attention list's key — hides that situation and no other: the conflicts item
 by the commits and files in conflict, a join's by its files, a
 plaintext secret's by what was found, and a remote's failure by the remote. A situation that
 changes is a new item. The list MUST also carry an item while the remote is unreachable
 (`sync_unreachable`), with its hand-off, so that problem the Sync page shows can be ignored. A
-missing `git` MUST raise no sync item: it is reported by the CLIs item for `git`
-([skill-manager](../skill-manager/spec.md) "List the commands Coffer itself runs"), which names the
-vault's history as well as sync, and the Sync page's own `git_missing` problem has no ignore.
+missing `git` MUST raise no sync item: the daemon's setup state and the Sync
+page's own `git_missing` problem report it, and that problem has no ignore.
 While `git` is missing the last round's problem MUST NOT be raised either.
 
-The status MUST also say how far this vault and the remote (as last fetched) have drifted: `ahead`, the commits this vault has that the remote lacks, and `behind`, the commits the remote has that this vault lacks. The Overview's Sync tile words them as "1 behind · 0 ahead".
+The status MUST also say how far this vault and the remote (as last fetched) have drifted: `ahead`, the commits this vault has that the remote lacks, and `behind`, the commits the remote has that this vault lacks.
 
 #### Scenario: the status counts commits ahead of and behind the remote
 - **GIVEN** a vault with two commits the remote lacks and a remote with one commit the vault lacks
@@ -755,7 +741,7 @@ store's, under `/api/v1/secrets/key` ([secret](../secret/spec.md)
 A round stopped on conflicts MUST be shown as a card on the Status tab, above the rounds table, not
 as a row. The card says how many files conflict and with which machine, and carries **Resolve
 conflicts** beside a hand-off that gives every conflict to an agent at once; the files themselves are
-listed on the Resolve conflicts view, not on the Status tab. That card can be ignored, as the same item on the Overview, and returns
+listed on the Resolve conflicts view, not on the Status tab. That card can be ignored through the attention list, and returns
 when the set of conflicts changes. The Resolve conflicts view MUST offer, for each file:
 
 - keep this machine's, and take the other's, each saying what it changes here;
@@ -1173,8 +1159,8 @@ button, the branch and when rounds run. The title carries the Experimental mark.
     that syncs: knowledge documents, skills, MCP server and tool definitions, and whether secrets
     are synced; with changes to push it carries **Review changes**;
   - a card for a round stopped on conflicts, and for a join's differing files;
-  - the problem a failed round met, as a card with its own action and an × that ignores it like
-    Ignore on Overview. A card has no Retry; the vault inside a cloud-synced folder is moved with
+  - the problem a failed round met, as a card with its own action and an × that ignores it through
+    the attention list. A card has no Retry; the vault inside a cloud-synced folder is moved with
     "Move the vault…";
   - every round this machine has run, as a table of when, the round, what it pulled and pushed. A
     round opens in a drawer with its snapshot, the commits it pulled, what it changed here and what

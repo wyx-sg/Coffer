@@ -120,7 +120,7 @@ never applied to anything local.
 SHA-256 of a fixed prefix plus the raw value; `machine_name` is a user-editable
 label. Each machine owns one descriptor, `machines/<machine_id>.json`, carrying
 its name, OS, hostname, Coffer version, the time and commit of its last
-converged round, key fingerprint and each agent with its plugin inventory
+converged round, key fingerprint and each registered agent's type and name
 (spec vault-sync "Carry the descriptor fields").
 
 **Joining** is decided from the remote's registry whenever this machine has no

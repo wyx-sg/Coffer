@@ -289,7 +289,7 @@ describe("PendingApprovalsSheet", () => {
       expect(rows[0]).toHaveTextContent("Approved");
       expect(rows[1]).toHaveTextContent("Skipped");
       expect(rows[1]).toHaveTextContent("It changed after you looked; it is still waiting.");
-      expect(done).toHaveTextContent("Every change is recorded in Activity.");
+      expect(done).toHaveTextContent("Every change is recorded.");
       fireEvent.click(within(done).getByRole("button", { name: "Done" }));
       expect(
         await screen.findByRole("dialog", { name: "3 changes waiting for approval" }),

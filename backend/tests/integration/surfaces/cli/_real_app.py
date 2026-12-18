@@ -103,6 +103,8 @@ def extract_json(output: str) -> Any:
 
 
 def audit(client: TestClient, event_type: str) -> list[dict[str, Any]]:
-    r = client.get("/audit", params={"event_type": event_type})
+    from tests.support.audit_read import audit_get
+
+    r = audit_get(client, params={"event_type": event_type})
     assert r.status_code == 200, r.text
     return list(r.json()["entries"])

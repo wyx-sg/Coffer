@@ -2,9 +2,8 @@
 // server's page and a custom tool group's.
 //
 // Calls and errors, then per calling agent its calls, errors and last call (a
-// session that named no agent is one row), with View in Activity when the
-// server is on; an Off one says only when it was last called and by whom.
-import { Link } from "react-router-dom";
+// session that named no agent is one row); an Off one says only when it was
+// last called and by whom.
 import { useTranslation } from "react-i18next";
 
 import { Section } from "@/components/Section";
@@ -38,8 +37,6 @@ interface Props {
   agents: readonly AgentOut[];
   summary: InvocationSummary | undefined;
   summaryPending: boolean;
-  /** The Activity page on these calls, where "View in Activity" goes. */
-  activityHref: string;
   /** The line under the table (why there are no calls, or none). */
   note?: string | null;
   /** The built-in server's one-line description. */
@@ -52,7 +49,6 @@ export function McpLast24h({
   agents,
   summary,
   summaryPending,
-  activityHref,
   note,
   builtin = false,
 }: Props) {
@@ -82,13 +78,6 @@ export function McpLast24h({
       gap="snug"
       labelled
       compact
-      actions={
-        enabled ? (
-          <Link to={activityHref} className="text-xs font-label text-accent-text hover:underline">
-            {t("mcp.page.viewInActivity")}
-          </Link>
-        ) : null
-      }
     >
       <p className="-mt-1 text-xs text-text-muted">
         {t(builtin ? "mcp.page.last24hSubBuiltin" : "mcp.page.last24hSub", { name })}

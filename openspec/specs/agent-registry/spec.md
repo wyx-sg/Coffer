@@ -1,11 +1,11 @@
 # Agent Registry
 
 ## Purpose
-The agent registry decides which locally-installed AI coding agents Coffer knows about, so that later features — skills, knowledge, channels, chat — can deliver assets to them. Each agent is a Resource of kind `agent` in the kind-agnostic Resource framework. The supported products are **Claude Code** (`claude_code`) and **OpenAI Codex** (`codex`); each spans its CLI and its app/IDE form, because both forms read one shared config directory, so Coffer manages one config set per agent. The separate **Claude Desktop** chat app (its own `~/Library/Application Support/Claude/` config) and web-only agents such as claude.ai are not agents here. The registry holds only **managed** agents — external coding agents Coffer delivers to; the former built-in "Coffer Assistant" is not a registered agent ([Chat Is a Single-Owner Live Mirror](../../../docs/decisions/chat-single-owner-live-mirror.md)).
+The agent registry decides which locally-installed AI coding agents Coffer knows about, so that later features — skills, knowledge, channels, chat — can deliver assets to them. Each agent is a Resource of kind `agent` in the kind-agnostic Resource framework. The supported products are exactly four: **Claude Code** (`claude_code`), **OpenAI Codex** (`codex`), **Google Antigravity** (`antigravity`) and **OpenCode** (`opencode`); each spans its CLI and its app/IDE form, because both forms read one shared config directory, so Coffer manages one config set per agent. The separate **Claude Desktop** chat app (its own `~/Library/Application Support/Claude/` config) and web-only agents such as claude.ai are not agents here. The registry holds only **managed** agents — external coding agents Coffer delivers to; the former built-in "Coffer Assistant" is not a registered agent ([Chat Is a Single-Owner Live Mirror](../../../docs/decisions/chat-single-owner-live-mirror.md)).
 
-This spec holds what the two types share. Everything that differs by type — where the config directory is, which files are allowlisted, the MCP entry shape, the plugin inventory, the model catalogue's sources, the transcript location — lives in a child spec: [`agent-registry/claude-code`](claude-code/spec.md) and [`agent-registry/codex`](codex/spec.md), each the reading of one `AGENT_DESCRIPTORS` record, the single per-type table in the code. Adding a product is one enum value, one descriptor record and one child spec.
+This spec holds what the four types share. Everything that differs by type — where the config directory is, which files are allowlisted, the MCP entry shape, the model catalogue's sources and where its skills are delivered — lives in a child spec: [`agent-registry/claude-code`](claude-code/spec.md), [`agent-registry/codex`](codex/spec.md), [`agent-registry/antigravity`](antigravity/spec.md) and [`agent-registry/opencode`](opencode/spec.md), each the reading of one `AGENT_DESCRIPTORS` record, the single per-type table in the code. Adding a product is one enum value, one descriptor record and one child spec.
 
-Beyond registering agents, the user lists and previews each agent's known config files read-only and opens them in their own editor to change them, installs Coffer's own MCP server into an agent with one click, and sees which models that agent can be put on. The registry also reaches into the agent's real on-disk workspace — the MCP servers configured in its own files, its installed plugins, directory-type config entries and its session transcripts — following **ingest → hub → deliver**: anything shareable found in an agent's workspace can be adopted into Coffer's hub (the MCP gateway; the master skill store of skill-manager) and delivered back to any agent, instead of living as per-agent one-off config. All writes go through each agent's documented configuration paths only; the agents' internal state files are read as inputs where needed and never written. Config files are shown as raw text, read-only; a person edits them in their own editor, Coffer's own writes into them keep an atomic write and a backup, and recurring structured needs graduate into facets.
+Beyond registering agents, the user installs Coffer's own MCP server into an agent with one click and sees which models that agent can be put on. The registry also reaches into the agent's real on-disk workspace — the MCP servers configured in its own files and the channel conversations that point at its native sessions — following **ingest → hub → deliver**: anything shareable found in an agent's workspace can be adopted into Coffer's hub (the MCP gateway; the master skill store of skill-manager) and delivered back to any agent, instead of living as per-agent one-off config. All writes go through each agent's documented configuration paths only; the agents' internal state files are read as inputs where needed and never written. Coffer's own writes into an agent's config files keep an atomic write and a backup; the person reads and edits those files in their own editor, and recurring structured needs graduate into facets.
 
 The user runs Coffer on their own machine; there is no multi-tenant or remote-access requirement. The registry relies on the Resource framework, audit log and immutable-`uid` identity of resource-framework, and renders inside the web-ui application shell. A `coffer-hook` binary with a session-context rules route and a `disable_native_memory` switch once lived here and was removed because it was never installed; Coffer installs no hook into an agent and reads and writes no agent's own memory.
 
@@ -28,17 +28,17 @@ The system MUST register each known local agent as a Resource of kind `agent`, i
 - **THEN** the agent is still read back at `/api/v1/agents/U` and at `/api/v1/agents/codex` with uid `U`, name `codex` and the new config directory
 
 ### Requirement: Validate agent configuration against the agent schema
-The system MUST validate agent configuration against a kind-specific schema with fields `type` (enum) and `config_dir` (path, optional absolute-path override; when omitted it defaults to the type's standard location, which that type's child spec names), plus the model binding of "Carry the model binding on the agent record" and the connection the agent runs on of "Carry the connection an agent runs on on the agent record". Skills are delivered to `<config_dir>/skills`. The `agent` kind declares no `scope`: a non-null value is rejected at validation (422) — an agent resource is what other kinds' scopes name, never itself a scope target ([Per-Agent Resource Scope](../../../docs/decisions/per-agent-resource-scope.md)).
+The system MUST validate agent configuration against a kind-specific schema with fields `type` (enum) and `config_dir` (path, optional absolute-path override; when omitted it defaults to the type's standard location, which that type's child spec names), plus the model binding of "Carry the model binding on the agent record" and the connection the agent runs on of "Carry the connection an agent runs on on the agent record". Skills are delivered to the type's resolved skill directory — `<config_dir>/skills` for Claude Code and Antigravity, and `~/.agents/skills` for Codex and OpenCode (Codex's `$CODEX_HOME/skills` is deprecated and only scanned for compatibility). The `agent` kind declares no `scope`: a non-null value is rejected at validation (422) — an agent resource is what other kinds' scopes name, never itself a scope target ([Per-Agent Resource Scope](../../../docs/decisions/per-agent-resource-scope.md)).
 
 #### Scenario: an agent cannot be given a scope
 - **GIVEN** a registered agent
 - **WHEN** a scope naming another agent is set on it through the kind-agnostic scope route
 - **THEN** the request is rejected as `unprocessable_entity` (422) and the agent still has no scope
 
-### Requirement: Support exactly the Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness agent types
-The system MUST support the agent types `claude_code`, `codex`, `antigravity`, `cursor`, `opencode` and `deepseek_harness`; registering any type outside the manifest (e.g. the `claude_desktop` chat app, the retired Gemini CLI) is rejected with `unprocessable_entity` (422). The rejection carries the generic request-validation message and never echoes the submitted value back. Per-type behaviour is defined by the capability manifest (`AGENT_DESCRIPTORS`) — per-type values in the record, per-type mechanisms in the optional facets it names ([Agent Mechanisms Are Optional Facets on the Descriptor](../../../docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md)) — so adding a type is one enum value, one descriptor record with the facet implementations it has, and one child spec. Each supported type covers both the CLI and the app/IDE form of that product, which share one config directory.
+### Requirement: Support exactly the Claude Code, Codex, Antigravity and OpenCode agent types
+The system MUST support the agent types `claude_code`, `codex`, `antigravity` and `opencode`; registering any type outside the manifest (e.g. the `claude_desktop` chat app or the retired Gemini CLI) is rejected with `unprocessable_entity` (422). The rejection carries the generic request-validation message and never echoes the submitted value back. Per-type behaviour is defined by the capability manifest (`AGENT_DESCRIPTORS`) — per-type values in the record, per-type mechanisms in the optional facets it names ([Agent Mechanisms Are Optional Facets on the Descriptor](../../../docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md)) — so adding a type is one enum value, one descriptor record with the facet implementations it has, and one child spec. Each supported type covers both the CLI and the app/IDE form of that product, which share one config directory.
 
-What a facet looks like for one type is that type's child spec. There is no per-facet capability matrix and no capability booleans on the wire; what Coffer can do with a type is reported as its `features` ("Report what Coffer can do with each agent type"). A type MAY lack a mechanism facet — a provider projection, a driver or a session source — when its product offers no documented, permitted way to provide it; its child spec says which and why, and the surfaces built on that facet leave the type out or hide what it would have shown rather than showing a disabled control. The config-file allowlist, Coffer's MCP entry, skill delivery and the dependency probe are required of every type ([Antigravity Joins Coffer Through Its Config Layer Only](../../../docs/decisions/antigravity-joins-at-its-config-layer-only.md), [Cursor, OpenCode and DeepSeek Harness Are Supported Agents, Each With Every Facet It Offers](../../../docs/decisions/cursor-opencode-and-deepseek-harness-are-supported-agents.md)). The `PluginCapability` flags of "Toggle a plugin through the documented location only" and "Uninstall a plugin by the type's own strategy" are per-facet *runtime availability* — whether the agent's own uninstall command is on `PATH` — not a per-type support claim. A product is added only when it is in use and its facets can be exercised on a real install, which a CI job installing the product's own command line may provide; `opencode` and `cursor` were removed once for lacking that and are back with that job, while `hermes` and `openclaw` stay out.
+What a facet looks like for one type is that type's child spec. There is no per-facet capability matrix and no capability booleans on the wire; what Coffer can do with a type is reported as its `features` ("Report what Coffer can do with each agent type"). A type MAY lack a mechanism facet — a provider projection, a driver or a native session source — when its product offers no documented, permitted way to provide it; its child spec says which and why, and the surfaces built on that facet leave the type out or hide what it would have shown rather than showing a disabled control. The config-file allowlist, Coffer's MCP entry, skill delivery and the dependency probe are required of every type ([Antigravity Joins Coffer Through Its Config Layer Only](../../../docs/decisions/antigravity-joins-at-its-config-layer-only.md)). A product is added only when it is in use and its facets can be exercised on a real install, which a CI job installing the product's own command line may provide; while `hermes` and `openclaw` stay out.
 
 #### Scenario: reject unsupported agent type
 - **GIVEN** the daemon is running
@@ -80,7 +80,7 @@ Over REST the lifecycle is `POST /api/v1/agents` (the type and, optionally, `con
 - **AND** the update route offers no way to change the name or description
 
 ### Requirement: Validate the config directory at registration
-At registration the system MUST auto-create the `<config_dir>/skills` subdirectory, then validate that the resolved `config_dir` exists — or, for the standard config directory of a type in state `installed_never_run`, create it first, holding only the entries Coffer needs — is a directory, is writable, and is not a privileged system path before accepting the value. The privileged locations are `/etc`, `/bin`, `/sbin`, `/usr`, `/var`, `/sys`, `/proc`, `/root`, `/boot`, `/dev`, `/System` and `/Library/Application Support/Apple` on POSIX hosts — matched at a path-component boundary, after resolving symlinks and stripping macOS's `/private` firmlink prefix, with the user temp area under `/var/folders/` carved out as usable — and `C:\Windows`, `C:\Program Files` and `C:\Program Files (x86)` on Windows. A rejected registration leaves no partial state, and no `config_dir` value may permit writing outside the directory itself.
+At registration the system MUST auto-create the agent's resolved skill delivery directory, then validate that the resolved `config_dir` exists — or, for the standard config directory of a type in state `installed_never_run`, create it first, holding only the entries Coffer needs — is a directory, is writable, and is not a privileged system path before accepting the value. The privileged locations are `/etc`, `/bin`, `/sbin`, `/usr`, `/var`, `/sys`, `/proc`, `/root`, `/boot`, `/dev`, `/System` and `/Library/Application Support/Apple` on POSIX hosts — matched at a path-component boundary, after resolving symlinks and stripping macOS's `/private` firmlink prefix, with the user temp area under `/var/folders/` carved out as usable — and `C:\Windows`, `C:\Program Files` and `C:\Program Files (x86)` on Windows. A rejected registration leaves no partial state, and no `config_dir` value may permit writing outside the directory itself.
 
 #### Scenario: reject registration with an invalid config dir
 - **GIVEN** the daemon is running
@@ -95,12 +95,12 @@ At registration the system MUST auto-create the `<config_dir>/skills` subdirecto
 #### Scenario: register an agent with a custom config dir
 - **GIVEN** the daemon is running
 - **WHEN** the user registers an agent of supported type with an explicit, writable `config_dir`
-- **THEN** the agent is persisted with that path (and its `<config_dir>/skills` subdirectory auto-created) and appears in `GET /api/v1/agents`
+- **THEN** the agent is persisted with that path, its resolved skill directory exists, and it appears in `GET /api/v1/agents`
 
 #### Scenario: register an installed agent whose config directory is not created yet
 - **GIVEN** Codex's program is on its `PATH`, `~/.codex` does not exist and no `codex` agent is registered
 - **WHEN** the user registers a `codex` agent without a config directory
-- **THEN** `~/.codex` is created holding only its `skills` directory, and the agent is registered there
+- **THEN** `~/.codex` is created empty and `~/.agents/skills` is created, and the agent is registered at `~/.codex`
 - **AND** registering a type whose program is not installed on a directory that does not exist is still rejected, with nothing created
 
 ### Requirement: Allow one agent per name and per config directory
@@ -117,29 +117,20 @@ The system MUST reject registration that would create a duplicate agent name (40
 - **THEN** the request is rejected with a clear error and nothing is persisted — only one agent may exist per config directory
 
 ### Requirement: Define a curated config-file allowlist per type
-Each supported agent type MUST define a curated allowlist of config files in its capability-manifest record, enumerated by that type's child spec, each entry carrying a stable `key`, a display name, a resolved absolute path, and a `format` (`json`, `toml`, `yaml` or `markdown`). A type's human-authored instructions file, when the product keeps one on disk (Cursor keeps its rules in the editor's settings), carries the key `instructions` — those files are instructions a person wrote, distinct from the notes an agent writes itself. The allowlist is what Coffer lists and the only files Coffer's own writers may touch; config files are not persisted in SQLite — the file on disk is the source of truth.
+Each supported agent type MUST define a curated allowlist of config files in its capability-manifest record, each entry carrying a stable `key`, a display name, a resolved absolute path, a `format` (`json`, `toml` or `markdown`) and a `kind` (`file` or `directory`). The per-type keys are: Claude Code `settings`, `settings_local`, `global`, `instructions` and `subagents`; Codex `config`, `instructions` and `hooks`; Antigravity `mcp`, `config`, `instructions`, `rules` and `hooks`; OpenCode `config` and `instructions`. A type's human-authored instructions file, when the product keeps one on disk, carries the key `instructions` — those files are instructions a person wrote, distinct from the notes an agent writes itself. The allowlist is the security boundary for the MCP entries Coffer reads and removes and for Coffer's own config writes; config files are not persisted in SQLite — the file on disk is the source of truth — and no surface lists, previews or edits them: a person reads and edits an agent's config files in their own editor.
 
 #### Scenario: key each type's instructions file as instructions
 - **GIVEN** the capability manifest for every supported agent type
 - **WHEN** the type's config-file allowlist is read
-- **THEN** every entry carries a key, a display name, an absolute path and a format among `json`, `toml`, `yaml` and `markdown`
+- **THEN** every entry carries a key, a display name, an absolute path and a format among `json`, `toml` and `markdown`
 - **AND** at most one entry per type is keyed `instructions`, and it has format `markdown`
-
-### Requirement: List an agent's config files with their locations
-Users MUST be able to list an agent's config files with, for each, its key, display name, path, the containing-folder absolute path (`folder_path`), format, and existence (plus size and modified time when the file exists). The `path`/`folder_path` pair feeds the UI's open-in-external-editor / reveal-in-file-manager affordances (see "Open config files in an external editor or reveal them"). Coffer writes none of these files on the person's behalf; one file's content is read only for its preview ("Preview an agent's config file read-only").
-
-#### Scenario: report each config file's path, folder and existence
-- **GIVEN** a registered agent where one allowlisted file exists and another does not
-- **WHEN** the user lists the agent's config files
-- **THEN** each entry carries its key, display name, absolute `path`, `folder_path` equal to the path's parent, format and `exists` flag
-- **AND** the existing file also carries its size and modified time while the missing one carries neither
 
 ### Requirement: Install Coffer's MCP server into an agent in one action
 Connecting an agent to Coffer ("Connect an agent to Coffer in one action") MUST install Coffer's own MCP server into it as the connection's `mcp` part. The install writes a `coffer` stdio MCP-server entry into the agent's MCP config, using the shape declared by that agent's manifest `McpInjectionSpec` and named by that type's child spec.
 
 - `command` is the absolute path of the `coffer-mcp-shim` binary. A `COFFER_MCP_SHIM_PATH` environment override takes precedence over all. An installed build MUST then name the shim it deployed, `~/.coffer/bin/coffer-mcp-shim`, whenever that exists, whether its daemon was started by the desktop app, a terminal or the login service, so every daemon on the machine writes the same entry ([An Installed Daemon Names the Deployed Shim](../../../docs/decisions/an-installed-daemon-names-the-deployed-shim.md)). Otherwise the shim is resolved on `PATH`, then the running interpreter's scripts directory — so a venv-installed shim is found even when the daemon's `PATH` lacks the venv — then the bundled binary, then `~/.coffer/bin/coffer-mcp-shim`; a deployed shim found by any of these is named by that public path, never by the versioned directory behind it.
 - The install additionally writes `--agent-uid <uid>` in the entry shape's argument slot — the agent's immutable uid, never its mutable name, because the entry is written once into a file Coffer does not otherwise revisit and a name would go stale on the first rename — so the gateway can attribute the session to this agent for per-agent scope enforcement ([Per-Agent Resource Scope](../../../docs/decisions/per-agent-resource-scope.md)).
-- If the shim cannot be resolved, the connect is rejected with `SHIM_NOT_FOUND`, an error naming the missing binary, and nothing is written. Finding or reinstalling the shim depends on how Coffer got onto this machine, so the refusal MUST carry, in its details as `handoff.prompt`, a hand-off prompt (see [skill-manager](../skill-manager/spec.md) "Hand a required command to an agent with a prompt" for the shape every hand-off takes) asking the person's agent to find or reinstall `coffer-mcp-shim` so it resolves at `~/.coffer/bin/coffer-mcp-shim` or one of the places Coffer looks, naming every place it looked, then to have the person choose Connect again. The web UI's Connect review MUST offer that prompt through **Copy prompt** (and **Ask an agent** while a managed agent is available) beside Retry, and its refusal copy MUST name no environment variable or command.
+- If the shim cannot be resolved, the connect is rejected with `SHIM_NOT_FOUND`, an error naming the missing binary, and nothing is written. Finding or reinstalling the shim depends on how Coffer got onto this machine, so the refusal MUST carry, in its details as `handoff.prompt`, a hand-off prompt (see [web-ui](../web-ui/spec.md) "Hand a machine-dependent problem to an agent with one split button" for the shape every hand-off takes) asking the person's agent to find or reinstall `coffer-mcp-shim` so it resolves at `~/.coffer/bin/coffer-mcp-shim` or one of the places Coffer looks, naming every place it looked, then to have the person choose Connect again. The web UI's Connect review MUST offer that prompt through **Copy prompt** (and **Ask an agent** while a managed agent is available) beside Retry, and its refusal copy MUST name no environment variable or command.
 
 #### Scenario: refuse the Coffer MCP install when the shim cannot be resolved
 - **GIVEN** a registered agent and no resolvable `coffer-mcp-shim` binary
@@ -297,49 +288,12 @@ Adoption MUST NOT persist secret values into resource config. When an entry's en
 - **THEN** the request is rejected with a response listing the unresolved keys; when the mapping is supplied, the secret is stored in the secret store via the daemon and the created resource config carries a reference, never the value
 
 ### Requirement: Degrade a facet to a parse-error state when its config file is unparseable
-When an agent config file cannot be parsed, the affected facet (MCP entries, plugins) MUST degrade to an explicit parse-error state (file path + parser error) without failing the surrounding view, leaving other facets and tabs unaffected, and entry-level writes against that file MUST be rejected until it parses again.
+When an agent config file cannot be parsed, the affected facet (MCP entries) MUST degrade to an explicit parse-error state (file path + parser error) without failing the surrounding view, leaving other facets and tabs unaffected, and entry-level writes against that file MUST be rejected until it parses again.
 
 #### Scenario: degrade to read-only when MCP config is unparseable
 - **GIVEN** a registered agent whose MCP-bearing config file contains invalid JSON/TOML
 - **WHEN** the user lists the agent's MCP entries
 - **THEN** Coffer reports a parse-error state naming the file and the parser error instead of failing the request, and rejects entry-level writes against that file until it parses again
-
-### Requirement: List an agent's installed plugins without writing anything
-The system MUST list an agent's installed plugins — each with its `<name>@<marketplace>` id, its enabled state and the marketplace it came from (a column of the listing, not a grouping of it) — deriving the inventory from the documented sources that type's child spec names. Each row carries best-effort manifest detail and the skills, commands and MCP servers the plugin bundles, read read-only from the plugin's install directory; those components belong to the plugin, so they surface here rather than on the agent's Skill or MCP pages, which list only the agent's own standalone resources. The listing itself writes nothing — not the documented surface, not any internal state file; every file under the agent's config directory is byte-identical before and after a listing. The writes are "Toggle a plugin through the documented location only" and "Uninstall a plugin by the type's own strategy". A plugin configured without its cache is flagged `cache_present=false`; no repair is attempted — reinstalling, like plugin installation and marketplace management generally, stays with the agent's own tooling.
-
-#### Scenario: list an agent's plugins with enabled state
-- **GIVEN** a registered agent whose documented plugin surface defines marketplaces and plugins with their cache directories present
-- **WHEN** the user lists the agent's plugins
-- **THEN** Coffer returns every plugin with its `<name>@<marketplace>` id, enabled state, marketplace grouping, and `cache_present=true`, deriving everything from the documented files at read time
-
-#### Scenario: flag a plugin whose cache is missing
-- **GIVEN** a registered agent whose plugin inventory references a plugin with no cache directory on disk
-- **WHEN** the user lists the agent's plugins
-- **THEN** that plugin is listed with `cache_present=false` and no repair is attempted
-
-### Requirement: Toggle a plugin through the documented location only
-Users MUST be able to enable/disable a plugin. Writes touch only that type's documented location and MUST never write the agents' internal state files. Audited as `agent_plugin_toggled`. The facet dispatches on the `PluginCapability` each agent record carries — a plugin-model discriminator, the write-surface allowlist key, and `can_toggle`/`can_uninstall` flags — rather than on per-agent branches.
-
-#### Scenario: toggle a plugin's enabled state
-- **GIVEN** a registered agent with an enabled plugin
-- **WHEN** the user disables it
-- **THEN** only that type's documented location is written, the agent's internal plugin state files are byte-identical before and after, and an `agent_plugin_toggled` audit entry is recorded
-
-### Requirement: Uninstall a plugin by the type's own strategy
-Users MUST be able to uninstall a plugin, by the per-agent strategy its child spec defines. Where the install state lives in a file Coffer must not hand-write, Coffer delegates to the agent's own CLI; when that CLI is unavailable the operation is rejected with `unprocessable_entity` (422) and error code `PLUGIN_UNINSTALL_UNSUPPORTED`, the in-app uninstall affordance is hidden (the listing reports `can_uninstall=false`), and a CLI error surfaces as `PLUGIN_UNINSTALL_FAILED` (422). Every successful path is audited as `agent_plugin_uninstalled`. Plugin installation and marketplace management are not provided by Coffer; both remain with the agent's own tooling.
-
-#### Scenario: hide the uninstall affordance when the uninstall cannot run
-- **GIVEN** a registered agent whose plugin uninstall is delegated to its own CLI, with plugins installed
-- **WHEN** the user lists the agent's plugins with that CLI unavailable, and again with it available
-- **THEN** the first listing reports `can_uninstall=false` and the second `can_uninstall=true`
-
-### Requirement: List directory config entries
-A config-file allowlist entry MAY be a **directory entry** (`kind=directory`): it resolves to a directory and lists its files (entry-relative path, absolute path, size, modified time) instead of carrying content. A missing directory MUST list as `exists=false` with no files, and the read MUST NOT create it. Which allowlist entries are directory entries is per type, and each child spec names its own. The directory on disk is the source of truth; its files are opened and revealed like any other config file.
-
-#### Scenario: list a directory config entry's files
-- **GIVEN** a registered agent whose directory config entry contains Markdown files (possibly nested)
-- **WHEN** the user lists that config entry
-- **THEN** Coffer returns the entry with `kind=directory` and its files (entry-relative path, size, modified time); a missing directory lists as `exists=false` with no files and is not created by the read
 
 ### Requirement: Carry the model binding on the agent record
 The agent record MUST carry the model binding the rest of Coffer reads — `model` and `tier_models` (Claude Code only: the model for each of `opus`, `sonnet`, `haiku` and `fable`) — because the model is chosen at the point of USE and an agent is where it is used, not on the connection that serves it. That binding MUST be settable over REST as well as in the web UI: `PATCH /api/v1/agents/{uid}` carries `model` / `tier_models`, with an explicit null to unbind `tier_models`. A field the request omits is unchanged; `tier_models`, when sent, replaces the whole mapping. Only `tier_models` clears on an explicit null; `model` has no null that unbinds it, so an explicit null for it is treated as omitted. A tier other than the four is refused. The binding carries no `fast_model`: Claude Code's background model is its Haiku tier, and no reasoning effort: the agent runs at the effort its own configuration names. Projecting a binding into the agent's native config is provider-switching's. The binding belongs to a connection: an agent that goes to, or is on, its built-in login MUST carry neither `model` nor `tier_models` (provider-switching's apply clears them once the file is written), so what the agent's Overview and list show on the built-in login is the model its own configuration names, never a leftover of an earlier connection.
@@ -394,23 +348,8 @@ Each type's own native config MUST contribute the local model choices only it kn
 - **THEN** those models are returned
 - **AND** the native config file is byte-identical before and after the read
 
-### Requirement: Open config files in an external editor or reveal them
-The agent's **Config files** tab MUST be one split view, resizable by its divider (web-ui "Resize every split view by its divider"): a file tree on the left listing every allowlisted config file on disk — and, as a folder of its files, each directory entry — and the selected file read-only on the right, in the shared viewer whose toolbar shows the file's path and size with **Open in editor** and **Reveal in Finder**, using the `path` and `folder_path` from "List an agent's config files with their locations"; a Reveal icon in the tree's header reveals the config directory. Only what exists on disk is listed: a file or directory entry the agent has not created yet is left out of the tree, because opening creates nothing and Coffer creates no config file, and an agent with none on disk shows that no config file was found. The selected file is in the URL (`?file=`) and defaults to the first file listed. Open and reveal perform the real OS action through the daemon's filesystem-action endpoints (`POST /api/v1/fs/open`, `POST /api/v1/fs/reveal`, and the installed-editor enumeration `GET /api/v1/fs/editors` behind the preference — all owned by the daemon spec, which this spec consumes and does not specify), since the loopback daemon is always on the user's own machine ([Daemon Proxies OS File Actions](../../../docs/decisions/daemon-proxies-os-file-actions.md)). Selecting a file shows its read-only preview ("Preview an agent's config file read-only"); the tab offers no edit, new file or delete: a config file is changed in the person's own editor or by their agent. There is no copy-path fallback. The editor used for open-in-external-editor references the user's "preferred external editor" preference defined by web-ui (not re-specified here).
-
-#### Scenario: open a config file and reveal it through the daemon
-- **GIVEN** an agent's Config files tab listing an existing config file and one not created yet
-- **WHEN** the user chooses Open in editor and then Reveal in Finder on the open file's toolbar
-- **THEN** the UI asks the daemon to open that file's absolute path and then to reveal it
-- **AND** the file not created yet is not listed in the tree, nothing offers Edit, New file or Delete, and no copy-path affordance is offered
-
-#### Scenario: preview a config file from its row
-- **GIVEN** an agent's Config files tab listing an existing `settings.json`
-- **WHEN** the user selects the file in the tree
-- **THEN** the right pane shows the file's content read-only
-- **AND** the pane offers Open in editor and Reveal in Finder and no Edit or Save
-
 ### Requirement: Audit every agent lifecycle event
-The system MUST record an audit entry, carrying timestamp, actor and the affected agent reference, for every lifecycle event: agent created, updated, removed (via the kind-agnostic `resource_created` / `resource_updated` / `resource_deleted` events); Coffer MCP installed/uninstalled; MCP entry removed/adopted (`agent_mcp_entry_removed` / `agent_mcp_entry_adopted`); plugin toggled/uninstalled (`agent_plugin_toggled` / `agent_plugin_uninstalled`). Discovery and all workspace listings — MCP entries, plugins, config files, native sessions, the model catalogue, the Coffer connection status — are read-only and emit no audit event. Renaming or deleting a native session is the agent's own act on its own record ("Rename and delete a native session through the agent") and is not audited here. A connect or disconnect records the events of the parts it installs or removes and none of its own. The `agent_config_file_written` and `agent_config_file_deleted` events are no longer recorded; rows an earlier version recorded keep their wording in Activity.
+The system MUST record an audit entry, carrying timestamp, actor and the affected agent reference, for every lifecycle event: agent created, updated, removed (via the kind-agnostic `resource_created` / `resource_updated` / `resource_deleted` events); Coffer MCP installed/uninstalled; MCP entry removed/adopted (`agent_mcp_entry_removed` / `agent_mcp_entry_adopted`). Discovery and all workspace listings — MCP entries, channel conversations, the model catalogue, the Coffer connection status — are read-only and emit no audit event. Renaming or deleting a native session is the agent's own act on its own record ("Rename and delete a native session through the agent") and is not audited here. A connect or disconnect records the events of the parts it installs or removes and none of its own. The historical event types `agent_config_file_written`, `agent_config_file_deleted`, `agent_plugin_toggled` and `agent_plugin_uninstalled` remain readable in earlier audit rows but nothing emits them any more.
 
 #### Scenario: audit lifecycle events
 - **GIVEN** the user has registered, edited, or removed agents
@@ -439,20 +378,6 @@ When choosing a custom `config_dir`, the web UI MUST offer a folder picker rathe
 - **WHEN** the user chooses Use a different config directory… from a row's menu and picks a folder
 - **THEN** the picked absolute path is validated and used for that agent's config directory
 - **AND** the in-app folder browser is not opened
-
-### Requirement: Read one installed plugin's detail read-only
-The system MUST return one installed plugin's detail, addressed by the `<name>@<marketplace>` id the listing reports: its listing row (enabled state, cache flag, manifest version, description, author and homepage), its marketplace's source, the directory its package was read from, whether in-app uninstall can run now (the listing's `can_uninstall`), and everything the package contributes from its default locations — skills (`skills/<name>/SKILL.md`), commands (`commands/*.md`) and subagents (`agents/*.md`), each with the description from its YAML frontmatter, the hook events `hooks/hooks.json` registers handlers for, and the MCP servers `.mcp.json` bundles. The read is best-effort in the same way as the listing: a missing folder, an unreadable file or malformed frontmatter gives an empty list or a component without a description, and a plugin whose cache directory is missing reports no install directory and no contents. An id the listing does not report is `not_found` (404, `PLUGIN_NOT_FOUND`). The read writes nothing and emits no audit event.
-
-#### Scenario: read one plugin's detail and contents
-- **GIVEN** a registered agent with an installed plugin whose package holds a skill, a command and a subagent with frontmatter descriptions, a hooks file and an `.mcp.json`
-- **WHEN** the user reads that plugin's detail
-- **THEN** Coffer returns the plugin's listing row, its marketplace source, its install directory, and each skill, command and subagent with its description, the hook event names and the MCP server names
-- **AND** every file under the agent's config directory is byte-identical before and after the read
-
-#### Scenario: reject a plugin id the agent does not have
-- **GIVEN** a registered agent
-- **WHEN** the user reads the detail of a plugin id its listing does not report
-- **THEN** Coffer answers 404 with `PLUGIN_NOT_FOUND`
 
 ### Requirement: Show the Coffer connection on the agent pages
 An agent has one unconnected state, **Not connected**, and one word per other state: **Connected**, **Needs repair** (the `partial` state), **Config left behind** and, for an added agent whose program and directory are both gone, **Not found**. A newly found agent that was never added and an agent that was disconnected are the same state, so both read Not connected and both offer **Connect**; the list has no "Not added" or "Detected" word and no Add action. Each row of the Agents list MUST show the agent's state and the one action that state calls for: **Connect** for one not connected — which, for a newly found agent, registers it under its default config directory first — **Repair** for one that needs repair, and none for one that is connected, whose ⋯ menu carries **Disconnect**. An agent whose program is not on this machine has no fix Coffer can make: its row offers the daemon's install prompt as the hand-off split button **Ask an agent ▾** before its ⋯ menu (web-ui "Hand a machine-dependent problem to an agent with one split button"), and its own page offers it in the Overview. The same states offer the same actions on the agent's own page, in the Overview's Connection section (**Connect** and **Repair** as solid buttons), never in the page header. The ⋯ menu, on the row and on the page, holds **Use a different config directory…**, **Reveal config directory**, **Copy uid**, and **Disconnect** while a part is installed, in that order, and never repeats a visible action — the install prompt included.
@@ -519,7 +444,7 @@ The system MUST detect an agent from two signals: its program on the agent's rea
 - **AND** an agent whose program and directory are both gone reads `missing`
 
 ### Requirement: Discover agents on this machine as candidates without registering them
-The system MUST provide a read-only discovery operation that looks, for each supported type, at its standard config directory — named in that type's child spec — and at the directory that type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) names in the daemon's environment when set, and reports each type with no agent registered and with either detection signal of "Detect an agent by its program and its config directory" as one **candidate**, carrying the fields of "Report every supported type's detection state". Nothing else is scanned. Candidates are derived at scan time and never stored. Discovery MUST NOT register anything automatically — the user reviews candidates and confirms which to add, and an `installed_active` or `installed_never_run` candidate can be added — the second's registration creates its standard config directory with only the entries Coffer needs — while a `config_only` candidate cannot, because a directory whose program is gone belongs to no working agent. The daemon MUST NOT auto-register agents on startup.
+The system MUST provide a read-only discovery operation that looks, for each supported type, at its standard config directory — named in that type's child spec — and at the directory that type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`) names in the daemon's environment when set, and reports each type with no agent registered and with either detection signal of "Detect an agent by its program and its config directory" as one **candidate**, carrying the fields of "Report every supported type's detection state". Nothing else is scanned. Candidates are derived at scan time and never stored. Discovery MUST NOT register anything automatically — the user reviews candidates and confirms which to add, and an `installed_active` or `installed_never_run` candidate can be added — the second's registration creates its standard config directory empty and its resolved skill directory — while a `config_only` candidate cannot, because a directory whose program is gone belongs to no working agent. The daemon MUST NOT auto-register agents on startup.
 
 Over REST, candidates are the rows of `GET /api/v1/agents/candidates`. Each row MUST carry the candidate's state and version; an addable row is registered through the ordinary registration of "Manage the agent lifecycle" — with a `config_dir` only for a directory other than the standard one — and any other row says why it cannot be added. A candidate MUST NOT be discardable: nothing of Coffer's put the agent there, so no operation adopts or discards one.
 
@@ -544,7 +469,7 @@ Over REST, candidates are the rows of `GET /api/v1/agents/candidates`. Each row 
 - **GIVEN** Codex's program is installed, `~/.codex` does not exist, and no `codex` agent is registered
 - **WHEN** the user reads `GET /api/v1/agents/candidates`, then registers the type with `POST /api/v1/agents`
 - **THEN** the read lists a `codex` candidate in state `installed_never_run`
-- **AND** the registration creates `~/.codex` with only the entries Coffer needs and registers the agent, audited as `resource_created`
+- **AND** the registration creates `~/.codex` empty, creates `~/.agents/skills`, and registers the agent, audited as `resource_created`
 
 ### Requirement: Keep one agent per type, named by it
 A machine MUST hold at most one agent of each supported type, and that agent's `name` MUST be its type's name — `claude-code` for `claude_code`, `codex` for `codex` — derived from the type at registration, never chosen by a person. The name is fixed: a changed name MUST be refused with `NAME_IMMUTABLE` (409) whose message says the name is the agent's type. An agent MUST carry no `title` and no `description`: neither registration nor update takes a description, and no surface shows a title for one. Its config directory is the one per-agent setting besides the type and the model binding of "Carry the model binding on the agent record". Registering a type that already has an agent MUST be refused with `AGENT_TYPE_REGISTERED` (409) and nothing persisted; using a different directory is an edit of the one agent.
@@ -559,9 +484,9 @@ Because a type names exactly one agent, every `/api/v1/agents/{uid}/…` route M
 
 #### Scenario: address an agent by its type
 - **GIVEN** a registered `claude_code` agent with uid `U`
-- **WHEN** the user requests `/api/v1/agents/claude-code`, `/api/v1/agents/claude_code/config-files` and `/api/v1/agents/U`
+- **WHEN** the user requests `/api/v1/agents/claude-code`, `/api/v1/agents/claude_code/coffer-connection`, `/api/v1/agents/claude_code/mcp-entries` and `/api/v1/agents/U`
 - **THEN** each answers for the same agent, with name `claude-code` and uid `U`
-- **AND** `/api/v1/agents/codex` answers not found while no `codex` agent is registered
+- **AND** `/api/v1/agents/codex` and `/api/v1/agents/codex/coffer-connection` answer not found while no `codex` agent is registered
 
 #### Scenario: an agent's name and description cannot be set
 - **GIVEN** a registered `claude-code` agent
@@ -570,7 +495,7 @@ Because a type names exactly one agent, every `/api/v1/agents/{uid}/…` route M
 - **AND** registering an agent under any name other than its type's is refused as a validation error
 
 ### Requirement: Report every supported type's detection state
-The system MUST serve `GET /api/v1/agents/types`, one row per supported type in manifest order whether or not an agent of it is registered, so a surface can always render one row per type. Each row MUST carry the `type`, its agent's `name`, the `display_name`, the `config_dir` — the registered agent's, or the one registering would use — the type's `standard_config_dir`, the `default_skill_dir`, the detection `state` and `version` of "Detect an agent by its program and its config directory", the registered agent's `uid` (`null` when none), whether it is `addable` now, the product's official `install_url` (kept in the manifest, so a surface can send a person whose machine lacks the program to its install page), its `features` (see "Report what Coffer can do with each agent type"), its `skill_dirs_read` — every skills folder the type reads at its standard location, the one Coffer delivers to first, then the ones the product also reads on its own (Cursor and OpenCode read `~/.claude/skills`) — and `other_config_dir`: an existing directory the type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `CURSOR_CONFIG_DIR`, `OPENCODE_CONFIG_DIR`, `DSH_HOME`) names in the daemon's environment other than `config_dir`, offered as a different config directory to use, never as a second agent. A type not registered is `addable` exactly when its program is installed. The read is derived at request time, stores nothing and audits nothing.
+The system MUST serve `GET /api/v1/agents/types`, one row per supported type in manifest order whether or not an agent of it is registered, so a surface can always render one row per type. Each row MUST carry the `type`, its agent's `name`, the `display_name`, the `config_dir` — the registered agent's, or the one registering would use — the type's `standard_config_dir`, the `default_skill_dir`, the detection `state` and `version` of "Detect an agent by its program and its config directory", the registered agent's `uid` (`null` when none), whether it is `addable` now, the product's official `install_url` (kept in the manifest, so a surface can send a person whose machine lacks the program to its install page), its `features` (see "Report what Coffer can do with each agent type"), its `skill_dirs_read` — every skills folder the type reads at its standard location, the one Coffer delivers to first, then the ones the product also reads on its own (OpenCode reads `~/.claude/skills`) — and `other_config_dir`: an existing directory the type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`) names in the daemon's environment other than `config_dir`, offered as a different config directory to use, never as a second agent. A type not registered is `addable` exactly when its program is installed. The read is derived at request time, stores nothing and audits nothing.
 
 #### Scenario: list every supported type whether added or not
 - **GIVEN** a registered `claude_code` agent, and Codex installed but never run — its program on its `PATH` and `~/.codex` absent
@@ -580,7 +505,7 @@ The system MUST serve `GET /api/v1/agents/types`, one row per supported type in 
 - **AND** nothing is registered or created by the read
 
 ### Requirement: Report what Coffer can do with each agent type
-Every agent row (`GET /api/v1/agents`, `GET /api/v1/agents/{uid}`) and every type row (`GET /api/v1/agents/types`) MUST carry `features`: the names, from `mcp`, `skills`, `provider`, `chat`, `sessions`, `plugins` and `hooks`, of what Coffer can do with that type, in that order. Each name MUST follow from the type's descriptor and its bound facets — `provider` from a provider projection, `chat` from a driver, `sessions` from a native session source, `plugins` from the plugin capability, `hooks` from hook source files — never from a separate hand-written table, so a type cannot be reported as supporting what its code does not. Surfaces MUST show a tab, tile or section for a feature only when the agent's `features` lists it, and a picker that chooses an agent to do something MUST list only the agents that can do it on this machine — for a turn (a scheduled task, a channel's agent), the agents the turn platform reports as available — never a fixed list of names. A feature an agent lacks is explained in one place, the agents guide's support table, which names for each gap whether the product offers no way, its terms do not allow it, or Coffer does not do it yet; no surface shows a disabled control for it ([What Coffer Does for an Agent Follows From Its Facets](../../../docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md)). The web UI names an agent type only in its agent modules (`frontend/src/lib/agents/`, `frontend/src/components/agent/`) and in the few files that hold a per-agent value the daemon does not serve, each listed with its reason in `scripts/check_frontend_agent_types.py`, which `make lint` runs.
+Every agent row (`GET /api/v1/agents`, `GET /api/v1/agents/{uid}`) and every type row (`GET /api/v1/agents/types`) MUST carry `features`: the names, from `mcp`, `skills`, `provider`, `chat` and `sessions`, of what Coffer can do with that type, in that order. Each name MUST follow from the type's descriptor and its bound facets — `provider` from a provider projection, `chat` from a driver, `sessions` from a native session source — never from a separate hand-written table, so a type cannot be reported as supporting what its code does not. Surfaces MUST show a tab, tile or section for a feature only when the agent's `features` lists it, and a picker that chooses an agent to do something MUST list only the agents that can do it on this machine — for a channel's agent, the agents the turn platform reports as available — never a fixed list of names. A feature an agent lacks is explained in one place, the agents guide's support table, which names for each gap whether the product offers no way, its terms do not allow it, or Coffer does not do it yet; no surface shows a disabled control for it ([What Coffer Does for an Agent Follows From Its Facets](../../../docs/decisions/what-coffer-does-for-an-agent-follows-from-its-facets.md)). The web UI names an agent type only in its agent modules (`frontend/src/lib/agents/`, `frontend/src/components/agent/`) and in the few files that hold a per-agent value the daemon does not serve, each listed with its reason in `scripts/check_frontend_agent_types.py`, which `make lint` runs.
 
 #### Scenario: a type without facets reports only what it has
 - **GIVEN** Claude Code and Antigravity are both supported types
@@ -663,7 +588,7 @@ Applying an import MUST perform the plan recomputed from the files as they are a
 - **THEN** the other entry is imported, the removed one is reported as skipped with the reason, and nothing is written for it
 
 ### Requirement: Hand installing an agent's program to an agent
-While an agent type's program is not found on the agent's real `PATH` — detection reads `config_only` or `missing` (see "Detect an agent by its program and its config directory") — the system MUST offer a hand-off prompt (see [skill-manager](../skill-manager/spec.md) "Hand a required command to an agent with a prompt" for the shape every hand-off takes) that asks the person's agent to install that type's program, or to reinstall it when an agent of the type is registered or its config directory is still there. The prompt MUST name the agent and this machine's OS and architecture; say that an existing config directory is kept with everything in it; name the program Coffer looks for and the `PATH` it looks on, and ask that the program be found there and confirmed with `<program> --version`; ask the person to come back and choose Check again; and leave signing in to the agent to the person. It MUST name no installer, package manager or install command. The prompt MUST be carried as `install_handoff` on each row of `GET /api/v1/agents/types` and on the agent record (`GET /api/v1/agents`, `GET /api/v1/agents/{uid}`), `null` while the program is found; the Overview attention item for a registered agent whose program is missing MUST carry the same prompt, with a reason sentence that names no command.
+While an agent type's program is not found on the agent's real `PATH` — detection reads `config_only` or `missing` (see "Detect an agent by its program and its config directory") — the system MUST offer a hand-off prompt (see [web-ui](../web-ui/spec.md) "Hand a machine-dependent problem to an agent with one split button" for the shape every hand-off takes) that asks the person's agent to install that type's program, or to reinstall it when an agent of the type is registered or its config directory is still there. The prompt MUST name the agent and this machine's OS and architecture; say that an existing config directory is kept with everything in it; name the program Coffer looks for and the `PATH` it looks on, and ask that the program be found there and confirmed with `<program> --version`; ask the person to come back and choose Check again; and leave signing in to the agent to the person. It MUST name no installer, package manager or install command. The prompt MUST be carried as `install_handoff` on each row of `GET /api/v1/agents/types` and on the agent record (`GET /api/v1/agents`, `GET /api/v1/agents/{uid}`), `null` while the program is found; the attention item for a registered agent whose program is missing MUST carry the same prompt, with a reason sentence that names no command.
 
 #### Scenario: a type that is not installed carries its install prompt
 - **GIVEN** Codex's program is not on the agent's `PATH` and no Codex agent is registered
@@ -679,7 +604,7 @@ While an agent type's program is not found on the agent's real `PATH` — detect
 
 #### Scenario: an attention item for a missing program carries the reinstall prompt
 - **GIVEN** a registered agent whose program is not found
-- **WHEN** the Overview attention list is read
+- **WHEN** the attention list is read
 - **THEN** its `agent_program_missing` item carries the reinstall prompt for that agent's type and config directory
 - **AND** the item's reason names no command
 
@@ -690,14 +615,14 @@ While an agent type's program is not found on the agent's real `PATH` — detect
 - **AND** the Codex row carries `install_handoff` null
 
 ### Requirement: List the supported agents as fixed rows on the Agents page
-The Agents page MUST list exactly one row per supported agent type — Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness — whether or not each is installed or added, in that order, so the page reads the same on every machine and a first-time user sees at once what Coffer can manage. Each row is found automatically from the detection state of "Detect an agent by its program and its config directory": an `installed_active` type's row reads as its Coffer state ("Show the Coffer connection on the agent pages") with its config directory and version; an `installed_never_run` type reads Not connected too, with its config directory marked as not created, and offers Connect, whose review names the directory it creates and the only entries Coffer needs in it; a `config_only` type reads as config left behind — program not found — and a `missing` type as not installed, each with no Connect and the daemon's prompt that hands reinstalling or installing it to an agent (see "Hand installing an agent's program to an agent") as the split button **Ask an agent ▾** beside its ⋯ menu — Copy prompt behind the chevron, and Copy prompt alone while no other agent can run it. A row whose program is missing shows no version, and its second line says "Not on this Mac" or what is left in the directory. The page MUST NOT show an install command, and carries no Remove action. On first run, with no agent connected and more than one connectable, the page MUST offer **Connect all**, which reviews and connects every connectable agent in one confirmation. An agent is named by its type everywhere in the web UI; the page offers no field to name one.
+The Agents page MUST list exactly one row per supported agent type — Claude Code, Codex, Antigravity and OpenCode — whether or not each is installed or added, in that order, so the page reads the same on every machine and a first-time user sees at once what Coffer can manage. Each row is found automatically from the detection state of "Detect an agent by its program and its config directory": an `installed_active` type's row reads as its Coffer state ("Show the Coffer connection on the agent pages") with its config directory and version; an `installed_never_run` type reads Not connected too, with its config directory marked as not created, and offers Connect, whose review names the directory it creates and the only entries Coffer needs in it; a `config_only` type reads as config left behind — program not found — and a `missing` type as not installed, each with no Connect and the daemon's prompt that hands reinstalling or installing it to an agent (see "Hand installing an agent's program to an agent") as the split button **Ask an agent ▾** beside its ⋯ menu — Copy prompt behind the chevron, and Copy prompt alone while no other agent can run it. A row whose program is missing shows no version, and its second line says "Not on this Mac" or what is left in the directory. The page MUST NOT show an install command, and carries no Remove action. On first run, with no agent connected and more than one connectable, the page MUST offer **Connect all**, which reviews and connects every connectable agent in one confirmation. An agent is named by its type everywhere in the web UI; the page offers no field to name one.
 
-Overview's Needs you lists only agents that need the person: an agent that needs repair and one whose config directory is left behind. Not installed, Not connected and a first run raise none.
+The attention list lists only agents that need the person: an agent that needs repair and one whose config directory is left behind. Not installed, Not connected and a first run raise none.
 
 #### Scenario: the agents page shows both supported agents on first run
 - **GIVEN** a fresh Coffer with Claude Code and Codex both installed, the other supported agents not installed, and none connected
 - **WHEN** the user opens the Agents page
-- **THEN** it shows Claude Code then Codex first, each reading Not connected with a Connect action, the others as not installed, and a Connect all action, and Overview lists none as needing the person
+- **THEN** it shows Claude Code then Codex first, each reading Not connected with a Connect action, the others as not installed, and a Connect all action, and the attention list lists none as needing the person
 - **AND** choosing Connect all reviews the writes for the two connectable agents and, on apply, registers and connects both
 
 #### Scenario: an agent that is not installed shows how to install it
@@ -716,7 +641,7 @@ Overview's Needs you lists only agents that need the person: an agent that needs
 - **GIVEN** `~/.codex` present and the Codex program not on the agent's `PATH`
 - **WHEN** the Agents page renders
 - **THEN** the Codex row reads as config left behind — program not found — offering the hand-off split button with the daemon's reinstall prompt, no install command, and no Connect action
-- **AND** Overview's Needs you lists it
+- **AND** the attention list lists it
 
 #### Scenario: a row's menu offers a different config directory
 - **GIVEN** a Claude Code row on the Agents page
@@ -730,8 +655,6 @@ On **Skills** and **MCP servers**, Coffer's part MUST be one **From Coffer** row
 
 - **Skills** — **Adopt** an agent's own skill ([skill-manager](../skill-manager/spec.md) "Adopt an unmanaged skill into the master store"), which opens a form asking for the skill's **name in Coffer** and its **reach** (every agent by default, only chosen agents with at least one ticked, or off), and **Delete duplicate** on a skill folder that has the same name as a skill Coffer delivers to that agent, which deletes the agent's copy behind a confirmation. A row opens the unmanaged skill's own page, with its properties and its files in the shared file tree and viewer.
 - **MCP servers** — **Adopt** a direct entry ("Adopt a direct MCP entry into Coffer"), and **Remove duplicate** on a direct entry that `matches_resource` a registered MCP server, which removes it from its source file ("Remove a direct MCP entry from its source file") because Coffer's gateway already serves it; any entry can be taken out of its file from its ⋯ menu. A config file that does not parse is named above the list, and its entries stay read-only.
-
-The **Plugins** tab has only the agent's own part: Coffer installs no plugin. The **Hooks** tab lists the agent's hooks as they are, Coffer installs none.
 
 #### Scenario: Coffer's part is one row and the agent's own items follow
 - **GIVEN** an agent with one Coffer-managed skill and two of its own skill folders
@@ -761,13 +684,12 @@ The **Plugins** tab has only the agent's own part: Coffer installs no plugin. Th
 - **THEN** the MCP servers row reads one server and links to `/mcp-servers?agent=<uid>`, and a second row reads one custom-tool group and links to `/custom-tools?agent=<uid>`
 
 ### Requirement: Act on several of an agent's own items at once
-On the agent's Skills, MCP servers and Plugins tabs, the agent's own part MUST let the person tick several items and act on them together; Coffer's part (the From Coffer row) MUST NOT. Each row carries a checkbox and a select-all box heads the list; select-all reaches only the rows the search shows, and a row that cannot be acted on in bulk (an MCP entry of a config file that does not parse) takes no checkbox. While any row is ticked, a selection bar reading "N of M selected" replaces the search row, with the actions — safe ones first, destructive last — and Clear; Escape clears the selection unless a dialog is open.
+On the agent's Skills and MCP servers tabs, the agent's own part MUST let the person tick several items and act on them together; Coffer's part (the From Coffer row) MUST NOT. Each row carries a checkbox and a select-all box heads the list; select-all reaches only the rows the search shows, and a row that cannot be acted on in bulk (an MCP entry of a config file that does not parse) takes no checkbox. While any row is ticked, a selection bar reading "N of M selected" replaces the search row, with the actions — safe ones first, destructive last — and Clear; Escape clears the selection unless a dialog is open.
 
 A bulk action MUST send the same request the single-item action sends, once per item and one after another, MUST NOT stop at the first failure, and MUST refresh the tab's lists once at the end. When every item went through, the person is told once and the selection clears. When some failed, the failures are listed by name with the reason, and Retry sends only them. An action that cannot apply to some of the ticked items MUST say how many it skips.
 
 - **Skills** — **Adopt** acts on unmanaged folders only and opens one confirmation with a reach shared by every adopted skill (every agent by default); each skill keeps its folder name, and a name Coffer already has fails that skill alone. **Delete…** acts on every ticked folder behind one confirmation naming them.
 - **MCP servers** — **Adopt** acts on entries that bypass Coffer only, under each entry's own name and with the default secret references; its confirmation says how many secret values move into the secret store. **Remove…** acts on every ticked entry behind one confirmation naming each entry and its file.
-- **Plugins** — **Enable** and **Disable** need no confirmation and act on the plugins not yet in that state, saying how many were already; **Uninstall…** asks first and is disabled, with the reason, while the agent's program is not found.
 
 #### Scenario: adopt or delete several of the agent's own skills at once
 - **GIVEN** an agent with three unmanaged skill folders and one duplicate of a skill Coffer delivers
@@ -783,70 +705,53 @@ A bulk action MUST send the same request the single-item action sends, once per 
 - **AND** ticking both readable entries and choosing Adopt shows a confirmation saying one secret value moves into the secret store, and confirming adopts each under its own name with its default secret reference
 - **AND** Remove… removes each ticked entry from its source file after one confirmation naming the entries and their files
 
-#### Scenario: enable, disable or uninstall several plugins at once
-- **GIVEN** an agent with three plugins, two on and one off
-- **WHEN** the user ticks all three and chooses Disable
-- **THEN** the two plugins that are on are switched off without a confirmation and the toast says one was already off
-- **AND** Uninstall… asks once for the ticked plugins and is disabled, with the reason, while the agent's program is not found
+### Requirement: List an agent's channel conversations with title and search
+The system MUST expose `GET /api/v1/agents/{uid}/sessions` as the read-only listing of
+that agent's **channel conversations**, read from the channel conversation index rather than
+from the agent's own session store. Each row carries the conversation index row's
+`conversation_id`, a nullable `session_id` (absent until a turn has run on the conversation),
+`title`, `cwd`, `created_at`, `last_activity_at`, `running` and the conversation's channel
+binding; the `running` mark and binding come from the turn platform's in-memory state and the
+conversation extras, so the Sessions tab and the Conversations page show the same state and
+open the same busy dialog ([chat](../chat/spec.md) "Ask before opening a session that is running").
+The listing MUST support a case-insensitive substring search `q` over title and working
+directory and `limit`/`cursor` paging, newest activity first, with a cursor bound to the
+agent and search it was issued with ([resource-framework](../resource-framework/spec.md) "Page
+growing lists by an opaque cursor"); its `total` is `null`, because the conversation index
+carries no count. The listing reads no agent-native session files and has no unavailable-agent
+list, snapshot or fallback; an Antigravity agent returns `200` with its channel conversations
+(empty when it has none) even though Antigravity has no native session source. It carries no
+session text, writes nothing and emits no audit event.
 
-### Requirement: List an agent's native sessions through the agent
-The system MUST expose a read-only listing of an agent's native sessions,
-`GET /api/v1/agents/{uid}/sessions`, asked of the agent's own session interface
-rather than read from its files where the agent has one (OpenCode, DeepSeek Harness and Cursor
-have none that lists every folder's sessions, so their stores are read: "List the sessions an
-agent keeps in its own store"); how each type is asked is its child spec's
-([agent-registry/claude-code](claude-code/spec.md) "List Claude Code sessions through the Agent SDK",
-[agent-registry/codex](codex/spec.md) "List Codex sessions through the app-server"). Each row carries
-its `session_id`, a `title` (the title the agent itself shows for the session —
-its custom title, else its summary, else its first prompt — secret-scrubbed),
-`cwd`, `created_at` and `last_activity_at`. When the session is a channel
-conversation's, the row also carries `conversation_id`, `running`, `needs_you` and the
-conversation's channel binding, read from the conversation index and the turn
-platform's in-memory state, so the Sessions tab and the Conversations page open the
-same busy dialog for it ([chat](../chat/spec.md) "Ask before opening a session that is running").
-The listing MUST support a case-insensitive substring search `q` over title and
-working directory (for Codex, the search the app-server itself offers), and `limit`/`cursor` paging, newest activity first with `session_id` as the
-tie-break, alongside the matched `total` ([resource-framework](../resource-framework/spec.md) "Page growing lists by an opaque cursor"),
-because an agent accumulates thousands of sessions and the surface cannot load them all.
+#### Scenario: browse an agent's channel conversations with title and search
+- **GIVEN** a registered agent with several channel conversations across working directories
+- **WHEN** its conversations are listed with a search query and a `limit`
+- **THEN** each row carries a `conversation_id`, title, working directory, channel binding and last activity, and only conversations whose title or working directory matches the search are returned, newest activity first, paged by `limit` and the answer's `next_cursor` with `total` null
+- **AND** a cursor issued for one search is refused with `CURSOR_INVALID` for another, and the read emits no audit event and writes nothing
 
-The listing carries no session text, Coffer stores none, and nothing is written:
-it emits no audit event. Coffer does not distil sessions into anything.
-
-#### Scenario: browse an agent's native sessions with title and search
-- **GIVEN** a registered agent with several native sessions across more than one project
-- **WHEN** the agent's sessions are listed with a search query and a `limit`
-- **THEN** each row carries a title, `cwd`, `created_at` and `last_activity_at`; only sessions whose title or working directory matches the search are returned, newest activity first, paged by `limit` and the answer's `next_cursor` alongside the matched total
-- **AND** the read emits no audit event and writes nothing
-
-#### Scenario: a channel conversation's session carries its conversation
-- **GIVEN** a session that a channel conversation points at, with a turn running on it
-- **WHEN** the agent's sessions are listed
-- **THEN** its row carries the `conversation_id`, `running` true, `needs_you` and the channel binding, while a session no conversation points at carries none of them
+#### Scenario: a channel conversation row carries its channel and running state
+- **GIVEN** a channel conversation that has a native session and a running turn, and another conversation on which no turn has run
+- **WHEN** the agent's conversations are listed
+- **THEN** the first row carries its `session_id`, `running` true and channel binding, while the second carries `session_id` null, `running` false and its channel binding
 
 ### Requirement: Offer every agent operation over REST and on the Agents page
-Every management operation — register/list/view/update/remove, the config-file listing and preview, Coffer connect/disconnect/connection status, MCP entry list/view/remove/adopt, plugin list/detail/toggle/uninstall, the hooks listing, native session listing, rename and delete, and the model catalogue — MUST be available through (a) the REST API, (b) the Agents page in the web UI and (c) the `coffer agent` commands, which call the same routes ([resource-framework](../resource-framework/spec.md) "Offer every management operation on the command line"). An agent's config files are its own plain files: their listings are commands, their content is read with the reader's own tools.
+Every management operation — register/list/view/update/remove, Coffer connect/disconnect/connection status, MCP entry list/view/remove/adopt, channel conversation listing, rename and delete, and the model catalogue — MUST be available through (a) the REST API, (b) the Agents page in the web UI and (c) the `coffer agent` commands, which call the same routes ([resource-framework](../resource-framework/spec.md) "Offer every management operation on the command line"). An agent's config files are its own plain files, edited with the person's own tools; there is no config-file, hooks or plugins route, tab or command.
 
 - the lifecycle of "Manage the agent lifecycle" under `/api/v1/agents`;
-- the config-file listing at `GET /api/v1/agents/{uid}/config-files` and one file's preview at `GET /api/v1/agents/{uid}/config-files/{key}/content`;
 - the agent's Coffer connection under `/api/v1/agents/{uid}/coffer-connection` ("Connect an agent to Coffer in one action");
 - direct MCP entries under `/api/v1/agents/{uid}/mcp-entries`;
-- plugins under `/api/v1/agents/{uid}/plugins`, where `DELETE` is the uninstall of "Uninstall a plugin by the type's own strategy";
-- the hooks of "List every hook in the agent's native config" at `GET /api/v1/agents/{uid}/hooks`;
-- native sessions at `GET /api/v1/agents/{uid}/sessions` ("List an agent's native sessions through the agent"), renamed with `PATCH` and deleted with `DELETE` at `/api/v1/agents/{uid}/sessions/{session_id}` ("Rename and delete a native session through the agent");
+- channel conversations at `GET /api/v1/agents/{uid}/sessions` ("List an agent's channel conversations with title and search"), renamed with `PATCH` and deleted with `DELETE` at `/api/v1/agents/{uid}/sessions/{session_id}` ("Rename and delete a native session through the agent");
 - the model catalogue at `GET /api/v1/agent-providers/{agent_key}/models`.
 
-The listing of an agent's config files and one config file's preview are served over REST for the web UI, and the Overview's Details names the config directory for anyone who wants the files themselves. The model catalogue's route takes the agent type it is keyed by (`claude_code`, `codex`), not an agent's name, and an unknown type is its not-found.
+The agent's Overview Details names the config directory for anyone who wants the files themselves. The model catalogue's route takes the agent type it is keyed by, not an agent's name, and an unknown type is its not-found.
 
 The Agents page in the web UI MUST expose all of these. It renders within the web-ui shell at `/agents` as the first entry of the sidebar's Agents group ([web-ui](../web-ui/spec.md) "Group the sidebar by what the user comes to do"), never among the Capabilities or Context entries, because agents are consumers of vault assets, not assets themselves; agent resources do not appear in the kind-agnostic resources browser.
 
-- A config file is shown read-only and never edited in the page: selecting it in the tree previews it beside the tree, and the preview's toolbar opens it in the person's editor or reveals it ("Open config files in an external editor or reveal them"). Every place the page shows a file the agent holds read-only — a config file, an unmanaged skill's folder — uses the same file tree and the same viewer toolbar, so a file reads the same wherever it is opened.
 - The agent detail page's **header** carries the agent's mark, its name, one status pill and a **⋯** menu, and nothing under the name: the version and the config directory are on the Overview. The pill reads Connected, Not connected, Needs repair or Config left behind. The header never turns into a fix button — Connect and Repair sit on the Overview's Connection section. **Rotate proxy token** is in ⋯ only while the agent routes through Coffer's proxy ([provider-switching](../provider-switching/spec.md) "Authenticate each agent to the proxy with its own local token").
-- The detail page has seven tabs, none carrying a count: six in the strip — **Overview**, **Skills**, **MCP servers**, **Hooks**, **Config files** and **Sessions** — and, behind a **More** menu, **Plugins**, the least used. Each is addressable by its own path (`/agents/<type>` for Overview, then `/agents/<type>/skills`, `/mcp-servers`, `/hooks`, `/config`, `/sessions` and `/plugins`), so a page opened from a tab returns to it. While the open tab is the one in More, the More trigger reads that tab's name and carries the underline; a tab in More that needs attention puts a warning dot on More. There is **no Model tab**: an agent's model is a section of the Overview, and `/agents/<type>/model` is not a page.
-  - **Overview** stacks, top to bottom, **Connection**, **What this agent can use**, **Model** and **Details**. Connection says what the connection is in one line, lists the `coffer` MCP entry with where it lives and its health, and carries the one fix the state calls for at its title's right — **Connect** or **Repair** as a solid button — and none while the agent is healthy. What this agent can use is five tiles — MCP servers, Skills, Config files, Plugins and Hooks — each with its count, one fact and, when something of the agent's own waits for a look, a warning "N to review"; a tile opens its tab. Model reads **Provider**, **Model** and **Route** (through Coffer's proxy, with **Test**, or direct) and carries **Change…**, which opens the Change model dialog of [provider-switching](../provider-switching/spec.md) "Review a model change before writing it"; opening the page with `?change-model=1` opens that dialog on arrival. Details reads **Version**, **Config directory**, **UID** and **Registered**, with no Title, Name or Type, because an agent's name is fixed to its type.
-  - **Skills** and **MCP servers** open with Coffer's part and then the agent's own, per "Show what Coffer manages for an agent in one row". **Plugins** lists the agent's installed plugins — all its own, since Coffer installs none — with a search, an enabled switch and a ⋯ menu whose only item is Uninstall…, and a plugin's name opens an information dialog.
-  - **Hooks** lists the agent's own hooks, per "List every hook in the agent's native config". The tab is read only.
-  - **Config files** lists every allowlisted config file of "Define a curated config-file allowlist per type" as a file tree beside a read-only preview — the settings files and the human-authored instructions files (`CLAUDE.md`, `AGENTS.md`) alike, because an instructions file is configuration the person wrote, not something installed — each previewed on the right, opened in the editor or revealed ("Open config files in an external editor or reveal them").
-  - **Sessions** — the agent's own session history, asked of the agent itself — is one list whose rows open in the terminal ("Open an agent's sessions from its Sessions tab").
+- The detail page has exactly four tabs, none carrying a count: **Overview**, **Skills**, **MCP servers** and **Sessions**. Each is addressable by its own path (`/agents/<type>` for Overview, then `/agents/<type>/skills`, `/mcp-servers` and `/sessions`), so a page opened from a tab returns to it. A tab whose feature the agent's type lacks is not shown at all (Antigravity has only `mcp` and `skills`, so it has no Sessions tab). There is **no Model tab**: an agent's model is a section of the Overview, and `/agents/<type>/model` — like the removed `/hooks`, `/config` and `/plugins` addresses — opens the Overview. There are no Hooks, Config files or Plugins tabs.
+  - **Overview** stacks, top to bottom, **Connection**, **What this agent can use**, **Model** and **Details**; the Model section appears only for a type with a provider projection. Connection says what the connection is in one line, lists the `coffer` MCP entry with where it lives and its health, and carries the one fix the state calls for at its title's right — **Connect** or **Repair** as a solid button — and none while the agent is healthy. What this agent can use is two tiles — MCP servers and Skills — each with its count, one fact and, when something of the agent's own waits for a look, a warning "N to review"; a tile opens its tab. Model reads **Provider**, **Model** and **Route** (through Coffer's proxy, with **Test**, or direct) and carries **Change…**, which opens the Change model dialog of [provider-switching](../provider-switching/spec.md) "Review a model change before writing it"; opening the page with `?change-model=1` opens that dialog on arrival. Details reads **Version**, **Config directory**, **UID** and **Registered**, with no Title, Name or Type, because an agent's name is fixed to its type.
+  - **Skills** and **MCP servers** open with Coffer's part and then the agent's own, per "Show what Coffer manages for an agent in one row".
+  - **Sessions** lists the agent's channel conversations as one list whose rows open in the terminal ("Open an agent's sessions from its Sessions tab"), with no **New conversation** action.
 - A direct server's name on the MCP servers tab opens that entry's read-only JSON in a dialog ("Show one direct MCP entry's full configuration without its secrets"), whose footer carries the row's two writes — remove it from its file (Remove, or Remove duplicate when Coffer already serves it) and adopt it into Coffer — around Close.
 
 #### Scenario: desktop app agents page
@@ -865,31 +770,18 @@ The Agents page in the web UI MUST expose all of these. It renders within the we
 - **WHEN** the user connects Codex from its row on the Agents page
 - **THEN** each action calls the corresponding REST endpoint (`POST /api/v1/agents`, then the connection route) and produces equivalent state changes
 
-#### Scenario: report the absolute locations of an agent's files
-- **GIVEN** a registered agent with config files on disk
-- **WHEN** the user reads the agent's config-file listing over REST
-- **THEN** it reports the absolute location of each file for that agent
-- **AND** nothing is written and no audit event is recorded
-
 #### Scenario: list an agent's models
 - **GIVEN** the catalogue route offers two `codex` models
 - **WHEN** the user reads `GET /api/v1/agent-providers/codex/models`
 - **THEN** each model carries its id and its label
 - **AND** an unknown agent type is `not_found` (404)
 
-#### Scenario: open a plugin's detail page from the Plugins tab
-- **GIVEN** an agent with an installed plugin whose package contributes skills and commands
-- **WHEN** the user clicks the plugin's name on the agent's Plugins tab
-- **THEN** an information dialog opens over the list with the plugin's metadata, install directory and the components it contributes, each section with its count, and the Plugins tab offers no row expansion
-- **AND** closing the dialog leaves the user on the Plugins tab
-
-#### Scenario: the agent detail page carries six tabs and a More menu
-- **GIVEN** a registered Claude Code agent with a managed skill, a direct MCP entry, an installed plugin and a `CLAUDE.md` instructions file
+#### Scenario: the agent detail page carries four tabs
+- **GIVEN** a registered Claude Code agent with a managed skill and a direct MCP entry
 - **WHEN** the user opens `/agents/claude_code`
-- **THEN** the strip reads Overview, Skills, MCP servers, Hooks, Config files and Sessions with no counts, followed by More holding Plugins, and opening `/agents/claude_code/skills` selects Skills
-- **AND** opening Plugins from More makes the trigger read Plugins with the underline, and a Plugins tab whose files are gone puts a warning dot on More
+- **THEN** the strip reads Overview, Skills, MCP servers and Sessions with no counts, with no More menu and no Hooks, Config files or Plugins tab, and opening `/agents/claude_code/skills` selects Skills
 - **AND** there is no Model tab, and `/agents/claude_code/model` opens the Overview
-- **AND** Overview shows no Title or Name field, and its tiles for MCP servers, Skills and Plugins each open their tab; Config files lists the instructions file beside the settings files
+- **AND** Overview shows no Title, Name or Type field, and its tiles for MCP servers and Skills each open their tab
 
 #### Scenario: the header carries one status pill and a menu
 - **GIVEN** an agent that is not connected, one that is connected and one that needs repair
@@ -898,40 +790,46 @@ The Agents page in the web UI MUST expose all of these. It renders within the we
 - **AND** no header carries a Connect or Repair button, because those sit on the Overview's Connection section
 
 #### Scenario: the Sessions tab calls the session routes
-- **GIVEN** a registered agent with a native session
+- **GIVEN** a registered agent with a channel conversation carrying a native session
 - **WHEN** the user renames it from its row's ⋯ menu and then deletes it
 - **THEN** each action calls the corresponding REST endpoint (`PATCH` then `DELETE /api/v1/agents/{uid}/sessions/{session_id}`) and produces the same state as calling that endpoint directly
 
 ### Requirement: Rename and delete a native session through the agent
 The system MUST rename and delete an agent's native sessions only through the
-agent's own interface, never by editing its files: `PATCH /api/v1/agents/{uid}/sessions/{session_id}`
-takes a `title`, and `DELETE /api/v1/agents/{uid}/sessions/{session_id}` removes the session. Delete is
-permanent: the agent keeps no copy and Coffer keeps none. When a conversation of the turn platform points at
-the session, rename also sets the conversation's title, and delete also cancels any turn in flight on it and removes
-its index row — the same act as [chat](../chat/spec.md) "Rename and delete a conversation through its agent", reached
-from the other list. A session id the agent does not list is `not_found` (404). An agent
-that refuses the operation has its reason returned and Coffer changes nothing of its own. The
-type-specific calls are in the child specs ([agent-registry/claude-code](claude-code/spec.md) "List Claude Code sessions through the Agent SDK",
-[agent-registry/codex](codex/spec.md) "List Codex sessions through the app-server"). An agent whose own
-command cannot rename or delete a session (OpenCode cannot rename; DeepSeek Harness and Cursor can do
-neither) is not offered that operation: its rows leave it out of their menu, and the call, reached from a
-conversation, changes only the conversation's index row. The agent owns the session, so
-neither operation is audited here.
+agent's own interface, never by editing its files, and nothing deletes agent-native session
+files or stores on disk as part of this: `PATCH /api/v1/agents/{uid}/sessions/{session_id}`
+takes a `title`, and `DELETE /api/v1/agents/{uid}/sessions/{session_id}` removes the session
+through the agent. Delete is permanent: the agent keeps no copy and Coffer keeps none. When a
+channel conversation points at the session, rename also sets the conversation's title, and delete
+also cancels any turn in flight on it and removes its index row — the same act as
+[chat](../chat/spec.md) "Rename and delete a conversation through its agent", reached from the
+other list. A session id the agent does not know is `not_found` (404,
+`NATIVE_SESSION_NOT_FOUND`); a malformed id or empty title is `400`
+(`NATIVE_SESSION_INVALID`); a session another process holds for writing is `409`
+(`NATIVE_SESSION_BUSY`). An agent that refuses the operation has its reason returned and Coffer
+changes nothing of its own. The type-specific calls are in the child specs
+([agent-registry/claude-code](claude-code/spec.md) "Rename and delete Claude Code sessions through the Agent SDK",
+[agent-registry/codex](codex/spec.md) "Rename and delete Codex sessions through the app-server").
+An agent whose own command cannot rename a session (OpenCode) is not offered that operation: its
+rename leaves the agent's store unchanged and only retitles the conversation's index row. An agent type
+with no native session source (Antigravity) refuses both with `400` `AGENT_TYPE_UNSUPPORTED`. The
+agent owns the session, so neither operation is audited here. Nothing in this change deletes
+agent-native session files or stores on disk.
 
 #### Scenario: rename a native session
 - **GIVEN** a registered agent with a native session
 - **WHEN** its title is changed with `PATCH`
-- **THEN** the agent lists the session under the new title
+- **THEN** the agent is asked to rename the session to the new title
 - **AND** a conversation pointing at it shows the new title
 
 #### Scenario: delete a native session permanently
 - **GIVEN** a native session that a channel conversation points at, with a turn running on it
 - **WHEN** it is deleted with `DELETE`
-- **THEN** the agent no longer lists the session, the turn is cancelled and the conversation's index row is gone
+- **THEN** the agent is asked to delete the session, the turn is cancelled and the conversation's index row is gone
 
 #### Scenario: an unknown session is not found
 - **GIVEN** a registered agent
-- **WHEN** a session id the agent does not list is renamed or deleted
+- **WHEN** a session id the agent does not know is renamed or deleted
 - **THEN** the answer is `not_found` (404) and nothing changes
 
 #### Scenario: a refused operation changes nothing in Coffer
@@ -939,69 +837,31 @@ neither operation is audited here.
 - **WHEN** the user deletes it
 - **THEN** the agent's reason is returned and the conversation's index row is still there
 
-### Requirement: List the sessions an agent keeps in its own store
-For OpenCode, DeepSeek Harness and Cursor, whose command lines list only the current folder's
-sessions, the listing of "List an agent's native sessions through the agent" MUST be read,
-read-only, from the store the agent keeps: OpenCode's SQLite database `opencode.db` in its data
-folder (`$XDG_DATA_HOME/opencode`, by default `~/.local/share/opencode`), its `session` table in
-1.x and `session_v2` in 2.x, top-level and unarchived sessions only; DeepSeek Harness's session
-folders under `$DSH_HOME/sessions/*/session-*`, titled from the projection it caches in
-`storages/session_projcache/sessions/<id>.json` (its title, else its first message), subagent
-sessions left out; and Cursor's chats, one `store.db` under `<config dir>/chats/*/<chat id>/`,
-titled from its `meta` row. Rows carry the same fields and order, search and paging as the other
-types. A missing store has no sessions. A store that cannot be read as expected MUST NOT fail the
-list: the list is then the conversations Coffer ran on that agent (the conversation index rows that
-name a session), the reason is logged, and a later page goes back to the source that issued its
-cursor. Deleting an OpenCode session runs `opencode session delete <id>` (with `--standalone` for
-2.x), whose "not found" is `not_found`. Coffer never writes these stores.
-
-#### Scenario: OpenCode's sessions are read from its database, 1.x or 2.x
-- **GIVEN** OpenCode's database holds two top-level sessions, a child session and an archived one, in its 1.x or its 2.x table
-- **WHEN** its Sessions tab lists them
-- **THEN** the two top-level sessions are listed newest first with their titles and folders, and search and paging work over them
-
-#### Scenario: DeepSeek Harness's sessions are read from its session folders
-- **GIVEN** two DeepSeek Harness sessions, one with a title and one with only its first message
-- **WHEN** its Sessions tab lists them
-- **THEN** both are listed with their folders, the first under its title and the second under its first message's first line, ordered by the session log's time
-
-#### Scenario: Cursor's chats are read from their stores
-- **GIVEN** a Cursor chat whose store's meta names it "Refactor login"
-- **WHEN** its Sessions tab lists it
-- **THEN** it is listed under that name, with its creation time
-
-#### Scenario: an unreadable store lists the conversations Coffer ran
-- **GIVEN** an agent whose store cannot be read, and conversations Coffer ran on it
-- **WHEN** its Sessions tab lists sessions
-- **THEN** the conversations are listed instead of an error, and their next page is asked of the same source
+### Requirement: Delete an OpenCode session through its own command
+OpenCode's native session source MUST delete a session only through `opencode session delete <id>`, adding `--standalone` for a 2.x session, under the agent's `OPENCODE_CONFIG_DIR` when its config directory is custom; an OpenCode "not found" answer maps to `NATIVE_SESSION_NOT_FOUND`. Rename is a no-op on OpenCode's store (the conversation's index row still takes the new title). Coffer MUST NOT read OpenCode's SQLite database to list sessions and MUST NOT write its stores; the channel conversation index is the listing.
 
 #### Scenario: OpenCode deletes a session through its own command
 - **GIVEN** an OpenCode session, on 1.x or 2.x
-- **WHEN** it is deleted from its Sessions tab
-- **THEN** Coffer runs `opencode session delete` for it (with `--standalone` on 2.x), and a session OpenCode does not know is `not_found`
-
-#### Scenario: an agent without the command offers no rename or delete
-- **GIVEN** the Sessions tab of OpenCode, of DeepSeek Harness and of Cursor
-- **WHEN** a row's actions are shown
-- **THEN** OpenCode's row offers Delete… only, and DeepSeek Harness's and Cursor's rows have no ⋯ menu
+- **WHEN** it is deleted through the agent
+- **THEN** Coffer runs `opencode session delete <id>` for it (with `--standalone` on 2.x) under the agent's config directory, and a session OpenCode does not know is `not_found`
 
 ### Requirement: Open an agent's sessions from its Sessions tab
-The agent detail page's **Sessions** tab MUST list the agent's native sessions
-("List an agent's native sessions through the agent") as rows of the same kind the
-Conversations page uses ([chat](../chat/spec.md) "Show every agent's sessions on the Conversations page"), without the
-channel column unless the session is a channel conversation's: title, working directory and last
-activity, with the channel, the Running mark and an inline **Stop** when it is. A search
-box over title and working directory filters the list in the server, and the list pages by
-cursor as it is scrolled. The main part of a row's split button **Open in
-<terminal> ▾** MUST open the session in the preferred terminal exactly as
+The agent detail page's **Sessions** tab MUST list the agent's channel conversations
+("List an agent's channel conversations with title and search") as rows of the same kind the
+Conversations page uses ([chat](../chat/spec.md) "Show every channel conversation on the Conversations page"): title,
+channel badge and binding, working directory and last activity, with the Running mark and an
+inline **Stop** when a turn is running, and a row with no native session yet showing a muted
+**Not started** in the split button's place. A search box over title and working directory filters
+the list in the server, and the list pages by cursor as it is scrolled. The main part of a row's
+split button **Open in <terminal> ▾** MUST open the session in the preferred terminal exactly as
 [chat](../chat/spec.md) "Open a conversation in the terminal" says, asking first when the session is
-busy ("Ask before opening a session that is running"). A **⋯** menu holds **Rename** (in
-place) and **Delete…**, less what the agent's own command cannot do; Delete… asks first and says the session is deleted from the agent and cannot be recovered. A
-failure to load the list shows in the list's area with a Retry. The tab shows no session text.
-Beside the search box the tab carries **New conversation**, which opens the dialog of
-[chat](../chat/spec.md) "Start a new conversation in the terminal" with this agent chosen.
-The tab is the Conversations page's list narrowed to this agent: the same header row, rows,
-actions and paging, without the Agent column.
+busy ("Ask before opening a session that is running"). A **⋯** menu holds **Rename** (in place) and
+**Delete…**, less what the agent's own command cannot do; Delete… asks first and says the session
+is deleted from the agent and cannot be recovered. A failure to load the list shows in the list's
+area with a Retry, a search that matches nothing keeps the query and says so, and an agent with no
+conversations shows its empty state. The tab shows no session text, carries no **New conversation**
+action, and lists no Agent column; the tab is the Conversations page's list narrowed to this agent:
+the same header row, rows, actions and paging.
 
 #### Scenario: a session row opens in the terminal
 - **GIVEN** an agent's Sessions tab listing a session `abc-123` in `/work/api`
@@ -1009,9 +869,9 @@ actions and paging, without the Agent column.
 - **THEN** pressing the row asks the daemon for nothing, and the button asks it to open the agent's resume command for that session in `/work/api` in the preferred terminal
 
 #### Scenario: a session that is a channel conversation shows its channel
-- **GIVEN** a listed session that a SeaTalk conversation points at, with a turn running
+- **GIVEN** a listed SeaTalk conversation with a turn running and another listed Telegram conversation with no running turn
 - **WHEN** the tab renders
-- **THEN** its row shows the SeaTalk badge, Running and an inline Stop, and a session no conversation points at shows none
+- **THEN** the first row shows the SeaTalk badge, Running and an inline Stop, while the second shows its Telegram badge and no Running mark or Stop
 
 #### Scenario: the sessions list searches title and directory
 - **GIVEN** an agent with sessions titled "Alpha rollout" and "Gamma", the second in `/work/alpha-api`
@@ -1023,13 +883,8 @@ actions and paging, without the Agent column.
 - **WHEN** the user chooses Delete… from its ⋯ menu
 - **THEN** a confirmation says it is deleted from the agent and cannot be recovered, and nothing is deleted until the user confirms
 
-#### Scenario: New conversation on the Sessions tab starts this agent
-- **GIVEN** Codex's Sessions tab
-- **WHEN** the user presses New conversation and confirms the dialog without changing it
-- **THEN** the dialog had Codex chosen, and the daemon is asked to start a blank Codex session in the chosen directory
-
 ### Requirement: Back up and compare-and-swap every write Coffer makes to an agent's config
-Every write Coffer makes into an agent's own config files — connecting, repairing or disconnecting it, installing or removing Coffer's MCP entry, removing or adopting a direct MCP entry, toggling or uninstalling a plugin, projecting a provider, and the reconciler's repairs — MUST be atomic (temp file + rename) and MUST first copy the prior content to a timestamped backup under `~/.coffer/config-backups/` (Coffer's own folder: machine-local, outside the vault, and never beside the agent's file). A writer that read the file before deciding what to write MUST pass the fingerprint of what it read, and the write MUST be refused with `conflict` (409, `CONFIG_FILE_STALE`) when the file changed since, leaving it untouched, so the agent's own rewrite between Coffer's read and write is never lost. Backups are named by their UTC time and cleaned by the `config_backups` retention policy ([resource-framework](../resource-framework/spec.md) "Retain config backups on an adjustable policy"), which always keeps the newest backup of each file. Each writer records its own audit event; there is no write of a config file on the person's behalf, which edits the file in their own editor (see "Open config files in an external editor or reveal them").
+Every write Coffer makes into an agent's own config files — connecting, repairing or disconnecting it, installing or removing Coffer's MCP entry, removing or adopting a direct MCP entry, projecting a provider, and the reconciler's repairs — MUST be atomic (temp file + rename) and MUST first copy the prior content to a timestamped backup under `~/.coffer/config-backups/` (Coffer's own folder: machine-local, outside the vault, and never beside the agent's file). A writer that read the file before deciding what to write MUST pass the fingerprint of what it read, and the write MUST be refused with `conflict` (409, `CONFIG_FILE_STALE`) when the file changed since, leaving it untouched, so the agent's own rewrite between Coffer's read and write is never lost. Backups are named by their UTC time and cleaned by the `config_backups` retention policy ([resource-framework](../resource-framework/spec.md) "Retain config backups on an adjustable policy"), which always keeps the newest backup of each file. Each writer records its own audit event; Coffer writes only the entries and projections it manages, and the person edits the rest of the file in their own editor.
 
 #### Scenario: Coffer's own config write leaves its backup in Coffer's folder
 - **GIVEN** `~/.claude/settings.json` holds content, and an older write already left a backup of it
@@ -1042,108 +897,39 @@ Every write Coffer makes into an agent's own config files — connecting, repair
 - **WHEN** Coffer writes with the fingerprint of what it read
 - **THEN** the write is refused `409 CONFIG_FILE_STALE` and the file holds the agent's content
 
-### Requirement: Preview an agent's config file read-only
-Users MUST be able to read one allowlisted config file of an agent for a read-only preview at `GET /api/v1/agents/{uid}/config-files/{key}/content`, and one file under a directory entry with `?child=<relpath>`, where the relpath MUST be one the listing of "List an agent's config files with their locations" returns for that entry. A key off the allowlist, a directory key without a listed child, and a file key given a child MUST be answered `404` (`CONFIG_FILE_NOT_ALLOWED`) before any read, so the preview can never name a path the listing would not show; a listed file not created yet is `404` (`NOT_FOUND`).
-
-The answer carries the file's absolute path, format, size and its text as written, read up to 1 MiB (`truncated` past it; `binary` with no text for a file that is not UTF-8 or holds a NUL byte). The text is the file's own, values included: the file is the person's, on their own machine, and the loopback daemon shows it to them as their editor would. A preview writes nothing, records no audit event and carries no fingerprint: a config file is edited in the person's own editor.
-
-#### Scenario: preview a config file as written
-- **GIVEN** a registered Claude Code agent whose `settings.json` holds a theme and an `env` map with `ANTHROPIC_AUTH_TOKEN`
-- **WHEN** the user reads the preview of the `settings` key
-- **THEN** the answer carries the file's absolute path, its size and its text exactly as on disk
-- **AND** the file on disk is byte-identical and no audit event is recorded
-
-#### Scenario: preview a file under a directory entry only when the listing names it
-- **GIVEN** a Claude Code agent whose `agents/` directory holds `reviewer.md`
-- **WHEN** the user reads the `subagents` preview with the child `reviewer.md`, then with the child `../settings.json`, then with no child
-- **THEN** the first answers the file's text
-- **AND** the second and third are answered `404` and nothing outside the listed files is read
-
-#### Scenario: answer a config file not created yet as not found
-- **GIVEN** a Claude Code agent with no `CLAUDE.md`
-- **WHEN** the user reads the preview of the `instructions` key
-- **THEN** the answer is `404` and no file is created
-
 ### Requirement: List every agent's sessions in one list
-The system MUST expose `GET /api/v1/agent-sessions`, one listing of the native sessions of
-every managed agent, each asked of the agent exactly as "List an agent's native sessions
-through the agent" says and merged newest activity first, with agent key and `session_id`
-as the tie-breaks. Each row carries what that listing's row carries plus the agent's key.
-It MUST page by one opaque cursor over all the agents ([resource-framework](../resource-framework/spec.md)
-"Page growing lists by an opaque cursor") and carry no `total`, because an agent may not
-count its sessions. It MUST narrow, in the server, by `agent` (a comma-separated set of agent
-keys: only those agents are asked), by `source` (a comma-separated set of `local` — a session
-no channel conversation points at — and channel uids — a session that channel's conversation
-points at) and by `q`, passed to each agent's own search; a cursor MUST be bound to the
-filters it was issued for. When `source` names channels only, the rows are those channels'
-conversations from the conversation index, so a conversation on which no turn has run is
-listed, without a session. An agent whose listing fails MUST be left out of the page and
-named under `unavailable` with its reason, while the other agents are listed. The read
-carries no session text and is not audited.
-The daemon MUST keep each agent's last answer for a given position and search in memory —
-never on disk, never synced — and answer from it: within 5 seconds of the read without
-asking the agent, and up to 5 minutes later at once while one refresh of that answer runs in
-the background; an older answer is read again before replying. Concurrent reads of the same
-answer share one request to the agent, and renaming or deleting a session through the agent
-drops that agent's kept answers. An agent is asked in pages of a fixed size whatever the
-page's `limit`, so the following pages of one listing reuse the answers the first read kept.
-Asking an agent is the expensive part of the read (Codex answers `thread/list` in about a
-second whatever the size of the page), so the page is shown at once and a session started
-elsewhere appears within one refresh.
+The system MUST expose `GET /api/v1/agent-sessions`, one listing of every channel
+conversation across managed agents, read from the channel conversation index ([chat](../chat/spec.md)
+"Show every channel conversation on the Conversations page") and merged newest activity first,
+with agent key and `session_id` as the tie-breaks. Each row carries what the per-agent
+listing's row carries ("List an agent's channel conversations with title and search") plus the
+agent's key. It MUST page by one opaque cursor over all agents ([resource-framework](../resource-framework/spec.md)
+"Page growing lists by an opaque cursor"); its answer carries only `sessions` and `next_cursor`,
+with no `total` key. It MUST narrow, in the server, by `agent` (a comma-separated set of agent
+keys), by `source` (a comma-separated set of channel uids; absent is every channel conversation,
+and `local` is not a source, so `source=local` lists nothing) and by `q` over title and working
+directory; a cursor MUST be bound to the filters it was issued for. A conversation on which no
+turn has run is listed with its title, channel binding and a null `session_id`. There is no
+local-session aggregation, no unavailable-agent list, and no in-memory snapshot or fallback: the
+conversation index is the one source. The read carries no session text, writes nothing and is
+not audited.
 
 #### Scenario: sessions from two agents are listed in one order
-- **GIVEN** Claude Code with sessions last active at 10:00 and 08:00, and Codex with one last active at 09:00
+- **GIVEN** a Claude Code channel conversation last active at 10:00 and 08:00, and a Codex channel conversation last active at 09:00
 - **WHEN** `GET /api/v1/agent-sessions` is read with `limit=2` and then with the answer's `next_cursor`
-- **THEN** the first page holds the 10:00 Claude Code and 09:00 Codex sessions, each with its agent key, and the second the 08:00 one with a `null` `next_cursor`
+- **THEN** the first page holds the 10:00 Claude Code and 09:00 Codex conversations, each with its agent key, and the second the 08:00 one with a `null` `next_cursor`
 - **AND** neither answer carries a `total`
 
 #### Scenario: the listing narrows by source and agent
-- **GIVEN** a Claude Code session started in a terminal and one a SeaTalk conversation points at, and a Codex session
-- **WHEN** the listing is read with `source=local`, then with `source=<SeaTalk uid>`, then with `agent=codex`
-- **THEN** the first lists the terminal session and the Codex one, the second only the SeaTalk one with its channel binding, and the third only Codex's
+- **GIVEN** a Claude Code channel conversation on SeaTalk, another Claude Code conversation on SeaTalk, and a Codex channel conversation on Telegram each with a session
+- **WHEN** the listing is read with `source=local`, then with `source=<SeaTalk uid>`, then with `agent=codex`, then with `q` matching one title
+- **THEN** `source=local` lists nothing, the SeaTalk source lists only the SeaTalk conversations with their channel binding, `agent=codex` lists only the Codex conversation, and the search matches on title or working directory
 - **AND** a cursor issued for one set of filters is `CURSOR_INVALID` for another
 
 #### Scenario: a channel conversation with no session yet is listed under its channel
 - **GIVEN** a SeaTalk conversation on which no turn has run
 - **WHEN** the listing is read with `source=<SeaTalk uid>`
 - **THEN** it is listed with its title and channel binding and a null `session_id`
-
-#### Scenario: one agent failing leaves the others listed
-- **GIVEN** Claude Code with sessions and a Codex whose listing fails
-- **WHEN** the listing is read
-- **THEN** Claude Code's sessions are listed and `unavailable` names Codex with the reason
-
-#### Scenario: a repeated read is answered without asking the agent again
-- **GIVEN** the listing was read a moment ago
-- **WHEN** it is read again, and then its next page is read
-- **THEN** both are answered from the kept answers and the agents are not asked again
-- **AND** after a session is renamed through its agent, the next read asks that agent again
-
-### Requirement: List every hook in the agent's native config
-The system MUST list, read only, every command hook the agent will run. That covers the hooks in the agent's own hook-carrying files (the type's child spec names them) and those in each enabled plugin's hook file. Each is listed with its event, matcher, command, timeout, source (`user` or `plugin`, with the plugin's id) and the file that declares it. Project-level settings are not read, because Coffer does not know which repositories the agent is used in.
-
-The listing MUST be served by `GET /api/v1/agents/{uid}/hooks` as the hooks (`items`) and the files that did not parse (`parse_errors`), and MUST write nothing and record no audit event. A file that does not parse MUST be reported as a parse error beside the hooks the other files yield. Every hook is the agent's own: no hook is marked as Coffer's and the listing carries no health, trust or last fire.
-
-Each listed hook MUST also carry where it sits in its file — `group_index` and `hook_index`, the positions in `hooks.<event>[group_index].hooks[hook_index]` — so a person can find the entry, and the REST listing reports them.
-
-On the agent's Hooks tab the agent's hooks are one table of Event, Command, Matcher and File, with a search over the command and an **Event** filter that lists each event with its count; the table says how many of how many are shown once either narrows it. A file that does not parse is named above the table. A row opens a read-only details dialog with the command in full, the event and when it runs, the matcher, the type, the timeout, the file and the entry's position in it (`hooks.<event>[group].hooks[hook]`), with **Copy command** and **Open in editor**; nothing in the dialog writes, because a hook is changed in its own file, in the person's own editor. A file name opens that file in the preferred editor (see "Open config files in an external editor or reveal them").
-
-#### Scenario: list an agent's hooks
-- **GIVEN** a registered Claude Code agent whose `settings.json` carries a `PreToolUse` hook, whose `settings.local.json` carries a `Stop` hook, and which has one enabled and one disabled plugin with a hook file each
-- **WHEN** the user lists the agent's hooks
-- **THEN** the `PreToolUse` hook, the `Stop` hook and the enabled plugin's hook are listed with their sources and files, and the disabled plugin's hook is not
-- **AND** nothing is written or audited
-
-#### Scenario: list the hooks with their position in the file
-- **GIVEN** a Claude Code `settings.json` whose `PreToolUse` event holds two groups, the second with two hooks
-- **WHEN** the user lists the agent's hooks
-- **THEN** the second hook of the second group reports `group_index` 1 and `hook_index` 1, and the first group's hook reports 0 and 0
-
-#### Scenario: the Hooks tab lists the agent's own hooks
-- **GIVEN** a Claude Code agent whose settings files and an enabled plugin carry hooks of its own
-- **WHEN** the user opens the agent's Hooks tab
-- **THEN** the tab is one table with a row per hook, with no block for a hook of Coffer's
-- **AND** choosing a row opens a read-only dialog with the command, event, matcher, type, timeout, file and position, and searching or filtering by event narrows the table and says how many of how many show
 
 ### Requirement: Report an agent's Coffer connection part by part
 The system MUST report an agent's Coffer connection (`GET /api/v1/agents/{uid}/coffer-connection`) as the list of parts its type has — today the one `mcp` part — each with its key, whether it is installed, and the installed command when it is — and a state: `connected` when every listed part is installed, `disconnected` when none is, and `partial` otherwise, which a type with one part never reports. The report MUST be read from the agent's own configuration files on demand, never stored, and MUST write nothing and record no audit event.
@@ -1154,9 +940,26 @@ The system MUST report an agent's Coffer connection (`GET /api/v1/agents/{uid}/c
 - **THEN** the first read reports `disconnected` with the `mcp` part not installed, and the second `connected` with the `mcp` part installed and its shim command
 - **AND** neither read writes a file or records an audit event
 
+### Requirement: Retire records of removed agent types at startup
+At startup, before the daemon serves any request, it MUST delete every local `agent` resource record whose `config.type` is a removed agent type (`cursor`, `deepseek_harness`), logging one line for each removed record. The same pass MUST delete leftover local `scheduled_task` resource records under `~/.coffer/local/resources/scheduled_task/`, again logging one line per removed record. Both removals MUST be idempotent and MUST NOT block startup: a failure is logged as a warning and leaves the remaining removals to continue on that start and on the next one. Coffer MUST NOT keep loading-time tolerance for the removed types — no supported route accepts them, and their stored records are gone before any caller lists agents.
+
+The same startup pass MUST remove only the Cursor leftovers Coffer itself wrote: its `coffer` MCP entry (the command pointing at `coffer-mcp-shim`) in `~/.cursor/mcp.json`, written through `ConfigFileStore` so the prior file is backed up first and every other entry is preserved; and directory links under `~/.cursor/skills` whose target lies inside Coffer's skill stores (`~/.coffer/vault/skills` or `~/.coffer/derived/skills`). Other entries, links and folders in `~/.cursor` MUST stay as they are, and a file with no Coffer entry SHALL NOT be rewritten.
+
+#### Scenario: remove retired agent records at startup
+- **GIVEN** local `agent` records of `cursor`, `deepseek_harness` and `claude_code`, and one local `scheduled_task` record
+- **WHEN** the daemon starts
+- **THEN** `GET /api/v1/agents` answers 200 with only the `claude_code` agent, the two retired agent files and the scheduled-task record are deleted, and each deletion wrote one log line
+- **AND** starting the daemon a second time changes nothing and `GET /api/v1/agents` still answers 200
+
+#### Scenario: remove Cursor leftovers at startup
+- **GIVEN** `~/.cursor/mcp.json` holding Coffer's `coffer` MCP entry and the person's own entries, and `~/.cursor/skills` holding a link into Coffer's skill store beside a link or folder of the person's own
+- **WHEN** the daemon starts
+- **THEN** Coffer's MCP entry is removed after a backup of the file is written and every other entry is preserved, while the person's own links and folders stay unchanged
+- **AND** only the link into Coffer's skill store is removed, and a second start changes nothing more
+
 ### Requirement: Remove the retired session-start hook once
 
-On the first start after upgrading, the daemon SHALL remove from every registered agent's own hook files each hook whose command runs the CLI's retired `memory session-start` subcommand, under any path to the CLI, before it serves any request. It SHALL find those files through the agent's descriptor, with no branch on the agent's type. It SHALL edit each file surgically: only Coffer's entry goes, a hook event or the `hooks` key is emptied only when Coffer's entry was the last thing in it, and every other hook the person or a plugin wrote stays as it was. A file that holds no such entry SHALL NOT be rewritten; a file that is rewritten SHALL be backed up first through the same writer as every other agent-native config write. The step SHALL be idempotent: once no entry is left it changes nothing, and a failure leaves the files as they were for the next start to try again. Coffer SHALL install no hook in any agent from this build on.
+On the first start after upgrading, the daemon SHALL remove from every registered agent's own hook files each hook whose command runs the CLI's retired `memory session-start` subcommand, under any path to the CLI, before it serves any request. It SHALL find those files through the agent's descriptor, with no branch on the agent's type. It SHALL edit each file surgically: only Coffer's entry goes, a hook event or the `hooks` key is emptied only when Coffer's entry was the last thing in it, and every other hook the person wrote stays as it was. A file that holds no such entry SHALL NOT be rewritten; a file that is rewritten SHALL be backed up first through the same writer as every other agent-native config write. The step SHALL be idempotent: once no entry is left it changes nothing, and a failure leaves the files as they were for the next start to try again. Coffer SHALL install no hook in any agent from this build on.
 
 #### Scenario: the retired memory hook is removed beside the agent's own hooks
 

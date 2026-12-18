@@ -14,6 +14,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from tests.support.audit_read import audit_get
 from tests.support.boundary_daemon import BoundaryDaemon, prepare_home, running_daemon
 from tests.support.custom_tools import (
     SECRET_NAME,
@@ -334,7 +335,7 @@ def test_a_secret_bearing_call_leaves_the_secret_in_no_listing_or_record(
         "prompts/list": agent.rpc("prompts/list"),
         "secrets": daemon.client.get("/api/v1/secrets").json(),
         "group": daemon.client.get("/api/v1/custom-tools/billing").json(),
-        "audit": daemon.client.get("/api/v1/audit", params={"limit": 200}).json(),
+        "audit": audit_get(daemon.client, params={"limit": 200}).json(),
         "invocations": daemon.client.get(
             f"/api/v1/resources/mcp_server/{group['uid']}/invocations"
         ).json(),

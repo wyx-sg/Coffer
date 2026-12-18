@@ -62,7 +62,6 @@ const CONNECTED: CofferConnection = {
   state: "connected",
   parts: [{ key: "mcp", installed: true, detail: "coffer shim" }],
 };
-const SETTINGS = `${HOME}/.claude/settings.json`;
 /** The connection with its MCP entry gone: needs repair. */
 const PARTIAL: CofferConnection = {
   state: "partial",
@@ -80,14 +79,6 @@ let world: World;
 function route(path: string): unknown {
   const p = path.split("?")[0];
   if (p.endsWith("/coffer-connection")) return world.connection;
-  if (p.endsWith("/hooks"))
-    return {
-      items: [
-        { event: "SessionStart", path: SETTINGS },
-        { event: "PreToolUse", path: SETTINGS },
-      ],
-      parse_errors: [],
-    };
   if (p === "/skills")
     return {
       items: [
@@ -103,7 +94,6 @@ function route(path: string): unknown {
         { name: "github", is_coffer: false, matches_resource: null },
       ],
     };
-  if (p.endsWith("/plugins")) return { items: [{ id: "x@m", marketplace: "m", enabled: true }] };
   if (p.endsWith("/transcripts"))
     return {
       total: 412,
@@ -117,25 +107,6 @@ function route(path: string): unknown {
         started_at: null,
         message_count: 3,
       })),
-    };
-  if (p.endsWith("/config-files"))
-    return {
-      items: [
-        {
-          key: "settings",
-          display_name: "settings.json",
-          path: SETTINGS,
-          exists: true,
-          kind: "file",
-        },
-        {
-          key: "claude-md",
-          display_name: "CLAUDE.md",
-          path: `${HOME}/.claude/CLAUDE.md`,
-          exists: false,
-          kind: "file",
-        },
-      ],
     };
   if (p.startsWith("/agent-providers/") && p.endsWith("/models"))
     return { models: [], default_model: world.nativeModel };
@@ -240,31 +211,22 @@ describe("AgentOverviewTab — connection card", () => {
 
 describe("AgentOverviewTab — tiles, model, details", () => {
   // Overview shows no Title or Name field, and its summary rows each open their tab.
-  acceptance(
-    "agent-registry",
-    "the agent detail page carries six tabs and a More menu",
-    async () => {
-      renderTab();
-      const mcp = await screen.findByRole("link", { name: /MCP servers/ });
-      expect(mcp).toHaveAttribute("href", "/agents/claude_code/mcp-servers");
-      expect(
-        await within(mcp).findByText("1 through Coffer · 1 in .claude.json"),
-      ).toBeInTheDocument();
-      const skills = screen.getByRole("link", { name: /^Skills/ });
-      expect(skills).toHaveAttribute("href", "/agents/claude_code/skills");
-      expect(
-        await within(skills).findByText("1 from Coffer · 2 not managed by Coffer"),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /^Plugins/ })).toHaveAttribute(
-        "href",
-        "/agents/claude_code/plugins",
-      );
-      const hooks = screen.getByRole("link", { name: /^Hooks/ });
-      expect(hooks).toHaveAttribute("href", "/agents/claude_code/hooks");
-      expect(await within(hooks).findByText("In settings.json")).toBeInTheDocument();
-      expect(screen.queryByText(/^(Title|Name)$/)).not.toBeInTheDocument();
-    },
-  );
+  acceptance("agent-registry", "the agent detail page carries four tabs", async () => {
+    renderTab();
+    const mcp = await screen.findByRole("link", { name: /MCP servers/ });
+    expect(mcp).toHaveAttribute("href", "/agents/claude_code/mcp-servers");
+    expect(
+      await within(mcp).findByText("1 through Coffer · 1 in .claude.json"),
+    ).toBeInTheDocument();
+    const skills = screen.getByRole("link", { name: /^Skills/ });
+    expect(skills).toHaveAttribute("href", "/agents/claude_code/skills");
+    expect(
+      await within(skills).findByText("1 from Coffer · 2 not managed by Coffer"),
+    ).toBeInTheDocument();
+    // Hooks, Config files and Plugins are gone.
+    expect(screen.queryByRole("link", { name: /^(Plugins|Hooks|Config files)/ })).toBeNull();
+    expect(screen.queryByText(/^(Title|Name)$/)).not.toBeInTheDocument();
+  });
 
   test("the Model section reads provider, model and route, and Change… opens the dialog", async () => {
     renderTab();

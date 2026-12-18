@@ -5,8 +5,8 @@
 // follows it in the same session: the tab and the rail read two different
 // routes (`/daemon/features` and `/daemon/status`), and a tab that moved while
 // the rail waited for its next 30-second poll would say a feature is on that
-// the user cannot find. The two features are the real registry: `knowledge`
-// owns Knowledge, `scheduled_tasks` Scheduled tasks.
+// the user cannot find. The one feature is the real registry: `knowledge`
+// owns Knowledge.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -35,7 +35,6 @@ type State = Record<string, { enabled: boolean; source: Source }>;
 
 const ALL_OFF: State = {
   knowledge: { enabled: false, source: "default" },
-  scheduled_tasks: { enabled: false, source: "default" },
 };
 
 /** A fake daemon holding `state`: the status and the list both read it. */
@@ -119,17 +118,13 @@ describe("ExperimentalFeaturesSettings", () => {
     expect(
       within(screen.getByTestId("feature-knowledge")).getByText(/On, set on this machine/),
     ).toBeInTheDocument();
-    // The other was not touched, and the regular entries were there all along.
-    expect(sidebarLink("Scheduled tasks")).toBeNull();
+    // The regular entries were there all along.
     expect(sidebarLink("Model providers")).toBeInTheDocument();
     expect(sidebarLink("Sync")).toBeInTheDocument();
   });
 
   acceptance("experimental-features", "settings carry the Features tab", async () => {
-    daemon({
-      knowledge: { enabled: true, source: "setting" },
-      scheduled_tasks: { enabled: false, source: "pin" },
-    });
+    daemon({ knowledge: { enabled: true, source: "setting" } });
     renderPage();
 
     const knowledge = await screen.findByTestId("feature-knowledge");
@@ -137,24 +132,21 @@ describe("ExperimentalFeaturesSettings", () => {
     expect(within(knowledge).getByText(/On, set on this machine/)).toBeInTheDocument();
     expect(within(knowledge).getByRole("switch", { name: "Knowledge" })).toBeChecked();
     expect(within(knowledge).getByText(/Notes and documents/)).toBeInTheDocument();
-    const scheduled = screen.getByTestId("feature-scheduled_tasks");
-    expect(within(scheduled).getByText(/Pinned by COFFER_FEATURES/)).toBeInTheDocument();
-    expect(within(scheduled).getByText("Experimental")).toBeInTheDocument();
-    // Registry order — the two experimental features and nothing else — and
+    // Registry order — the one experimental feature and nothing else — and
     // nothing about phases or channels.
     const rows = screen.getAllByTestId(/^feature-/).map((row) => row.getAttribute("data-testid"));
-    expect(rows).toEqual(["feature-knowledge", "feature-scheduled_tasks"]);
+    expect(rows).toEqual(["feature-knowledge"]);
     for (const row of screen.getAllByTestId(/^feature-/)) {
       expect(row.textContent).not.toMatch(/phase|channel/i);
     }
   });
 
   acceptance("experimental-features", "a pinned feature's switch is disabled", async () => {
-    daemon({ ...ALL_OFF, scheduled_tasks: { enabled: false, source: "pin" } });
+    daemon({ knowledge: { enabled: false, source: "pin" } });
     renderPage();
 
-    expect(await screen.findByRole("switch", { name: "Scheduled tasks" })).toBeDisabled();
-    expect(screen.getByRole("switch", { name: "Knowledge" })).toBeEnabled();
+    expect(await screen.findByRole("switch", { name: "Knowledge" })).toBeDisabled();
+    expect(screen.getByTestId("feature-knowledge")).toHaveTextContent(/Pinned by COFFER_FEATURES/);
   });
 
   test("a failed write puts the switch back and shows the error beside it", async () => {
@@ -179,7 +171,7 @@ describe("ExperimentalFeaturesSettings", () => {
   test("Reset to default removes this machine's setting, only where one exists", async () => {
     const state = daemon({
       ...ALL_OFF,
-      scheduled_tasks: { enabled: true, source: "setting" },
+      knowledge: { enabled: true, source: "setting" },
     });
     deleteMock.mockImplementation((_path: string, init: { params: { path: { key: string } } }) => {
       const key = init.params.path.key;
@@ -188,15 +180,16 @@ describe("ExperimentalFeaturesSettings", () => {
     });
     renderPage();
 
-    const row = await screen.findByTestId("feature-scheduled_tasks");
-    expect(within(screen.getByTestId("feature-knowledge")).queryByRole("button")).toBeNull();
+    const row = await screen.findByTestId("feature-knowledge");
     fireEvent.click(await within(row).findByRole("button", { name: "Reset to default" }));
 
     await waitFor(() => expect(deleteMock).toHaveBeenCalledTimes(1));
     expect(deleteMock).toHaveBeenCalledWith("/daemon/features/{key}", {
-      params: { path: { key: "scheduled_tasks" } },
+      params: { path: { key: "knowledge" } },
     });
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Scheduled tasks" })).not.toBeChecked());
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Knowledge" })).not.toBeChecked(),
+    );
     expect(within(row).queryByRole("button", { name: "Reset to default" })).toBeNull();
     expect(within(row).getByText(/Off by default/)).toBeInTheDocument();
   });

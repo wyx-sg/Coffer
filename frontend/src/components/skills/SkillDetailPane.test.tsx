@@ -1,8 +1,8 @@
 // frontend/src/components/skills/SkillDetailPane.test.tsx
 // The open skill in the Skills page's reading pane (spec skill-manager "Manage
-// skills on REST and on the Skills page", "Show the commands a skill declares it
-// needs"): its four tabs at their own paths, the Files tab opening on SKILL.md
-// read-only, each agent's copy on Delivery, the declared commands on Requires, the
+// skills on REST and on the Skills page"): its four tabs at their own paths, the
+// Files tab opening on SKILL.md read-only, each agent's copy on Delivery, the
+// declared requirements on Requires, the
 // master folder's versions on History with Restore this version…, and the
 // built-in skill's refusals. The page is mounted the way the router mounts it; only the api modules
 // are mocked.
@@ -321,25 +321,6 @@ acceptance("skill-manager", "the delivery tab shows each agent's copy", async ()
   expect(screen.queryByRole("button", { name: /Deliver to all|Remove from all/ })).toBeNull();
 });
 
-acceptance("skill-manager", "a skill's requires tab links each command", async () => {
-  h.skills = [
-    makeSkill({
-      requires: [
-        { command: "jq" },
-        { command: "gh" },
-      ],
-    }),
-  ];
-  renderSkillsPage("/skills/hello/requires");
-  const [jq, gh] = await screen.findAllByRole("link", { name: "View in CLIs" });
-  expect(jq).toHaveAttribute("href", "/clis/jq");
-  expect(gh).toHaveAttribute("href", "/clis/gh");
-  expect(screen.getByRole("tab", { name: "Requires" })).not.toHaveTextContent("·");
-  fireEvent.click(gh);
-  // The route for /clis/:command renders in the Skills page's place.
-  expect(await screen.findByText("cli page")).toBeInTheDocument();
-});
-
 acceptance(
   "skill-manager",
   "the skills surface marks the built-in skill and offers no delete",
@@ -463,7 +444,7 @@ describe("SkillDetailPane", () => {
     expect(row).toHaveTextContent("Coffer points it back on its next pass.");
   });
 
-  test("a skill that declares no commands says so on Requires", async () => {
+  test("a skill that declares nothing says so on Requires", async () => {
     renderSkillsPage("/skills/hello/requires");
     expect(await screen.findByText("Nothing required")).toBeInTheDocument();
   });

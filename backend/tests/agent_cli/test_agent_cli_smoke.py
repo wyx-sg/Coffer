@@ -1,6 +1,6 @@
 """Each agent's own command line reads the MCP entry Coffer writes for it.
 
-ADR cursor-opencode-and-deepseek-harness-are-supported-agents: the agents
+ADR opencode-is-a-supported-agent: the agents
 Coffer supports must be exercised on a real install, and for the agents not on
 the maintainer's machine a CI job provides that. The job (``agent-cli`` in
 ``.github/workflows/verify.yml``) installs each agent's command line and runs
@@ -94,27 +94,6 @@ def test_opencode_lists_coffer(tmp_path: pathlib.Path, monkeypatch) -> None:
     else:
         out = _run([opencode, "mcp", "list"], _env(tmp_path))
         assert "coffer" in out, out
-
-
-def test_deepseek_harness_composes_the_coffer_row(tmp_path: pathlib.Path, monkeypatch) -> None:
-    dsh = _program("dsh")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    _install(AgentType.DEEPSEEK_HARNESS, tmp_path, _shim(tmp_path))
-    out = _run(
-        [dsh, "--profile", "web", "--dump-config"],
-        _env(tmp_path, DSH_HOME=str(tmp_path / ".dsh")),
-    )
-    assert "coffer-mcp" in out, out
-
-
-def test_cursor_lists_coffer(tmp_path: pathlib.Path, monkeypatch) -> None:
-    agent = _program("cursor-agent")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    _install(AgentType.CURSOR, tmp_path, _shim(tmp_path))
-    out = _run([agent, "mcp", "list"], _env(tmp_path))
-    if "login" in out.lower() and "coffer" not in out:
-        pytest.skip(f"cursor-agent wants a sign-in to list servers: {out[:200]}")
-    assert "coffer" in out, out
 
 
 def test_opencode_calls_the_proxy_with_the_token_from_its_file(

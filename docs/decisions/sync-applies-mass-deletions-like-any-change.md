@@ -50,7 +50,7 @@ commit, so the next round publishes the restore to every machine.
 
 Pros: nothing waits on the person for a question that is always answered yes;
 the stop on conflict becomes the round's only stop, so one stop kind, one
-banner, one Overview item; about three thousand lines of code, tests and pages
+banner, one attention item; about three thousand lines of code, tests and pages
 go, along with the pairing heuristics whose only purpose was to keep the
 breaker quiet. It matches what git, Syncthing, Obsidian Sync, Dropbox and the iCloud and Google
 drives do.
@@ -84,7 +84,7 @@ Lost: a switch is the over-design the lean principle removes.
 
 ### Option D — Warn, do not block (like Dropbox)
 
-Apply the round, then raise an Overview item listing the mass deletion with a
+Apply the round, then raise an attention item listing the mass deletion with a
 rollback button.
 
 Pros: the person learns of a large deletion without waiting on it.
@@ -150,8 +150,8 @@ recorded as `held` still read, and a hold an earlier build left in
 
 ## Consequences
 
-- A conflict is the only reason a round stops for the person. The Overview
-  shows at most one sync item per situation, and the sync health tile counts
+- A conflict is the only reason a round stops for the person. The attention
+  list shows at most one sync item per situation, and the Sync page counts
   items that need attention, not "held" rounds.
 - A layout or identity migration Coffer ships publishes without any pairing
   logic; a move is simply a deletion plus an addition in one commit.

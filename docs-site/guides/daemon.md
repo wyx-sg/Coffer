@@ -41,7 +41,7 @@ port:    38470
 pid:     41822
 ```
 
-`status` is `ready` while the daemon serves and `draining` while it shuts down, or `setup` while it waits for git — then the command also prints why and a prompt for your agent (see [Coffer needs git](/guides/troubleshooting#coffer-needs-git)). There is no earlier phase to see: the daemon opens its port only once it has finished starting. Two [experimental features](/guides/experimental-features), Knowledge and Scheduled tasks, are off until you switch them on. Add `--json` for scripts.
+`status` is `ready` while the daemon serves and `draining` while it shuts down, or `setup` while it waits for git — then the command also prints why and a prompt for your agent (see [Coffer needs git](/guides/troubleshooting#coffer-needs-git)). There is no earlier phase to see: the daemon opens its port only once it has finished starting. The [experimental feature](/guides/experimental-features), Knowledge, is off until you switch it on. Add `--json` for scripts.
 
 With no daemon running, `coffer daemon status` prints `status:  not running` (`{"status": "stopped"}` under `--json`) and exits 3. It does not start a daemon, so its answer never changes what it reports on; use `coffer daemon start` for that.
 
@@ -143,7 +143,7 @@ Everything the daemon, the processes it spawns and the surfaces acting for it wr
 
 Shim logs and rolled-aside upstream logs older than seven days are pruned automatically. `daemon.log` and its rotations are never deleted, only rotated. Set `COFFER_LOG_DIR` in the daemon's environment to put the directory elsewhere.
 
-You rarely need to open the file: the **Activity → Daemon log** tab reads it with a level filter, and `coffer log daemon` prints the same records on the command line (`--errors` for errors only, `--since 1h` for a recent window). `coffer path logs` prints where the directory and `daemon.log` are, so an agent in a shell can grep the file directly. See [Activity and audit](/guides/activity).
+You rarely need to open the file: `coffer path logs` prints where the directory and `daemon.log` are, so an agent in a shell can grep the file directly. A failed HTTP response carries a trace id you can search for in the log. See [Observability](/architecture/observability).
 
 ## The access token
 
@@ -239,7 +239,7 @@ If you run Coffer on several machines, [vault sync](/guides/vault-sync) pushes t
 
 ## Agent home variables are not inherited
 
-If you start the daemon from a shell that exports `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, the daemon removes them from its own environment at start and logs which ones it removed. Otherwise every agent it spawned would run against that directory while Coffer delivers skills and configuration into the agent's registered one. An agent registered with a custom configuration directory gets that directory in its own variable when Coffer spawns it. See [Agents](/guides/agents).
+If you start the daemon from a shell that exports `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `OPENCODE_CONFIG_DIR`, the daemon removes them from its own environment at start and logs which ones it removed. Otherwise every agent it spawned would run against that directory while Coffer delivers skills and configuration into the agent's registered one. An agent registered with a custom configuration directory gets that directory in its own variable when Coffer spawns it. See [Agents](/guides/agents).
 
 ## How it works
 
@@ -248,7 +248,6 @@ Detect-or-spawn, the discovery file, supersession and the graceful exit path are
 ## Related
 
 - [Troubleshooting](/guides/troubleshooting)
-- [Activity and audit](/guides/activity)
 - [Experimental features](/guides/experimental-features)
 - [Desktop app](/guides/desktop-app)
 - [CLI reference](/reference/cli)

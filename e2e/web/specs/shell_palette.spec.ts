@@ -32,9 +32,9 @@ test("the palette jumps to a page", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Agents" }),
   ).toBeVisible();
   const input = await openPalette(page);
-  await input.fill("act");
+  await input.fill("sync");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page).toHaveURL(/\/sync$/);
   await expect(input).toHaveCount(0);
 });
 
@@ -56,7 +56,7 @@ test("the palette jumps to an object by its name", async ({ page }) => {
   });
   expect(r.ok).toBe(true);
   try {
-    await page.goto("/activity");
+    await page.goto("/agents");
     const input = await openPalette(page);
     await input.fill(name);
     await expect(

@@ -1,9 +1,9 @@
 # Agents Check CLI Versions and Logins Themselves; Coffer Only Looks Commands Up
 
-**Status**: Accepted
+**Status**: Superseded by [Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md)
 **Date**: 2026-11-06
 **Deciders**: Yuxing Wu
-**Related**: spec skill-manager "Check every required command where the agent runs", "Declare the commands a skill requires", "Hand a required command to an agent with a prompt"; spec mcp-gateway (a server's launcher); [Principles](../../docs-site/architecture/principles.md)
+**Related**: [Coffer Runs No Scheduled Tasks and Keeps No Command-Line Tool List](coffer-runs-no-scheduled-tasks-and-keeps-no-cli-tool-list.md) (supersedes this decision); spec mcp-gateway (a server's launcher); [Principles](../../docs-site/architecture/principles.md)
 
 ## Context
 
@@ -17,7 +17,7 @@ decision Coffer did three things per command:
    subcommand such as `gh auth status`, Coffer ran it under a 10-second timeout
    with its output discarded, and a non-zero exit made the command `logged_out`.
 
-Steps 2 and 3 each raised an Overview attention item and a hand-off prompt
+Steps 2 and 3 each raised an attention item and a hand-off prompt
 (update the tool, or help the person log in).
 
 The 2026-11-06 review of command-line tool management found:
@@ -27,7 +27,7 @@ The 2026-11-06 review of command-line tool management found:
   network told the person to log in again when they had not been logged out.
 - **D2.** Probe results live in memory. After a daemon restart the login state
   was unknown until someone pressed Check, and unknown read as ready, so the
-  Overview item vanished on every restart.
+  attention item vanished on every restart.
 - **D3.** Not every tool prints a version Coffer can parse from `--version`
   (`go version`, `kubectl version --client`, tools that print a banner or
   nothing). For those the minimum could never be compared, and the review's
@@ -57,8 +57,8 @@ How comparable products handle it:
 
 ### Option A — Keep version and login checks as they were
 
-- ✅ The CLIs page and Overview can say "too old" or "not logged in" before an
-  agent hits it.
+- ✅ The CLIs page and attention list can say "too old" or "not logged in"
+  before an agent hits it.
 - ❌ D1, D2 and D3 stay: false "log in again" prompts on slow networks, an item
   that disappears on every restart, and minimums that silently cannot be checked.
 - ❌ Coffer runs programs per command with the person's credentials in reach, and

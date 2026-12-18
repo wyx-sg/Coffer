@@ -6,11 +6,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/ui/toast";
-import { actionLabelKey } from "@/lib/overview/attention";
 import { acceptance } from "@/test/acceptance";
 import type { ResourceOut } from "@/lib/api/resources";
 import { McpServerPane } from "./McpServerPane";
@@ -161,11 +160,6 @@ const DUCKDB = {
   config: { transport: { type: "stdio", command: "uvx", args: ["mcp-server-duckdb"] } },
 } as unknown as ResourceOut;
 
-function ActivityProbe() {
-  const { pathname, search } = useLocation();
-  return <div data-testid="activity-probe">{pathname + search}</div>;
-}
-
 function renderPane(resource: ResourceOut = SENTRY, path = `/mcp-servers/${resource.name}`) {
   const onDeleted = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -185,7 +179,6 @@ function renderPane(resource: ResourceOut = SENTRY, path = `/mcp-servers/${resou
                   />
                 }
               />
-              <Route path="/activity" element={<ActivityProbe />} />
             </Routes>
           </MemoryRouter>
         </ToastProvider>
@@ -215,7 +208,7 @@ describe("McpServerPane", () => {
 
   acceptance(
     "web-ui",
-    "a failing HTTP server says why and offers View errors, not a log",
+    "a failing HTTP server says why and offers no log",
     async () => {
       api.status = {
         status: "failing",
@@ -232,24 +225,11 @@ describe("McpServerPane", () => {
       // The header never changes with the state: Test, not Test again.
       expect(screen.getByRole("button", { name: "Test" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /test again/i })).toBeNull();
-      // A server Coffer does not start has no log: View errors opens Activity on its failed calls.
+      // A server Coffer does not start has no log and no link to a removed page.
       expect(within(callout).queryByRole("button", { name: /view log/i })).toBeNull();
-      fireEvent.click(within(callout).getByRole("button", { name: /view errors/i }));
-      expect(await screen.findByTestId("activity-probe")).toHaveTextContent(
-        "/activity?tab=mcp&q=sentry&status=failed",
-      );
+      expect(within(callout).queryByRole("button", { name: /view errors/i })).toBeNull();
     },
   );
-
-  acceptance("web-ui", "the 24-hour block opens the server's own call history", async () => {
-    renderPane();
-    const link = await screen.findByRole("link", { name: "View in Activity" });
-    expect(link).toHaveAttribute("href", "/activity?tab=mcp&q=sentry");
-    fireEvent.click(link);
-    expect(await screen.findByTestId("activity-probe")).toHaveTextContent(
-      "/activity?tab=mcp&q=sentry",
-    );
-  });
 
   acceptance("web-ui", "a failing stdio server opens its Server log", async () => {
     api.status = { status: "failing", last_error: "exited with status 1" };
@@ -275,7 +255,6 @@ describe("McpServerPane", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Sentry token");
     expect(dialog).not.toHaveTextContent("edit dialog");
-    expect(actionLabelKey("replace_key")).toBe("overview.actions.replace_key");
   });
 
   test("a rejected key typed into the config itself is changed in the edit dialog", async () => {
@@ -341,13 +320,13 @@ describe("McpServerPane", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^test$/i }));
     const result = await screen.findByTestId("mcp-test-result");
     expect(result).toHaveTextContent("Connection refused by mcp.sentry.dev");
-    expect(within(result).getByRole("button", { name: /view errors/i })).toBeInTheDocument();
+    expect(within(result).queryByRole("button", { name: /view (errors|log)/i })).toBeNull();
     fireEvent.click(within(result).getByRole("button", { name: "Copy prompt" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(prompt));
     expect(screen.getByRole("button", { name: "Test" })).toBeInTheDocument();
   });
 
-  test("a failing server offers its diagnosis hand-off beside View errors", async () => {
+  test("a failing HTTP server offers its diagnosis hand-off and no log button", async () => {
     api.status = {
       status: "failing",
       last_error: "exited with status 1",
@@ -355,7 +334,7 @@ describe("McpServerPane", () => {
     };
     renderPane();
     const callout = await screen.findByTestId("mcp-callout-failing");
-    expect(within(callout).getByRole("button", { name: /view errors/i })).toBeInTheDocument();
+    expect(within(callout).queryByRole("button", { name: /view (errors|log)/i })).toBeNull();
     expect(within(callout).getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
   });
 
@@ -432,7 +411,7 @@ describe("McpServerPane", () => {
       expect(screen.queryByText("Reach is set on this Mac only")).toBeNull();
       expect(screen.queryByTestId("mcp-callout-tiering")).toBeNull();
       expect(await screen.findByText("Found")).toBeInTheDocument();
-      expect(screen.getByText("View in CLIs")).toHaveAttribute("href", "/clis/npx");
+      expect(screen.queryByRole("link", { name: /CLI/ })).toBeNull();
       expect(screen.getByText("Missing")).toBeInTheDocument();
       // A secret row names the secret, not the header that carries it.
       expect(screen.getByText("Authorization")).toBeInTheDocument();
@@ -585,7 +564,7 @@ describe("McpServerPane", () => {
     expect(within(dialog).getByText("Delete sentry?")).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Claude Code and Codex lose its 5 tools on their next call. Its call history stays in Activity.",
+        "Claude Code and Codex lose its 5 tools on their next call.",
       ),
     ).toBeVisible();
     // Only a secret no other server uses can go with it; unticked by default.

@@ -28,7 +28,7 @@ describe("NotFoundPage", () => {
       "href",
       "/mcp-servers",
     );
-    expect(screen.getByRole("link", { name: "Back to Overview" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Back to Agents" })).toHaveAttribute("href", "/");
     // Search Coffer asks the shell (Layout) for the command palette.
     const heard = vi.fn();
     window.addEventListener("coffer:open-palette", heard);

@@ -3,7 +3,7 @@ owner a message, and files, in their direct chat (spec channels "Let an agent
 message the owner's direct chat").
 
 A turn Coffer runs replies on its own; this is for everything else — an agent
-in a terminal, or in the agent's own scheduled task, telling the person on their
+in a terminal, or in the agent's own automation, telling the person on their
 phone that it is done. It never reaches a group: the target is always the
 owner's direct chat, the same chat ``POST /channels/{uid}/notify`` picks by
 default. It is not turn-scoped, because the agents that need it run outside
@@ -126,7 +126,7 @@ class OwnerNotifier:
 
 def channel_notify_tool(notifier: OwnerNotifier) -> BuiltinTool:
     """The registry entry. Not turn-scoped: the agents that need it run in a
-    terminal or in their own scheduled tasks, outside any turn Coffer runs."""
+    terminal or in their own automations, outside any turn Coffer runs."""
     return BuiltinTool(
         name="channel_notify",
         description=_DESCRIPTION,

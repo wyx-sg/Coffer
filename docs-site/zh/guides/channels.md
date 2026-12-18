@@ -17,7 +17,7 @@ description: 把 Telegram 机器人或 SeaTalk 应用接入 Coffer，配对到�
 
 你发的一条消息会成为一个普通 Coffer 对话里的一个轮次，智能体的回复再发回 IM 聊天。Web 界面的[对话](/zh/guides/chat)页面会列出它，并标明它来自哪个消息渠道，所以你可以在手机上开始一个任务，再到桌面前接着做：打开这一行，就在你的终端里恢复智能体的会话（见[在终端中打开对话](/zh/guides/chat#open-in-terminal)）。这个页面只是列表，没有回复框，你在那里做的任何事都不会发进聊天。
 
-一个机器人可以驱动所有托管的智能体。你在聊天里用 `/new <agent>` 在智能体（Claude Code、Codex、Cursor、OpenCode、DeepSeek Harness）之间切换，同一个群的不同话题可以同时运行不同的智能体。
+一个机器人可以驱动所有托管的智能体。你在聊天里用 `/new <agent>` 在智能体（Claude Code、Codex、OpenCode）之间切换，同一个群的不同话题可以同时运行不同的智能体。
 
 ::: info 只管 Coffer 托管的消息渠道
 Coffer 只管理它自己托管的消息渠道。智能体自己的官方集成（Claude Code 的 Telegram 插件、厂商的 Slack 应用、智能体原生的网关）独立运行，Coffer 既不管理也不代理。
@@ -294,7 +294,7 @@ MEDIA:/Users/you/reports/q3-chart.png | Q3 revenue by region
 
 Coffer 可以在没有收到消息的情况下，通过 `POST /api/v1/channels/{uid}/notify` 主动给已配对的所有者推送一条消息。请求默认发到所有者的私聊，也可以指定另一个已配对的聊天，比如一个群组；消息渠道没有配对过的聊天会被拒绝。它还可以带 `files`：这台 Mac 上最多十个文件的绝对路径，像回复里的文件一样跟在文字后面发出（`coffer channel notify <渠道> --data '{"text": "…", "files": ["/绝对/路径"]}'`）。在消息渠道页面上，**发送测试**会向所有者的私聊发一条测试消息，内容可编辑，默认是**来自 Coffer 的测试消息**；它不会开始轮次。给没有已配对所有者的消息渠道发通知会失败，什么也不发。
 
-智能体也可以用内置工具 [`coffer__channel_notify`](/zh/reference/mcp-tools#coffer-channel-notify) 自己发通知：消息和文件只发到所有者的私聊，从不发到群里。它是给在终端里干活、或在自己的定时任务里运行的智能体用的，所以你可以直接跟它说“做完了在手机上告诉我”。如果同时运行着不止一个已配对的渠道，智能体要指明用哪一个。
+智能体也可以用内置工具 [`coffer__channel_notify`](/zh/reference/mcp-tools#coffer-channel-notify) 自己发通知：消息和文件只发到所有者的私聊，从不发到群里。它是给在终端里干活、或在自己的自动化里运行的智能体用的，所以你可以直接跟它说“做完了在手机上告诉我”。如果同时运行着不止一个已配对的渠道，智能体要指明用哪一个。
 
 ## 管理消息渠道 {#manage-channels}
 

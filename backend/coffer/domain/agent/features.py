@@ -21,8 +21,6 @@ FEATURES: tuple[str, ...] = (
     "provider",
     "chat",
     "sessions",
-    "plugins",
-    "hooks",
 )
 
 
@@ -45,8 +43,6 @@ def agent_features(
         "provider": catalog.provider_projection(agent_type) is not None,
         "chat": catalog.driver(agent_type) is not None,
         "sessions": agent_type in session_types,
-        "plugins": d.plugins is not None,
-        "hooks": bool(d.hook_source_keys),
     }
     return [f for f in FEATURES if have[f]]
 

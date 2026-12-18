@@ -2,7 +2,7 @@
 //
 // The Agents page and the agent detail page against the real daemon: the two
 // fixed rows, connecting an agent through the change preview, and the path tabs
-// (six in the strip, two behind More; the model is a section of Overview).
+// (four in the strip, no More menu; the model is a section of Overview).
 //
 // Detection looks for `claude` / `codex` on the daemon's PATH. start_daemon.sh
 // puts `$HOME/bin` of the isolated HOME on it, so a machine without Codex (CI)
@@ -170,7 +170,7 @@ acceptance(
 
 acceptance(
   "agent-registry",
-  "the agent detail page carries six tabs and a More menu",
+  "the agent detail page carries four tabs",
   async ({ page }) => {
     ensureCodexProgram();
     await removeCodex();
@@ -184,23 +184,22 @@ acceptance(
       ).toBe(201);
       await page.goto("/agents/codex/mcp-servers");
 
-      // Six tabs in the strip, no counts, no Model tab (the model is a section
-      // of Overview); Plugins sits behind More.
+      // Four tabs in the strip, no counts, no More menu and no Model tab (the
+      // model is a section of Overview).
       const tabs = page.getByRole("tab");
-      await expect(tabs).toHaveCount(6);
+      await expect(tabs).toHaveCount(4);
       expect(await tabs.allTextContents()).toEqual([
         "Overview",
         "Skills",
         "MCP servers",
-        "Hooks",
-        "Config files",
         "Sessions",
       ]);
+      await expect(
+        page.getByRole("button", { name: "More", exact: true }),
+      ).toHaveCount(0);
 
       const paths: [RegExp, string][] = [
         [/^Skills/, "/skills"],
-        [/^Hooks/, "/hooks"],
-        [/^Config files/, "/config"],
         [/^Sessions/, "/sessions"],
         [/^Overview/, ""],
       ];
@@ -208,11 +207,6 @@ acceptance(
         await page.getByRole("tab", { name }).click();
         await expect(page).toHaveURL(new RegExp(`/agents/codex${suffix}$`));
       }
-
-      // More holds Plugins; picking it opens it at its own path.
-      await page.getByRole("button", { name: "More", exact: true }).click();
-      await page.getByRole("menuitem", { name: /^Plugins/ }).click();
-      await expect(page).toHaveURL(/\/agents\/codex\/plugins$/);
 
       // Overview carries no Title or Name field.
       await expect(page.getByText(/^Title$/)).toHaveCount(0);

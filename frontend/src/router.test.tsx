@@ -1,5 +1,5 @@
 // frontend/src/router.test.tsx
-// The real route table under a memory router: where the index lands, that
+// The real route table under a memory router: where the root redirects, that
 // every page resolves to a live surface, and that an unknown address is
 // "page not found".
 // (A memory router rather than a data router: react-router's data-router
@@ -12,7 +12,6 @@ import { MemoryRouter, useLocation, useRoutes } from "react-router-dom";
 
 import { acceptance } from "@/test/acceptance";
 import { routes } from "@/router";
-import { cli } from "@/test/cliFixtures";
 
 vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/client")>()),
@@ -37,7 +36,7 @@ function mockApi() {
         agents: [],
         candidates: [],
         entries: [],
-        // GET /attention — the Overview at `/` reads it.
+        // GET /attention — pages with attention banners read it.
         items: [],
         errors: [],
         status: "ready",
@@ -45,9 +44,7 @@ function mockApi() {
         port: 1,
         started_at: "2026-01-01T00:00:00Z",
         features: {},
-        // GET /usage/summary — the Overview's usage tile reads it.
         totals: { input_tokens: 0, output_tokens: 0 },
-        // GET /secrets — the Overview's secrets tile reads it.
         refs: [],
       },
       error: undefined,
@@ -84,23 +81,26 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-acceptance("web-ui", "the index opens Overview", async () => {
+acceptance("web-ui", "the root opens the Agents page", async () => {
   const get = mockApi();
   const location = renderAt("/");
 
-  // Overview renders in place at `/`, with no redirect, and is marked current.
+  // `/` redirects to the first sidebar page, Agents, and marks it current.
+  await waitFor(() => expect(location.pathname).toBe("/agents"), { timeout: 5_000 });
   expect(
-    await screen.findByRole("heading", { level: 1, name: "Overview" }, { timeout: 5_000 }),
+    await screen.findByRole("heading", { level: 1, name: "Agents" }, { timeout: 5_000 }),
   ).toBeInTheDocument();
-  expect(location.pathname).toBe("/");
-  expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Agents" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("link", { name: "Overview" })).toBeNull();
   expect(screen.queryByText(/page not found/i)).not.toBeInTheDocument();
 
   // /agents still opens the Agents page.
+  cleanup();
   renderAt("/agents");
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeInTheDocument();
 
   // The MCP servers surface asks the daemon for MCP servers only.
+  cleanup();
   get.mockClear();
   const mcp = renderAt("/mcp-servers");
   await waitFor(() => expect(mcp.pathname).toBe("/mcp-servers"));
@@ -115,8 +115,8 @@ acceptance("web-ui", "the index opens Overview", async () => {
 
 test("an address the app does not answer is page not found", async () => {
   mockApi();
-  // /usage is gone: Usage is a tab of Model providers (no redirect).
-  for (const path of ["/chat", "/resources", "/audit", "/usage"]) {
+  // /usage is gone: Usage is a tab of Model providers (no redirect); Activity is gone too.
+  for (const path of ["/chat", "/resources", "/audit", "/usage", "/activity"]) {
     const location = renderAt(path);
     expect(await screen.findByText("Nothing lives at this address")).toBeInTheDocument();
     expect(location.pathname).toBe(path);
@@ -138,7 +138,7 @@ test("the Settings addresses land on a live tab", async () => {
 
 test("every page the shell adds resolves to a page of its own", async () => {
   mockApi();
-  for (const path of ["/secrets", "/custom-tools", "/clis"]) {
+  for (const path of ["/secrets", "/custom-tools"]) {
     const location = renderAt(path);
     // Each page is code-split; wait until it has replaced the fallback.
     await waitFor(() => expect(location.pathname).toBe(path));
@@ -150,22 +150,14 @@ test("every page the shell adds resolves to a page of its own", async () => {
   }
 });
 
-test("the CLIs page and a command's address both resolve to the CLIs page", async () => {
-  const get = mockApi();
-  const empty = get.getMockImplementation()!;
-  get.mockImplementation((path: string) =>
-    path === "/clis/{command}"
-      ? Promise.resolve({ data: cli({ command: "gh" }), error: undefined })
-      : empty(path),
-  );
-  renderAt("/clis");
-  renderAt("/clis/gh");
-  await waitFor(() => expect(screen.getByRole("heading", { name: "CLIs" })).toBeInTheDocument(), {
-    timeout: 5_000,
-  });
-  // The detail pane, titled by the command it is addressed by.
-  await waitFor(() => expect(screen.getByRole("heading", { name: "gh" })).toBeInTheDocument());
-  expect(screen.queryByText(/page not found/i)).not.toBeInTheDocument();
+test("the removed Scheduled tasks and CLIs addresses are page not found", async () => {
+  mockApi();
+  for (const path of ["/scheduled-tasks", "/clis", "/clis/gh"]) {
+    const location = renderAt(path);
+    expect(await screen.findByText("Nothing lives at this address")).toBeInTheDocument();
+    expect(location.pathname).toBe(path);
+    cleanup();
+  }
 });
 
 test("the Custom tools page and a group's address both resolve to the Custom tools page", async () => {

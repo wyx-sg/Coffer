@@ -33,6 +33,7 @@ from coffer.infrastructure.persistence.repos import SqlAlchemyAuditRepo
 from coffer.surfaces.http.agent_dependencies import get_agent_service, get_auto_detect_service
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
+from tests.support.audit_read import audit_get
 from tests.support.facets import agent_catalog, installed
 from tests.support.vault_stores import make_resource_repo
 
@@ -84,7 +85,7 @@ def test_address_an_agent_by_its_type(home: pathlib.Path) -> None:
 
         # The sub-routes read the rewritten path parameter too: the type
         # answers exactly as the uid does.
-        for sub in ("config-files", "coffer-connection"):
+        for sub in ("coffer-connection", "mcp-entries"):
             by_uid = c.get(f"/api/v1/agents/{uid}/{sub}")
             by_type = c.get(f"/api/v1/agents/claude_code/{sub}")
             assert by_uid.status_code == 200, (sub, by_uid.text)
@@ -98,7 +99,7 @@ def test_address_an_agent_by_its_type(home: pathlib.Path) -> None:
 
         # A type with no agent registered reads as not found, on the record
         # and on its sub-routes alike.
-        for path in ("/api/v1/agents/codex", "/api/v1/agents/codex/config-files"):
+        for path in ("/api/v1/agents/codex", "/api/v1/agents/codex/coffer-connection"):
             missing = c.get(path)
             assert missing.status_code == 404, (path, missing.text)
             assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
@@ -183,7 +184,7 @@ def test_list_every_supported_type_whether_added_or_not(home: pathlib.Path) -> N
         )
         app.dependency_overrides[get_auto_detect_service] = lambda: detect
         uid = _register(c, "claude_code", home / "claude-home")
-        before = c.get("/api/v1/audit").json()["entries"]
+        before = audit_get(c).json()["entries"]
 
         r = c.get("/api/v1/agents/types")
         assert r.status_code == 200, r.text
@@ -227,7 +228,7 @@ def test_list_every_supported_type_whether_added_or_not(home: pathlib.Path) -> N
         # The read registered, created and audited nothing.
         assert [a["uid"] for a in c.get("/api/v1/agents").json()["items"]] == [uid]
         assert not (home / ".codex").exists()
-        assert c.get("/api/v1/audit").json()["entries"] == before
+        assert audit_get(c).json()["entries"] == before
 
 
 @pytest.mark.acceptance(
@@ -262,8 +263,5 @@ def test_a_type_without_facets_reports_only_what_it_has(home: pathlib.Path) -> N
             "provider",
             "chat",
             "sessions",
-            "plugins",
-            "hooks",
         ]
         assert rows["antigravity"]["features"] == ["mcp", "skills"]
-        assert rows["cursor"]["features"] == ["mcp", "skills", "chat", "sessions", "hooks"]

@@ -1,19 +1,9 @@
-"""Codex's own sessions (threads), through a short-lived ``codex app-server``.
+"""Codex's own sessions (threads), renamed and deleted through ``codex app-server``.
 
 Coffer asks Codex, as ``codex_rpc_models`` does for models: spawn the app-server
 the turns use, run the ``initialize`` handshake, make one call, tear the
-process down. ``thread/list`` answers the listing (the server's own
-``nextCursor`` is the continuation token), ``thread/name/set`` renames and
-``thread/delete`` deletes. Coffer keeps no copy of any of it.
-
-The listing asks for every interactive source kind (``cli``, ``vscode``,
-``exec``, ``appServer``), so the threads Coffer's own channels ran are listed
-beside the ones the person started in a terminal. ``searchTerm`` is Codex's own
-substring filter and matches the thread's *title* only (not its working
-directory); it is passed through rather than re-filtering the returned page by
-directory, because filtering a page after the fact would make ``nextCursor``
-dishonest (short or empty pages in the middle of a result). The server cannot
-count matches cheaply, so ``total`` is ``None``.
+process down. ``thread/name/set`` renames and ``thread/delete`` deletes. The
+listing comes from the channel conversation index, not from Codex's store.
 
 The transport is injected: ``infrastructure/agent`` may not import
 ``infrastructure/chat``, so the composition root hands in the chat package's
@@ -29,28 +19,19 @@ import contextlib
 import os
 import pathlib
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from coffer.application.agent.native_session_service import SourcePage
 from coffer.domain.agent.home_env import home_env
 from coffer.domain.agent.native_sessions import (
-    NativeSession,
     NativeSessionBusy,
     NativeSessionInvalid,
     NativeSessionNotFound,
-    scrub_secrets,
 )
 from coffer.domain.agent.types import AgentType
 from coffer.domain.errors import UpstreamTimeout, UpstreamUnavailable
-from coffer.domain.pagination import CursorInvalid
 
 #: What Coffer calls itself in the app-server handshake (the turns' value).
 _CLIENT_INFO = {"name": "coffer", "title": None, "version": "0"}
-
-#: The thread sources a person can have started: a terminal, an editor, a
-#: one-shot ``codex exec`` and an app-server client (Coffer's channels).
-_SOURCE_KINDS = ["cli", "vscode", "exec", "appServer"]
 
 #: A wedged CLI must not hold a request open.
 _TIMEOUT_SECONDS = 20.0
@@ -75,60 +56,12 @@ class _Session(Protocol):
 SessionFactory = Callable[[str, dict[str, str] | None], _Session]
 
 
-def _when(seconds: object) -> datetime | None:
-    if isinstance(seconds, bool) or not isinstance(seconds, int | float):
-        return None
-    try:
-        return datetime.fromtimestamp(seconds, tz=UTC)
-    except (OverflowError, OSError, ValueError):
-        return None
-
-
-def _to_session(thread: dict[str, Any]) -> NativeSession | None:
-    ident = thread.get("id")
-    if not isinstance(ident, str) or not ident:
-        return None
-    name, preview, cwd = thread.get("name"), thread.get("preview"), thread.get("cwd")
-    title = name if isinstance(name, str) and name.strip() else preview
-    return NativeSession(
-        session_id=ident,
-        title=scrub_secrets(title.strip()) if isinstance(title, str) else "",
-        cwd=cwd if isinstance(cwd, str) else None,
-        created_at=_when(thread.get("createdAt")),
-        last_activity_at=_when(thread.get("updatedAt")),
-    )
-
-
 class CodexNativeSessions:
     """``NativeSessionSource`` for Codex."""
 
     def __init__(self, session_factory: SessionFactory, *, timeout: float = _TIMEOUT_SECONDS):
         self._session_factory = session_factory
         self._timeout = timeout
-
-    async def list(
-        self, config_dir: pathlib.Path, *, q: str | None, limit: int, position: list[Any] | None
-    ) -> SourcePage:
-        params: dict[str, Any] = {
-            "limit": limit,
-            "sortKey": "updated_at",
-            "sourceKinds": _SOURCE_KINDS,
-        }
-        cursor = _cursor_of(position)
-        if cursor is not None:
-            params["cursor"] = cursor
-        if q:
-            params["searchTerm"] = q
-        result = await self._call(config_dir, "thread/list", params)
-        data = result.get("data")
-        rows = data if isinstance(data, list) else []
-        items = [s for s in (_to_session(t) for t in rows if isinstance(t, dict)) if s is not None]
-        nxt = result.get("nextCursor")
-        return SourcePage(
-            items=items,
-            next_position=[nxt] if isinstance(nxt, str) and nxt else None,
-            total=None,
-        )
 
     async def rename(self, config_dir: pathlib.Path, session_id: str, title: str) -> None:
         await self._call(
@@ -171,15 +104,6 @@ class CodexNativeSessions:
         await rpc.request("initialize", {"clientInfo": _CLIENT_INFO, "capabilities": None})
         await rpc.notify("initialized")
         return await rpc.request(method, params)
-
-
-def _cursor_of(position: list[Any] | None) -> str | None:
-    """The server's own cursor a decoded position carries."""
-    if position is None:
-        return None
-    if len(position) != 1 or not isinstance(position[0], str):
-        raise CursorInvalid("its position does not fit this list")
-    return position[0]
 
 
 def _domain_error(exc: Exception, session_id: str | None) -> Exception:

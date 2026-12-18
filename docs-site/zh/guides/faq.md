@@ -22,7 +22,7 @@ description: 关于 Coffer 的常见问题简答——隐私、支持的智能�
 
 ## Coffer 支持哪些智能体？ {#which-agents-does-coffer-support}
 
-Coffer 管理 **Claude Code** 和 **Codex**：它会检测它们、把自己的 MCP 条目装进去、投递技能、把模型提供商投射到它们的配置中，并能在[对话](/zh/guides/chat)和[消息渠道](/zh/guides/channels)中运行它们。
+Coffer 管理 **Claude Code**、**Codex**、**Antigravity** 和 **OpenCode**：它会检测它们、把自己的 MCP 条目装进去、投递技能，并列出它们自己的 MCP 条目。Claude Code、Codex 和 OpenCode 还支持模型提供商投射，并能在[消息渠道](/zh/guides/channels)中运行，其对话会出现在[对话](/zh/guides/chat)页面；Antigravity 只在配置层受支持。
 
 其他任何能启动 stdio 服务器的 MCP 客户端，也可以运行 `coffer-mcp-shim` 来使用 Coffer 的网关。这类会话不报告智能体身份，所以只能看到生效范围不限于特定智能体的服务器。见[连接客户端](/zh/guides/connect-a-client)。
 
@@ -32,7 +32,7 @@ Coffer 管理 **Claude Code** 和 **Codex**：它会检测它们、把自己的 
 
 ## Coffer 会运行语言模型吗？ {#does-coffer-run-a-language-model}
 
-Coffer 内部不运行任何模型，只有一个可选的例外：转写语音消息，它会调用你在 **设置 › 通用 → 语音转文字** 中选择的模型提供商。在你选择之前，语音消息以音频文件的形式交给智能体。整理知识是智能体的工作：知识集上的**整理**会打开一个与你的默认智能体的对话，并把指令发给它。
+Coffer 内部不运行任何模型，只有一个可选的例外：转写语音消息，它会调用你在 **设置 › 通用 → 语音转文字** 中选择的模型提供商。在你选择之前，语音消息以音频文件的形式交给智能体。整理知识是智能体的工作：知识集上的**整理**会在你的首选终端里启动默认交接智能体，并把指令作为第一条消息发给它。
 
 其余一切都是确定性的、本地的。`coffer__search_tools` 按关键词给工具排序，智能体用自己的文件工具查找知识，没有任何东西做向量嵌入。见[模型提供商](/zh/guides/providers)。
 
@@ -48,14 +48,14 @@ Coffer 免费且开源，采用 GNU AGPL v3.0（或更高版本）许可证。�
 - 它的密钥加密保存在 Coffer 的存储中，而不是以明文躺在智能体配置文件里；
 - 你可以按服务器选择哪些智能体可以使用它，并关掉单个工具；
 - 工具名按服务器加命名空间（`github__search`），两个服务器永远不会冲突；
-- 每次调用都会被记录（不含参数），供[活动](/zh/guides/activity)查看；
+- 每次调用都会记录在 MCP 调用日志里，参数和返回结果默认保留，密钥会被遮盖，每一部分截断到 16 KB；
 - 庞大的工具目录会在预算内列出，其余的由智能体通过 `coffer__search_tools` 查找。
 
 技能、知识和模型提供商也是同样的方式：保存一次，投递给每个智能体。见[为什么选择 Coffer](/zh/start/why-coffer)。
 
 ## Coffer 会修改我的智能体配置文件吗？ {#does-coffer-change-my-agents-configuration-files}
 
-只有在你要求时才会，而且每次改动都记录在审计日志里。把智能体接入 Coffer，会往智能体配置里写一个 MCP 服务器条目。投递技能会在智能体的技能目录中放一个指向它的链接（对 Claude Code 来说是 `~/.claude/skills`）。切换模型提供商会把提供商的设置写进智能体自己的配置。Coffer 不往智能体里加任何钩子，也从不读写智能体自己的记忆。见[智能体](/zh/guides/agents)。
+只有在你要求时才会，而且每次改动都记录在审计日志里。把智能体接入 Coffer，会往智能体配置里写一个 MCP 服务器条目。投递技能会在智能体的技能目录中放一个指向它的链接（对 Claude Code 来说是 `~/.claude/skills`）。切换模型提供商会把提供商的设置写进智能体自己的配置。Coffer 不读取钩子和插件，不往智能体里加任何钩子，也从不读写智能体自己的记忆。见[智能体](/zh/guides/agents)。
 
 ## 我需要自己启动守护进程吗？ {#do-i-have-to-start-the-daemon-myself}
 

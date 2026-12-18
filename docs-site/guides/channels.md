@@ -17,7 +17,7 @@ A channel is a registered resource of kind `channel`, held on this machine only.
 
 A message from you becomes a turn in an ordinary Coffer conversation, and the agent's reply goes back to the IM chat. The web [Conversations](/guides/chat) page lists it, with the channel it came from, so you can start a task on your phone and pick it up at your desk: opening the row resumes the agent's session in your terminal (see [Open a conversation in your terminal](/guides/chat#open-in-terminal)). The page is a list; there is no reply box, and nothing you do there is sent into the chat.
 
-One bot drives every managed agent. You switch between agents (Claude Code, Codex, Cursor, OpenCode, DeepSeek Harness) from the chat with `/new <agent>`, and different threads of one group can run different agents at the same time.
+One bot drives every managed agent. You switch between agents (Claude Code, Codex, OpenCode) from the chat with `/new <agent>`, and different threads of one group can run different agents at the same time.
 
 ::: info Coffer-hosted channels only
 Coffer manages the channels it hosts. An agent's own official integration — Claude Code's Telegram plugin, a vendor's Slack app, an agent-native gateway — runs on its own and is not managed or proxied by Coffer.
@@ -294,7 +294,7 @@ The line must start with `MEDIA:` followed by an absolute path, optionally with 
 
 Coffer can push a message to the paired owner with no inbound message, through `POST /api/v1/channels/{uid}/notify`. The request goes to the owner's direct chat unless it names another paired chat, such as a group; a chat the channel is not paired to is refused. It can also carry `files`, up to ten absolute paths on this Mac, sent after the text the way a reply's files are (`coffer channel notify <channel> --data '{"text": "…", "files": ["/abs/path"]}'`). On the channel's page, **Send test** sends a test message — editable, **Test message from Coffer** by default — to the owner's direct chat; it starts no turn. Notifying a channel with no paired owner fails and sends nothing.
 
-An agent can do the same itself with the built-in tool [`coffer__channel_notify`](/reference/mcp-tools#coffer-channel-notify): it sends a message, and files, to the owner's direct chat, never a group. It is meant for an agent working in your terminal or in its own scheduled task, so you can ask it to "tell me on my phone when it's done". If you have more than one channel running and paired, the agent names the one to use.
+An agent can do the same itself with the built-in tool [`coffer__channel_notify`](/reference/mcp-tools#coffer-channel-notify): it sends a message, and files, to the owner's direct chat, never a group. It is meant for an agent working in your terminal or in its own automation, so you can ask it to "tell me on my phone when it's done". If you have more than one channel running and paired, the agent names the one to use.
 
 ## Manage channels
 

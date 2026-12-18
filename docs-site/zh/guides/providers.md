@@ -39,7 +39,7 @@ Coffer 自己记录每个提供商的健康状态，所以坏掉的提供商不�
 
 - **自己定期检查。** 守护进程启动时、之后每 30 分钟，Coffer 会列出每个已开启提供商的模型；你编辑提供商之后也会立刻再查一次——换了密钥或改对了 URL，错误马上消失，不用等下一轮。列出模型不消耗 token。密钥还在等你批准的提供商，在你批准之前不会被调用。
 - **从智能体的请求里得知。** 智能体经 Coffer 发出的请求被 401 或 403 拒绝，或者根本连不上接入地址时，这个提供商会立刻被标记；请求得到正常应答，又会标回正常。限流或服务端错误说明不了提供商本身的问题，不会改变状态。
-- **显示在列表和总览里。** 列表会标出每个出问题的行。[总览](/zh/guides/web-ui#overview)的**需要你处理**会列出有智能体在用、或语音转文字在用的出问题的提供商：无法连接的，点**检查**在这一行里直接重查；密钥被拒的，点**更换密钥**打开它的页面。没人用的提供商只在列表里标出，因为你没启动的本地运行时并不算问题。
+- **显示在列表和打开的提供商页里。** 列表会标出每个出问题的行。在提供商页面上，头部显示它的健康状态，**接入地址**区给出修复操作：无法连接的接入地址提供交给智能体的交接，密钥被拒提供**更换密钥…**，等待批准提供**打开批准列表**，被拒绝提供**重新申请**。没人用的提供商只在列表里标出，因为你没启动的本地运行时并不算问题。
 
 ## 添加提供商 {#add-a-provider}
 
@@ -48,10 +48,10 @@ Coffer 自己记录每个提供商的健康状态，所以坏掉的提供商不�
 <Shot name="add-provider-dialog" alt="“添加提供商”对话框。" />
 
 1. **接入地址。** 从网格里选一个**厂商**，或者为网关或中转选**自定义**。厂商会填好它的地址：
-   - **OpenAI 兼容地址**，Codex 用；
+   - **OpenAI 兼容地址**，Codex 和 OpenCode 用；
    - **Anthropic 兼容地址**，Claude Code 用（厂商有的话）。
 
-   比如 **DeepSeek** 会填 `https://api.deepseek.com` 和 `https://api.deepseek.com/anthropic`，一个提供商两个智能体都能用。**自定义**两个框都是空的：网关支持哪种就填哪个，同一个地址两种都支持就两个框填一样的。中国大陆地址不同的厂商（**Kimi**、**智谱 GLM**、**MiniMax**、**通义千问**、**硅基流动**）还会问**区域**，因为 API key 只能在创建它的区域使用。
+   比如 **DeepSeek** 会填 `https://api.deepseek.com` 和 `https://api.deepseek.com/anthropic`，一个提供商 Claude Code、Codex 和 OpenCode 都能用。**自定义**两个框都是空的：网关支持哪种就填哪个，同一个地址两种都支持就两个框填一样的。中国大陆地址不同的厂商（**Kimi**、**智谱 GLM**、**MiniMax**、**通义千问**、**硅基流动**）还会问**区域**，因为 API key 只能在创建它的区域使用。
 
    填一个**名称**，在 **API 密钥**里选一个 Coffer 已存的密钥，或粘贴新的 key；粘贴的 key 会成为这台 Mac 上钥匙串加密存储里的一个新密钥，之后不会再显示。**测试**用这个 key 列出接入地址的模型——「Connected in 180 ms」或「The endpoint rejected the key (401)」——添加提供商之前什么都不会保存。已存的密钥只会发往保存它的那个连接的接入地址，所以拿它测试一个新地址会显示「未测试：这个已存密钥暂时不能发往该接入地址」，并且不发出任何请求：要测试就直接粘贴密钥，或者先添加提供商、批准它的密钥发往该地址，再到提供商页面测试。缺失或格式错误的字段会在各自下方指出。
 2. **模型。** 勾选提供商要提供的模型，有搜索和类型筛选。什么都不勾，就表示提供接入地址服务的所有模型。**添加提供商**会保存并打开它。
@@ -84,7 +84,7 @@ Coffer 把这些地址存成一种协议加一到两个 URL：
 - Claude Code 说 Anthropic API，需要 Anthropic 兼容地址。
 - Codex 和 OpenCode 说 OpenAI API，需要 OpenAI 兼容地址。
 
-Antigravity、Cursor 和 DeepSeek Harness 不能切到提供商上：Antigravity 和 Cursor 只能用它们厂商自己的模型，DeepSeek Harness 暂时还不支持。
+Antigravity 不能切到提供商上：它只用 Google 托管的模型。Claude Code、Codex 和 OpenCode 各自可以使用有自己所需地址的提供商。
 
 提供商的头部会写明（「Claude Code、Codex、OpenCode 可用」），智能体的**更改模型**表单也只列出能给它用的提供商。除此之外没有要设置的：提供商没有生效范围，也没有开关。智能体用哪个提供商由智能体自己选，不想要的提供商直接删除。
 
@@ -298,10 +298,10 @@ Coffer 自己只做一次模型调用：转写通过[消息渠道](/zh/guides/ch
 | 现象 | 原因 | 解决 |
 | --- | --- | --- |
 | 切换以 `CONFIG_FILE_STALE` 失败 | 在 Coffer 读和写之间，智能体的配置变了 | 再切换一次。 |
-| 切换以 `PROVIDER_DOES_NOT_REACH_AGENT` 失败 | 提供商没有该智能体所说 API 的地址 | 编辑提供商，补上缺的地址（Claude Code 要 Anthropic 兼容地址，Codex 要 OpenAI 兼容地址），然后再切换。 |
+| 切换以 `PROVIDER_DOES_NOT_REACH_AGENT` 失败 | 提供商没有该智能体所说 API 的地址 | 编辑提供商，补上缺的地址（Claude Code 要 Anthropic 兼容地址，Codex 和 OpenCode 要 OpenAI 兼容地址），然后再切换。 |
 | 切换以 `PROVIDER_PROTOCOL_RETIRED` 失败 | 你试图把智能体切到一个仍带已停用 `ollama` 协议的提供商上 | 用 Anthropic 或 OpenAI 协议重新添加该运行时，并删除旧提供商。 |
 | 智能体从中转收到 `503` "no connection is active" | 智能体所在的提供商不再有它要的地址，或 key 缺失或在等待批准 | 检查提供商的地址和 key。 |
-| 智能体从中转收到 `401` | helper 没打印令牌，或打印了过期的令牌 | 自己运行智能体文件里的 `apiKeyHelper` / `auth` 命令；智能体页面 **⋯** 菜单里的**轮换中转令牌**会签发新令牌。 |
+| 智能体从中转收到 `401` | helper 没打印令牌或打印了过期的令牌，或者 OpenCode 的令牌文件不在了 | 自己运行智能体文件里的 `apiKeyHelper` / `auth` 命令，并检查 OpenCode 的令牌文件；智能体页面 **⋯** 菜单里的**轮换中转令牌**会签发新令牌。 |
 | `127.0.0.1:38471` 上没有任何响应 | 中转没在运行 | 守护进程会在几秒内重启崩溃的中转；`coffer daemon status` 显示守护进程是否在运行。 |
 | Claude Code 每轮都提示 "There's an issue with the selected model (…)" | 提供商返回了 404。通常是 Claude Code 用的那个地址没有 Anthropic 兼容接口（例如 OpenAI 兼容地址 `https://api.deepseek.com`）；否则是它不提供这个模型 ID | `~/.coffer/logs/proxy.log` 里有一行 `model_proxy.upstream_failed … status=404`，写着模型名。编辑提供商，填上它的 **Anthropic 兼容地址**（DeepSeek：`https://api.deepseek.com/anthropic`）。**更改模型**会在 Claude Code 实际用的地址上测试提供商，不能给 Claude Code 用的提供商会在那里测试失败。 |
 | 智能体页面显示内置登录 | Coffer 的定期检查发现智能体配置里已经没有投射，于是清除了该智能体的提供商，而不是重新路由它 | 如果你仍想用这个提供商，再切换一次。 |

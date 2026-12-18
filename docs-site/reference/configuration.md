@@ -18,7 +18,7 @@ Coffer keeps configuration in five places, and each one exists for a reason:
 | Browser `localStorage` | Web UI preferences | Per browser, never sent to the daemon |
 
 ::: warning Environment variables and a detached daemon
-The daemon is usually spawned detached — by the CLI, by an agent's MCP shim, by the desktop app or by the login service — and inherits the environment of whichever process started it, not your shell profile. An environment variable only reaches the daemon if you set it in the environment of the process that starts it, for example `COFFER_FEATURES=knowledge=on,scheduled_tasks=off coffer daemon restart`. Settings you want to keep belong in `daemon-config.json` or in **Settings**.
+The daemon is usually spawned detached — by the CLI, by an agent's MCP shim, by the desktop app or by the login service — and inherits the environment of whichever process started it, not your shell profile. An environment variable only reaches the daemon if you set it in the environment of the process that starts it, for example `COFFER_FEATURES=knowledge=on coffer daemon restart`. Settings you want to keep belong in `daemon-config.json` or in **Settings**.
 :::
 
 ## Environment variables
@@ -102,10 +102,11 @@ Coffer never reads these from its own environment; it sets them for child proces
 | --- | --- | --- |
 | `CLAUDE_CONFIG_DIR` | Claude Code turns | Points Claude Code at a registered agent's config directory when it is not `~/.claude`. |
 | `CODEX_HOME` | Codex turns | Points Codex at a registered agent's config directory when it is not `~/.codex`. |
+| `OPENCODE_CONFIG_DIR` | OpenCode turns | Points OpenCode at a registered agent's config directory when it is not `~/.config/opencode`. |
 | `COFFER_GIT_TOKEN`, `COFFER_GIT_USERNAME` | `git` during vault sync | The sync remote's token and the username derived from the remote's host, read by a credential helper at run time so the token never appears in `argv` or on disk. |
 | `COFFER_GIT_PROTOCOL`, `COFFER_GIT_HOST` | `git` during vault sync | The sync remote's own protocol and host. The credential helper hands the token over only when git asks for exactly that origin, so a redirect to another host never receives it. |
 | `COFFER_TURN_TOKEN` | Every turn Coffer runs | A random token naming the turn. The MCP shim forwards it as the `X-Coffer-Turn` header, which is how the gateway lists `coffer__channel_read_thread` only inside a turn Coffer runs. |
-| `COFFER_CHANNEL_TURN` | Claude Code and Codex turns a channel drives | `1`, marking the agent process as answering a [channel](/guides/channels) turn. |
+| `COFFER_CHANNEL_TURN` | Claude Code, Codex and OpenCode turns a channel drives | `1`, marking the agent process as answering a [channel](/guides/channels) turn. |
 | `COFFER_DAEMON_PREDECESSOR_PID` | the successor a daemon starts when it restarts itself | The pid of the daemon being replaced; the successor waits for it to exit before it binds the port. |
 | `PATH`, `HOME` | the login service | Captured from your login shell when you install the service, so the daemon can find `npx`, `uvx` and other upstream launchers. |
 
@@ -145,12 +146,11 @@ The daemon's runtime state — its pid, port and API token — lives in a differ
 
 An experimental feature is a capability that is off until you switch it on, per machine; while it is off it looks absent — its pages, commands and routes are closed — and nothing it holds is deleted. Each registry entry names its key, the routes it owns and the resource kinds it owns.
 
-The registry holds two features, in this order:
+The registry holds one feature:
 
 | Key | Closes | REST prefixes |
 | --- | --- | --- |
 | `knowledge` | Knowledge | `/api/v1/knowledge` |
-| `scheduled_tasks` | Scheduled tasks | `/api/v1/scheduled-tasks` |
 
 Everything else is always on, including vault sync, model providers (with the local model proxy and Usage), conversations and channels. Any other key is not a feature: `PUT /api/v1/daemon/features/<key>` answers `FEATURE_UNKNOWN`. A stored setting for a key the registry does not name is ignored.
 
@@ -166,14 +166,14 @@ Highest precedence first:
 2. **Setting** — this machine's value in `daemon-config.json` under `features`.
 3. **Default** — off, for every feature in every build.
 
-**Settings → Features** lists the two features in every build and the source of each state is reported as `pin`, `setting` or `default`. A pinned feature's switch is disabled.
+**Settings → Features** lists the feature in every build and the source of its state is reported as `pin`, `setting` or `default`. A pinned feature's switch is disabled.
 
 ### COFFER_FEATURES syntax
 
 A comma-separated list of `key=value` entries. `on`, `true` and `1` switch a feature on; `off`, `false` and `0` switch it off. Whitespace around entries is ignored and values are case-insensitive. An unknown key or a malformed entry is logged and skipped; it never stops the daemon.
 
 ```sh
-COFFER_FEATURES="knowledge=on,scheduled_tasks=off" coffer daemon restart
+COFFER_FEATURES="knowledge=on" coffer daemon restart
 ```
 
 See [Experimental features](/guides/experimental-features) for the task-oriented guide.
@@ -223,13 +223,13 @@ The window is set in **Settings → Data → History**, which shows four policie
 | Policy | Key | Default | Effect |
 | --- | --- | --- | --- |
 | **Changes** | `audit_log` | 365 days | Deletes audit entries older than the window. |
-| **MCP calls** | `mcp_invocations` | 30 days | Deletes gateway invocation log rows. |
+| **Tool calls** | `mcp_invocations` | 30 days | Deletes gateway invocation log rows. |
 | **Skill working files** | `skill_data` | 30 days | Deletes files anywhere under `~/.coffer/skill-data` whose last-modified time is older than the window, then the folders left empty (never `skill-data` itself). |
 | **Config backups** | `config_backups` | 30 days | Deletes files under `~/.coffer/config-backups` whose last-modified time is older than the window, except the newest backup of each config file, which is always kept so the last write can be undone; folders left empty are removed. |
 | **Attachments** | `attachments` | 30 days | Deletes files in `~/.coffer/content/channel-media` whose last-modified time is older than the window. Shown under **Local content**. |
 | REST only | `sync_runs` | 90 days | Deletes the history of sync rounds. |
 
-Under **MCP calls**, **Record tool call content** decides whether new calls keep their arguments and result, masked and cut at 16 KB (on by default; `record_call_content` in [daemon-config.json](#daemon-config-json)). See [What a call records](/guides/activity#what-a-call-records).
+Under **Tool calls**, **Record tool call content** decides whether new calls keep their arguments and result, masked and cut at 16 KB (on by default; `record_call_content` in [daemon-config.json](#daemon-config-json)). The content stays in the invocation log row and is retained with it; no page or route reads the content back.
 
 Conversations have no retention policy: Coffer keeps no conversation text, and the agent's own sessions follow the agent's own clean-up (see [Conversations](/guides/chat#chat-and-the-agent-s-own-sessions)). A `conversations` or `conversations_archive` entry left in `retention.json` by an older version is dropped when the daemon starts. A policy can be set to **Keep forever** (the value `forever`). The same run also deletes aged shim and upstream logs older than 7 days.
 

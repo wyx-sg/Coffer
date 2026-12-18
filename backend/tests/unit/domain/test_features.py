@@ -1,4 +1,4 @@
-"""The experimental-feature registry: its two keys, and what each owns."""
+"""The experimental-feature registry: its one key, and what it owns."""
 
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ from tests.support.features import FAKE_FEATURE, replace_registry
 
 @pytest.mark.acceptance(
     spec="experimental-features",
-    scenario="the registry names the two experimental features",
+    scenario="the registry names the one experimental feature",
 )
-def test_the_registry_names_the_three_experimental_features() -> None:
-    assert feature_keys() == ("knowledge", "scheduled_tasks")
+def test_the_registry_names_the_one_experimental_feature() -> None:
+    assert feature_keys() == ("knowledge",)
     assert feature_for_kind("knowledge") == "knowledge"
-    assert feature_for_kind("scheduled_task") == "scheduled_tasks"
+    assert feature_for_kind("scheduled_task") is None
     # Everything else is always there: channels, conversations, and the
     # graduated sync and models features (the ``provider`` kind) included.
     for kind in ("agent", "skill", "mcp_server", "secret", "channel", "provider"):
@@ -35,9 +35,9 @@ def test_the_registry_names_the_three_experimental_features() -> None:
     assert feature_for_path("/api/v1/chat/conversations") is None
     assert feature_for_path("/api/v1/channels/abc") is None
     assert feature_for_path("/api/v1/knowledge/collections") == "knowledge"
-    # The memory feature was retired with its routes.
+    # The memory and scheduled_tasks features were retired with their routes.
     assert feature_for_path("/api/v1/memory/partitions") is None
-    assert feature_for_path("/api/v1/scheduled-tasks/t-1/runs") == "scheduled_tasks"
+    assert feature_for_path("/api/v1/scheduled-tasks/t-1/runs") is None
     # Always-on routes, the routes the agent pages and the internal engine use,
     # and the graduated sync and models routes.
     for path in (
@@ -55,10 +55,11 @@ def test_the_registry_names_the_three_experimental_features() -> None:
     ):
         assert feature_for_path(path) is None
     assert {f.key for f in EXPERIMENTAL_FEATURES} == set(feature_keys())
-    for gone in ("sync", "models"):
+    for gone in ("sync", "models", "scheduled_tasks", "memory"):
         with pytest.raises(FeatureUnknown):
             get_feature(gone)
     assert {g.key for g in GRADUATED_FEATURES} >= {"sync", "models"}
+    assert {r.key for r in RETIRED_FEATURES} >= {"memory", "scheduled_tasks"}
 
 
 def test_a_registered_feature_is_found_by_key_kind_and_path(

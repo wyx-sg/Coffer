@@ -5,9 +5,8 @@ The descriptor is ``machines/<machine id>.json`` (spec vault-sync "Carry the
 descriptor fields"): the id derived from the host, the label a person chose,
 the OS and host name, this build's version, the time of the last round that
 moved anything and the commit it converged at, the key fingerprint, and each
-agent with its plugin inventory. The inventory is gathered by the service
-before every round (it is read through the agents' own config, which is async
-work) and handed in here, so that writing the descriptor inside the round's
+agent's type and name. The agents are gathered by the service before every
+round and handed in here, so that writing the descriptor inside the round's
 worker thread reads nothing but memory and the label file.
 """
 

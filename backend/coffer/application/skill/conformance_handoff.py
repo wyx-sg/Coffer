@@ -46,8 +46,7 @@ _STEPS = (
     "would change and why, ask me which suggestions to apply, and edit only what I agree to.",
     "The only thing Coffer reads is the `requires:` declaration, so Coffer can show what a "
     "skill needs. If you suggest one, put it under a top-level `requires:` in SKILL.md's "
-    "frontmatter, listing only what the skill itself uses: the commands it runs "
-    "(`command`, with a `why` where it helps), the Coffer secrets it "
+    "frontmatter, listing only what the skill itself uses: the Coffer secrets it "
     "uses, by id (`coffer secret list --json` lists them), and the MCP servers and tool "
     "groups it calls, by their Coffer name.",
     "Do not declare on behalf of another skill it delegates to, Coffer-managed or external; "

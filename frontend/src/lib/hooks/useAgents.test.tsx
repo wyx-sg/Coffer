@@ -21,7 +21,6 @@ import {
   useAdoptUnmanagedSkill,
   useAgent,
   useAgentTypes,
-  useAgentConfigFiles,
   useAgentMcpEntries,
   useAgentConnect,
   useAgentConnection,
@@ -30,8 +29,6 @@ import {
   usePatchAgent,
   useRegisterAgent,
   useRemoveMcpEntry,
-  useTogglePlugin,
-  useUninstallPlugin,
 } from "./useAgents";
 
 // The typed client keeps the `fetch` it was built with; each test stubs its own.
@@ -196,23 +193,6 @@ describe("usePatchAgent", () => {
   });
 });
 
-describe("useAgentConfigFiles", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  test("GETs the config-file list and unwraps items", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse(200, {
-        items: [{ key: "settings.json", path: "/x/settings.json", exists: true, size: 10 }],
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useAgentConfigFiles("u-cur"), { wrapper: wrapper() });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.[0].key).toBe("settings.json");
-    expect((fetchMock.mock.calls[0][0] as Request).url).toMatch(/\/agents\/u-cur\/config-files$/);
-  });
-});
-
 describe("useAgentConnection / useAgentConnect", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -307,44 +287,6 @@ describe("useAdoptMcpEntry", () => {
   });
 });
 
-describe("useTogglePlugin", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  test("on success, invalidates plugins query", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { result } = renderHook(() => useTogglePlugin("u-my-agent"), {
-      wrapper: wrapper(),
-    });
-    await result.current.mutateAsync({ id: "plugin-1", enabled: true });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const request = fetchMock.mock.calls[0][0] as Request;
-    const url = request.url;
-    expect(String(url)).toMatch(/\/agents\/u-my-agent\/plugins\/plugin-1$/);
-    expect(request.method).toBe("PATCH");
-    expect(await request.clone().json()).toEqual({ enabled: true });
-  });
-});
-
-describe("useUninstallPlugin", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  test("issues a DELETE for the plugin id", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { result } = renderHook(() => useUninstallPlugin("u-my-agent"), {
-      wrapper: wrapper(),
-    });
-    await result.current.mutateAsync({ id: "plugin-1" });
-    const request = fetchMock.mock.calls[0][0] as Request;
-    const url = request.url;
-    expect(String(url)).toMatch(/\/agents\/u-my-agent\/plugins\/plugin-1$/);
-    expect(request.method).toBe("DELETE");
-  });
-});
-
 describe("useAdoptUnmanagedSkill", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -385,8 +327,6 @@ describe("mutation failures are never silent", () => {
 
   test.each([
     ["useAgentConnect", () => useAgentConnect("u-cur"), true],
-    ["useUninstallPlugin", () => useUninstallPlugin("u-cur"), { id: "p1" }],
-    ["useTogglePlugin", () => useTogglePlugin("u-cur"), { id: "p1", enabled: true }],
     ["useRemoveMcpEntry", () => useRemoveMcpEntry("u-cur"), { entry: "e" }],
     [
       "useDeleteUnmanagedSkill",

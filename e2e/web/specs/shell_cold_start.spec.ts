@@ -35,52 +35,44 @@ acceptance(
 
     await page.goto("/");
 
-    // The index renders Overview in place — no redirect.
-    await expect(page).toHaveURL(/\/$/);
+    // `/` lands on the first sidebar page, Agents.
+    await expect(page).toHaveURL(/\/agents$/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Overview" }),
+      page.getByRole("heading", { level: 1, name: "Agents" }),
     ).toBeVisible();
 
     // The sidebar lists Coffer's operational surfaces — and ONLY those:
-    // Overview under no heading, then five groups by what the user comes to
-    // do (ADR sidebar-grouped-by-what-the-person-comes-to-do).
+    // five groups by what the user comes to do
+    // (ADR sidebar-grouped-by-what-the-person-comes-to-do). There is no
+    // Overview entry and no ungrouped entry.
     //
     // This list is the whole inventory, and the count assertion below is what
     // makes "and only those" true: a fence with no upper bound is not a fence.
     // Adding a sidebar entry means adding it here. See
-    // `frontend/src/lib/navigation.ts`. The e2e daemon pins both
-    // experimental features on (`scripts/start_daemon.sh`), so the two
-    // entries they own are listed; Sync and Model providers are always
-    // there. The expanded row carries no Experimental
+    // `frontend/src/lib/navigation.ts`. The e2e daemon pins the
+    // experimental feature on (`scripts/start_daemon.sh`), so the entry it
+    // owns is listed; Sync and Model providers are always there. The expanded
+    // row carries no Experimental
     // tag (spec experimental-features "Mark an experimental feature's
     // sidebar entry"): the tag is on the page title and in the rail tooltip.
-    const SIDEBAR_GROUPS: [string | null, RegExp[]][] = [
-      [null, [/^Overview$/i]],
+    const SIDEBAR_GROUPS: [string, RegExp[]][] = [
       ["Agents", [/^Agents$/i, /^Model providers$/i]],
-      ["Run", [/^Conversations$/i, /^Channels$/i, /^Scheduled tasks$/i]],
-      [
-        "Capabilities",
-        [/^MCP servers$/i, /^Custom tools$/i, /^Skills$/i, /^CLIs$/i],
-      ],
+      ["Run", [/^Conversations$/i, /^Channels$/i]],
+      ["Capabilities", [/^MCP servers$/i, /^Custom tools$/i, /^Skills$/i]],
       ["Context", [/^Knowledge$/i]],
-      [
-        "System",
-        [
-          /^Secrets$/i,
-          /^Activity$/i,
-          /^Sync$/i,
-        ],
-      ],
+      ["System", [/^Secrets$/i, /^Sync$/i]],
     ];
     const nav = page.getByRole("navigation", { name: /Primary navigation/i });
     for (const [heading, labels] of SIDEBAR_GROUPS) {
-      const scope = heading ? nav.getByRole("group", { name: heading }) : nav;
+      const scope = nav.getByRole("group", { name: heading });
       for (const label of labels) {
         await expect(scope.getByRole("link", { name: label })).toBeVisible();
       }
     }
     // The upper bound: nothing in the sidebar this list does not name.
-    await expect(nav.getByRole("link")).toHaveCount(14);
+    await expect(nav.getByRole("link")).toHaveCount(10);
+    await expect(nav.getByRole("link", { name: /^Overview$/i })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: /^Activity$/i })).toHaveCount(0);
 
     // Settings is not an entry: a labelled row sits at the bottom of the
     // sidebar; it shows no daemon state (spec web-ui "Open Settings as a

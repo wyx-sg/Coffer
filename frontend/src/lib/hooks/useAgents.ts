@@ -3,21 +3,11 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useTranslation } from "react-i18next";
 
 import { useToast } from "@/components/ui/toast";
-import {
-  agentsApi,
-  type AgentCreate,
-  type AgentPatch,
-  type ConfigFileContent,
-} from "@/lib/api/agents";
+import { agentsApi, type AgentCreate, type AgentPatch } from "@/lib/api/agents";
 import type { AdoptMcpEntryBody, AdoptSkillVars } from "@/lib/api/agents-workspace";
 import { translateApiError } from "@/lib/api/errors";
 import {
   agentTypesKey,
-  agentConfigFilesKey,
-  agentConfigFileContentKey,
-  agentHooksKey,
-  agentPluginKey,
-  agentPluginsKey,
   agentKey,
   agentMcpEntriesKey,
   agentConnectionKey,
@@ -94,26 +84,6 @@ export function useAgentTypes() {
   });
 }
 
-// --- config files (spec agent-registry v2) ---
-
-export function useAgentConfigFiles(uid: string) {
-  return useQuery({
-    queryKey: agentConfigFilesKey(uid),
-    queryFn: async () => (await agentsApi.listConfigFiles(uid)).items,
-    enabled: !!uid,
-  });
-}
-
-/** One config file's preview; `key` "" keeps it idle (no dialog open). */
-export function useAgentConfigFileContent(uid: string, key: string, child = "") {
-  return useQuery({
-    queryKey: agentConfigFileContentKey(uid, key, child),
-    queryFn: (): Promise<ConfigFileContent> =>
-      agentsApi.configFileContent(uid, key, child || undefined),
-    enabled: !!uid && !!key,
-  });
-}
-
 // --- Coffer connection (spec agent-registry "Connect an agent to Coffer in one action") ---
 
 export function useAgentConnection(uid: string) {
@@ -145,8 +115,6 @@ export function useAgentConnect(uid: string) {
       connect ? agentsApi.connect(uid) : agentsApi.disconnect(uid),
     onSuccess: (data) => {
       qc.setQueryData(agentConnectionKey(uid), data);
-      // Connecting (re)installs Coffer's hook, whose health the Hooks tab shows.
-      void qc.invalidateQueries({ queryKey: agentHooksKey(uid) });
     },
     onError,
   });
@@ -196,59 +164,6 @@ export function useAdoptMcpEntry(agentUid: string) {
       qc.invalidateQueries({ queryKey: agentMcpEntriesKey(agentUid) });
       qc.invalidateQueries({ queryKey: resourcesByKindKey("mcp_server") });
     },
-  });
-}
-
-// --- Hooks (spec agent-registry "List every hook in the agent's native config") — read-only ---
-
-export function useAgentHooks(uid: string) {
-  return useQuery({
-    queryKey: agentHooksKey(uid),
-    queryFn: () => agentsApi.hooks(uid),
-    enabled: !!uid,
-  });
-}
-
-// --- Plugins (spec agent-registry, workspace amendment) ---
-
-export function useAgentPlugins(uid: string) {
-  return useQuery({
-    queryKey: agentPluginsKey(uid),
-    queryFn: () => agentsApi.plugins(uid),
-    enabled: !!uid,
-  });
-}
-
-export function useAgentPlugin(uid: string, id: string) {
-  return useQuery({
-    queryKey: agentPluginKey(uid, id),
-    queryFn: () => agentsApi.plugin(uid, id),
-    enabled: !!uid && !!id,
-  });
-}
-
-export function useTogglePlugin(agentUid: string) {
-  const qc = useQueryClient();
-  const onError = useAgentToastError();
-  return useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
-      agentsApi.togglePlugin(agentUid, id, enabled),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: agentPluginsKey(agentUid) });
-    },
-    onError,
-  });
-}
-
-export function useUninstallPlugin(agentUid: string) {
-  const qc = useQueryClient();
-  const onError = useAgentToastError();
-  return useMutation({
-    mutationFn: ({ id }: { id: string }) => agentsApi.uninstallPlugin(agentUid, id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: agentPluginsKey(agentUid) });
-    },
-    onError,
   });
 }
 

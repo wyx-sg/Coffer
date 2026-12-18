@@ -18,7 +18,6 @@ import type { PropsWithChildren } from "react";
 import {
   useAgent,
   usePatchAgent,
-  useAgentConfigFiles,
   useAgentConnection,
   useAgentConnect,
 } from "./useAgents";
@@ -99,37 +98,6 @@ describe("usePatchAgent", () => {
     expect(String(url)).toMatch(/\/agents\/u-cur$/);
     expect(request.method).toBe("PATCH");
     expect(await request.clone().json()).toEqual({ config_dir: "/new/dir" });
-  });
-});
-
-describe("useAgentConfigFiles", () => {
-  test("GETs the config-files list and is gated on a uid", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse(200, {
-        items: [
-          {
-            key: "settings",
-            display_name: "settings.json",
-            path: "/home/u/.codex/settings.json",
-            format: "json",
-            exists: true,
-            size: 12,
-            modified_at: "2026-05-22T00:00:00Z",
-          },
-        ],
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    const off = renderHook(() => useAgentConfigFiles(""), { wrapper: wrapperFor(makeClient()) });
-    expect(off.result.current.fetchStatus).toBe("idle");
-
-    const { result } = renderHook(() => useAgentConfigFiles("u-cur"), {
-      wrapper: wrapperFor(makeClient()),
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.[0].key).toBe("settings");
-    expect((fetchMock.mock.calls[0][0] as Request).url).toMatch(/\/agents\/u-cur\/config-files$/);
   });
 });
 

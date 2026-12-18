@@ -28,7 +28,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from coffer.application.agent.config_file_service import ConfigFileStorePort
+from coffer.application.agent.config_store_port import ConfigFileStorePort
 from coffer.application.agent.mcp_entry_service import AgentMcpEntryService, container_key
 from coffer.application.agent.mcp_import_types import (
     TARGET,
@@ -51,7 +51,7 @@ from coffer.domain.agent.config_diff import (
     server_name_usable,
     unique_server_name,
 )
-from coffer.domain.agent.config_files import ConfigFileFormat, ConfigFileSpec
+from coffer.domain.agent.config_files import ConfigFileSpec
 from coffer.domain.agent.mcp_entries import McpEntry, matches_transport, parse_entries, remove_entry
 from coffer.domain.agent.mcp_entry_secrets import secret_env_keys
 from coffer.domain.agent.mcp_injection import default_container_key
@@ -68,7 +68,7 @@ from coffer.domain.reconcile import (
     Subject,
 )
 from coffer.domain.resource import Resource
-from coffer.domain.workspace_errors import McpEntryNotEditable, McpSseNotSupported
+from coffer.domain.workspace_errors import McpSseNotSupported
 
 
 class _Resources(Protocol):
@@ -115,8 +115,6 @@ class McpImportPlanner:
                 error_code=e.code, error=str(e),
             ), None  # fmt: skip
         refused: CofferError | None = McpSseNotSupported(parsed.name) if parsed.legacy_sse else None
-        if refused is None and spec.format is ConfigFileFormat.YAML:  # Cordis: read-only
-            refused = McpEntryNotEditable(parsed.name)
         if refused is not None:
             return PlannedEntry(
                 agent.uid, agent.name, parsed.name, spec.key, str(spec.path), "unavailable",

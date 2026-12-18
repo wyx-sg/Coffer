@@ -94,9 +94,7 @@ A Git skill's source can also be changed: the new repository, ref and folder are
 
 ## What a skill says it needs
 
-A `SKILL.md` may list the commands it relies on under `requires` — `jq`, `gh>=2.40`, or a mapping with a command and a version. Coffer reads that list from the master folder each time it shows the skill, so an edit is visible at once, and it links each command to its page on the CLIs page. Declaring a requirement changes nothing about delivery: a skill whose command is missing is still delivered, and the agent that follows it will fail at the step that needs the command.
-
-The same `requires` may name the Coffer secrets the skill needs (`requires: {secrets: [...]}`). Coffer reports each one that is not set, asking the secret store only whether the name exists, never for a value; setting it is done on the **Secrets** page.
+A `SKILL.md` may name what it needs under `requires` in the mapping form: the Coffer secrets it needs (`requires: {secrets: [...]}`) and the MCP servers and custom tool groups it calls (`requires: {tools: [...]}`). Coffer reads the declaration from the master folder each time it shows the skill, so an edit is visible at once. The list form of `requires:` and the retired `commands:` key are accepted as a declaration and read nothing; Coffer keeps no command-line tool list. Declaring a secret changes nothing about delivery: a skill whose secret is not set is still delivered. Coffer reports each secret that is not set, asking the secret store only whether the name exists, never for a value; setting it is done on the **Secrets** page.
 
 ## Related
 

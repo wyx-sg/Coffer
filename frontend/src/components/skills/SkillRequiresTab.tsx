@@ -1,30 +1,22 @@
-// src/components/skills/SkillRequiresTab.tsx — a skill's Requires tab: what its SKILL.md declares, in four groups.
+// src/components/skills/SkillRequiresTab.tsx — a skill's Requires tab: what its SKILL.md declares, in three groups.
 //
-// Canvas 4.3.10 / 4.3.56. Commands (`requires: commands`) — each one's state on
-// this machine from the CLIs list (GET /clis, so this tab and the CLIs page can
-// never disagree) and "View in CLIs"; Secrets (`requires: secrets`) — set or
-// not in Coffer's secret store, names only; Tools (`tools:`) — MCP servers and
+// Canvas 4.3.10 / 4.3.56. Secrets (`requires: secrets`) — set or not in
+// Coffer's secret store, names only; Tools (`tools:`) — MCP servers and
 // custom-tool groups by name, with a Kind column and Healthy / Off / Failing;
 // Skills (`metadata.requires`) — other skills it loads and whether they are
 // delivered to the same agents. A group with nothing in it is not drawn. The
-// fixes live in the banner above the tabs, never in a row: the commands'
-// hand-off is one button there (SkillDependencyBanners), and a missing command
-// never stops delivery. A skill that never declared what it needs reads as
-// unknown, not "nothing", and both states carry the agent check
-// (SkillReviewHandoff).
+// fixes live in the banner above the tabs, never in a row. A skill that never
+// declared what it needs reads as unknown, not "nothing", and both states carry
+// the agent check (SkillReviewHandoff).
 import { Trans, useTranslation } from "react-i18next";
-import { HelpCircle, RefreshCw, Terminal } from "lucide-react";
+import { HelpCircle, Terminal } from "lucide-react";
 
 import { EmptyState } from "@/components/EmptyState";
 import { SkillRequireRow } from "@/components/skills/SkillRequireRow";
-import { Group, StateWord } from "@/components/skills/SkillRequiresParts";
+import { Group } from "@/components/skills/SkillRequiresParts";
 import { SkillReviewHandoff } from "@/components/skills/SkillReviewHandoff";
 import { StatusWord } from "@/components/status/StatusWord";
-import { Button } from "@/components/ui/button";
-import { translateApiError } from "@/lib/api/errors";
 import type { SkillOut } from "@/lib/api/skills";
-import { oldestCheck, relativeTime } from "@/lib/clis/format";
-import { useCheckClis, useClis } from "@/lib/hooks/useClis";
 import { useSecrets } from "@/lib/hooks/useSecrets";
 import { joinNames } from "@/lib/skills/names";
 import { toolHref } from "@/lib/skills/toolLinks";
@@ -42,11 +34,6 @@ const TOOL_TONE: Record<SkillOut["requires_tools"][number]["status"], StatusTone
 
 export function SkillRequiresTab({ skill }: Props) {
   const { t, i18n } = useTranslation();
-  const { data, error } = useClis();
-  const check = useCheckClis();
-  const byCommand = new Map((data?.items ?? []).map((cli) => [cli.command, cli]));
-  const commands = skill.requires.map((req) => ({ req, cli: byCommand.get(req.command) }));
-  const checked = oldestCheck(commands.flatMap((r) => (r.cli ? [r.cli] : [])));
   const secrets = skill.requires_secrets ?? [];
   // A declared secret is its uid; the person knows it by the name they gave it.
   const secretRows = useSecrets(secrets.length > 0);
@@ -55,7 +42,7 @@ export function SkillRequiresTab({ skill }: Props) {
   const skills = skill.requires_skills ?? [];
   const code = <code className="font-mono" />;
 
-  const nothing = commands.length + secrets.length + tools.length + skills.length === 0;
+  const nothing = secrets.length + tools.length + skills.length === 0;
   const review = (
     <SkillReviewHandoff
       uids={[skill.uid]}
@@ -116,43 +103,6 @@ export function SkillRequiresTab({ skill }: Props) {
           {review}
         </div>
       )}
-      {commands.length > 0 ? (
-        <Group
-          title={t("skills.requires.commandsTitle")}
-          testId="skill-requires-commands"
-          actions={
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={check.isPending}
-              onClick={() => check.mutate()}
-            >
-              <RefreshCw aria-hidden className={check.isPending ? "animate-spin" : undefined} />
-              {check.isPending ? t("clis.checking") : t("clis.check")}
-            </Button>
-          }
-          intro={
-            <>
-              <Trans i18nKey="skills.requires.commandsIntro" components={{ code }} />
-              {checked
-                ? ` ${t("skills.requires.checkedAgo", { when: relativeTime(checked, i18n.language) })}`
-                : null}
-              {error ? ` ${t("skills.requires.loadFailed")}: ${translateApiError(t, error)}` : null}
-            </>
-          }
-        >
-          {commands.map(({ req, cli }) => (
-            <SkillRequireRow
-              key={req.command}
-              name={req.command}
-              note={null}
-              state={<StateWord cli={cli} />}
-              to={`/clis/${encodeURIComponent(req.command)}`}
-              linkLabel={t("skills.requires.viewInClis")}
-            />
-          ))}
-        </Group>
-      ) : null}
       {secrets.length > 0 ? (
         <Group
           title={t("skills.requires.secretsTitle")}

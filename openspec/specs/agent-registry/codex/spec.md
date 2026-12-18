@@ -1,9 +1,9 @@
 # Agent Registry — Codex
 
 ## Purpose
-This child of [`agent-registry`](../spec.md) says how the `codex` agent type realises each facet its parent defines: where its config directory is, which of its files Coffer may read and write and which it must never touch, the shape of the MCP entry Coffer installs, where its plugin entries and cache live, how its model catalogue is read back, where Coffer's session-start hook goes (`hooks.json`, which Codex runs only after the person reviews it once), and where it writes its transcripts. It is the prose reading of that type's one `AGENT_DESCRIPTORS` record — default config dir `~/.codex/`, its allowlist and secret exclusion, its injection spec, a `PluginCapability` whose uninstall strategy is a config edit, the place for its session-start hook, its transcript location and its catalogue sources. Everything the supported types share, and everything the parent assumes, lives in the parent and is not restated here.
+This child of [`agent-registry`](../spec.md) says how the `codex` agent type realises each facet its parent defines: where its config directory is, which of its files Coffer may read and write and which it must never touch, the shape of the MCP entry Coffer installs, how its model catalogue is read back, and how its native sessions are renamed and deleted through the app-server. It is the prose reading of that type's one `AGENT_DESCRIPTORS` record — default config dir `~/.codex/`, its allowlist and secret exclusion, its injection spec and its catalogue sources. Everything the supported types share, and everything the parent assumes, lives in the parent and is not restated here.
 
-"Codex" is the product: its CLI and its IDE form together, because they read one shared config directory. `config.toml` is the single file behind most of this type's facets — MCP entries, plugins, marketplaces, configured models — so one parse failure degrades all of them at once to the parent's parse-error state. Codex keeps its plugin entries and marketplaces in that same file, with each plugin's content in a cache directory; Coffer toggles one documented field and, on uninstall, removes the entry and the cache together.
+"Codex" is the product: its CLI and its IDE form together, because they read one shared config directory. `config.toml` holds its MCP entries, configured models and internal-state tables; Coffer reads only the allowlisted files and writes only the entries and projections it manages, preserving the user's comments and key ordering. Skills are delivered into the shared `~/.agents/skills/` folder ([skill-manager](../../skill-manager/spec.md) "Deliver a skill as a directory link"); Codex also reads its older `<config_dir>/skills` location for backward compatibility, and Coffer scans both for unmanaged skills.
 
 ## Requirements
 
@@ -16,34 +16,9 @@ The `codex` type's standard config directory MUST be `~/.codex/`, which is the v
 - **THEN** a `codex` candidate is reported in state `installed_active` whose `config_dir` is `~/.codex`
 - **AND** a `codex` agent registered without a `config_dir` resolves to `~/.codex`
 
-### Requirement: Allowlist exactly Codex's config, instructions and hooks files
-The curated allowlist ([agent-registry](../spec.md) "Define a curated config-file allowlist per type") for `codex` MUST be exactly: `config.toml` (format `toml`), `AGENTS.md` under the key `instructions`, and `hooks.json`. This type has no directory entry. `AGENTS.md` is human-authored instructions and its key says so; the agent's own written memory is the scan of "Scan Codex's global task-grouped memory" and memory's domain, not this file.
+### Requirement: Keep Codex's credential file out of the allowlist and report its MCP entries' enabled flag
+The curated allowlist ([agent-registry](../spec.md) "Define a curated config-file allowlist per type") for `codex` MUST be exactly: `config.toml` (format `toml`), `AGENTS.md` under the key `instructions`, and `hooks.json`. This type has no directory entry. `AGENTS.md` is human-authored instructions and its key says so; the agent's own written memory is memory's domain, not this file. `<config_dir>/auth.json` MUST never enter the allowlist or any facet's parse: it is a credential file, and neither the MCP-entry reader nor any other Coffer reader opens it. No surface lists or previews these files: the allowlist is the internal security boundary for the MCP entries Coffer reads and removes and for Coffer's own writes.
 
-#### Scenario: list exactly Codex's three config files
-- **GIVEN** a registered `codex` agent
-- **WHEN** the user lists its config files
-- **THEN** exactly three entries are returned — `config.toml` (format `toml`), `AGENTS.md` under the key `instructions`, and `hooks.json`
-- **AND** none of them is a directory entry
-
-### Requirement: Never expose Codex's credential file
-`<config_dir>/auth.json` MUST never enter the allowlist, any config-file listing, or any facet's parse. It is a credential file: no config-file route lists or reads it — a preview is addressed only by an allowlisted key ([agent-registry](../spec.md) "Preview an agent's config file read-only") — and neither the MCP-entry nor the plugin parser opens it.
-
-#### Scenario: refuse to read auth.json
-- **GIVEN** a registered `codex` agent whose config directory holds an `auth.json`
-- **WHEN** the user lists the agent's config files and then requests `auth.json`'s preview under the config-file routes
-- **THEN** the listing does not include it
-- **AND** the request is answered `404` with no filesystem read
-
-### Requirement: Install Coffer's MCP entry into config.toml preserving its layout
-The `McpInjectionSpec` [agent-registry](../spec.md) "Install Coffer's MCP server into an agent in one action" installs through MUST write `[mcp_servers.coffer]` in `config.toml`, whose `command` is the resolved absolute shim path and whose `args` are `["--agent-uid", "<uid>"]` — the same command-map shape Claude Code's entry uses. Edits to this file MUST preserve the user's comments and key ordering, which is why it is edited as TOML rather than reserialized.
-
-#### Scenario: install Coffer's MCP into config.toml keeping the user's comments
-- **GIVEN** a registered `codex` agent whose `config.toml` carries comments and other tables
-- **WHEN** the user installs Coffer's MCP
-- **THEN** `[mcp_servers.coffer]` is written with `command` set to the absolute shim path and `args` set to `--agent-uid` and the agent's uid
-- **AND** the user's comments and the other tables are preserved
-
-### Requirement: Report but never write Codex MCP entries' enabled flag
 The entries [agent-registry](../spec.md) "List the MCP entries in the agent's own config files" lists MUST be parsed from `config.toml` `[mcp_servers.*]`, the one source file for this type. This format defines a per-entry `enabled` flag, so `enabled` MUST be reported for these entries — and MUST NOT be written: flipping it duplicates a switch Codex's own UI already owns, and the parent's refusal to toggle an entry's `enabled` flag is the rule this obeys.
 
 #### Scenario: report the enabled flag of Codex MCP entries
@@ -52,31 +27,14 @@ The entries [agent-registry](../spec.md) "List the MCP entries in the agent's ow
 - **THEN** both entries are labelled with `config.toml` as their source
 - **AND** the first reports `enabled=false` and the second `enabled=true`
 
-### Requirement: Read Codex plugins from config.toml and the cache directory
-The inventory [agent-registry](../spec.md) "List an agent's installed plugins without writing anything" lists MUST be derived from `config.toml`'s `[plugins."<name>@<marketplace>"]` tables and `[marketplaces.*]` tables, with `cache_present` from the presence of the documented cache directory `<config_dir>/plugins/cache/<marketplace>/<plugin>/`.
+### Requirement: Install Coffer's MCP entry into config.toml preserving its layout
+The `McpInjectionSpec` [agent-registry](../spec.md) "Install Coffer's MCP server into an agent in one action" installs through MUST write `[mcp_servers.coffer]` in `config.toml`, whose `command` is the resolved absolute shim path and whose `args` are `["--agent-uid", "<uid>"]` — the same command-map shape Claude Code's entry uses — together with the turn-token pass-through and long tool timeout the gateway requires. Edits to this file MUST preserve the user's comments and key ordering, which is why it is edited as TOML rather than reserialized.
 
-#### Scenario: flag a Codex plugin without its cache directory
-- **GIVEN** a registered `codex` agent whose `config.toml` declares two plugins of one marketplace, only one of which has its `plugins/cache/<marketplace>/<plugin>/` directory
-- **WHEN** the user lists the agent's plugins
-- **THEN** both plugins are listed with that marketplace
-- **AND** only the one with a cache directory reports `cache_present=true`
-
-### Requirement: Toggle a Codex plugin's own enabled field only
-The toggle of [agent-registry](../spec.md) "Toggle a plugin through the documented location only" MUST write only the plugin entry's own `enabled` field in `config.toml`. No other table in that file, and no file under `plugins/`, may change.
-
-#### Scenario: toggle a Codex plugin by its enabled field
-- **GIVEN** a registered `codex` agent with an enabled plugin in `config.toml`
-- **WHEN** the user disables it
-- **THEN** that plugin's table carries `enabled = false`
-- **AND** every other table in `config.toml` is unchanged
-
-### Requirement: Uninstall a Codex plugin by editing config.toml
-The uninstall strategy of [agent-registry](../spec.md) "Uninstall a plugin by the type's own strategy" for this type MUST be a config edit: remove the `[plugins."…"]` entry from `config.toml` (atomic, with the backup of [agent-registry](../spec.md) "Back up and compare-and-swap every write Coffer makes to an agent's config") and delete that plugin's cache directory. There is no CLI to delegate to and none is required, so `can_uninstall` is true whenever the entry exists.
-
-#### Scenario: uninstall a Codex plugin
-- **GIVEN** a registered `codex` agent with an installed plugin
-- **WHEN** the user uninstalls it
-- **THEN** the `[plugins."…"]` entry is removed from `config.toml` (atomic + backup), the plugin's cache directory under `~/.codex/plugins/cache/` is deleted, and an `agent_plugin_uninstalled` audit entry is recorded
+#### Scenario: install Coffer's MCP into config.toml keeping the user's comments
+- **GIVEN** a registered `codex` agent whose `config.toml` carries comments and other tables
+- **WHEN** the user installs Coffer's MCP
+- **THEN** `[mcp_servers.coffer]` is written with `command` set to the absolute shim path and `args` set to `--agent-uid` and the agent's uid
+- **AND** the user's comments and the other tables are preserved
 
 ### Requirement: Read Codex models from model/list and config.toml
 The catalogue sources of [agent-registry](../spec.md) "Read the model catalogue back from the installed agent" for this type MUST be Codex's own `model/list` app-server RPC, plus the models configured in `config.toml` as the native-config contribution of [agent-registry](../spec.md) "Contribute models from the type's native config read-only". The RPC is reachable only when the CLI is installed and authenticated, so it is one degradable source, never a precondition of the response: an unauthenticated or wedged agent answers nothing over RPC and costs exactly those entries. The RPC is asked of the Codex whose home is the agent's config directory ("Locate Codex at ~/.codex"), and its answer is held per config directory, never shared between two: two homes can be two logins.
@@ -94,39 +52,21 @@ The catalogue sources of [agent-registry](../spec.md) "Read the model catalogue 
 - **AND** a probe for the default `~/.codex` starts with the environment untouched, and neither directory's answer is served for the other
 
 ### Requirement: Leave Codex's internal-state tables untouched
-The internal-state tables this type keeps in `config.toml` — `[marketplaces.*]`, `[hooks.state.*]` and `[projects.*]` — are the Codex side of the parent's "internal state files are read as inputs and never written". They MUST be read where a facet needs them ("Read Codex plugins from config.toml and the cache directory" reads the marketplaces) and MUST be byte-identical before and after every write Coffer makes to that file; every such write also preserves the user's comments and key ordering.
+The internal-state tables this type keeps in `config.toml` — `[marketplaces.*]`, `[hooks.state.*]` and `[projects.*]` — are the Codex side of the parent's "internal state files are read as inputs and never written". Every write Coffer makes to that file MUST leave those tables byte-identical and preserve the user's comments and key ordering.
 
 #### Scenario: keep internal-state tables byte-identical across every write
-- **GIVEN** a registered `codex` agent whose `config.toml` carries `[marketplaces.*]`, `[hooks.state.*]` and `[projects.*]` tables beside a plugin and a direct MCP entry
-- **WHEN** Coffer installs its MCP, toggles the plugin, uninstalls the plugin and removes the MCP entry
+- **GIVEN** a registered `codex` agent whose `config.toml` carries `[marketplaces.*]`, `[hooks.state.*]` and `[projects.*]` tables beside a direct MCP entry
+- **WHEN** Coffer installs its MCP and removes the MCP entry
 - **THEN** after each write the text of those three tables is byte-identical to the original
 
-### Requirement: Read Codex's hooks from hooks.json
-The hooks of [agent-registry](../spec.md) "List every hook in the agent's native config" MUST be read, for `codex`, from two places: the config directory's `hooks.json` (source `user`), and the `hooks/hooks.json` of each enabled installed plugin, where one exists. `hooks.json` is the file Codex's hooks feature reads, in the same event-keyed shape as Claude Code's.
-
-#### Scenario: read Codex hooks from hooks.json
-- **GIVEN** a Codex agent whose `hooks.json` carries a `UserPromptSubmit` hook of its own
-- **WHEN** the user lists its hooks
-- **THEN** it is listed from `hooks.json` with source `user`
-
-### Requirement: List Codex sessions through the app-server
-The native sessions of [agent-registry](../spec.md) "List an agent's native sessions through the agent" for this type
-MUST be asked of a short-lived `codex app-server` — the transport the turns use — over JSON-RPC: `thread/list` for the listing,
-`thread/name/set` for a rename and `thread/delete` for a delete. The listing MUST ask for every source kind, so sessions
-Coffer's channels ran are listed beside the ones the person started in the Codex app or the terminal, and pages with the server's
-own cursor, passing the search to the server as its `searchTerm`. Like every Codex process Coffer starts for an agent whose config
-directory is not `~/.codex`, the app-server MUST carry `CODEX_HOME=<config_dir>`; for the default directory the
-environment is left as the daemon's own.
-
-#### Scenario: list Codex sessions through thread/list
-- **GIVEN** a registered `codex` agent with sessions started by the Codex app and by a channel
-- **WHEN** the user lists the agent's sessions
-- **THEN** both are listed, each with its title, working directory and times, the channel's with its conversation
+### Requirement: Rename and delete Codex sessions through the app-server
+The native session source of [agent-registry](../spec.md) "Rename and delete a native session through the agent" for this type MUST change a session (thread) only through a short-lived `codex app-server` — the transport the turns use — over JSON-RPC: `thread/name/set` for a rename and `thread/delete` for a delete. The listing comes from the channel conversation index
+([agent-registry](../spec.md) "List an agent's channel conversations with title and search"), not from `thread/list`, and Coffer never edits a file under `sessions/`. Like every Codex process Coffer starts for an agent whose config directory is not `~/.codex`, the app-server MUST carry `CODEX_HOME=<config_dir>`; for the default directory the environment is left as the daemon's own. An RPC refusal about a missing thread maps to `NATIVE_SESSION_NOT_FOUND` (404), one about a thread another process is writing to maps to `NATIVE_SESSION_BUSY` (409), and a missing binary or timeout maps to an unavailable upstream.
 
 #### Scenario: ask the app-server of the agent's own Codex home
 - **GIVEN** a `codex` agent registered with a `config_dir` other than `~/.codex`
-- **WHEN** its sessions are listed
-- **THEN** the app-server is started with `CODEX_HOME` set to that `config_dir`, and a listing for the default `~/.codex` starts with the environment untouched
+- **WHEN** its session is renamed through the agent
+- **THEN** the app-server is started with `CODEX_HOME` set to that `config_dir`, and a rename for the default `~/.codex` starts with the environment untouched
 
 #### Scenario: rename and delete go through the app-server
 - **GIVEN** a registered `codex` agent with a session

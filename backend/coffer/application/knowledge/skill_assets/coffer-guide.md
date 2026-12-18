@@ -201,16 +201,6 @@ prints `waiting for approval in the Coffer app` and exits `9`). That is not an
 error to retry or to route around: tell the developer what is waiting, and
 leave the request for them to answer. Refusing it is theirs, in the app.
 
-## Command-line tools the developer uses
-
-`coffer cli list` lists the command-line tools this developer added to Coffer
-and the ones skills and MCP servers require, each with what it is for. When
-choosing a tool for a job, prefer the one listed for it. Whether a tool is
-installed, new enough or logged in, check yourself (`command -v`, its
-`--version`, its own status command);
-if one a skill needs is missing, `coffer cli list --json` carries Coffer's
-install prompt for it.
-
 ## Adding MCP servers and HTTP APIs
 
 When you add an MCP server that starts with `npx` or `uvx`, write the
@@ -232,17 +222,16 @@ set in Settings › Data), so durable data does not belong there.
 
 ## When Coffer itself misbehaves
 
-Coffer keeps three records of what it did: its audit log (what changed), its
-MCP invocation log (every tool call through it) and its daemon log (what
-happened, including what broke). Read them with `coffer log audit`,
-`coffer log mcp` and `coffer log daemon`. Each takes `--since` (an age such as
-`1h`, or an ISO 8601 instant) and `--limit`; `coffer log daemon --errors` and
-`coffer log mcp --status error` narrow to failures, and `coffer log audit`
-narrows with `--kind`, `--name` and `--event-type`. All three take `--trace <id>`:
-the trace id of one request or turn (an `X-Coffer-Trace` header, or the id a
-record already shows), which returns that request's audit rows, tool calls and
-log lines and nothing else. `coffer path logs` finds the daemon's log files. Reach for them when a Coffer tool fails in a way its error
-text does not explain, not as a debugger for the developer's own program.
+Coffer keeps records of what it did: its audit log (what changed), its MCP
+invocation log (every tool call through it) and its daemon log files (what
+happened, including what broke). Read one MCP server's call history with
+`coffer log mcp --server <name-or-uid>`; it takes `--since` (an age such as
+`1h`, or an ISO 8601 instant), `--limit`, `--status error`, `--trace <id>` and
+`--json`. `--trace` is the trace id of one request or turn (an
+`X-Coffer-Trace` header, or the id a record already shows), and the daemon log
+files carry that same id; `coffer path logs` prints those files. Reach for them
+when a Coffer tool fails in a way its error text does not explain, not as a
+debugger for the developer's own program.
 
 <!-- when:knowledge -->
 ## What not to put in

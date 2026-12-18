@@ -17,9 +17,11 @@ Coffer keeps one master folder per skill under `~/.coffer/vault/skills/<name>/`
 folder per skill"); the name in that path is fixed once the skill is
 registered ([Names Visible to Agents Are Fixed](names-visible-to-agents-are-fixed.md)). Each registered agent must
 nevertheless see the skill in its own skills directory, under its own layout:
-`AgentConfig.resolved_skill_dir()` is `<config_dir>/skills` for both Claude
-Code and Codex (`backend/coffer/domain/agent/config.py`), so a skill named
-`foo` must appear at `~/.claude/skills/foo/` and `~/.codex/skills/foo/`.
+`AgentConfig.resolved_skill_dir()` resolves to `<config_dir>/skills` for Claude
+Code and Antigravity and `~/.agents/skills` for Codex and OpenCode (see
+[Codex Skills Go to `~/.agents/skills`](codex-skills-go-to-agents-skills.md)),
+so a skill named `foo` appears at `~/.claude/skills/foo/` and
+`~/.agents/skills/foo/`.
 
 The master has more than one writer: Coffer's in-app editor, and the person's
 own editor — directly, or through any agent's view of the skill. Whatever puts
@@ -115,7 +117,9 @@ of the same rule.**
   enabled (`application/skill/link_reconcile.py`). There is no per-`(skill,
   agent)` switch. Both inputs are machine-local reach. Delivery is reconciled
   from state on every pass of the unified reconciler, and at once after a
-  write that can change the answer.
+  write that can change the answer. A shared directory (Codex and OpenCode's
+  `~/.agents/skills`) takes one link wanted when any reader is in scope; see
+  [A Shared Skills Directory Holds One Link for Every Agent That Reads It](a-shared-skills-directory-holds-one-link-for-every-reader.md).
 - **Report, never overwrite.** A target that holds something Coffer did not
   put there is reported as a conflict and left byte-identical; the link helper
   refuses to create over an existing path.

@@ -190,11 +190,11 @@ describe("useAgentRowActions", () => {
 
   test("the list row's split button reads Ask an agent, so it fits the Actions column", async () => {
     const row = typeRow({
-      type: "deepseek_harness",
+      type: "opencode",
       state: "config_only",
       addable: false,
       version: null,
-      install_handoff: { prompt: "Please reinstall DeepSeek Harness on this machine." },
+      install_handoff: { prompt: "Please reinstall OpenCode on this machine." },
     });
     use(
       fakeDaemon({

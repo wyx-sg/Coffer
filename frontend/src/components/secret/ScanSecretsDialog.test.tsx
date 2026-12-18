@@ -256,7 +256,7 @@ describe("ScanSecretsDialog", () => {
     expect(result).toHaveTextContent(
       "couldn't be rewritten: it is read-only. The value is stored as github-token",
     );
-    expect(result).toHaveTextContent("Every change is in Activity");
+    expect(result).toHaveTextContent("Every change is recorded.");
     expect(within(result).getByText("Saved · not changed")).toBeInTheDocument();
     expect(result).toHaveClass("max-w-[640px]");
     fireEvent.click(within(result).getByRole("button", { name: "Try again" }));

@@ -117,8 +117,8 @@ Every kind is a vertical feature with its own store and file or table shape
   serialisation and the resource-list UI are rebuilt once per kind, and they
   drift: the name rule, the audit shape and the delete semantics end up
   subtly different in seven places. Anything that needs "every resource" —
-  the audit log, the filters of `coffer log audit`, the vault scanner, the
-  per-agent reach picker — has to union seven stores.
+  the audit log, the vault scanner, the per-agent reach picker — has to union
+  seven stores.
 - **Why it loses.** Four or more kinds sharing the same lifecycle make the
   duplication certain, and the cross-kind readers make it expensive. The real
   benefit — typed storage — is kept where it matters by letting a kind own

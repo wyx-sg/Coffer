@@ -644,7 +644,7 @@ for the desktop app. `GET /api/v1/settings/secret-boundary` MUST report
 `default_on` (whether the build defaults it on) beside `require_approval`, and
 Settings and the Secrets page MUST say, in one line with the detail behind a
 help tip, that in this build approvals are off by default because an unsigned
-build cannot protect the master key. The Overview's `secret_approval_off` item
+build cannot protect the master key. The attention list's `secret_approval_off` item
 MUST be listed only when the build defaults it on and it is off, which is a
 person's choice; an unsigned build's default off MUST NOT raise it.
 
@@ -862,8 +862,8 @@ field per missing secret, where a field left empty stays missing and **Save N
 values** stores the rest. The banner offers no master-key import: importing a
 key replaces this Mac's own, so it lives in the sync join flow and in Settings ›
 Security. Adding a value MUST be an ordinary write of the ref, stored at once like any other write, and reveal MUST be unavailable for such a
-row. The same set is listed on Overview (see "List secrets with no value here
-and waiting approvals on Overview"), and the banner's × ignores it exactly as
+row. The same set is listed in the attention list (see "List secrets with no value here
+and waiting approvals in the attention list"), and the banner's × ignores it exactly as
 Ignore does there.
 
 #### Scenario: a ciphertext from another Mac's key is listed as locked
@@ -1014,7 +1014,7 @@ protect, so nothing is sealed or checked.
 - **THEN** `bindings.json`, `approvals.json` and `settings.json` exist under `~/.coffer/local/secret-boundary/`, each with mode `0600`
 - **AND** nothing was written into the vault
 
-### Requirement: List secrets with no value here and waiting approvals on Overview
+### Requirement: List secrets with no value here and waiting approvals in the attention list
 The secret kind MUST contribute to the attention list ([resource-framework](../resource-framework/spec.md)
 "Report what needs a person across every kind") one item for the **set** of
 secrets that have no value on this Mac — cited by a resource but not stored
@@ -1032,7 +1032,9 @@ so its attention key identifies exactly that set: ignoring the item ignores that
 set, and a secret going missing, a value being added, or an approval arriving or
 being decided changes the key and brings the item back. Both count toward the
 per-kind counts the menu bar reads, and neither is listed
-when its set is empty.
+when its set is empty. The attention list is read over `GET /api/v1/attention`
+(with its ignore and un-ignore routes) by the page banners, the desktop menu bar
+and `coffer attention`.
 
 #### Scenario: secrets with no value on this Mac are listed on Overview
 - **GIVEN** one secret cited by a resource but not stored here, and one stored under another Mac's key
@@ -1193,23 +1195,23 @@ destination (an MCP server's spawn or header, a channel adapter's start, a
 provider's key, the sync push) with `{ref, destination_kind, destination_uid,
 destination_name, slot}`, and a `coffer run` resolve with `{ref, name, argv0,
 cwd}`; never a value or the rest of a command line. A (ref, destination, slot)
-MUST be audited at most once a minute. The rows are read in Activity; no secrets
-route lists them.
+MUST be audited at most once a minute. The rows are recorded as audit entries and
+read through the internal audit queries; no secrets route lists them.
 
 Every audit row of a secret event names the secret by its ref, and the daemon
 MUST also file the secret's label as `ref_label` when it has one at that moment
 (a delete takes it from before the secret's notes go, a new secret's from the
 request), so the row still names it once the secret is renamed or deleted.
-Activity MUST name a secret by what a person calls it, never by its minted id:
-by its label now when it still exists, else by `ref_label`, else, when nobody
-named it, as "an unnamed secret"; a ref from before ids were minted reads as
-its own name.
+Any internal filter or audit reader MUST name a secret by what a person calls it,
+never by its minted id: by its label now when it still exists, else by
+`ref_label`, else, when nobody named it, as "an unnamed secret"; a ref from
+before ids were minted reads as its own name.
 
 #### Scenario: Activity names a secret by its label, not its id
 - **GIVEN** a secret labelled "Git token" that the sync push has used, and a second secret nobody labelled
-- **WHEN** Activity shows their uses
-- **THEN** the first reads "Handed secret “Git token” to the sync remote (access token)", the second reads "Handed an unnamed secret to …", and neither shows its 32-hex id
-- **AND** after the first is renamed the row reads by the new label, and after it is deleted by the label the row recorded
+- **WHEN** their `secret_resolved` audit rows are read
+- **THEN** the first row carries `ref_label` "Git token", the second carries none and reads as an unnamed secret, and neither shows its 32-hex id
+- **AND** a later delete row records the label the secret had before its notes were removed, while a secret never labelled records no `ref_label`
 
 #### Scenario: a server start and a coffer run each show as a use
 - **GIVEN** a standalone secret and a stored secret an MCP server resolves

@@ -31,9 +31,6 @@ export const mcpStatusesKey = ["mcp", "status"] as const;
 export const mcpStatusKey = (serverUid: string) => [...mcpStatusesKey, serverUid] as const;
 export const mcpInvocationsKey = (serverUid: string, filters: Record<string, unknown>) =>
   ["mcp", "invocations", serverUid, filters] as const;
-/** The gateway-wide invocation log (every server) — the Activity page. */
-export const mcpAllInvocationsKey = (filters: Record<string, unknown>) =>
-  ["mcp", "invocations", "all", filters] as const;
 /** The server page's reads: the last 24 hours, its own log, the tiering split. */
 export const mcpSummaryKey = (serverUid: string) => ["mcp", "summary", serverUid] as const;
 export const mcpLogKey = (serverUid: string) => ["mcp", "log", serverUid] as const;
@@ -44,15 +41,3 @@ export const mcpTieringKey = (serverUid: string) => [...mcpTieringsKey, serverUi
 // customTools — keyed on a group's NAME, fixed once made and its routes' only id.
 export const customToolsKey = ["customTools"] as const;
 export const customToolGroupKey = (name: string) => ["customTools", name] as const;
-
-// ---------------------------------------------------------------------------
-// clis — the command-line tools (/clis): required by skills or added by hand
-// ---------------------------------------------------------------------------
-
-export const clisKey = ["clis"] as const;
-/** One command. Keyed on the command itself: it is the row's only identity,
- *  and no rename exists that could strand the entry. */
-export const cliKey = (command: string) => ["clis", command] as const;
-/** What was read from one tool's help; extends the tool's key. */
-/** What a typed name or path finds, for the Add dialog. */
-export const cliPreviewKey = (command: string) => ["clis", "preview", command] as const;

@@ -29,7 +29,7 @@ flowchart TB
     API["回环 HTTP API (Host + Origin + 令牌守卫)"]
     REC["电平触发调和器"]
     GW["分层 MCP 网关 + BM25 搜索 (/mcp)"]
-    TURN["轮次编排器 + 定时任务"]
+    TURN["轮次编排器"]
     SEC["密钥边界 (Fernet + Keychain)"]
     STORE[("Git 保险库 + SQLite runs.db")]
   end
@@ -39,7 +39,7 @@ flowchart TB
   end
 
   subgraph agents["下游编程智能体"]
-    AG["Claude Code · Codex · Cursor · OpenCode · DeepSeek Harness · Antigravity"]
+    AG["Claude Code · Codex · Antigravity · OpenCode"]
   end
 
   UI -->|"回环 REST"| API
@@ -54,28 +54,25 @@ flowchart TB
   SEC -->|"双向验明后推送内存密钥"| MP
   MP -->|"用量暂存文件 (.jsonl)"| STORE
   REC -->|"coffer-mcp-shim、符号链接技能、提供商投射"| AG
-  TURN -->|"驱动本地轮次与会话"| AG
+  TURN -->|"为消息渠道对话驱动轮次"| AG
   AG -->|"coffer-mcp-shim (stdio 至 /mcp)"| GW
   AG -->|"按智能体隔离的本地代理令牌"| MP
 ```
 
 ## 支持的编程智能体
 
-Coffer 支持注册六种编程智能体类型。同一产品的 CLI 与 IDE/桌面形态共用同一个配置目录，注册一次即可同时覆盖。每项支持范围均由智能体描述符切面（facets）自动推导——智能体不具备的能力会直接在界面中省略，而不是显示置灰控件：
+Coffer 支持注册四种编程智能体类型。同一产品的 CLI 与 IDE/桌面形态共用同一个配置目录，注册一次即可同时覆盖。每项支持范围均由智能体描述符切面（facets）自动推导——智能体不具备的能力会直接在界面中省略，而不是显示置灰控件：
 
-| 智能体 | 默认配置目录 | MCP 网关与技能 | 模型提供商代理 | 对话、消息渠道与定时任务 | 会话列表 |
+| 智能体 | 默认配置目录 | MCP 网关与技能 | 模型提供商代理 | 对话与消息渠道 | 会话 |
 | --- | --- | --- | --- | --- | --- |
-| **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓（Anthropic 协议 + 分档固定） | ✓（Claude Agent SDK） | ✓（列出、恢复、重命名、删除） |
-| **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓（Responses 协议 + 模型目录） | ✓（`codex app-server` JSON-RPC） | ✓（列出、恢复、重命名、删除） |
-| **Cursor** (`cursor`) | `~/.cursor` | ✓ | 产品不支持 | ✓（`cursor-agent -p`） | ✓（`chats/*/store.db`、恢复） |
-| **OpenCode** (`opencode`) | `~/.config/opencode` | ✓ | ✓（OpenAI 兼容协议） | ✓（`opencode run`） | ✓（`opencode.db` 1.x/2.x、恢复、删除） |
-| **DeepSeek Harness** (`deepseek_harness`) | `~/.dsh` | ✓ | 尚未支持 | ✓（`dsh --profile headless`） | ✓（`sessions/` + `session_projcache`） |
+| **Claude Code** (`claude_code`) | `~/.claude` | ✓ | ✓（Anthropic 协议 + 分档固定） | ✓（Claude Agent SDK） | ✓（消息渠道对话；恢复、重命名、删除） |
+| **OpenAI Codex** (`codex`) | `~/.codex` | ✓ | ✓（Responses 协议 + 模型目录） | ✓（`codex app-server` JSON-RPC） | ✓（消息渠道对话；恢复、重命名、删除） |
 | **Google Antigravity** (`antigravity`) | `~/.gemini/config` | ✓ | 产品不支持 | 条款不允许¹ | 产品不支持 |
+| **OpenCode** (`opencode`) | `~/.config/opencode` | ✓ | ✓（OpenAI 兼容协议） | ✓（`opencode run`） | ✓（消息渠道对话；恢复、删除） |
 
-- **产品不支持**：产品本身未公开自定义模型接入地址或对话存储格式。
-- **尚未支持**：产品具备机制，Coffer 尚未接入。
+- **产品不支持**：产品没有公开让 Coffer 使用它的方式（例如自定义模型接入地址）。
 - **条款不允许**：¹Google 不支持在个人套餐下将 `agy` 包装进第三方工具运行；Antigravity 仅在共享的 `~/.gemini/config` 配置层接入 Coffer。
-- 全部六种智能体均支持配置文件只读预览（在你的外部编辑器中打开）及自有 MCP 条目查看与纳入托管；Claude Code 与 Codex 支持插件启用开关与卸载；Claude Code、Codex 与 Cursor 支持原生 Hook 查看。详见[智能体指南](https://wyx-sg.github.io/Coffer/zh/guides/agents)。
+- 除上表外，每个智能体页面还会展示它的连接状态、投递给它的技能与 MCP 服务器（包括将智能体自有配置中的条目纳入托管或移除）、支持的模型绑定，以及“会话”标签页中的消息渠道对话。详见[智能体指南](https://wyx-sg.github.io/Coffer/zh/guides/agents)。
 
 ## 核心能力与工程亮点
 
@@ -83,7 +80,7 @@ Coffer 支持注册六种编程智能体类型。同一产品的 CLI 与 IDE/桌
 - **零协议转换本地模型代理**：作为经双向验明的兄弟进程运行在 `127.0.0.1:38471`，在 `coffer-daemon` 重启或升级期间不断开正在进行的 SSE 模型流。逐字节原样转发 Anthropic Messages 与 OpenAI Responses 流量，不做任何协议转换——完整保留 `anthropic-beta` 请求头、提示词缓存与 thinking 签名——同时将上游 API 密钥隔离在代理内存中（智能体仅持有各自的本地代理令牌），并在旁路字节副本上计量流式首 token 时间（TTFT）、互不重叠的 5 分钟 / 1 小时提示词缓存写入与读取、推理 token 及费用，写入暂存文件供单一写入者守护进程摄取至 `runs.db`。
 - **防提示词注入的密钥边界**：把以同一用户身份运行、拥有 shell 权限且被提示词注入的编程智能体作为核心防御对象。密钥在静态存储中仅以 Fernet 密文（`~/.coffer/vault/secret/<ref>.enc`）保存，主密钥存于仅限 Coffer Team ID 访问组的 macOS 钥匙串条目中；配置文件、日志、审计记录和同步提交均只保存不透明引用。没有任何 REST 路由、CLI 命令或 MCP 工具会返回密钥明文或主密钥；查看明文、导出 scrypt 加密的主密钥备份，或将已有密钥绑定到任何新命令、URL、请求头槽位及 `coffer run` 本机进程授权，均须在桌面应用中完成真人在场校验（无复用窗口的 `LocalAuthentication` / Touch ID、双向 HMAC 验明、HMAC 封印状态文件，且携带密钥的出站请求绝不跟随跨源重定向）。
 - **纯文件知识与 Git 保险库同步**：零向量数据库、零分块流水线、零不透明索引（代码库通过 `import-linter` 契约禁止引入 embedding 库）。知识集是纯 Markdown 文件夹，通过自动渲染的 `coffer-guide` 技能以渐进披露目录呈现，供智能体用原生 `Read` 和 `Grep` 工具按需拉取。`~/.coffer/vault` 本身就是 Git 仓库，每次被接受的写入都是一次写明写入方的校验提交；可选的多机同步通过你自己的 Git 远端执行前置快照与三路合并，遇到冲突立即无损停下。
-- **多渠道轮次运行时与定时任务**：通过 Telegram（出站长轮询）或 SeaTalk（无钥匙串权限的独立 `coffer-seatalk-bridge` 出站 WebSocket 进程）在手机上驱动本地编程智能体，无需任何公网入站端口。内置一次性 8 位所有者配对码、按对话 FIFO 轮次排队、连发消息合并、带后台子智能体进度保活的 `300 s` 空闲看门狗，以及在首选终端中一键恢复会话。定时任务（按 cron、间隔或单次计划执行独立文件夹中的 `PROMPT.md`，支持 7 天内漏跑补执行）复用同一个轮次编排器。
+- **多渠道轮次运行时**：通过 Telegram（出站长轮询）或 SeaTalk（无钥匙串权限的独立 `coffer-seatalk-bridge` 出站 WebSocket 进程）在手机上驱动本地编程智能体，无需任何公网入站端口。内置一次性 8 位所有者配对码、按对话 FIFO 轮次排队、连发消息合并、带后台子智能体进度保活的 `300 s` 空闲看门狗，以及在首选终端中一键恢复会话。
 - **规格驱动的质量门禁与安全调和**：基于 [OpenSpec](https://github.com/Fission-AI/OpenSpec) 构建（`26` 份能力规格、`2,069+` 个与测试标记逐一核对的验收场景）、`140+` 篇架构决策记录（`docs/decisions/`）、由 `Pydantic → OpenAPI → TypeScript` 自动生成的传输契约（零手写接口类型），以及横跨 `surfaces → application → domain` 的 `20` 条 `import-linter` 架构分层契约。电平触发调和器通过比较并交换指纹（`CONFIG_FILE_STALE` 防覆盖）、保留注释的 `tomlkit` 编辑，以及 `~/.coffer/config-backups/` 下带时间戳的备份，安全收敛 Coffer 写入外部智能体配置的每一项条目。
 
 ## 架构与文档导航
@@ -95,7 +92,7 @@ Coffer 支持注册六种编程智能体类型。同一产品的 CLI 与 IDE/桌
 
 ## 安装
 
-**系统要求：** git 2.40 或更高版本；一个要连接的编程智能体（Claude Code、Codex、Cursor、OpenCode、DeepSeek Harness 或 Antigravity）。预编译构建只面向 Apple 芯片的 macOS；其他机器请从源码安装（Python 3.12+、Node.js 20）。ripgrep 可选。见[系统要求](https://wyx-sg.github.io/Coffer/zh/start/install#requirements)。
+**系统要求：** git 2.40 或更高版本；一个要连接的编程智能体（Claude Code、Codex、Antigravity 或 OpenCode）。预编译构建只面向 Apple 芯片的 macOS；其他机器请从源码安装（Python 3.12+、Node.js 20）。ripgrep 可选。见[系统要求](https://wyx-sg.github.io/Coffer/zh/start/install#requirements)。
 
 把下面这段粘贴给一个能在你机器上执行命令的编程智能体：
 

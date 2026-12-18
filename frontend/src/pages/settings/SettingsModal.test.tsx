@@ -19,8 +19,8 @@ vi.mock("@/lib/api/client", async (orig) => ({
 }));
 const { getApiClient } = await import("@/lib/api/client");
 
-// The two experimental features, both off by default.
-const REGISTERED = ["knowledge", "scheduled_tasks"].map((key) => ({
+// The one experimental feature, off by default.
+const REGISTERED = ["knowledge"].map((key) => ({
   key,
   source: "default",
   enabled: false,
@@ -47,7 +47,7 @@ beforeEach(() => {
             version: "0.0.0",
             port: 38470,
             started_at: "2026-01-01T00:00:00Z",
-            features: { knowledge: false, scheduled_tasks: false },
+            features: { knowledge: false },
             totals: { input_tokens: 0, output_tokens: 0 },
             // GET /secrets — the Overview's secrets tile reads it.
             refs: [],
@@ -155,7 +155,7 @@ describe("the Settings modal", () => {
   });
 
   acceptance("web-ui", "closing Settings returns to the page underneath", async () => {
-    renderAt("/activity");
+    renderAt("/agents");
     await openFromRow();
     fireEvent.click(
       within(screen.getByTestId("settings-modal")).getByRole("link", { name: "Data" }),
@@ -163,12 +163,12 @@ describe("the Settings modal", () => {
     await waitFor(() => expect(where.pathname).toBe("/settings/data"));
 
     pressEscape(screen.getByTestId("settings-modal"));
-    await waitFor(() => expect(where.pathname).toBe("/activity"));
+    await waitFor(() => expect(where.pathname).toBe("/agents"));
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
 
     await openFromRow();
     goBack();
-    await waitFor(() => expect(where.pathname).toBe("/activity"));
+    await waitFor(() => expect(where.pathname).toBe("/agents"));
     await waitFor(() => expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument());
   });
 
@@ -183,11 +183,11 @@ describe("the Settings modal", () => {
       await screen.findByTestId("settings-daemon-status", {}, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Overview", hidden: true }),
+      screen.getByRole("heading", { level: 1, name: "Agents", hidden: true }),
     ).toBeInTheDocument();
 
     fireEvent.click(within(modal).getByRole("button", { name: "Close settings" }));
-    await waitFor(() => expect(where.pathname).toBe("/"));
+    await waitFor(() => expect(where.pathname).toBe("/agents"));
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
   });
 
@@ -208,10 +208,9 @@ describe("the Settings modal", () => {
     fireEvent.click(within(nav).getByRole("link", { name: "Features" }));
     await waitFor(() => expect(where.pathname).toBe("/settings/features"));
     const pane = await screen.findByTestId("settings-pane-features", {}, { timeout: 5_000 });
-    for (const name of ["Knowledge", "Scheduled tasks"]) {
-      expect(await within(pane).findByRole("switch", { name })).not.toBeChecked();
-    }
-    expect(within(pane).getAllByText("Experimental")).toHaveLength(2);
+    expect(await within(pane).findByRole("switch", { name: "Knowledge" })).not.toBeChecked();
+    expect(within(pane).queryByRole("switch", { name: "Scheduled tasks" })).toBeNull();
+    expect(within(pane).getAllByText("Experimental")).toHaveLength(1);
   });
 
   test("the Features address opens directly", async () => {

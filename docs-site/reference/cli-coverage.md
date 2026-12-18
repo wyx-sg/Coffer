@@ -12,11 +12,9 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | UI operation | Route | Command | Acceptance |
 | --- | --- | --- | --- |
 | Agents · Connect (register) | `POST /agents` | `coffer agent add` | `test_cli_parity.py` |
-| Agents · Config tab | `GET /agents/{uid}/config-files` | `coffer agent config-files` | `test_cli_parity.py` |
 | Agents · Connect | `POST /agents/{uid}/coffer-connection` | `coffer agent connect` | `test_cli_parity.py` |
 | Agents · the Coffer connection's state | `GET /agents/{uid}/coffer-connection` | `coffer agent connection` | `test_cli_parity.py` |
 | Agents · Disconnect | `DELETE /agents/{uid}/coffer-connection` | `coffer agent disconnect` | `test_cli_parity.py` |
-| Agents · Hooks tab | `GET /agents/{uid}/hooks` | `coffer agent hooks` | `test_cli_parity.py` |
 | Agents · list | `GET /agents` | `coffer agent list` | `test_cli_parity.py` |
 | Agents · MCP tab · Move into Coffer | `POST /agents/{uid}/mcp-entries/{entry}/adopt` | `coffer agent mcp-entry adopt` | `test_cli_parity.py` |
 | Agents · MCP tab | `GET /agents/{uid}/mcp-entries` | `coffer agent mcp-entry list` | `test_cli_parity.py` |
@@ -25,12 +23,8 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | Command line only · import several agents' entries at once | `POST /agents/mcp-import/apply` | `coffer agent mcp-import apply` | `test_cli_parity.py` |
 | MCP servers · first-run · the agents' own servers | `POST /agents/mcp-import/plan` | `coffer agent mcp-import plan` | `test_cli_parity.py` |
 | Agents · model picker | `GET /agent-providers/{agent_key}/models` | `coffer agent models` | `test_cli_parity.py` |
-| Agents · Plugins tab | `GET /agents/{uid}/plugins` | `coffer agent plugin list` | `test_cli_parity.py` |
-| Agents · Plugins tab · switch on or off | `PATCH /agents/{uid}/plugins/{plugin_id}` | `coffer agent plugin set` | `test_cli_parity.py` |
-| Agents · Plugins tab · open | `GET /agents/{uid}/plugins/{plugin_id}` | `coffer agent plugin show` | `test_cli_parity.py` |
-| Agents · Plugins tab · Uninstall | `DELETE /agents/{uid}/plugins/{plugin_id}` | `coffer agent plugin uninstall` | `test_cli_parity.py` |
 | Agents · model providers per type | `GET /agent-providers` | `coffer agent providers` | `test_cli_parity.py` |
-| Conversations · every agent's sessions | `GET /agent-sessions` | `coffer agent session all` | `test_cli_parity.py` |
+| Conversations · every channel conversation | `GET /agent-sessions` | `coffer agent session all` | `test_cli_parity.py` |
 | Agents · Sessions tab · Delete | `DELETE /agents/{uid}/sessions/{session_id}` | `coffer agent session delete` | `test_cli_parity.py` |
 | Agents · Sessions tab | `GET /agents/{uid}/sessions` | `coffer agent session list` | `test_cli_parity.py` |
 | Agents · Sessions tab · Rename | `PATCH /agents/{uid}/sessions/{session_id}` | `coffer agent session rename` | `test_cli_parity.py` |
@@ -55,9 +49,9 @@ Every management operation a person does on a Coffer page or in the desktop app 
 
 | UI operation | Route | Command | Acceptance |
 | --- | --- | --- | --- |
-| Overview · Ignore | `PUT /attention/ignored/{key}` | `coffer attention ignore` | `test_cli_parity.py` |
-| Overview · needs you | `GET /attention` | `coffer attention list` | `test_cli_parity.py` |
-| Overview · ignored · Show again | `DELETE /attention/ignored/{key}` | `coffer attention unignore` | `test_cli_parity.py` |
+| Needs you · Ignore | `PUT /attention/ignored/{key}` | `coffer attention ignore` | `test_cli_parity.py` |
+| Needs you · attention list | `GET /attention` | `coffer attention list` | `test_cli_parity.py` |
+| Needs you · ignored · Show again | `DELETE /attention/ignored/{key}` | `coffer attention unignore` | `test_cli_parity.py` |
 
 ## `coffer channel` {#channel}
 
@@ -78,19 +72,6 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | Channels · open a channel | `GET /resources/{uid}` | `coffer channel show` | `test_cli_parity.py` |
 | Channels · a channel's state | `GET /channels/{uid}/status` | `coffer channel status` | `test_cli_parity.py` |
 | Channels · edit a channel | `PATCH /resources/{uid}` | `coffer channel update` | `test_cli_parity.py` |
-
-## `coffer cli` {#cli}
-
-| UI operation | Route | Command | Acceptance |
-| --- | --- | --- | --- |
-| CLIs · Add CLI | `POST /clis` | `coffer cli add` | `test_cli_parity.py` |
-| CLIs · Check again | `POST /clis/{command}/check` | `coffer cli check` | `test_cli_parity.py` |
-| CLIs · Check all | `POST /clis/check` | `coffer cli check-all` | `test_cli_parity.py` |
-| CLIs · list | `GET /clis` | `coffer cli list` | `test_cli_list_cmd.py` |
-| CLIs · Add CLI · preview | `POST /clis/preview` | `coffer cli preview` | `test_cli_parity.py` |
-| CLIs · Remove | `DELETE /clis/{command}` | `coffer cli remove` | `test_cli_parity.py` |
-| CLIs · open a tool | `GET /clis/{command}` | `coffer cli show` | `test_cli_parity.py` |
-| CLIs · edit a tool | `PATCH /clis/{command}` | `coffer cli update` | `test_cli_parity.py` |
 
 ## `coffer conversation` {#conversation}
 
@@ -178,11 +159,7 @@ Every management operation a person does on a Coffer page or in the desktop app 
 
 | UI operation | Route | Command | Acceptance |
 | --- | --- | --- | --- |
-| Activity · Audit | `GET /audit` | `coffer log audit` | `test_log_cmd.py` |
-| Activity · tool call drawer | `GET /mcp/invocations/{invocation_id}` | `coffer log call` | `test_log_cmd.py` |
-| Activity · Daemon log | `GET /daemon/logs` | `coffer log daemon` | `test_log_cmd.py` |
-| Activity · MCP calls | `GET /mcp/invocations` | `coffer log mcp` | `test_log_cmd.py` |
-| MCP servers · Calls tab | `GET /resources/mcp_server/{uid}/invocations` | `coffer log mcp` | `test_log_cmd.py` |
+| MCP servers · Calls tab | `GET /resources/mcp_server/{uid}/invocations` | `coffer log mcp` | `test_mcp_gateway_scenarios.py` |
 
 ## `coffer mcp` {#mcp}
 
@@ -224,7 +201,7 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | UI operation | Route | Command | Acceptance |
 | --- | --- | --- | --- |
 | Model providers · Add connection | `POST /providers` | `coffer provider add` | `test_cli_parity.py` |
-| Overview · Needs you · Check | `POST /providers/{uid}/check` | `coffer provider check` | `test_cli_parity.py` |
+| Model providers · Needs you · Check | `POST /providers/{uid}/check` | `coffer provider check` | `test_cli_parity.py` |
 | Model providers · Delete | `DELETE /providers/{uid}` | `coffer provider delete` | `test_cli_parity.py` |
 | Model providers · Delete… (what it affects) | `GET /providers/{uid}/delete-preview` | `coffer provider delete-preview` | `test_cli_parity.py` |
 | Model providers · Add · detect a local runtime | `POST /providers/detect-local` | `coffer provider detect-local` | `test_cli_parity.py` |
@@ -329,7 +306,6 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | Skills · Import · Import | `POST /skills/stage/{staging_id}/confirm` | `coffer skill stage-confirm` | `test_cli_parity.py` |
 | Skills · Import · a folder | `POST /skills/stage/folder` | `coffer skill stage-folder` | `test_cli_parity.py` |
 | Skills · Import · a git repository | `POST /skills/stage/git` | `coffer skill stage-git` | `test_cli_parity.py` |
-| Skills · edit a skill | `PATCH /resources/{uid}` | `coffer skill update` | `test_cli_parity.py` |
 | Settings · Skills · update check | `PUT /skills/update-check` | `coffer skill update-check set` | `test_cli_parity.py` |
 | Settings · Skills · update check | `GET /skills/update-check` | `coffer skill update-check show` | `test_cli_parity.py` |
 | Skills · Verify | `POST /skills/verify` | `coffer skill verify` | `test_cli_parity.py` |
@@ -370,21 +346,6 @@ Every management operation a person does on a Coffer page or in the desktop app 
 | Sync · Move the vault | `POST /sync/vault/move` | `coffer sync vault-move` | `test_cli_parity.py` |
 | Sync · a round in progress | `GET /sync/status` | `coffer sync wait` | `test_cli_parity.py` |
 
-## `coffer task` {#task}
-
-| UI operation | Route | Command | Acceptance |
-| --- | --- | --- | --- |
-| Scheduled tasks · New task | `POST /scheduled-tasks` | `coffer task add` | `test_cli_parity.py` |
-| Scheduled tasks · Delete | `DELETE /resources/{uid}` | `coffer task delete` | `test_cli_parity.py` |
-| Scheduled tasks · switch off | `POST /resources/{uid}/disable` | `coffer task disable` | `test_cli_parity.py` |
-| Scheduled tasks · switch on | `POST /resources/{uid}/enable` | `coffer task enable` | `test_cli_parity.py` |
-| Scheduled tasks · list | `GET /scheduled-tasks` | `coffer task list` | `test_cli_parity.py` |
-| Scheduled tasks · Prompt · Edit | `PUT /scheduled-tasks/{uid}/prompt` | `coffer task prompt` | `test_cli_parity.py` |
-| Scheduled tasks · Run now | `POST /scheduled-tasks/{uid}/run` | `coffer task run` | `test_cli_parity.py` |
-| Scheduled tasks · a task's run history | `GET /scheduled-tasks/{uid}/runs` | `coffer task runs` | `test_cli_parity.py` |
-| Scheduled tasks · open a task | `GET /scheduled-tasks/{uid}` | `coffer task show` | `test_cli_parity.py` |
-| Scheduled tasks · edit a task | `PATCH /resources/{uid}` | `coffer task update` | `test_cli_parity.py` |
-
 ## `coffer uninstall` {#uninstall}
 
 | UI operation | Route | Command | Acceptance |
@@ -418,7 +379,6 @@ Plain files are read and edited with your own tools, and a few acts only make se
 
 | Route | Why |
 | --- | --- |
-| `GET /agents/{uid}/config-files/{key}/content` | plain file: an agent's config file is its own plain file |
 | `GET /fs/browse` | the window: the folder picker's own listing |
 | `GET /fs/editors` | the window: which editors the Open in… menu offers |
 | `POST /fs/open` | the window: opens a file in the person's editor |

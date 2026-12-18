@@ -8,10 +8,8 @@ singleton shape, typed concretely.
 from __future__ import annotations
 
 from coffer.application.agent.agent_sessions_listing import AgentSessionsListing
-from coffer.application.agent.hooks_service import AgentHooksService
 from coffer.application.agent.mcp_entry_service import AgentMcpEntryService
 from coffer.application.agent.native_session_service import NativeSessionService
-from coffer.application.agent.plugin_service import AgentPluginService
 
 _agent_mcp_entry_service: AgentMcpEntryService | None = None
 
@@ -27,22 +25,6 @@ def get_agent_mcp_entry_service() -> AgentMcpEntryService:
     if _agent_mcp_entry_service is None:
         raise RuntimeError("agent MCP-entry service not initialised")
     return _agent_mcp_entry_service
-
-
-_agent_plugin_service: AgentPluginService | None = None
-
-
-def set_agent_plugin_service(svc: AgentPluginService) -> None:
-    """Called by the composition root once on startup."""
-    global _agent_plugin_service
-    _agent_plugin_service = svc
-
-
-def get_agent_plugin_service() -> AgentPluginService:
-    """FastAPI Depends() target."""
-    if _agent_plugin_service is None:
-        raise RuntimeError("agent plugin service not initialised")
-    return _agent_plugin_service
 
 
 _native_session_service: NativeSessionService | None = None
@@ -75,19 +57,3 @@ def get_agent_sessions_listing() -> AgentSessionsListing:
     if _agent_sessions_listing is None:
         raise RuntimeError("agent sessions listing not initialised")
     return _agent_sessions_listing
-
-
-_agent_hooks_service: AgentHooksService | None = None
-
-
-def set_agent_hooks_service(svc: AgentHooksService) -> None:
-    """Called by the composition root once on startup."""
-    global _agent_hooks_service
-    _agent_hooks_service = svc
-
-
-def get_agent_hooks_service() -> AgentHooksService:
-    """FastAPI Depends() target."""
-    if _agent_hooks_service is None:
-        raise RuntimeError("agent hooks service not initialised")
-    return _agent_hooks_service

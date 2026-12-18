@@ -10,28 +10,17 @@ import type { AgentType } from "@/lib/api/agents";
 import { detailTabPath } from "@/lib/detailTabs";
 
 /**
- * The seven detail tabs, in the order the page shows them: the six in the strip,
- * then Plugins behind More. The value is the path segment. There is no Model
+ * The four detail tabs, in the order the page shows them: Overview, Skills,
+ * MCP servers and Sessions. The value is the path segment. There is no Model
  * tab: the model is a section of Overview.
  */
-export const AGENT_PRIMARY_TABS = [
-  "overview",
-  "skills",
-  "mcp-servers",
-  "hooks",
-  "config",
-  "sessions",
-] as const;
-export const AGENT_MORE_TABS = ["plugins"] as const;
-export const AGENT_TABS = [...AGENT_PRIMARY_TABS, ...AGENT_MORE_TABS] as const;
+export const AGENT_TABS = ["overview", "skills", "mcp-servers", "sessions"] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 export const DEFAULT_AGENT_TAB: AgentTab = "overview";
 
 /** The feature a tab needs; a tab not listed here is always shown. */
 const TAB_FEATURE: Partial<Record<AgentTab, string>> = {
   "mcp-servers": "mcp",
-  plugins: "plugins",
-  hooks: "hooks",
   sessions: "sessions",
 };
 
@@ -46,9 +35,7 @@ export const AGENT_TYPES: readonly AgentType[] = [
   "claude_code",
   "codex",
   "antigravity",
-  "cursor",
   "opencode",
-  "deepseek_harness",
 ];
 
 export function isAgentType(value: string | undefined): value is AgentType {

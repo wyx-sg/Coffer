@@ -23,9 +23,7 @@ _switch = gates._switch
 _assert_disabled = gates._assert_disabled
 
 
-@pytest.mark.parametrize(
-    ("key", "kind"), [("knowledge", "knowledge"), ("scheduled_tasks", "scheduled_task")]
-)
+@pytest.mark.parametrize(("key", "kind"), [("knowledge", "knowledge")])
 def test_a_kind_an_experimental_feature_owns_is_out_of_reach_while_it_is_off(
     home: pathlib.Path, key: str, kind: str
 ) -> None:
@@ -65,10 +63,6 @@ def _unknown_call(c: object, name: str) -> bool:
     spec="experimental-features",
     scenario="knowledge off adds or removes no built-in tool",
 )
-@pytest.mark.acceptance(
-    spec="experimental-features",
-    scenario="knowledge off leaves scheduled tasks and channels working",
-)
 def test_knowledge_off_hides_the_write_tool(home: pathlib.Path) -> None:
     with _client() as c:
         on_tools = {t for t in kind_gates._listed_tools(c) if t.startswith("coffer__")}
@@ -78,8 +72,7 @@ def test_knowledge_off_hides_the_write_tool(home: pathlib.Path) -> None:
         assert _unknown_call(c, "coffer__write")
 
         _switch(c, "knowledge", False)
-        # Scheduled tasks, channels and conversations carry on.
-        assert c.get("/api/v1/scheduled-tasks").status_code == 200
+        # Channels and conversations carry on.
         assert c.get("/api/v1/resources", params={"kind": "channel"}).status_code == 200
         assert c.get("/api/v1/agent-sessions").status_code == 200
         tools = {t for t in kind_gates._listed_tools(c) if t.startswith("coffer__")}
@@ -98,19 +91,14 @@ def test_knowledge_off_hides_the_write_tool(home: pathlib.Path) -> None:
 
 @pytest.mark.acceptance(
     spec="experimental-features",
-    scenario="scheduled tasks off leaves knowledge and channels working",
+    scenario="knowledge off leaves channels working",
 )
-def test_scheduled_tasks_off_leaves_knowledge_and_channels_working(
-    home: pathlib.Path,
-) -> None:
+def test_knowledge_off_leaves_channels_working(home: pathlib.Path) -> None:
     with _client() as c:
-        _switch(c, "scheduled_tasks", False)
-        # Knowledge, channels and conversations carry on.
-        assert c.get("/api/v1/knowledge/collections").status_code == 200
+        _switch(c, "knowledge", False)
+        # Channels and conversations carry on.
         assert c.get("/api/v1/resources", params={"kind": "channel"}).status_code == 200
         assert c.get("/api/v1/agent-sessions").status_code == 200
-        # Knowledge is its own feature and stays in the handshake.
-        assert "Its knowledge is markdown" in kind_gates._instructions(c)
 
 
 @pytest.mark.acceptance(
@@ -134,16 +122,3 @@ def test_knowledge_off_re_renders_the_guide_without_its_knowledge_sections(
 
         _switch(c, "knowledge", True)
         assert kind_gates._guide(home) == before
-
-
-@pytest.mark.acceptance(
-    spec="experimental-features", scenario="scheduled tasks off closes their routes"
-)
-def test_scheduled_tasks_off_closes_their_routes(home: pathlib.Path) -> None:
-    """Spec experimental-features "Close the scheduled tasks feature's
-    surfaces": off, the routes answer feature_disabled; on again, they open."""
-    daemon_config.write_feature_setting("scheduled_tasks", False)
-    with _client() as c:
-        _assert_disabled(c.get("/api/v1/scheduled-tasks"), "scheduled_tasks")
-        _switch(c, "scheduled_tasks", True)
-        assert c.get("/api/v1/scheduled-tasks").status_code == 200

@@ -158,7 +158,7 @@ describe("DaemonOfflineBanner", () => {
     render(wrap(<DaemonOfflineBanner />));
     expect(screen.getByRole("heading", { level: 1 })).toHaveClass("font-bold");
     expect(screen.getByText("Read the daemon log from a terminal")).toBeInTheDocument();
-    expect(screen.getByText("coffer log daemon")).toBeInTheDocument();
+    expect(screen.getByText("coffer path logs")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open daemon log" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Open daemon log" })).toBeNull();
   });
@@ -231,7 +231,8 @@ describe("DaemonOfflineBanner (desktop restart branch)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open daemon log" }));
     await waitFor(() => expect(shellInvokeMock).toHaveBeenCalledWith("show_daemon_log"));
-    expect(screen.queryByText("coffer log daemon")).toBeNull();
+    expect(screen.queryByText("Read the daemon log from a terminal")).toBeNull();
+    expect(screen.queryByText("coffer path logs")).toBeNull();
   });
 
   test("surfaces a restart error message when the Tauri command throws", async () => {

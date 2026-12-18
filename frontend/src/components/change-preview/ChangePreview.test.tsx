@@ -179,14 +179,11 @@ describe("ChangePreview", () => {
     expect(screen.getByRole("button", { name: "Apply 4 changes" })).toBeDisabled();
   });
 
-  test("applied records the write and links to Activity without a toast", () => {
-    const { onOpenChange } = renderPreview("applied", { activityHref: "/activity" });
+  test("applied records the write without a toast", () => {
+    const { onOpenChange } = renderPreview("applied");
     expect(screen.getByText("Applied 4 changes")).toBeInTheDocument();
-    expect(screen.getByText("Recorded in Activity")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View in Activity" })).toHaveAttribute(
-      "href",
-      "/activity",
-    );
+    expect(screen.getByText("Recorded.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View in Activity" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

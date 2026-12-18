@@ -26,9 +26,9 @@ export COFFER_DEV_CORS=1
 # snapshot bundled in the tree.
 export COFFER_PRICE_REFRESH=off
 # Every experimental feature starts off; the suite's specs drive the pages of
-# all of them (knowledge, scheduled tasks), so the daemon pins them on. COFFER_E2E_FEATURES overrides the pin
+# the feature (knowledge), so the daemon pins it on. COFFER_E2E_FEATURES overrides the pin
 # (a spec about a switched-off feature starts its own daemon with it).
-export COFFER_FEATURES="${COFFER_E2E_FEATURES:-knowledge=on,scheduled_tasks=on}"
+export COFFER_FEATURES="${COFFER_E2E_FEATURES:-knowledge=on}"
 
 # Make sure the .coffer dir exists so daemon bootstrap can write daemon.json
 mkdir -p "${COFFER_E2E_HOME}/.coffer"
@@ -42,19 +42,23 @@ mkdir -p "${COFFER_E2E_HOME}/bin"
 export PATH="${COFFER_E2E_HOME}/bin:${PATH}"
 
 # Agent programs are looked up on the user's LOGIN-SHELL path first (the daemon
-# asks `$SHELL -l -c 'printf %s "$PATH"'`), which on a laptop lists Homebrew and
-# ~/.local/bin ahead of the `bin` above, so a real `codex` would win over the
-# stand-in a spec drops there and the suite would start a real `codex
-# app-server` against a throwaway config directory (and leave it writing into it
-# while the spec removes it). A login shell of our own answers that one question
-# with the isolated `bin` and the system directories only, so the machine
-# running the suite and a CI runner see the same programs: none unless a spec
-# installs one.
+# asks `$SHELL -ilc` / `-lc` for the user's PATH), which on a laptop lists
+# Homebrew and ~/.local/bin ahead of the `bin` above, so a real `codex` would
+# win over the stand-in a spec drops there and the suite would start a real
+# `codex app-server` against a throwaway config directory (and leave it writing
+# into it while the spec removes it). A login shell of our own answers that one
+# question with the isolated `bin` and the system directories only, so the
+# machine running the suite and a CI runner see the same programs: none unless
+# a spec installs one.
 cat > "${COFFER_E2E_HOME}/bin/e2e-login-shell" <<'SHELL_EOF'
 #!/bin/sh
-[ "$1" = "-l" ] && shift
 case "$*" in
-  *'printf %s "$PATH"'*) printf %s "${HOME}/bin:/usr/bin:/bin:/usr/sbin:/sbin" ;;
+  *'__COFFER_PATH__'*)
+    PATH="${HOME}/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    export PATH
+    exec /bin/sh -c "$2" ;;
+  *'printf %s "$PATH"'*)
+    printf %s "${HOME}/bin:/usr/bin:/bin:/usr/sbin:/sbin" ;;
   *) exec /bin/sh "$@" ;;
 esac
 SHELL_EOF

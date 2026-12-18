@@ -164,7 +164,7 @@ know is a warning; an area it does not know is accepted as it is.
 
 `format_version`, `machine_id`, `name`, `os`, `hostname`, `coffer_version`,
 `last_round_at`, `last_converged_commit`, `key_fingerprint`,
-`agents[{type, name, plugins[]}]` — spec vault-sync's data model.
+`agents[{type, name}]` — spec vault-sync's data model.
 
 ## Format versions
 

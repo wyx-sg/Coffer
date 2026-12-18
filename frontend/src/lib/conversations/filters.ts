@@ -1,14 +1,13 @@
 // src/lib/conversations/filters.ts
-// The Conversations page's filters (spec chat "Show every agent's sessions on
-// the Conversations page"): the title-and-directory search, the sources (`local`
-// and channel uids) and the agents, read from and written to the URL so a
-// filtered list is a link (a channel's "Conversations from this channel" opens
+// The Conversations page's filters: the title-and-directory search, the channel
+// uids and the agents, read from and written to the URL so a filtered list is a
+// link (a channel's "Conversations from this channel" opens
 // `/conversations?source=<uid>`). The server applies every one of them (the
 // list asks for `source`, `agent` and `q` with each page); this module only
 // reads and writes the URL.
 
 export interface ConversationFilters {
-  /** `local` (this Mac) and channel uids; empty means every source. */
+  /** Channel uids; empty means every channel. */
   source: string[];
   /** Agent keys (`claude_code`, `codex`); empty means every agent. */
   agent: string[];
@@ -26,9 +25,6 @@ export function parseFilters(params: URLSearchParams): ConversationFilters {
     q: params.get("q") ?? "",
   };
 }
-
-/** The source value for sessions that were not started by a channel. */
-export const LOCAL_SOURCE = "local";
 
 /** The query string for `filters` — a default is never spelled out. */
 export function filtersSearch(filters: ConversationFilters): string {

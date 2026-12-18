@@ -32,7 +32,7 @@ def gate() -> ModuleType:
 
 def test_reads_every_agent_type_from_the_enum(gate: ModuleType) -> None:
     values = gate.agent_type_values()
-    assert "claude_code" in values and "codex" in values and "cursor" in values
+    assert "claude_code" in values and "codex" in values and "opencode" in values
 
 
 @pytest.mark.parametrize(
@@ -42,7 +42,7 @@ def test_reads_every_agent_type_from_the_enum(gate: ModuleType) -> None:
         "const AGENTS = ['claude_code', 'codex'];",
         "const wire = {\n  claude_code: 'anthropic',\n};",
         "const k = `opencode`;",
-        'if (t === "cursor") {}',
+        'if (t === "opencode") {}',
     ],
 )
 @pytest.mark.acceptance(

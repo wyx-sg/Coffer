@@ -35,7 +35,7 @@ Resource files (`vault/resources/<kind>/<name>.json`, or `<uid>.json` for a prov
 reach (`local/reach.json`), the `audit_log` table in `runs.db` and the retention
 policies (`local/retention.json`) are its state: every kind writes the audit
 log, and this spec seeds, reads, configures and prunes it. Its route family is
-`/api/v1/resources*`, `/api/v1/audit`, `/api/v1/retention/*`
+`/api/v1/resources*`, `/api/v1/retention/*`, the attention list `/api/v1/attention`
 and the daemon-wide change feed `/api/v1/events`;
 its packages are `domain/{resource,scope,audit,retention}.py`, the kind-agnostic
 services beside them in `application/`, and their surfaces; an import-linter contract
@@ -46,9 +46,9 @@ fences the core off from every kind; and it has ADRs of its own
 [Per-Agent Resource Scope](../../../docs/decisions/per-agent-resource-scope.md)). It is one
 behaviour — what happens to a managed thing between the moment a kind creates it and the
 moment it is deleted, recorded while it happens — and it is independently operable:
-the kind-agnostic `/api/v1/resources*`, `/api/v1/audit` and `/api/v1/retention/*` routes
-against a running daemon, `coffer log audit` for a terminal, and the Activity page's audit
-tab and the Data settings section's retention table (web-ui's pages) over the same records. An earlier audit rejected it
+the kind-agnostic `/api/v1/resources*`, `/api/v1/retention/*` and `/api/v1/attention`
+routes against a running daemon, `coffer attention` for a terminal, and the Data
+settings section's retention table (web-ui's page) over the same records. An earlier audit rejected it
 when it owned only a dispatch seam; that the kind-agnostic surface has no create verb and
 that an empty registry answers every lifecycle route with a refusal are still true (see
 "Keep creation a per-kind seam"). The daemon it is mounted in — port, discovery file,
@@ -317,12 +317,12 @@ daemon's own work, `sync` for a change applied from the sync remote, `human` for
 a vault file on disk that Coffer found and committed, a domain actor a kind names itself, such as `user`,
 `channel`, an agent's name, or `agent` for a knowledge write whose session reported no agent. Every lifecycle change made
 through any surface — REST, CLI, or a kind's own command — MUST appear in the audit log
-with the originating actor, and no surface can mutate a resource without one. Entries
-MUST be readable through the REST route, the Activity page and `coffer log audit`, filterable by kind, resource, event type and
-time, and MUST carry both the resource's stable identity and the label it carried at
-that moment, so a trail survives a rename while each row keeps saying what the resource
-was called then. Filtering one resource's history MUST key on that identity and not on
-the label: a label cannot tell a renamed resource from a deleted one whose name was
+with the originating actor, and no surface can mutate a resource without one. The
+audit service MUST be able to filter entries by kind, resource identity, event type,
+nature and time. Each entry MUST carry both the resource's stable identity and the label
+it carried at that moment, so a trail survives a rename while each row keeps saying what
+the resource was called then. Querying one resource's history MUST key on that identity
+and not on the label: a label cannot tell a renamed resource from a deleted one whose name was
 later taken, and rendering two objects' histories as one is a worse answer than a short
 one. The event-type vocabulary is shared: this spec defines the resource and retention
 events and every kind contributes its own, so one record answers "what happened" for the
@@ -342,8 +342,8 @@ line carrying the actor, the resource and the entry's `details`, cut at 2 KB wit
 
 #### Scenario: audit lifecycle changes
 - **GIVEN** the user performs any add / enable / disable / update / delete on a server or capability,
-- **WHEN** they open the Activity page's audit tab or run `coffer log audit`,
-- **THEN** they see one row per change with actor, timestamp, and a payload describing what changed.
+- **WHEN** the audit log records are read,
+- **THEN** there is one row per change with actor, timestamp, and a payload describing what changed.
 
 #### Scenario: a rename and a knowledge edit say what changed
 - **GIVEN** a skill renamed from `notes` to `journal`, and a knowledge page whose one line was edited
@@ -538,32 +538,6 @@ write the same commit; it runs on every start and does nothing once the files ar
 - **WHEN** the user registers an MCP server named "My Server"
 - **THEN** it is refused as a validation error and nothing is stored
 
-### Requirement: Read the audit log from the command line
-The system MUST let a terminal read the audit log with `coffer log audit`, over the same route
-the web UI reads (`GET /api/v1/audit`). It MUST take the filters that route affords,
-`--kind`, `--name`, `--event-type`, `--nature` (`change` or `use`), `--since` and `--limit`, and the route's cursor as
-`--cursor`, and MUST print the entries newest first. Each entry MUST show its time, actor,
-event type, and the label the resource carried at that moment; when more entries follow the
-page, the output MUST end with the `--cursor` value that reads the next one. With `--json` it
-MUST print the route's answer — its entries and its `next_cursor` — as one parseable document
-with no human-readable framing.
-
-#### Scenario: the command line reads the audit log
-- **GIVEN** the user has disabled a resource and then renamed another resource
-- **WHEN** they run `coffer log audit --limit 2`, and then `coffer log audit --kind <kind> --json`
-- **THEN** the first prints both changes newest first, each with its time, actor, event type and label
-- **AND** the second prints a parseable JSON document holding only that kind's entries
-
-#### Scenario: the command line reads secret uses apart from changes
-- **GIVEN** the user stored a secret and Coffer then handed it to an MCP server it started
-- **WHEN** they run `coffer log audit --nature use` and `coffer log audit --nature change`
-- **THEN** the first prints only the hand-off and the second only the stored secret
-
-#### Scenario: the command line pages the audit log by cursor
-- **GIVEN** three audit entries
-- **WHEN** the user runs `coffer log audit --limit 2 --json` and then `coffer log audit --limit 2 --cursor <next_cursor> --json` with the cursor the first printed
-- **THEN** the first prints the two newest entries and a `next_cursor`, and the second prints the oldest entry and a `null` `next_cursor`
-
 ### Requirement: Change the daemon's pre-bind settings through one key-value command
 The system MUST expose the settings the daemon reads before it binds on the command line through one
 command, `coffer config`, over a single registry of keys, so a setting that decides whether the
@@ -721,9 +695,7 @@ runs on whose endpoint does not answer (`provider_unreachable`, offering
 the key (`provider_key_rejected`, offering `replace_key`, which opens the
 connection's page) — read from the kept health verdict
 ([provider-switching](../provider-switching/spec.md) "Know each connection's
-health without opening it"), only while `models` is on — and commands a skill
-requires that are not on the agent's `PATH` (kind
-`cli`, the command as the uid). Each item MUST carry its kind, the resource's uid and title, a stable
+health without opening it"), only while `models` is on. Each item MUST carry its kind, the resource's uid and title, a stable
 reason code with one sentence, a severity (`error`, `warning`, `info`), when
 the condition was first seen where that is known, and exactly one action: a
 verb and the REST route and body the kind's own page uses — the list has no
@@ -732,7 +704,9 @@ AI-Native): the same prompt the kind's own page offers when its fix is a chore
 for an agent — and its reason sentence MUST then name no command to run —
 otherwise a prompt the daemon writes from the item's title, reason and action,
 carrying no secret. Any item MAY be ignored on this machine by its stable key
-([web-ui](../web-ui/spec.md) "Let the user ignore any item on Overview").
+([web-ui](../web-ui/spec.md) "Let the user ignore any attention item"); the ignore and its
+stop are audited and the ignored item leaves `items`, `counts_by_kind` and the menu bar's
+count while remaining listed under `ignored`.
 The route MUST serve each item's prompt as `handoff.prompt`, the text the web UI copies. A source that fails MUST be reported beside the others'
 items, and the answer MUST count the items per kind.
 
@@ -760,12 +734,6 @@ items, and the answer MUST count the items per kind.
 - **GIVEN** an attention source tagged with a registered experimental feature that is switched off, holding an item it would report
 - **WHEN** the attention list is read
 - **THEN** that source's item is not listed and the source is not reported as failing
-
-#### Scenario: a required command that needs attention is listed
-- **GIVEN** a skill requiring `gh` and no `gh` on the agent's `PATH`
-- **WHEN** the attention list is read
-- **THEN** it carries one `cli` item for `gh` with reason `cli_missing` whose action is `check` through `POST /api/v1/clis/gh/check`
-- **AND** once `gh` is present, no `cli` item is listed
 
 #### Scenario: a connection an agent runs on that fails is listed
 - **GIVEN** Claude Code runs on connection A, whose verdict is `unreachable`, and connection B, which nothing runs on, whose verdict is `key_rejected`
@@ -840,9 +808,9 @@ client to refetch everything. While nothing changes the stream MUST send a
 - **THEN** the request is refused `401 UNAUTHENTICATED` and no stream is opened
 
 ### Requirement: Page growing lists by an opaque cursor
-A list that can grow while it is being read — the audit log, the MCP
-invocation log, an agent's native sessions and the chat conversation
-listing — MUST page by an opaque cursor rather than by `offset`. A request
+A list that can grow while it is being read — the MCP invocation log and an
+agent's channel conversations, among others — MUST page by an opaque cursor
+rather than by `offset`. A request
 MUST take `limit` and an optional `cursor`; the answer MUST carry
 `next_cursor`, which is `null` exactly when no row follows the page. The list
 MUST have a stable order with a unique tie-break, and the page read with a
@@ -853,31 +821,31 @@ issued for: one that does not decode, or that is sent to another list or with
 other filters, MUST be refused `400 CURSOR_INVALID`.
 
 #### Scenario: a page read after new rows arrive neither repeats nor skips
-- **GIVEN** an audit log of five entries read with `limit=2`, and a new entry recorded after the first page was read
+- **GIVEN** a server with five recorded invocations read with `limit=2`, and a new invocation recorded after the first page was read
 - **WHEN** the next two pages are read with each answer's `next_cursor`
-- **THEN** together the three pages hold the five original entries exactly once each, newest first, and the new entry is not among them
+- **THEN** together the three pages hold the five original invocations exactly once each, newest first, and the new invocation is not among them
 
 #### Scenario: the last page carries no next cursor
-- **GIVEN** an audit log of three entries
-- **WHEN** it is read with `limit=3`
+- **GIVEN** a server with three recorded invocations
+- **WHEN** they are read with `limit=3`
 - **THEN** the answer holds all three and its `next_cursor` is `null`
 
 #### Scenario: a malformed or foreign cursor is refused
-- **GIVEN** a cursor issued for the audit log filtered by one kind
-- **WHEN** it is sent with another kind's filter, and a string that is not a cursor is sent as `cursor`
+- **GIVEN** a cursor issued for one server's invocations filtered by one status
+- **WHEN** it is sent with another status filter, and a string that is not a cursor is sent as `cursor`
 - **THEN** both requests are refused `400 CURSOR_INVALID`
 
 ### Requirement: Count a log's matching rows beside each page
-The audit log (`GET /api/v1/audit`) and the MCP invocation log (`GET /api/v1/mcp/invocations`,
-`GET /api/v1/resources/mcp_server/{uid}/invocations`) answers MUST carry `total`: the number of rows
-that match the request's filters across every page. The cursor and `limit` MUST NOT change it, so a
-client can say how many entries a filtered view holds without paging through all of them. It is
-counted with the same filters as the page (see "Page growing lists by an opaque cursor"), so the two
-cannot disagree about which rows are in the view.
+The MCP invocation log (`GET /api/v1/resources/mcp_server/{uid}/invocations`) answer MUST
+carry `total`: the number of rows that match the request's filters across every page. The
+cursor and `limit` MUST NOT change it, so a client can say how many calls a filtered view
+holds without paging through all of them. It is counted with the same filters as the page
+(see "Page growing lists by an opaque cursor"), so the two cannot disagree about which rows
+are in the view.
 
 #### Scenario: a page carries the count of every matching row
-- **GIVEN** an audit log of five entries, three of them about one kind
-- **WHEN** it is read filtered to that kind with `limit=2`, and then with the answer's `next_cursor`
+- **GIVEN** a server with five recorded invocations, three of them errors
+- **WHEN** its invocations are read filtered to errors with `limit=2`, and then with the answer's `next_cursor`
 - **THEN** both answers carry `total` 3
 
 ### Requirement: Correlate the audit log, the MCP invocation log and the daemon log by one trace id
@@ -904,24 +872,23 @@ background write carry them too.
   `session_id`, `conversation_id` and `turn_id` when it was written inside an
   MCP call or a turn.
 
-`GET /api/v1/audit`, `GET /api/v1/mcp/invocations` (and one server's
-invocations) and `GET /api/v1/daemon/logs` MUST each take a `trace_id` filter,
-and `coffer log audit`, `coffer log mcp` and `coffer log daemon` MUST take it
-as `--trace`, the audit and MCP tables showing each row's trace id. The
-Activity page's record drawer MUST show a change's and a call's trace id when
-the record has one.
+`GET /api/v1/resources/mcp_server/{uid}/invocations` MUST take a `trace_id`
+filter, and `coffer log mcp --server <name-or-uid>` MUST take it as `--trace`;
+the command's table prints each row's trace id. The audit table and invocation
+rows store the trace id they were written with, and the daemon log file lines
+carry it as a field.
 
 #### Scenario: a request's audit rows carry its trace id
 - **GIVEN** a request sent with `X-Coffer-Trace: req-a1` that creates a resource
-- **WHEN** the audit log is read with `trace_id=req-a1`
-- **THEN** it returns that request's `resource_created` row, carrying `trace_id: "req-a1"`, and no row another request wrote
-- **AND** the daemon log read with `trace_id=req-a1` returns the lines that request wrote
+- **WHEN** the audit rows and daemon log lines for that trace are read
+- **THEN** the audit rows return that request's `resource_created` row, carrying `trace_id: "req-a1"`, and no row another request wrote
+- **AND** the daemon log lines that request wrote carry `trace_id: "req-a1"`
 
 #### Scenario: an MCP call's records carry its session and trace id
 - **GIVEN** an MCP session that calls `coffer__search_tools` on a `/mcp` request sent with `X-Coffer-Trace: mcp-call-7`
-- **WHEN** the invocation log, the audit log and the daemon log are each read with `trace_id=mcp-call-7`
-- **THEN** the invocation carries the session id and `mcp-call-7`, and the log lines carry both the trace id and the session id
-- **AND** an audit row a call writes, when it writes one, carries the call's trace id
+- **WHEN** the invocation log is read with `trace_id=mcp-call-7`
+- **THEN** the invocation carries the session id and `trace_id: "mcp-call-7"`
+- **AND** any audit row the call writes and the log lines written inside the call carry the same trace id and the session id
 
 #### Scenario: a turn's records carry its conversation and turn
 - **GIVEN** a chat turn that records an audit event while it runs, with no HTTP request behind it
@@ -929,16 +896,10 @@ the record has one.
 - **THEN** each carries the conversation's id and the turn's own id, and the trace id is the turn id
 - **AND** a second turn of the same conversation carries a different turn id, and a turn a request started keeps that request's trace id
 
-#### Scenario: the command line filters each log by trace id
-- **GIVEN** a request sent with trace id `cli-trace-3` that created a resource, and an MCP call made with the same trace id
-- **WHEN** the user runs `coffer log audit --trace cli-trace-3`, `coffer log mcp --trace cli-trace-3 --json` and `coffer log daemon --trace cli-trace-3 --json`
-- **THEN** each prints only the records carrying `cli-trace-3`, the audit table showing the id on each row
-
-#### Scenario: the Activity drawer shows a record's trace id
-- **GIVEN** an audit row and an MCP call that each carry a trace id
-- **WHEN** the user opens each in the Activity page's drawer
-- **THEN** the drawer shows a "Trace id" fact with that id
-- **AND** a record with no trace id shows no such fact
+#### Scenario: the command line filters the invocation log by trace id
+- **GIVEN** a request sent with trace id `cli-trace-3` that created an MCP server, and an MCP call recorded with the same trace id
+- **WHEN** the user runs `coffer log mcp --server trace-server --trace cli-trace-3 --json`
+- **THEN** it prints only the calls carrying `cli-trace-3`, each with that trace id
 
 ### Requirement: Retain config backups on an adjustable policy
 The copies Coffer makes of an agent's own config file before it rewrites or deletes it MUST
@@ -981,8 +942,8 @@ Every management operation a person can do on a web UI page or in the desktop
 app MUST have a `coffer` command, so an agent can do it as well: creating,
 reading, changing and deleting resources, switching them on and off, their
 reach, connecting agents, model providers, MCP servers, custom tools, channels,
-managed CLIs, skills, knowledge management, secrets and approvals,
-activity, sync and settings. A command MUST call the same REST route the page
+skills, knowledge management, secrets and approvals,
+attention, sync and settings. A command MUST call the same REST route the page
 calls, so the daemon's validation, audit and lifecycle are the same whoever
 acts; it MUST NOT reimplement a route or reach the vault's files, `runs.db` or
 ciphertext directly. Exempt are only plain file contents a spec declares
@@ -1108,24 +1069,25 @@ weighed are in [Audit Every Change With Its Actor, Log Every Invocation, Prune P
 - **AND** a file where most pages hold data, or whose free pages add up to less than 8 MB, is left as it was
 
 ### Requirement: Tell a secret's use from a change in the audit log
-The audit log MUST keep a secret's use beside its changes and MUST let a reader
-ask for either alone. A **use** is an event in which a secret's value left the
-store for a moment of use and nothing in the vault changed: `secret_resolved`
-(Coffer handed the value to a server, custom tool or connection it started, or
-`coffer run` handed it to a program) and `secret_revealed` (a person revealed it
-in the Coffer app). Every other event is a **change**. `GET /api/v1/audit` MUST
-take `nature=change` or `nature=use` and apply it before paging and counting, so
-a page and its `total` hold only that nature; the cursor is bound to it like any
-other filter. A `secret_resolved` row MUST name the secret (`ref`) and where it
-went: for Coffer's own hand-off the destination's kind, uid and name and the slot
-(the environment variable or header) it filled; for `coffer run` the program
-(`argv0`) and the folder (`cwd`). Neither ever holds the value.
+The audit log MUST keep a secret's use beside its changes and MUST let the audit
+service ask for either alone. A **use** is an event in which a secret's value
+left the store for a moment of use and nothing in the vault changed:
+`secret_resolved` (Coffer handed the value to a server, custom tool or
+connection it started, or `coffer run` handed it to a program) and
+`secret_revealed` (a person revealed it in the Coffer app). Every other event
+is a **change**. The audit service MUST take `nature=change` or `nature=use` and
+apply it before paging and counting, so a page and its `total` hold only that
+nature; the cursor is bound to it like any other filter. A `secret_resolved`
+row MUST name the secret (`ref`) and where it went: for Coffer's own hand-off
+the destination's kind, uid and name and the slot (the environment variable or
+header) it filled; for `coffer run` the program (`argv0`) and the folder
+(`cwd`). Neither ever holds the value.
 
-#### Scenario: the audit route reads uses apart from changes
+#### Scenario: the audit log keeps secret uses apart from changes
 - **GIVEN** a stored secret (`secret_set`), Coffer handing it to an MCP server (`secret_resolved`) and a person revealing it (`secret_revealed`)
-- **WHEN** a client reads `GET /api/v1/audit?nature=use` and `GET /api/v1/audit?nature=change`
-- **THEN** the first answers the two uses with `total` 2 and the second the stored secret with `total` 1
-- **AND** `nature=other` is refused with 422
+- **WHEN** the audit service is queried with `nature=use` and with `nature=change`
+- **THEN** the first answers the two uses and the second the stored secret alone
+- **AND** nothing the rows carry holds the secret's value
 
 ### Requirement: Wait for the daemon's answer as long as the operation needs
 A command MUST wait for the daemon's answer as long as its route needs, not

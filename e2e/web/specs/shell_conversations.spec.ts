@@ -1,12 +1,13 @@
 // e2e/web/specs/shell_conversations.spec.ts
 //
-// The Conversations page against the real daemon (spec chat "Show every agent's
-// sessions on the Conversations page", "Rename and delete a conversation
-// through its agent"): a list of sessions read through GET /agent-sessions — here
-// the conversations IM channels opened, each row with its source badge, agent
-// and working directory — the Source filter in the URL, and rename and delete
-// from a row's ⋯ menu. The page has no conversation view and no reply box; New
-// conversation is its header action.
+// The Conversations page against the real daemon (spec chat "Show every
+// channel conversation on the Conversations page", "Rename and delete a
+// conversation through its agent"): a list of channel conversations read
+// through GET /agent-sessions — here the conversations IM channels opened,
+// each row with its source badge, agent and working directory — the Source
+// filter in the URL, and rename and delete from a row's ⋯ menu. The page has
+// no conversation view, no reply box and no New conversation action:
+// conversations originate from channels only.
 //
 // A channel conversation cannot be opened from a real chat here, so the spec
 // makes the index rows an inbound message would have left: a SeaTalk channel
@@ -149,12 +150,12 @@ test.describe("Conversations page", () => {
       await expect(rowOf(titleA)).toContainText("/work/alpha");
       await expect(rowOf(titleB)).toBeVisible();
 
-      // A header row names the columns; New conversation is the header's action;
-      // no welcome page, no reply box, no detail page.
+      // A header row names the columns; there is no New conversation action
+      // anywhere, no welcome page, no reply box, no detail page.
       await expect(list.locator("li[data-header]")).toContainText("Source");
       await expect(
         page.getByRole("button", { name: /new conversation/i }),
-      ).toBeVisible();
+      ).toHaveCount(0);
       await expect(
         page.getByRole("textbox", { name: /message input/i }),
       ).toHaveCount(0);

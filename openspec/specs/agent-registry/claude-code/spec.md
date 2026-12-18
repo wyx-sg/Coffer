@@ -1,9 +1,9 @@
 # Agent Registry — Claude Code
 
 ## Purpose
-This child of [`agent-registry`](../spec.md) says how the `claude_code` agent type realises each facet its parent defines: where its config directory is, which of its files Coffer may read and write, the shape of the MCP entry Coffer installs, where its plugin inventory and enabled state live, how its model catalogue is read back, where Coffer's session-start hook goes (`settings.json`), and where it writes its transcripts. It is the prose reading of that type's one `AGENT_DESCRIPTORS` record — default config dir `~/.claude/`, its allowlist, its injection spec, a `PluginCapability` whose uninstall strategy is CLI delegation, the place for its session-start hook, its transcript location and its catalogue sources. Everything the supported types share, and everything the parent assumes, lives in the parent and is not restated here.
+This child of [`agent-registry`](../spec.md) says how the `claude_code` agent type realises each facet its parent defines: where its config directory is, which of its files Coffer may read and write, the shape of the MCP entry Coffer installs, how its model catalogue is read back, and how its native sessions are renamed and deleted through the Agent SDK. It is the prose reading of that type's one `AGENT_DESCRIPTORS` record — default config dir `~/.claude/`, its allowlist, its injection spec and its catalogue sources. Everything the supported types share, and everything the parent assumes, lives in the parent and is not restated here.
 
-"Claude Code" is the product: its CLI and its IDE/desktop form together, because they read one shared config directory. The separate **Claude Desktop** chat app has its own config directory and is not this type. Claude Code keeps its plugin inventory in files it owns and its enabled state in a file the user owns; Coffer reads the first, writes only the second, and hands an uninstall to Claude Code's own CLI. `.claude.json` sits beside the default config directory (`~/.claude.json`) and inside a custom one (`<config_dir>/.claude.json`, where Claude Code keeps it when run with `CLAUDE_CONFIG_DIR`); only its `mcpServers` map is a write target, and the rest of that file is the agent's own state, read where needed and never written.
+"Claude Code" is the product: its CLI and its IDE/desktop form together, because they read one shared config directory. The separate **Claude Desktop** chat app has its own config directory and is not this type. `.claude.json` sits beside the default config directory (`~/.claude.json`) and inside a custom one (`<config_dir>/.claude.json`, where Claude Code keeps it when run with `CLAUDE_CONFIG_DIR`); only its `mcpServers` map is a write target, and the rest of that file is the agent's own state, read where needed and never written. Skills are delivered into `<config_dir>/skills/`.
 
 ## Requirements
 
@@ -17,28 +17,15 @@ The `claude_code` type's standard config directory MUST be `~/.claude/`, which i
 - **AND** a `claude_code` agent registered without a `config_dir` resolves to `~/.claude`
 
 ### Requirement: Allowlist exactly the files Claude Code reads
-The curated allowlist ([agent-registry](../spec.md) "Define a curated config-file allowlist per type") for `claude_code` MUST be exactly: `settings.json`, `settings.local.json`, `.claude.json` under the key `global`, `CLAUDE.md` under the key `instructions`, and the `agents/` directory entry of "Expose personal subagents as a directory entry" under the key `subagents`. `CLAUDE.md` is human-authored instructions and its key says so; the agent's own written memory is its own, which Coffer neither lists nor reads.
+The curated allowlist ([agent-registry](../spec.md) "Define a curated config-file allowlist per type") for `claude_code` MUST be exactly: `settings.json`, `settings.local.json`, `.claude.json` under the key `global`, `CLAUDE.md` under the key `instructions`, and the `agents/` directory entry under the key `subagents`. `CLAUDE.md` is human-authored instructions and its key says so; the agent's own written memory is its own, which Coffer neither lists nor reads. No surface lists or previews these files: the allowlist is the internal security boundary for the MCP entries Coffer reads and removes and for Coffer's own writes, and a person edits the files in their own editor.
 
-The `global` file MUST be the one Claude Code itself reads for the agent's config directory: `~/.claude.json`, beside the directory, when `config_dir` is the default `~/.claude`; `<config_dir>/.claude.json`, inside it, for any other `config_dir`. Claude Code run with `CLAUDE_CONFIG_DIR` set keeps `.claude.json` inside that directory and never reads `~/.claude.json` — observed on Claude Code 2.1.281, where `claude mcp add -s user` under `CLAUDE_CONFIG_DIR=<dir>` wrote `<dir>/.claude.json` and `claude mcp get` did not see a server kept in `$HOME/.claude.json`. Every reader of that file resolves it this one way, with no fallback to the other location: the config-file editor, the MCP install of "Install Coffer's MCP entry into Claude Code's .claude.json", the entry listing of "Read MCP entries from both Claude Code config files" and the model source of "Read additionalModelOptionsCache without writing it".
-
-#### Scenario: list an agent's config files
-- **GIVEN** a registered `claude_code` agent
-- **WHEN** the user lists its config files
-- **THEN** Coffer returns the curated set for the type — `settings.json`, `settings.local.json`, `.claude.json` (key `global`), `CLAUDE.md` (key `instructions`), and the `agents/` directory entry (key `subagents`) — each with its resolved path, its containing-folder absolute path (`folder_path`), format, and an `exists` flag (with size + modified time when present)
+The `global` file MUST be the one Claude Code itself reads for the agent's config directory: `~/.claude.json`, beside the directory, when `config_dir` is the default `~/.claude`; `<config_dir>/.claude.json`, inside it, for any other `config_dir`. Claude Code run with `CLAUDE_CONFIG_DIR` set keeps `.claude.json` inside that directory and never reads `~/.claude.json` — observed on Claude Code 2.1.281, where `claude mcp add -s user` under `CLAUDE_CONFIG_DIR=<dir>` wrote `<dir>/.claude.json` and `claude mcp get` did not see a server kept in `$HOME/.claude.json`. Every reader of that file resolves it this one way, with no fallback to the other location: the MCP install of "Install Coffer's MCP entry into Claude Code's .claude.json", the entry listing of "Read MCP entries from both Claude Code config files" and the model source of "Read additionalModelOptionsCache without writing it".
 
 #### Scenario: resolve .claude.json inside a custom config directory
 - **GIVEN** a `claude_code` agent registered with a `config_dir` other than `~/.claude`, and a `.claude.json` both inside that directory and at `~/.claude.json`
-- **WHEN** the user lists its config files, lists its MCP entries, and installs Coffer's MCP
+- **WHEN** the user lists its MCP entries and installs Coffer's MCP
 - **THEN** the `global` entry's path is `<config_dir>/.claude.json`, the listed `global` MCP entries are the ones in that file, and the `coffer` entry is written into that file
 - **AND** `~/.claude.json` is byte-identical before and after
-
-### Requirement: Expose personal subagents as a directory entry
-`agents/` MUST be the type's directory entry ([agent-registry](../spec.md) "List directory config entries"): one Markdown file per personal subagent, nested paths allowed, each listed by its entry-relative path and opened or revealed like any other config file ([agent-registry](../spec.md) "Open config files in an external editor or reveal them").
-
-#### Scenario: list nested subagent files in the agents directory
-- **GIVEN** a registered `claude_code` agent whose `agents/` directory holds a subagent file at its top level and another in a nested folder
-- **WHEN** the user lists the `agents` config entry
-- **THEN** the entry reports `kind=directory` and both files by their entry-relative paths, the nested one included
 
 ### Requirement: Install Coffer's MCP entry into Claude Code's .claude.json
 The `McpInjectionSpec` [agent-registry](../spec.md) "Install Coffer's MCP server into an agent in one action" installs through MUST write `mcpServers.coffer` in the agent's `global` file — `~/.claude.json` for the default config directory, `<config_dir>/.claude.json` for a custom one, per "Allowlist exactly the files Claude Code reads" — a command-map entry whose `command` is the resolved absolute shim path and whose `args` carry `--agent-uid <uid>`. Because the whole JSON document is reserialized on write, the backup of [agent-registry](../spec.md) "Back up and compare-and-swap every write Coffer makes to an agent's config" is what makes that diff recoverable. The MCP-entry target of the unified reconciler MUST read and repair an agent's entry only in that agent's own `global` file: a `coffer` entry in a file the agent does not read is not the agent's entry, and the target neither moves it nor installs one on its account.
@@ -66,42 +53,6 @@ A name present in both source files MUST be listed twice, once per file. A remov
 - **THEN** the request is rejected as ambiguous
 - **AND** both files are unchanged
 
-### Requirement: Read the plugin inventory from Claude Code's own files
-The inventory [agent-registry](../spec.md) "List an agent's installed plugins without writing anything" lists MUST be derived from `<config_dir>/plugins/installed_plugins.json` and `known_marketplaces.json` — read, never written — with each plugin's enabled state read from the `enabledPlugins` map in `settings.json`, and `cache_present` from the install path the inventory records.
-
-#### Scenario: read enabled state from settings.json and cache from the inventory
-- **GIVEN** a registered `claude_code` agent whose `installed_plugins.json` records two plugins with install paths, one of them missing on disk, and whose `settings.json` `enabledPlugins` disables one
-- **WHEN** the user lists the agent's plugins
-- **THEN** each plugin's enabled state is the one `enabledPlugins` declares
-- **AND** the plugin whose install path is missing reports `cache_present=false`
-
-### Requirement: Toggle Claude Code plugins in settings.json only
-The toggle of [agent-registry](../spec.md) "Toggle a plugin through the documented location only" MUST write only the `enabledPlugins` map in `settings.json`. `installed_plugins.json` and `known_marketplaces.json` MUST be byte-identical before and after, and a plugin listing likewise leaves them byte-identical.
-
-#### Scenario: toggle a Claude Code plugin without touching its inventory
-- **GIVEN** a registered `claude_code` agent with an enabled plugin
-- **WHEN** the user disables it
-- **THEN** `settings.json` `enabledPlugins` records it as disabled
-- **AND** `installed_plugins.json` and `known_marketplaces.json` are byte-identical before and after
-
-### Requirement: Delegate Claude Code plugin uninstall to its CLI
-The uninstall strategy of [agent-registry](../spec.md) "Uninstall a plugin by the type's own strategy" for this type MUST be delegation: Coffer runs `claude plugin uninstall <id>` and never hand-writes Claude's internal inventory, because the CLI owns that state. The CLI MUST run against the agent's own config directory: for an agent whose config directory is not the default `~/.claude`, it is started with `CLAUDE_CONFIG_DIR` set to that directory. When the `claude` CLI is not on `PATH` the listing reports `can_uninstall=false` and the operation is `PLUGIN_UNINSTALL_UNSUPPORTED` (422); a CLI that runs and fails surfaces as `PLUGIN_UNINSTALL_FAILED` (422).
-
-#### Scenario: uninstall a Claude Code plugin via its CLI
-- **GIVEN** a registered `claude_code` agent with an installed plugin and the `claude` CLI on PATH
-- **WHEN** the user uninstalls it
-- **THEN** Coffer runs `claude plugin uninstall <id>` (it never hand-writes Claude's internal `installed_plugins.json` / `settings.json`), the request succeeds, and an `agent_plugin_uninstalled` audit entry is recorded
-
-#### Scenario: reject Claude uninstall when its CLI is unavailable
-- **GIVEN** a registered `claude_code` agent whose `claude` CLI is not on PATH
-- **WHEN** the user attempts to uninstall a plugin
-- **THEN** the request is rejected with `unprocessable_entity` (422) and error code `PLUGIN_UNINSTALL_UNSUPPORTED`, and nothing is written — the listing also hides the in-app uninstall affordance in this case
-
-#### Scenario: uninstall runs against a custom config directory
-- **GIVEN** a registered `claude_code` agent whose config directory is not `~/.claude`, with an installed plugin
-- **WHEN** the user uninstalls the plugin
-- **THEN** `claude plugin uninstall <id>` is started with `CLAUDE_CONFIG_DIR` set to that agent's config directory
-
 ### Requirement: Offer the Claude Code CLI's own model aliases
 The first catalogue source of [agent-registry](../spec.md) "Read the model catalogue back from the installed agent" for this type MUST be the CLI's own embedded **alias table**. The ids are the aliases the CLI itself accepts, and each label is the display name of the model that alias resolves to on a first-party account, so a release that moves an alias relabels the picker on its own. Both halves come from one embedded blob, located structurally; an anchor that stops matching MUST cost this source entirely rather than falling back to anything Coffer wrote down. The reason is entitlement: the versioned catalog is cumulative and account-blind, nothing on the machine says which of its models a given account may run, and the CLI's own picker offers the aliases and resolves each against the account at turn time. With the alias table unreachable the catalogue still answers from the remaining sources.
 
@@ -126,33 +77,12 @@ The native-config source of [agent-registry](../spec.md) "Contribute models from
 - **THEN** the options returned are the ones in `<config_dir>/.claude.json`
 - **AND** none of `~/.claude.json`'s options are returned
 
-### Requirement: List Claude Code sessions through the Agent SDK
-The native sessions of [agent-registry](../spec.md) "List an agent's native sessions through the agent" for this type
-MUST be asked of the Claude Agent SDK — `list_sessions`, `rename_session` and `delete_session` — and not parsed from files.
-The SDK finds sessions through `CLAUDE_CONFIG_DIR`: when the agent's config directory is not `~/.claude`, the adapter MUST set that variable
-to it for the call, under a module lock, and restore it after; the calls run in a worker thread, off the request path.
-The listing is fetched whole (the SDK reads only the head and tail of each session file), then filtered by the search and paged in memory,
-the cursor carrying the last row's activity time and session id so a session written between two reads neither repeats nor skips a row.
-
-#### Scenario: list sessions of a custom config directory
-- **GIVEN** a `claude_code` agent registered with a `config_dir` other than `~/.claude`
-- **WHEN** its sessions are listed
-- **THEN** the SDK is asked with `CLAUDE_CONFIG_DIR` set to that directory, and the variable is restored afterwards
-
-#### Scenario: a new Claude Code session does not shift the next page
-- **GIVEN** an agent's sessions read with `limit=2`
-- **WHEN** a new session is written and the next page is read with the first answer's `next_cursor`
-- **THEN** the second page holds the sessions that followed the first page's last one, none of the first page's sessions and not the new one
+### Requirement: Rename and delete Claude Code sessions through the Agent SDK
+The native session source of [agent-registry](../spec.md) "Rename and delete a native session through the agent" for this type MUST change a session only through the Claude Agent SDK — `rename_session` and `delete_session` — and never by parsing or editing session files. The listing comes from the channel conversation index
+([agent-registry](../spec.md) "List an agent's channel conversations with title and search"), not from the SDK's local session listing. The SDK finds sessions through `CLAUDE_CONFIG_DIR`: when the agent's config directory is not `~/.claude`, the adapter MUST set that variable to it for the call, under a module lock, and restore it after; the calls block on disk, so each runs in a worker thread, off the request path. An SDK error maps to a malformed id (`NATIVE_SESSION_INVALID`) or an unknown session (`NATIVE_SESSION_NOT_FOUND`).
 
 #### Scenario: rename and delete go through the SDK
-- **GIVEN** a registered `claude_code` agent with a session
-- **WHEN** the session is renamed and then deleted
-- **THEN** `rename_session` and `delete_session` are called with the session id, and no session file is edited by Coffer
-
-### Requirement: Read Claude Code's hooks from its settings files and plugins
-The hooks of [agent-registry](../spec.md) "List every hook in the agent's native config" MUST be read, for `claude_code`, from the config directory's `settings.json` and `settings.local.json` (source `user`) and from the `hooks/hooks.json` of each enabled installed plugin (source `plugin`).
-
-#### Scenario: read Claude Code hooks from both settings files and an enabled plugin
-- **GIVEN** a Claude Code agent with hooks in `settings.json`, in `settings.local.json`, and in an enabled plugin's `hooks/hooks.json`
-- **WHEN** the user lists its hooks
-- **THEN** each hook is listed with the file that declares it, the plugin's ones with source `plugin` and the plugin's id
+- **GIVEN** a registered `claude_code` agent with a session, one registered with a custom config directory and one with the default
+- **WHEN** the session is renamed and then deleted through the agent
+- **THEN** `rename_session` and `delete_session` are called with the session id and no session file is edited by Coffer
+- **AND** the custom directory's call runs with `CLAUDE_CONFIG_DIR` set to it and the variable is restored afterwards, while the default directory's call leaves it unset

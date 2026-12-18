@@ -4,16 +4,8 @@ import { describe, expect, test } from "vitest";
 import { AGENT_TABS, agentHasTab, agentTabPath, isAgentType } from "./routes";
 
 describe("agent addresses", () => {
-  test("the seven tabs, in the page's order: six in the strip, one behind More", () => {
-    expect(AGENT_TABS).toEqual([
-      "overview",
-      "skills",
-      "mcp-servers",
-      "hooks",
-      "config",
-      "sessions",
-      "plugins",
-    ]);
+  test("the four tabs, in the page's order, with no More menu", () => {
+    expect(AGENT_TABS).toEqual(["overview", "skills", "mcp-servers", "sessions"]);
     expect(AGENT_TABS).not.toContain("model");
   });
 
@@ -38,7 +30,6 @@ describe("agentHasTab", () => {
       "overview",
       "skills",
       "mcp-servers",
-      "config",
     ]);
   });
 });

@@ -140,5 +140,3 @@ def test_every_type_keys_at_most_one_markdown_instructions_file(monkeypatch, tmp
         assert len(instructions) <= 1, agent_type
         for spec in instructions:
             assert spec.format is ConfigFileFormat.MARKDOWN, agent_type
-    # Cursor keeps its user rules in the app, not in a file.
-    assert not [s for s in config_files_for(AgentType.CURSOR) if s.key == "instructions"]

@@ -1,15 +1,13 @@
 """FastAPI dependency providers for the agent kind (spec agent-registry).
 
 Same ``set_*`` / ``get_*`` singleton shape as ``surfaces.http.dependencies``,
-typed concretely. The agent-workspace facets (MCP entries, plugins, native
-memory, sessions) live in ``workspace_dependencies`` for the file-size
-budget.
+typed concretely. The agent-workspace facets (MCP entries, sessions) live in
+``workspace_dependencies`` for the file-size budget.
 """
 
 from __future__ import annotations
 
 from coffer.application.agent.auto_detect import AutoDetectService
-from coffer.application.agent.config_file_service import AgentConfigFileService
 from coffer.application.agent.connection_service import AgentConnectionService
 from coffer.application.agent.model_catalogue import AgentModelCatalogueService
 from coffer.application.agent.service import AgentService
@@ -45,22 +43,6 @@ def get_auto_detect_service() -> AutoDetectService:
     if _auto_detect_service is None:
         raise RuntimeError("auto-detect service not initialised")
     return _auto_detect_service
-
-
-_agent_config_file_service: AgentConfigFileService | None = None
-
-
-def set_agent_config_file_service(svc: AgentConfigFileService) -> None:
-    """Called by the composition root once on startup."""
-    global _agent_config_file_service
-    _agent_config_file_service = svc
-
-
-def get_agent_config_file_service() -> AgentConfigFileService:
-    """FastAPI Depends() target."""
-    if _agent_config_file_service is None:
-        raise RuntimeError("agent config-file service not initialised")
-    return _agent_config_file_service
 
 
 _agent_connection_service: AgentConnectionService | None = None

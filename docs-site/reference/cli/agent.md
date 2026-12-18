@@ -1,12 +1,12 @@
 ---
 title: coffer agent
-description: "Manage coding agents: add, connect, their MCP entries, plugins and sessions."
+description: "Manage coding agents: add, connect, their MCP entries and sessions."
 pageClass: cli-ref
 ---
 
 # coffer agent
 
-Manage coding agents: add, connect, their MCP entries, plugins and sessions.
+Manage coding agents: add, connect, their MCP entries and sessions.
 
 ```sh
 coffer agent [OPTIONS] COMMAND [ARGS]...
@@ -23,11 +23,9 @@ This page matches what `coffer agent --help` prints. Add `--help` to any command
 | [`agent show`](#agent-show) | One agent. |
 | [`agent add`](#agent-add) | Register an agent. |
 | [`agent update`](#agent-update) | Change an agent. |
-| [`agent connect`](#agent-connect) | Write Coffer's MCP entry, hooks and skills into the agent. |
+| [`agent connect`](#agent-connect) | Write Coffer's MCP entry and skills into the agent. |
 | [`agent disconnect`](#agent-disconnect) | Remove what Coffer wrote into the agent. |
 | [`agent connection`](#agent-connection) | Each part of the connection and its state. |
-| [`agent config-files`](#agent-config-files) | The agent's config files and their paths (read them with your own tools). |
-| [`agent hooks`](#agent-hooks) | The hooks in the agent's config. |
 | [`agent models`](#agent-models) | The models an agent type can be switched to. |
 | [`agent providers`](#agent-providers) | Each agent type's model catalogue source. |
 | [`agent mcp-entry`](#agent-mcp-entry) | An agent's own MCP entries: list, show, adopt into Coffer, remove. |
@@ -38,16 +36,11 @@ This page matches what `coffer agent --help` prints. Add `--help` to any command
 | [`agent mcp-import`](#agent-mcp-import) | Import MCP servers found in agents' configs into Coffer. |
 | [`agent mcp-import plan`](#agent-mcp-import-plan) | What importing these entries would register. |
 | [`agent mcp-import apply`](#agent-mcp-import-apply) | Register the entries as Coffer MCP servers. |
-| [`agent plugin`](#agent-plugin) | An agent's plugins: list, show, switch on or off, uninstall. |
-| [`agent plugin list`](#agent-plugin-list) | The agent's plugins. |
-| [`agent plugin show`](#agent-plugin-show) | One plugin and what it brings. |
-| [`agent plugin set`](#agent-plugin-set) | Switch a plugin on or off. |
-| [`agent plugin uninstall`](#agent-plugin-uninstall) | Uninstall a plugin with the agent's own CLI. |
-| [`agent session`](#agent-session) | An agent's native sessions: list, rename, delete. |
-| [`agent session list`](#agent-session-list) | The agent's native sessions, newest first. |
-| [`agent session all`](#agent-session-all) | Every agent's sessions in one list. |
-| [`agent session rename`](#agent-session-rename) | Rename a session. |
-| [`agent session delete`](#agent-session-delete) | Delete a session from the agent's store. |
+| [`agent session`](#agent-session) | An agent's channel conversations: list, rename, delete. |
+| [`agent session list`](#agent-session-list) | The agent's channel conversations, newest first. |
+| [`agent session all`](#agent-session-all) | Every channel conversation in one list. |
+| [`agent session rename`](#agent-session-rename) | Rename a conversation's session. |
+| [`agent session delete`](#agent-session-delete) | Delete a conversation's session from the agent's store. |
 | [`agent unmanaged-skill`](#agent-unmanaged-skill) | Skills an agent holds that Coffer does not manage. |
 | [`agent unmanaged-skill list`](#agent-unmanaged-skill-list) | Skills in the agent Coffer does not manage. |
 | [`agent unmanaged-skill files`](#agent-unmanaged-skill-files) | The skill's files (read them with your own tools). |
@@ -105,7 +98,7 @@ coffer agent show [OPTIONS] UID
 
 ## agent add
 
-Register an agent. Body: type (claude-code | codex), config_dir.
+Register an agent. Body: type, config_dir.
 
 <p class="cli-label">Synopsis</p>
 
@@ -142,7 +135,7 @@ coffer agent update [OPTIONS] UID
 
 ## agent connect
 
-Write Coffer's MCP entry, hooks and skills into the agent.
+Write Coffer's MCP entry and skills into the agent.
 
 <p class="cli-label">Synopsis</p>
 
@@ -182,40 +175,6 @@ Each part of the connection and its state.
 
 ```sh
 coffer agent connection [OPTIONS] UID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The agent's name or uid |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
-
-## agent config-files
-
-The agent's config files and their paths (read them with your own tools).
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent config-files [OPTIONS] UID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The agent's name or uid |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
-
-## agent hooks
-
-The hooks in the agent's config.
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent hooks [OPTIONS] UID
 ```
 
 <p class="cli-label">Arguments and options</p>
@@ -394,94 +353,9 @@ coffer agent mcp-import apply [OPTIONS]
 | `--set` <span class="cli-chip">option</span> | text (repeatable) |  | Set one body field: key=value (dotted keys nest; the value is JSON when it parses). |
 | `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
 
-## agent plugin
-
-An agent's plugins: list, show, switch on or off, uninstall.
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent plugin [OPTIONS] COMMAND [ARGS]...
-```
-
-Subcommands: `list`, `show`, `set`, `uninstall`.
-
-## agent plugin list
-
-The agent's plugins.
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent plugin list [OPTIONS] UID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The agent's name or uid |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
-
-## agent plugin show
-
-One plugin and what it brings.
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent plugin show [OPTIONS] UID PLUGIN_ID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The agent's name or uid |
-| `PLUGIN_ID` <span class="cli-chip">argument</span> | text | required | plugin id |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
-
-## agent plugin set
-
-Switch a plugin on or off. Body: enabled (--set enabled=false).
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent plugin set [OPTIONS] UID PLUGIN_ID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The agent's name or uid |
-| `PLUGIN_ID` <span class="cli-chip">argument</span> | text | required | plugin id |
-| `--data, -d` <span class="cli-chip">option</span> | text |  | Request body: JSON text, @path to read a file, or - to read stdin. |
-| `--set` <span class="cli-chip">option</span> | text (repeatable) |  | Set one body field: key=value (dotted keys nest; the value is JSON when it parses). |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
-
-## agent plugin uninstall
-
-Uninstall a plugin with the agent's own CLI.
-
-<p class="cli-label">Synopsis</p>
-
-```sh
-coffer agent plugin uninstall [OPTIONS] UID PLUGIN_ID
-```
-
-<p class="cli-label">Arguments and options</p>
-
-| Name | Type | Default | Description |
-| --- | --- | --- | --- |
-| `UID` <span class="cli-chip">argument</span> | text | required | The agent's name or uid |
-| `PLUGIN_ID` <span class="cli-chip">argument</span> | text | required | plugin id |
-| `--json` <span class="cli-chip">option</span> | flag |  | Print the daemon's answer as JSON on stdout (errors as JSON on stderr). |
-
 ## agent session
 
-An agent's native sessions: list, rename, delete.
+An agent's channel conversations: list, rename, delete.
 
 <p class="cli-label">Synopsis</p>
 
@@ -493,7 +367,7 @@ Subcommands: `list`, `all`, `rename`, `delete`.
 
 ## agent session list
 
-The agent's native sessions, newest first.
+The agent's channel conversations, newest first.
 
 <p class="cli-label">Synopsis</p>
 
@@ -513,7 +387,7 @@ coffer agent session list [OPTIONS] UID
 
 ## agent session all
 
-Every agent's sessions in one list.
+Every channel conversation in one list.
 
 <p class="cli-label">Synopsis</p>
 
@@ -526,7 +400,7 @@ coffer agent session all [OPTIONS]
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `--q` <span class="cli-chip">option</span> | text |  |  |
-| `--source` <span class="cli-chip">option</span> | text |  |  |
+| `--source` <span class="cli-chip">option</span> | text |  | Channel uids, comma-separated |
 | `--agent` <span class="cli-chip">option</span> | text |  | Agent keys, comma-separated (e.g. claude_code,codex) |
 | `--limit` <span class="cli-chip">option</span> | integer |  |  |
 | `--cursor` <span class="cli-chip">option</span> | text |  |  |
@@ -534,7 +408,7 @@ coffer agent session all [OPTIONS]
 
 ## agent session rename
 
-Rename a session. Body: title.
+Rename a conversation's session. Body: title.
 
 <p class="cli-label">Synopsis</p>
 
@@ -554,7 +428,7 @@ coffer agent session rename [OPTIONS] UID SESSION_ID
 
 ## agent session delete
 
-Delete a session from the agent's store.
+Delete a conversation's session from the agent's store.
 
 <p class="cli-label">Synopsis</p>
 

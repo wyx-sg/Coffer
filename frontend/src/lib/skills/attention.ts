@@ -1,11 +1,10 @@
 // frontend/src/lib/skills/attention.ts
 // What a skill needs the reader to know, before its description: the one line
 // a library row shows in place of the description, and the banners above the
-// open skill's tabs. Pure: it reads the skill, the CLIs list (for the commands
-// its SKILL.md declares) and the last Check copies report.
+// open skill's tabs. Pure: it reads the skill and the last Check copies report.
 //
 // Order, most urgent first: its master folder is gone, an agent's copy is a
-// folder Coffer did not put there, a command it needs is missing, a tool it
+// folder Coffer did not put there, a tool it
 // calls (an MCP server or a custom-tool group) is off or failing, or does not
 // reach an agent that gets this skill, a skill it
 // loads (`metadata.requires`) is in the library but not delivered to every
@@ -15,7 +14,6 @@
 //
 // Everything except the waiting update is a PROBLEM: it files the skill under
 // "Needs attention" in the library, tints the header pill.
-import type { Cli } from "@/lib/api/clis";
 import type { SkillDriftEntry, SkillOut } from "@/lib/api/skills";
 
 /** A tool the skill calls that is not healthy: its name, why, and where it lives. */
@@ -27,7 +25,6 @@ type SkillSkillState = SkillOut["requires_skills"][number];
 export type SkillAttention =
   | { kind: "masterMissing" }
   | { kind: "folderInWay"; agentName: string; entry: SkillDriftEntry }
-  | { kind: "requires"; missing: string[] }
   | { kind: "toolOff"; tools: SkillToolState[] }
   | { kind: "toolNotShared"; tools: SkillToolState[] }
   | { kind: "skillNotShared"; skills: SkillSkillState[] }
@@ -43,20 +40,9 @@ function findingsFor(
   return (entries ?? []).filter((e) => e.skill_name === skill.name);
 }
 
-/** The declared commands that are not on this machine. */
-function requireProblems(skill: Pick<SkillOut, "requires">, clis: readonly Cli[]) {
-  const byCommand = new Map(clis.map((c) => [c.command, c]));
-  const missing: string[] = [];
-  for (const req of skill.requires) {
-    if (byCommand.get(req.command)?.status === "missing") missing.push(req.command);
-  }
-  return missing;
-}
-
 /** Every attention item for the skill, most urgent first. */
 export function skillAttention(
   skill: SkillOut,
-  clis: readonly Cli[],
   entries: readonly SkillDriftEntry[] | undefined,
 ): SkillAttention[] {
   const out: SkillAttention[] = [];
@@ -69,8 +55,6 @@ export function skillAttention(
       out.push({ kind: "folderInWay", agentName: e.agent_name, entry: e });
     }
   }
-  const missing = requireProblems(skill, clis);
-  if (missing.length > 0) out.push({ kind: "requires", missing });
   const sick = (skill.requires_tools ?? []).filter((tool) => tool.status !== "healthy");
   if (sick.length > 0) out.push({ kind: "toolOff", tools: sick });
   const unreached = (skill.requires_tools ?? []).filter(
@@ -98,19 +82,17 @@ export function isProblem(item: SkillAttention): boolean {
 /** The skill's problems: what files it under "Needs attention". Built-in skills have none. */
 export function skillProblems(
   skill: SkillOut,
-  clis: readonly Cli[],
   entries: readonly SkillDriftEntry[] | undefined,
 ): SkillAttention[] {
-  return skill.builtin ? [] : skillAttention(skill, clis, entries).filter(isProblem);
+  return skill.builtin ? [] : skillAttention(skill, entries).filter(isProblem);
 }
 
 /** The skills with at least one problem — the library's "Needs attention" group. */
 export function skillsNeedingAttention(
   skills: readonly SkillOut[],
-  clis: readonly Cli[],
   entries: readonly SkillDriftEntry[] | undefined,
 ): SkillOut[] {
-  return skills.filter((s) => skillProblems(s, clis, entries).length > 0);
+  return skills.filter((s) => skillProblems(s, entries).length > 0);
 }
 
 /** The state pill of the open skill's header (canvas 4.3 SkillHeader). */
@@ -119,8 +101,6 @@ export type SkillStatus =
   | "off"
   | "masterMissing"
   | "folderInWay"
-  | "commandMissing"
-  | "commandNotReady"
   | "toolOff"
   | "toolNotShared"
   | "skillNotShared"
@@ -134,8 +114,6 @@ export function skillStatus(skill: SkillOut, items: readonly SkillAttention[]): 
       return "masterMissing";
     case "folderInWay":
       return "folderInWay";
-    case "requires":
-      return first.missing.length > 0 ? "commandMissing" : "commandNotReady";
     case "toolOff":
       return "toolOff";
     case "toolNotShared":

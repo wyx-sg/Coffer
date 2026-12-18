@@ -48,12 +48,13 @@ acceptance(
     await expect(page).toHaveURL(/\/mcp-servers$/);
     await expect(modal).toHaveCount(0);
 
-    // A fresh load of a Settings tab opens it over Overview; closing lands on /.
+    // A fresh load of a Settings tab opens it over the landing page (Agents);
+    // closing lands on /agents.
     await page.goto("/settings/daemon");
     await expect(page.getByTestId("settings-modal")).toBeVisible();
     await expect(page.getByTestId("settings-daemon-status")).toBeVisible();
     await page.getByRole("button", { name: "Close settings" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/agents$/);
   },
 );
 
@@ -61,15 +62,12 @@ acceptance(
   "experimental-features",
   "a pinned feature's switch is disabled",
   async ({ page }) => {
-    // The e2e daemon pins every experimental feature on (`COFFER_FEATURES`),
-    // so the tab lists the two in registry order, each with its Experimental
-    // mark, and every switch is disabled with the pin named as the reason.
+    // The e2e daemon pins the experimental feature on (`COFFER_FEATURES`),
+    // so the tab lists it with its Experimental mark and its switch is
+    // disabled with the pin named as the reason.
     await page.goto("/settings/features");
     const pane = page.getByTestId("settings-pane-features");
-    for (const [key, name] of [
-      ["knowledge", "Knowledge"],
-      ["scheduled_tasks", "Scheduled tasks"],
-    ]) {
+    for (const [key, name] of [["knowledge", "Knowledge"]]) {
       const row = pane.getByTestId(`feature-${key}`);
       await expect(row).toContainText("Experimental");
       await expect(row).toContainText(/Pinned by COFFER_FEATURES/);

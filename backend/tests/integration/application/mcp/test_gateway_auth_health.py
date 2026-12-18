@@ -178,7 +178,7 @@ async def _teardown(session: MCPGatewaySession, engine: Any) -> None:
 
 
 @pytest.mark.acceptance(
-    spec="mcp-gateway", scenario="a rejected key from a real call reaches the Overview"
+    spec="mcp-gateway", scenario="a rejected key from a real call reaches the attention list"
 )
 async def test_a_401_on_a_tool_call_records_auth_rejected_and_the_overview_lists_it(
     tmp_path: Path, upstream: _Upstream, monkeypatch: pytest.MonkeyPatch

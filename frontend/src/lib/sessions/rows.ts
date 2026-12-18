@@ -1,6 +1,6 @@
 // src/lib/sessions/rows.ts — the one row shape the Conversations list and an
 // agent's Sessions tab share (components/sessions/SessionRow). Both lists are
-// agent sessions; the cross-agent rows additionally say whose they are.
+// channel conversations; the cross-agent rows additionally say whose they are.
 import type { AgentSession, AgentSessionRow } from "@/lib/api/agentSessions";
 
 /** @ui-only The chat a row came from. */
@@ -25,7 +25,10 @@ export interface SessionRowData {
   agentKey: string | null;
 }
 
-export function sessionRow(s: AgentSession | AgentSessionRow): SessionRowData {
+export function sessionRow(
+  s: AgentSession | AgentSessionRow,
+  fallbackAgentKey: string | null = null,
+): SessionRowData {
   return {
     id: s.session_id ?? s.conversation_id ?? "",
     sessionId: s.session_id,
@@ -35,6 +38,6 @@ export function sessionRow(s: AgentSession | AgentSessionRow): SessionRowData {
     activityAt: s.last_activity_at ?? s.created_at,
     running: s.running,
     channel: s.channel_binding,
-    agentKey: "agent_key" in s ? s.agent_key : null,
+    agentKey: "agent_key" in s ? s.agent_key : fallbackAgentKey,
   };
 }

@@ -20,14 +20,14 @@ Coffer 是一个供其他程序调用的后台进程。出问题时，发现问�
 
 | 决策 | 理由 |
 | --- | --- |
-| 一个日志文件 `daemon.log`，每行一个 JSON 对象 | 每个读取方（「活动」页、`coffer log daemon`、智能体，或用 `grep` 的人）解析的是同一组字段。 |
+| 一个日志文件 `daemon.log`，每行一个 JSON 对象 | 每个读取方（智能体，或在 `coffer path logs` 给出的文件上用 `grep` 的人）解析的是同一组字段。 |
 | 每个 HTTP 请求和每个轮次都有一个 trace id，回显为 `X-Coffer-Trace`，并存进审计行和 MCP 调用记录 | 失败的响应能对应到它产生的那几行日志，一个请求或轮次的审计行、MCP 调用和日志行读起来是一个完整的故事。 |
 | 每个后台任务都在同一个监督器下运行，由它命名、记录崩溃并计数 | 抛异常的任务在它死掉的那一刻就被报告，而不是永远无声；崩溃的渠道适配器单独重启。 |
 | 状态接口上有一个事件循环延迟探针 | 一个阻塞循环的同步调用会让所有东西同时卡住；延迟指标让这件事以它本来的面目显现出来。 |
 | 一个独立的、结构化的审计日志，存在 SQLite 里 | “改了什么、谁改的”需要按资源、类型和事件类型过滤，而且要能挺过改名。 |
 | 一个记录经代理的 MCP 调用的调用日志，载荷先脱敏、有上限 | 只有延迟和结果说不清一次调用做了什么。参数和结果在遮盖密钥后保存，截断到 16 KB，每台机器可以关闭。 |
 | 所有类似日志的表和日志文件共用一套保留机制 | 增长有界，不必为每个功能单独写一个清理任务。 |
-| 记录通过 CLI（`coffer log`）和日志文件（`coffer path logs`）读取，而不是通过 MCP 工具 | 故障发生时真正的读者是一个带 shell 和自己文件工具的智能体；查找记录不需要在每个会话的工具列表里再加一个工具。 |
+| 记录通过 CLI（`coffer log mcp`）和日志文件（`coffer path logs`）读取，而不是通过 MCP 工具 | 故障发生时真正的读者是一个带 shell 和自己文件工具的智能体；查找记录不需要在每个会话的工具列表里再加一个工具。 |
 | 评测采集是一个独立的、需要手动开启的输出 | 整理评测用例需要请求文本，而共享数据库刻意从不存储它。 |
 
 ## 守护进程日志 {#the-daemon-log}
@@ -84,16 +84,7 @@ Coffer 自己的模块通过 Python 标准库的 logging 记日志。根 logger 
 
 ### 宽容的读取器 {#the-tolerant-reader}
 
-因为 `daemon.log` 同时也是守护进程子进程的 stdio，它永远不能保证是纯 JSON。「活动」页和 `coffer log daemon` 共用应用层里的同一个读取器。它：
-
-- 只读文件的最后 512 KiB，所以 10 MB 的日志永远不会整个读进内存；
-- 去掉 ANSI 颜色和光标控制序列；
-- 先解析 Coffer 的 JSON，再解析文件里实际出现过的其他形状：uvicorn 的 `ERROR:    …`、`LEVEL - logger - message`，以及基于 FastMCP 的上游用 rich 格式化的 `[mm/dd/yy HH:MM:SS] LEVEL …` 面板；
-- 把各种级别写法（`WARN`、`WARNING`、`FATAL`……）统一到一套词汇；
-- 把 traceback 行和面板边框并入上一条记录（`continuation`），让一次失败就是一行；
-- 保留任何解析不了的行，原样放在 `raw` 下——并且把读不出级别的行视为通过所有级别过滤，因为解析不了的行多半是 traceback。
-
-HTTP 路由 `GET /api/v1/daemon/logs` 暴露这个读取器，支持 `since`、`level`（严重程度下限）、`errors_only`、`trace_id`（只看一个请求或轮次的日志行）和 `limit`（1–500，默认 100），最新的在前。它需要 API 令牌；`GET /api/v1/daemon/status` 不需要，因为它兼作就绪探针。
+因为 `daemon.log` 同时也是守护进程子进程的 stdio，它永远不能保证是纯 JSON。没有读取页面、路由或命令行子命令：直接读这个文件（`coffer path logs` 打印它的路径）。Coffer 自己的记录每行一个 JSON 对象；子进程输出和 traceback 可能夹在中间，包括 uvicorn 的 `ERROR: …`、`LEVEL - logger - message`，以及基于 FastMCP 的上游用 rich 格式化的 `[mm/dd/yy HH:MM:SS] LEVEL …` 面板。按 trace id 或失败时间附近 `grep`/`tail`，并把 traceback 行归到上面那条记录。`GET /api/v1/daemon/status` 不需要令牌，因为它兼作就绪探针。
 
 ## Trace id {#trace-ids}
 
@@ -137,7 +128,7 @@ sequenceDiagram
 
 轮次在创建它的任务时绑定这些 id：一个新的 `turn_id`、对话的 id，以及发起它的那个请求的 trace id——如果是经 websocket 或长轮询到达、背后没有请求的渠道消息，就用轮次自己的 id 作为 trace id。因为 `asyncio` 会把上下文复制进它创建的每个任务，轮次的渲染器以及它启动的其他任何东西都带着同样的 id，中间不用传任何参数。
 
-所以“这个请求还做了什么？”在每种记录上都只是一个过滤条件：`GET /api/v1/audit?trace_id=…`、`GET /api/v1/mcp/invocations?trace_id=…` 和 `GET /api/v1/daemon/logs?trace_id=…`，或者在 `coffer log audit`、`coffer log mcp` 和 `coffer log daemon` 上加 `--trace <id>`。「活动」页的记录抽屉会显示变更和调用的 trace id。
+所以“这个请求还做了什么？”就是按这个 id 串联记录：`coffer log mcp --server <name-or-uid> --trace <id>`（或服务器的调用路由）返回该请求的 MCP 调用，在 `daemon.log` 里 grep 这个 id 返回它的日志行。审计行也带着同一个 id，供守护进程内部查询。
 
 ## 审计日志 {#the-audit-log}
 
@@ -177,18 +168,17 @@ sequenceDiagram
 | MCP 能力 | `capability_enabled`、`capability_disabled`、`tool_exposure_changed` |
 | 守护进程 | `token_rotated`、`daemon_residency_updated`、`daemon_restarted`、`retention_updated`、`call_content_recording_updated`、`attention_ignored`、`attention_unignored`、`storage_cache_cleared`、`internal_engine_model_set` |
 | 密钥 | `secret_set`、`secret_revealed`、`secret_deleted`、`secret_notes_updated`、`secret_resolved`、`secret_imported`、`secret_plaintext_ignored`、`secret_plaintext_unignored`、`secret_local_access_revoked`、`secret_approval_requested`、`secret_approval_approved`、`secret_approval_rejected`、`secret_protection_enabled`、`master_key_relocated` |
-| 智能体 | `agent_mcp_installed`、`agent_mcp_uninstalled`、`agent_mcp_entry_removed`、`agent_mcp_entry_adopted`、`agent_plugin_toggled`、`agent_plugin_uninstalled` |
+| 智能体 | `agent_mcp_installed`、`agent_mcp_uninstalled`、`agent_mcp_entry_removed`、`agent_mcp_entry_adopted` |
 | 技能 | `skill_imported`、`skill_updated`、`skill_update_merged`、`skill_bound`、`skill_unbound`、`skill_relinked`、`skill_drift_remediated`、`skill_adopted`、`skill_unmanaged_deleted` |
-| 命令行工具 | `cli_tool_added`、`cli_tool_edited`、`cli_tool_removed` |
 | 知识 | `knowledge_written`、`knowledge_edited`、`knowledge_deleted` |
 | 消息渠道 | `channel_pairing_issued`、`channel_paired`、`channel_person_removed`、`channel_reply_withdrawn` |
 | 保险库文件 | `vault_file_edited`（人手动编辑、以 `disk` 提交）、`vault_file_restored` |
 | 保险库同步 | `sync_run`、`sync_confirmed`、`sync_rejected`、`sync_rolled_back`、`sync_machine_removed`、`sync_plaintext_pushed`、`master_key_exported`、`master_key_imported` |
 | 提供商 | `provider_switched`、`provider_transcribe_default_set`、`provider_projection_refused`、`provider_projection_repaired` |
 
-没有任何密钥事件携带密钥值；每条只记录 ref、独立密钥的名字或目的地。点名某个密钥的记录还带有 `ref_label`，即写下该记录时密钥的名称，由审计服务从密钥的备注里补上（删除密钥和新建密钥的路由自己传入，因为那时备注已经没了或还没写）。活动页按密钥当前的名称显示它，没有则用 `ref_label`，再没有就显示为未命名的密钥；从不显示生成的 id。
+没有任何密钥事件携带密钥值；每条只记录 ref、独立密钥的名字或目的地。点名某个密钥的记录还带有 `ref_label`，即写下该记录时密钥的名称，由审计服务从密钥的备注里补上（删除密钥和新建密钥的路由自己传入，因为那时备注已经没了或还没写）。密钥事件按写下该行时密钥的名称（`ref_label`）或作为未命名的密钥来称呼它；从不显示生成的 id。
 
-有些事件不再被记录：`agent_config_file_written` 和 `agent_config_file_deleted`，因为 Web 界面不再编辑智能体的配置文件；`knowledge_curated` 和 `provider_internal_default_set`；以及早先记忆层的 `memory_hook_installed`、`memory_hook_removed`、`memory_synced`、`memory_sync_undone`、`memory_curation_requested`、`memory_curation_enabled`、`memory_sort_requested`、`memory_sorted`、`memory_aggregated`、`memory_distilled`、`memory_delivery_installed`、`memory_delivery_removed`、`memory_delivery_fired`、`memory_note_edited` 和 `memory_note_deleted`。日志里已有的行在活动页面里仍保留它们的标签，所以依然能用平实的话读出来。`vault_file_restored` 会被记录：从历史标签或抽屉恢复一个版本是 Coffer 自己的写入。在磁盘上做的编辑，或智能体自己提交的恢复，是写明 `Coffer-Writer: disk` 或 `agent` 的保险库提交；保险库的 git 历史能回答是谁改了这个文件。
+有些事件不再被记录：`agent_config_file_written`、`agent_config_file_deleted`、`agent_plugin_toggled` 和 `agent_plugin_uninstalled`，因为 Web 界面不再编辑智能体的配置文件，也不再读取插件；`knowledge_curated` 和 `provider_internal_default_set`；已退役的命令行工具功能的 `cli_tool_added`、`cli_tool_edited` 和 `cli_tool_removed`；以及早先记忆层的 `memory_hook_installed`、`memory_hook_removed`、`memory_synced`、`memory_sync_undone`、`memory_curation_requested`、`memory_curation_enabled`、`memory_sort_requested`、`memory_sorted`、`memory_aggregated`、`memory_distilled`、`memory_delivery_installed`、`memory_delivery_removed`、`memory_delivery_fired`、`memory_note_edited` 和 `memory_note_deleted`。`vault_file_restored` 会被记录：从历史标签或抽屉恢复一个版本是 Coffer 自己的写入。在磁盘上做的编辑，或智能体自己提交的恢复，是写明 `Coffer-Writer: disk` 或 `agent` 的保险库提交；保险库的 git 历史能回答是谁改了这个文件。
 
 - `secret_revealed`——有人在桌面应用里经过在场验证后显示或复制了一个值。这是值被展示的唯一途径，因为没有任何路由、命令或工具会返回它。
 - `secret_resolved`——密钥的值被交给了使用它的地方。Coffer 在为它启动的服务器、工具或提供商解密密钥时写下它（执行者 `coffer`），写明 ref、去处的种类、uid 和名字，以及槽位（变量或请求头），同一个密钥、去处和槽位每分钟最多一条。`coffer run` 把一个独立密钥解析进一个子进程时也写下它，写明密钥、程序和工作目录，从不记录值或命令行的其余部分。
@@ -196,9 +186,7 @@ sequenceDiagram
 - `secret_approval_requested`、`secret_approval_approved`、`secret_approval_rejected`——一个密钥等待被发往新的地方（或者一个正在使用的值等待被替换，或者保护等待被关闭），然后有人做了答复。见[密钥](/zh/guides/secrets#approvals)。
 - `master_key_exported`——桌面应用在经过在场验证后写出了一份密钥备份。没有任何命令或路由能导出密钥。
 
-`secret_resolved` 和 `secret_revealed` 是**密钥使用**：值离开了保险库，但什么都没改。它们的数量远多于改动，所以审计路由把它们分开读：`nature=use` 只返回这两种事件，`nature=change` 返回其余的，在分页和计数之前生效，并绑定在游标里（`domain/audit.py` 中的 `SECRET_USE_EVENTS`；见 [Secret Uses Are Read Apart From Changes](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/secret-uses-are-read-apart-from-changes.md)）。以后新增同类事件要加进这个集合，否则会落进改动里。
-
-你可以在「活动」页的「变更」标签页读改动、在「密钥使用」标签页读使用，也可以用 `coffer log audit`（`--kind`、`--name`、`--event-type`、`--nature`、`--since`、`--limit`、`--json`），或通过 `GET /api/v1/audit` 读取。见[活动与审计](/zh/guides/activity)。
+`secret_resolved` 和 `secret_revealed` 是**密钥使用**：值离开了保险库，但什么都没改。它们的数量远多于改动，所以审计日志把它们单独标记：`domain/audit.py` 中的 `SECRET_USE_EVENTS` 是使用事件的集合，与改动区分（见 [Secret Uses Are Read Apart From Changes](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/secret-uses-are-read-apart-from-changes.md)）；以后新增同类事件要加进这个集合，否则会落进改动里。审计日志在内部写入和保留，没有页面、路由或命令行读取器；它的行按**设置 › 数据**里的**改动**保留策略清理（默认 365 天）。
 
 ## MCP 调用日志 {#the-mcp-invocation-log}
 
@@ -230,7 +218,7 @@ sequenceDiagram
 
 写入是缓冲的：一个内存队列（最多 5,000 行）由一个写入任务消费，它在有记录到达之前一直休眠，到达后把它和已经在排队的记录一起提交，每次最多 50 行，所以一个大量调用工具的会话不必每次调用都付出一次 SQLite 提交的代价，空闲守护进程的写入任务也从不被唤醒。队列满时，调用方会等待，而不是丢弃记录。读取日志前会先等待（最多两秒），直到在它之前排队的每一行都已提交，所以刚调用完就去看日志，也能看到这次调用。
 
-你可以在「活动」页的「工具调用」标签页、在服务器详情页按服务器、用 `coffer log mcp [--server <name>]`，或通过 `GET /api/v1/mcp/invocations` 和 `GET /api/v1/resources/mcp_server/{uid}/invocations` 读取它。两个路由都按游标分页、最新的在前，接受 `agent_uid` 以只显示某个智能体的调用、`trace_id` 以只显示某个请求的调用，并在每行返回它的 `id`。它们的回答和审计日志一样带有 `total`：所有分页中匹配过滤条件的行数，这样过滤后的视图不用翻到最后一页就能说出有多大。
+你可以在服务器页面按服务器读取它：概览的**最近 24 小时**区块、stdio 服务器的**服务器日志**抽屉、`coffer log mcp --server <name-or-uid> [--status ...] [--since ...] [--limit ...] [--cursor ...] [--trace ...] [--agent-uid ...]`，或 `GET /api/v1/resources/mcp_server/{uid}/invocations`。这个路由按游标分页、最新的在前，按 `status`、`since`、`agent_uid` 和 `trace_id` 过滤，每行返回它的 `id`、`session_id` 和能力，并带有 `total`：所有分页中匹配过滤条件的行数。
 
 ### 调用内容 {#call-content}
 
@@ -243,7 +231,7 @@ sequenceDiagram
 
 刻意不去查找保险库里的其他密钥：匹配它们意味着每次调用都要解密每一个密钥，绕过每个密钥对每个目的地的审批。
 
-记录默认开启，按机器由 `~/.coffer/daemon-config.json` 里的 `record_call_content` 切换，可以通过**设置 › 数据 › 历史记录**、`coffer settings call-content` 或 `GET`/`PUT /api/v1/settings/call-content` 修改；每次切换都以 `call_content_recording_updated` 审计。关闭时写入的行不带 `content`。列表路由不返回 `content`；`GET /api/v1/mcp/invocations/{id}` 和 `coffer log call <id>` 读取带内容的单次调用（id 不存在或已被清理时为 `INVOCATION_NOT_FOUND`）。内容从不进入 `daemon.log`，[模型代理](/zh/architecture/model-proxy)仍然不记录任何提示词或补全。
+记录默认开启，按机器由 `~/.coffer/daemon-config.json` 里的 `record_call_content` 切换，可以通过**设置 › 数据 › 历史记录**、`coffer settings call-content` 或 `GET`/`PUT /api/v1/settings/call-content` 修改；每次切换都以 `call_content_recording_updated` 审计。关闭时写入的行不带 `content`。调用路由不返回 `content`；已脱敏、有长度上限的内容留在行里用于保留，没有路由能把它读回来。内容从不进入 `daemon.log`，[模型代理](/zh/architecture/model-proxy)仍然不记录任何提示词或补全。
 
 ## 保留 {#retention}
 
@@ -284,21 +272,19 @@ flowchart LR
 
 你可以在**设置 → 数据**里管理策略，或者通过 `/api/v1/retention/policies` 和 `POST /api/v1/retention/prune`。
 
-## 读取记录：`coffer log` 与 `coffer path logs` {#reading-the-records-coffer-log-and-coffer-path-logs}
+## 读取记录：`coffer log mcp` 与 `coffer path logs` {#reading-the-records-coffer-log-mcp-and-coffer-path-logs}
 
 这些记录真正的读者，往往是出问题那一刻、正在 shell 里工作的智能体。它读取的方式和人一样，用 CLI 和自己的文件工具：
 
 | 命令 | 读取 |
 | --- | --- |
-| `coffer log audit [--kind] [--name] [--event-type] [--nature] [--since] [--trace] [--limit] [--json]` | 审计日志，最新的在前 |
-| `coffer log mcp [--server] [--status ok\|error] [--since] [--trace] [--limit] [--json]` | MCP 调用日志，最新的在前 |
-| `coffer log daemon [--errors] [--since] [--trace] [--limit] [--json]` | `daemon.log` 的末尾，经过与「活动」页相同的宽容读取器 |
+| `coffer log mcp --server <name-or-uid> [--status ...] [--since ...] [--limit ...] [--cursor ...] [--trace ...] [--agent-uid ...] [--json]` | 一个 MCP 服务器的调用日志，最新的在前 |
 | `coffer daemon status [--tasks] [--workers] [--json]` | 事件循环延迟和后台任务计数（加 `--tasks` 时按名字列出，加 `--workers` 时列出每个后台任务上次和下次运行），与守护进程的版本和端口一起 |
 | `coffer path logs` | 日志目录及其中的 `daemon.log`，供 `grep` 或 `tail` 使用 |
 
-`--since` 接受一个 ISO 8601 时间点，或 `30m`、`1h`、`2d` 这样的时长。解析不了的过滤条件——只给了名字没给类型，或者该类型下没有这个名字的资源——会报错，而不是被悄悄忽略，因为不加过滤的答案看起来就像“这个资源什么都没发生”。每条命令都是只读的，不打印任何密钥值：审计 details 在存储前就已脱敏，日志记录从构造上就不含密钥。
+`--since` 接受一个 ISO 8601 时间点，或 `30m`、`1h`、`2d` 这样的时长。每条命令都是只读的，不打印任何密钥值：审计 details 在存储前就已脱敏，日志记录从构造上就不含密钥。审计日志没有命令行路由或读取器。
 
-遇到 `SECRET_MISSING` 错误的智能体不知道自己需要的是“改了什么”还是“什么失败了”，所以它会运行 `coffer log audit --since 1h` 和 `coffer log daemon --errors --since 1h`，或者在 `coffer path logs` 给出的文件里 grep 响应的 trace id。拿到这个 id 后，`coffer log audit --trace <id>`、`coffer log mcp --trace <id>` 和 `coffer log daemon --trace <id>` 返回的正好是那个请求的记录。
+要查找一个失败的请求，智能体会在 `coffer path logs` 给出的文件里 grep 响应的 trace id，并对该请求的 MCP 调用运行 `coffer log mcp --server <name-or-uid> --trace <id>`。为该请求写下的审计行仍以同一个 id 留在守护进程的 `audit_log` 表里；没有读取器会暴露它们。
 
 ## 后台任务与事件循环延迟 {#background-tasks-and-event-loop-lag}
 
@@ -368,15 +354,15 @@ flowchart LR
 
 ## 权衡与备选方案 {#trade-offs-and-alternatives}
 
-**在调用日志里记录载荷。** Coffer 过去不记录，因为参数和结果经常带有密钥、个人数据和文件内容，而这个日志要保留一个月，任何智能体都能通过 `coffer log` 读到。结果是读的人看不出一次调用做了什么。现在 Coffer 记录它们，按[调用内容](#call-content)所述遮盖和截断，不想记录的人可以按机器关闭；[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/record-tool-call-content-redacted-and-bounded.md)权衡了各个方案。遮盖保险库里的每一个密钥、而不只是这次调用带着的那些，这个方案被否决了：它要在每次调用时解密每一个密钥，绕过每个密钥按目的地的审批。
+**在调用日志里记录载荷。** Coffer 过去不记录，因为参数和结果经常带有密钥、个人数据和文件内容，而这个日志要保留一个月，可以被守护进程自己的读取方看到。结果是读的人看不出一次调用做了什么。现在 Coffer 记录它们，按[调用内容](#call-content)所述遮盖和截断，不想记录的人可以按机器关闭；[决策记录](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/record-tool-call-content-redacted-and-bounded.md)权衡了各个方案。遮盖保险库里的每一个密钥、而不只是这次调用带着的那些，这个方案被否决了：它要在每次调用时解密每一个密钥，绕过每个密钥按目的地的审批。
 
-**每个写入者一个日志文件。** 给桌面壳或脱离终端的守护进程的 stdio 各自一个文件，能让 `daemon.log` 保持纯 JSON。Coffer 选择只保留一个文件加一个宽容的读取器，因为所有“去看日志”的提示都指向同一个路径，多出来的文件就是一个没人被告知要去看的地方。上游 MCP 服务器是例外，因为它们的量会把 Coffer 自己的记录挤掉。
+**每个写入者一个日志文件。** 给桌面壳或脱离终端的守护进程的 stdio 各自一个文件，能让 `daemon.log` 保持纯 JSON。Coffer 选择只保留一个文件，因为所有“去看日志”的提示都指向同一个路径，多出来的文件就是一个没人被告知要去看的地方；读取时容忍子进程 stdio 带来的少量非 JSON 行。上游 MCP 服务器是例外，因为它们的量会把 Coffer 自己的记录挤掉。
 
 **通过 structlog 自己的 API 做结构化日志。** 把一百多个使用标准库 logging 的调用处都改掉，得不到标准库格式化器没有提供的任何东西。格式化器在标准库记录上运行 structlog 的 processor，所以文件只有一种形状，调用处无需改动。
 
 **只在守护进程日志里记审计事件。** 日志行无法按资源 id 过滤，也撑不过一年的滚动。表才是记录本身；日志行只是给正在 tail 文件的人的方便。
 
-**指标或追踪后端。** Coffer 在一台机器上为一个人运行。导出 OpenTelemetry span 或 Prometheus 指标会多一个依赖和第二个进程，而要回答的问题 `coffer log` 在本地就已经能回答。关联 id 借用了追踪里唯一值得要的那个想法——一个 id 贯穿一个请求的每条记录——而不需要后端。
+**指标或追踪后端。** Coffer 在一台机器上为一个人运行。导出 OpenTelemetry span 或 Prometheus 指标会多一个依赖和第二个进程，而要回答的问题本地记录就已经能回答。关联 id 借用了追踪里唯一值得要的那个想法——一个 id 贯穿一个请求的每条记录——而不需要后端。
 
 ## 代码位置 {#where-it-lives-in-the-code}
 
@@ -384,17 +370,17 @@ flowchart LR
 | --- | --- |
 | `infrastructure/logging/` | JSON 格式化器、滚动文件 handler、stderr 规则、trace id 上下文、日志目录、每个上游的 stderr 文件、日志文件清理、评测采集输出 |
 | `application/runtime/` | 当前这份工作的关联 id（trace、会话、对话、轮次）、受监督的后台任务、事件循环延迟探针 |
-| 应用层 | 「活动」页和 `coffer log daemon` 共用的宽容尾部读取器；记录和查询审计行；可清理表、清理逻辑和节奏；评测采集的发出 |
+| 应用层 | 记录和查询审计行；可清理表、清理逻辑和节奏；评测采集的发出 |
 | MCP 网关，位于 `application/mcp/` | 经代理调用的调用状态；内置工具的调用记录；评测采集挂钩 |
 | `infrastructure/mcp/` | `mcp_invocations` 表和缓冲写入器 |
 | `domain/` | 审计条目和事件词汇表 |
 | HTTP 层 | trace id 中间件、中间件顺序，以及已注册的可清理表（组合根） |
-| CLI 层 | `coffer log` 和 `coffer path` |
+| CLI 层 | `coffer log mcp` 和 `coffer path` |
 | `evals/` | 评测框架、数据集、基线、整理 CLI |
 
 ## 相关链接 {#related}
 
-- 指南：[活动与审计](/zh/guides/activity)、[故障排查](/zh/guides/troubleshooting)、[运行守护进程](/zh/guides/daemon)
+- 指南：[故障排查](/zh/guides/troubleshooting)、[运行守护进程](/zh/guides/daemon)
 - 参考：[MCP 工具](/zh/reference/mcp-tools)、[文件与目录](/zh/reference/filesystem)、[配置](/zh/reference/configuration)、[错误码](/zh/reference/error-codes)
 - 架构：[MCP 网关](/zh/architecture/mcp-gateway)、[安全模型](/zh/architecture/security)、[持久化](/zh/architecture/persistence)
 - 决策记录：[后台工作受监督运行，每条记录带同一个关联 id](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/background-work-runs-supervised-and-correlated.md)、[评测：可选开启的采集、人工整理与确定性回归门禁](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/eval-capture-and-regression-gate.md)、[智能体控制层指南](https://github.com/wyx-sg/Coffer/blob/main/.agents/harness.md)、[A Resource's Identity Is the `uid` Inside Its File; Path and Name Are Location and Label](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/identity-is-the-uid-inside-the-file.md)

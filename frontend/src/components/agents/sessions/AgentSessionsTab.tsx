@@ -1,38 +1,26 @@
 // src/components/agents/sessions/AgentSessionsTab.tsx — spec agent-registry
 // "Open an agent's sessions from its Sessions tab".
-// The agent detail page's Sessions tab: the Conversations list narrowed to one
-// agent — read through the agent's own route, so no agent column and no agent
-// heading — as the same rows the Conversations page uses — title, working
-// directory and last activity, plus the channel, Running / Needs you and an
-// inline Stop when the session is a channel conversation's. A search box over
-// title and working directory filters in the server; the list pages by cursor
-// as it is scrolled and reads again when the window gets focus. Pressing a row, or
-// the main part of its split button, opens the session in the preferred terminal
-// (asking first when it is busy); ⋯ holds Rename and Delete…. Coffer shows no
-// session text.
+// The agent detail page's Sessions tab: the channel conversations this agent
+// holds, read through the agent's own route, as the same rows the Conversations
+// page uses — title, channel, working directory and last activity, Running and
+// an inline Stop while a turn runs. A search box filters in the server; the
+// list pages by cursor as it is scrolled and reads again when the window gets
+// focus. Pressing a row's split button opens the session in the preferred
+// terminal (asking first when it is busy); ⋯ holds Rename and Delete…. Coffer
+// shows no session text.
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { NewConversationButton } from "@/components/conversations/NewConversationButton";
 import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
 import { SessionList } from "@/components/sessions/SessionList";
 import { useOpenSession } from "@/components/sessions/useOpenSession";
 import { LoadErrorRow } from "@/components/LoadErrorRow";
 import { SearchInput } from "@/components/SearchInput";
 import { LoadMoreFooter } from "@/components/ui/load-more";
-import {
-  agentProgramName,
-  agentTypeLabel,
-  opensInTerminal,
-  sessionActions,
-  sessionStore,
-} from "@/lib/agents/display";
+import { agentTypeLabel } from "@/lib/agents/display";
 import type { AgentOut } from "@/lib/api/agents";
-import {
-  useAgentSessions,
-  useDeleteAgentSession,
-  useRenameAgentSession,
-} from "@/lib/hooks/useAgentSessions";
+import { useSessionRowActions } from "@/lib/hooks/useAllAgentSessions";
+import { useAgentSessions } from "@/lib/hooks/useAgentSessions";
 import { useInterruptConversation } from "@/lib/hooks/useConversations";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { sessionRow, type SessionRowData } from "@/lib/sessions/rows";
@@ -42,18 +30,17 @@ export function AgentSessionsTab({ agent }: { agent: AgentOut }) {
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search.trim());
   const list = useAgentSessions(agent.uid, q);
-  const rename = useRenameAgentSession(agent.uid);
-  const remove = useDeleteAgentSession(agent.uid);
+  const { rename, remove } = useSessionRowActions(agent.uid);
   const stop = useInterruptConversation();
   const [deleting, setDeleting] = useState<SessionRowData | null>(null);
   const opener = useOpenSession(agent.type);
-  const rows = useMemo(() => list.items.map(sessionRow), [list.items]);
-  // A new conversation starts in the agent's terminal interface.
-  const startable = opensInTerminal(agent.type);
-  const can = sessionActions(agent.type);
+  const rows = useMemo(
+    () => list.items.map((item) => sessionRow(item, agent.type)),
+    [list.items, agent.type],
+  );
 
   const onRename = useCallback(
-    (row: SessionRowData, title: string) => rename.mutateAsync({ sessionId: row.id, title }),
+    (row: SessionRowData, title: string) => rename.mutateAsync({ row, title }),
     [rename],
   );
   const onStop = useCallback(
@@ -75,22 +62,12 @@ export function AgentSessionsTab({ agent }: { agent: AgentOut }) {
     );
   }
   if (!list.isLoading && drained && !searching) {
-    const dir = sessionStore(agent.type, agent.config_dir);
     return (
       <div className="rounded-xl border border-border px-6 py-8 text-center">
         <p className="text-sm font-semibold text-text">{t("agents.sessionsTab.emptyTitle")}</p>
         <p className="mt-1.5 text-xs text-text-muted">
-          {t("agents.sessionsTab.emptyBody", {
-            agent: agentTypeLabel(agent.type),
-            dir,
-            program: agentProgramName(agent.type),
-          })}
+          {t("agents.sessionsTab.emptyBody", { agent: agentTypeLabel(agent.type) })}
         </p>
-        {startable ? (
-          <div className="mt-4 flex justify-center">
-            <NewConversationButton agentKey={agent.type} />
-          </div>
-        ) : null}
       </div>
     );
   }
@@ -106,11 +83,6 @@ export function AgentSessionsTab({ agent }: { agent: AgentOut }) {
           shortcut="/"
           className="w-72"
         />
-        {startable ? (
-          <div className="ml-auto">
-            <NewConversationButton agentKey={agent.type} />
-          </div>
-        ) : null}
       </div>
       {!list.isLoading && drained ? (
         <p className="rounded-xl border border-border px-6 py-8 text-center text-sm text-text-muted">
@@ -124,6 +96,7 @@ export function AgentSessionsTab({ agent }: { agent: AgentOut }) {
               ariaLabel={t("agents.sessionsTab.ariaLabel")}
               isLoading={list.isLoading}
               loadingMore={list.isLoadingMore}
+              showChannel
               stoppingId={
                 stop.isPending ? rows.find((r) => r.conversationId === stop.variables)?.id : null
               }
@@ -134,8 +107,6 @@ export function AgentSessionsTab({ agent }: { agent: AgentOut }) {
               canOpen={opener.canOpen}
               onRename={onRename}
               onDelete={setDeleting}
-              canRename={() => can.rename}
-              canDelete={() => can.delete}
               onStop={onStop}
             />
           </div>
@@ -151,10 +122,9 @@ export function AgentSessionsTab({ agent }: { agent: AgentOut }) {
       {opener.dialog}
       <DeleteSessionDialog
         row={deleting}
-        kind="session"
         pending={remove.isPending}
         onCancel={() => setDeleting(null)}
-        onConfirm={(row) => remove.mutateAsync(row.id)}
+        onConfirm={(row) => remove.mutateAsync(row)}
       />
     </div>
   );

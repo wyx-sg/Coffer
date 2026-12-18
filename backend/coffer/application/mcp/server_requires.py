@@ -5,8 +5,7 @@ server's page lists, from the command and settings alone:
 
 - the **launcher CLI** a stdio server starts with (``npx``, ``uvx``, ``docker``,
   ``bunx``, ``node``, ``python``, …), with whether it is found on this machine —
-  looked up on ``PATH`` the way the CLIs page looks up a command; nothing is
-  run;
+  looked up on ``PATH``; nothing is run;
 - every **secret** the config cites — from ``secret_refs`` (an environment
   variable or header whose value is a stored secret) or a ``coffer://secret/<name>``
   written in a plain value — and whether it is set on this machine, missing
@@ -30,7 +29,7 @@ from coffer.domain.secrets import cited_secret_names, secret_ref, standalone_nam
 
 
 class CommandProbePort(Protocol):
-    """The CLIs page's command check (``infrastructure.skill.command_probe``)."""
+    """The machine's ``PATH`` lookup (``infrastructure.skill.command_probe``)."""
 
     def locate(self, command: str) -> str | None: ...
 

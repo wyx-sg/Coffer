@@ -17,11 +17,9 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from coffer.application.agent.native_session_service import SourcePage
-from coffer.domain.agent.native_sessions import NativeSession
-from coffer.domain.agent.types import AgentType
+from coffer.domain.chat.agent_config import AgentConfig
 from coffer.surfaces.cli.main import app
-from coffer.surfaces.http import workspace_dependencies
+from coffer.surfaces.http.chat.dependencies import get_chat_service
 from coffer.surfaces.http.mcp.page_schemas import ToolExposureBatchBody, ToolExposureBody
 from coffer.surfaces.http.schemas import CapabilityKeyBody
 from tests.support.skill_sources import skill_md, zip_bytes
@@ -79,16 +77,6 @@ def test_agent_session_all_help_says_keys_not_uid() -> None:
     assert "key" in agent.help.lower() and "uid" not in agent.help.lower()
 
 
-class _Source:
-    def __init__(self, rows: list[NativeSession]) -> None:
-        self.rows = rows
-
-    async def list(
-        self, config_dir: pathlib.Path, *, q: str | None, limit: int, position: list[Any] | None
-    ) -> SourcePage:
-        return SourcePage(self.rows, None, None)
-
-
 def test_agent_session_all_filters_by_the_key_the_help_names(
     client: Any, tmp_path: pathlib.Path
 ) -> None:
@@ -102,9 +90,17 @@ def test_agent_session_all_filters_by_the_key_the_help_names(
         )
         assert r.status_code == 201, r.text
     at = datetime(2026, 9, 1, 10, tzinfo=UTC)
-    service = workspace_dependencies.get_native_session_service()
-    service._sources[AgentType.CLAUDE_CODE] = _Source([NativeSession("c1", "c", "/w", at, at)])  # type: ignore[index]
-    service._sources[AgentType.CODEX] = _Source([NativeSession("x1", "x", "/w", at, at)])  # type: ignore[index]
+    chat = get_chat_service()
+
+    async def seed() -> None:
+        for key, sid in (("claude_code", "c1"), ("codex", "x1")):
+            conv = await chat.create_conversation(
+                agent_key=key, channel_uid="chan-1", peer_chat_id="chat-9"
+            )
+            await chat.set_agent_config(conv.id, AgentConfig(cwd="/work", session_id=sid))
+            await chat._conversations.touch(conv.id, at)
+
+    client.portal.call(seed)
 
     out = _runner.invoke(app, ["agent", "session", "all", "--agent", "codex", "--json"])
     assert out.exit_code == 0, out.output

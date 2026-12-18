@@ -1,7 +1,7 @@
 // frontend/src/components/skills/SkillLibraryStates.test.tsx
 // What the library and the open skill say before the reader asks (canvas
 // 4.3.01, 4.3.07, 4.3.17, 4.3.20, 4.3.28): a row's second line names what
-// needs attention — a command it needs is missing, a folder is in the way, an
+// needs attention — a tool it needs is off, a folder is in the way, an
 // update is waiting — the open skill repeats it as a banner with its one
 // action, and a folder in the skills store that no skill claims is listed
 // under "Not in your library" and can be added or moved out.
@@ -11,7 +11,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AgentOut } from "@/lib/api/agents";
 import type { SkillOut } from "@/lib/api/skills";
 import { acceptance } from "@/test/acceptance";
-import { JQ_MISSING } from "@/test/cliFixtures";
 import { makeAgent, makeSkill, renderSkillsPage, where } from "@/test/skillsPageKit";
 import { gitSkill } from "./skillSourceTestData";
 
@@ -30,9 +29,6 @@ vi.mock("@/lib/api/skills", async (importOriginal) => ({
     adoptOrphan: vi.fn(),
   },
 }));
-vi.mock("@/lib/api/clis", () => ({
-  clisApi: { list: vi.fn(async () => ({ items: [JQ_MISSING], warnings: [] })), checkAll: vi.fn() },
-}));
 vi.mock("@/lib/api/agents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/agents")>()),
   agentsApi: { list: vi.fn(async () => ({ items: h.agents })) },
@@ -48,7 +44,18 @@ const api = vi.mocked(skillsApi);
 beforeEach(() => {
   h.agents = [makeAgent()];
   h.skills = [
-    makeSkill({ requires: [{ command: "jq" }] }),
+    makeSkill({
+      requires_tools: [
+        {
+          name: "github",
+          uid: "t-1",
+          kind: "mcp_server",
+          status: "off",
+          why: null,
+          missing_agent_names: [],
+        },
+      ],
+    }),
     {
       ...gitSkill({
         update_available: true,
@@ -68,19 +75,10 @@ acceptance(
   async () => {
     renderSkillsPage("/skills");
     const list = await screen.findByTestId("skill-library");
-    expect(await within(list).findByText("Needs jq · not installed")).toBeInTheDocument();
+    expect(await within(list).findByText("Needs github · off")).toBeInTheDocument();
     expect(within(list).getByText("Update available · Git")).toBeInTheDocument();
   },
 );
-
-test("the open skill repeats a missing command as a banner", async () => {
-  renderSkillsPage("/skills/hello");
-  // The first test to open a skill: the detail pane's modules load here, which can
-  // take longer than the default second on a busy runner.
-  const banner = await screen.findByTestId("skill-banner-requires", {}, { timeout: 5000 });
-  expect(banner).toHaveTextContent("jq isn’t installed");
-  expect(banner).toHaveTextContent("hello is still delivered");
-});
 
 acceptance(
   "web-ui",
@@ -192,16 +190,6 @@ test("a failing MCP server without a reason says failing, not off, in the body",
   expect(banner).toHaveTextContent("smk-http is failing");
   expect(banner).toHaveTextContent("while the smk-http MCP server is failing");
   expect(banner).not.toHaveTextContent("is off");
-});
-
-test("the commands banner carries one hand-off for every command that needs the person", async () => {
-  renderSkillsPage("/skills/hello");
-  // The first test to open a skill: the detail pane's modules load here, which can
-  // take longer than the default second on a busy runner.
-  const banner = await screen.findByTestId("skill-banner-requires", {}, { timeout: 5000 });
-  expect(
-    within(banner).getAllByRole("button", { name: /Hand off to|Copy prompt/ }).length,
-  ).toBeGreaterThan(0);
 });
 
 test("a Git skill with an update offers I merged it above its tabs", async () => {

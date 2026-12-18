@@ -1,52 +1,15 @@
-"""Wire shapes of the two growing logs: the audit log and the MCP invocation log.
+"""Wire shapes of the MCP invocation log.
 
-Both page by an opaque cursor (spec resource-framework "Page growing lists by
-an opaque cursor"): each answer carries ``next_cursor``, null on the last page.
-Split out of ``schemas.py`` for the file-size budget.
+The list pages by an opaque cursor (spec resource-framework "Page growing lists
+by an opaque cursor"): its answer carries ``next_cursor``, null on the last page.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
-
-# --- Audit ---
-
-
-class AuditEntryOut(BaseModel):
-    id: int
-    timestamp: datetime
-    event_type: str
-    resource_kind: str | None = None
-    #: The label the resource carried WHEN THE EVENT HAPPENED, which is the
-    #: point of storing it: a renamed resource's history reads as the history
-    #: of a thing that was called different names at different times.
-    resource_name: str | None = None
-    actor: str
-    details: dict[str, Any] | None = None
-    #: The request's or turn's correlation id; the same value the MCP
-    #: invocations and daemon log lines of that request or turn carry. Null on a
-    #: row written with none bound (a boot-time pass, a periodic worker).
-    trace_id: str | None = None
-    #: The chat conversation and turn a row written inside a turn belongs to.
-    conversation_id: str | None = None
-    turn_id: str | None = None
-
-
-class AuditListOut(BaseModel):
-    """One page of the audit log, newest first."""
-
-    entries: list[AuditEntryOut]
-    #: Continues the list after ``entries``; null exactly on the last page.
-    next_cursor: str | None
-    total: int = Field(
-        description=(
-            "How many rows match the filters, across every page; the cursor does not change it."
-        )
-    )
-
 
 # --- MCP invocations ---
 
@@ -87,36 +50,6 @@ class InvocationOut(BaseModel):
     agent_uid: str | None
     #: The environment a custom-tool call was made in; null for any other call.
     environment: str | None = None
-
-
-class CapturedPartOut(BaseModel):
-    """One recorded part of a call: its JSON (or the first 16 KB of it), redacted."""
-
-    text: str
-    #: Cut at 16 KB; ``text`` is then a prefix and may not parse.
-    truncated: bool
-    #: The part's size, in UTF-8 bytes, before any cut.
-    bytes: int
-
-
-class InvocationContentOut(BaseModel):
-    """What a call carried (spec mcp-gateway "Record invocations with redacted,
-    bounded content"). A part the call did not have is null."""
-
-    arguments: CapturedPartOut | None = None
-    result: CapturedPartOut | None = None
-    error: CapturedPartOut | None = None
-    #: A custom tool's request (method, url, headers, body) and response
-    #: (status, headers, body); null for any other call.
-    request: CapturedPartOut | None = None
-    response: CapturedPartOut | None = None
-
-
-class InvocationDetailOut(InvocationOut):
-    """One call, with its content; ``content`` is null for a call recorded
-    while recording was off."""
-
-    content: InvocationContentOut | None
 
 
 class CallContentSettingOut(BaseModel):

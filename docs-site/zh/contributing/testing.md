@@ -125,7 +125,7 @@ acceptance("chat", "chat runs on the built-in model when no connection", () => {
 ```ts [Playwright]
 import { acceptance } from "./_acceptance";
 
-acceptance("web-ui", "activity gives each record its own tab", async ({ page }) => {
+acceptance("web-ui", "the agent detail page carries four tabs", async ({ page }) => {
   // ...
 });
 ```
@@ -171,7 +171,7 @@ pytest 标记在 `backend/pyproject.toml` 中注册，并在 `--strict-markers` 
 
 | 项目 | 测试文件 | 驱动什么 |
 | --- | --- | --- |
-| `web` | `e2e/web/specs/*.spec.ts`：`agent_workspace`、`clis`、`custom-tools`，以及覆盖其他页面、冷启动、命令面板和 MCP 流程的各个 `shell_*` spec | Chromium 访问 Web 界面 |
+| `web` | `e2e/web/specs/*.spec.ts`：`agent_workspace`、`custom-tools`，以及覆盖其他页面、冷启动、命令面板和 MCP 流程的各个 `shell_*` spec | Chromium 访问 Web 界面 |
 | `mcp` | `e2e/mcp/specs/*.spec.ts`：stdio 和 HTTP 上的往返、并发客户端、能力停用、会变化的上游、上游崩溃恢复 | 真实 MCP 客户端 → `coffer-mcp-shim`（stdio）→ 守护进程（`/mcp`）→ 上游 MCP 服务器。没有浏览器 |
 
 第一次运行之前：
@@ -254,7 +254,7 @@ make verify-installed-cli OUT=<dir> COFFER=<path>/coffer
 | `ruff check`、`ruff format --check` | 按 `backend/pyproject.toml` 中的规则，对 `backend/`、`evals/` 和 `e2e/installed/` 做 lint 和格式检查 |
 | `mypy` | 在设置了 `strict = true` 的 `backend/pyproject.toml` 下，对整个 `coffer` 包做类型检查 |
 | `lint-imports` | import-linter 契约：分层方向（`surfaces` → `application` → `domain`）、纯净的 `domain`、`keyring` 只限于密钥代码、类型之间不跨类型导入，以及特定库只限于各自的适配器 |
-| `scripts/dump_i18n_backend_keys.py --check` | 每个后端错误码和审计事件类型在前端 locale 覆盖测试读取的 fixture 中都有条目，所以不会有未翻译的上线 |
+| `scripts/dump_i18n_backend_keys.py --check` | 每个后端错误码在前端 locale 覆盖测试读取的 fixture 中都有条目，所以不会有未翻译的上线 |
 | `npm run lint` | `codegen:check`（生成的 API 类型与契约一致，API 模块中没有手写的传输类型），然后是 ESLint |
 | `npm run typecheck` | 对前端运行 `tsc` |
 | `npm run knip` | 前端死代码：未使用的文件、导出和依赖 |

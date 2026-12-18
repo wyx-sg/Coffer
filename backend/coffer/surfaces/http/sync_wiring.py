@@ -8,7 +8,7 @@ service the surfaces call::
         → VaultSyncGit, JsonRoundState, ConflictScratch, HostMachine
         → RoundDeps → RoundEngine
         → SyncService (remote file, runs.db history, push token through the
-          secret boundary, plugin inventory)
+          secret boundary)
         → SyncWorker
 
 It also publishes the master key's service (spec secret "Import a master key
@@ -24,7 +24,7 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -34,7 +34,7 @@ from coffer.application.platform_port import PlatformPort
 from coffer.application.resource_service import ResourceService
 from coffer.application.secret.master_key_import import MasterKeyService
 from coffer.application.secret.plaintext_ignore import fingerprinter
-from coffer.application.sync.inventory import AgentPluginInventory
+from coffer.application.sync.inventory import AgentInventoryService
 from coffer.application.sync.round_deps import RoundDeps
 from coffer.application.sync.round_engine import RoundEngine
 from coffer.application.sync.service import SyncService
@@ -84,16 +84,6 @@ def _validator_of(writer: VaultWriter) -> Validator:
         return writer.validator(changes, history)
 
     return validate
-
-
-def _plugins() -> Any:
-    """The agent plugin service, once the agent kind has published it."""
-    from coffer.surfaces.http.workspace_dependencies import get_agent_plugin_service
-
-    try:
-        return get_agent_plugin_service()
-    except RuntimeError:
-        return None
 
 
 async def _reconcile_imported() -> None:
@@ -165,7 +155,7 @@ def wire_sync(
         set_machine_name=write_machine_name,
         vault_path=vault_root,
         mover=VaultMover(),
-        inventory=AgentPluginInventory(resources, _plugins),
+        inventory=AgentInventoryService(resources),
         after_apply=_reconcile_imported,
         hold=_reconciler_hold,
         git_available=git_available,

@@ -2,8 +2,8 @@
 // One row of the Skills library (canvas 4.3 SkillsList): a state dot, the
 // skill's name (with "Built-in" beside Coffer's own), a second line only when
 // something needs the reader (lib/skills/attention.ts: its master is gone, a
-// folder is in the way of an agent's link, a command or tool it needs is not
-// ready, its Git source is unreachable or has an update) — the description is
+// folder is in the way of an agent's link, a tool it needs is not ready, its
+// Git source is unreachable or has an update) — the description is
 // on the skill's page, not here — and its reach on the right: All agents, or the badges
 // of the agents it is restricted to. An Off skill shows no reach word (the
 // group says it, as in the MCP servers list). The checkbox feeds the selection
@@ -16,7 +16,6 @@ import { AgentBadgeGroup } from "@/components/agent/AgentBadgeGroup";
 import { StatusDot } from "@/components/status/StatusDot";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { AgentOut } from "@/lib/api/agents";
-import type { Cli } from "@/lib/api/clis";
 import type { SkillDriftEntry, SkillOut } from "@/lib/api/skills";
 import { skillAttention, isProblem, type SkillAttention } from "@/lib/skills/attention";
 import { toneTextClass } from "@/lib/statusColors";
@@ -28,7 +27,6 @@ import { useScrollIntoViewWhenCurrent } from "@/lib/hooks/useScrollIntoViewWhenC
 interface Props {
   skill: SkillOut;
   agents: readonly AgentOut[];
-  clis: readonly Cli[];
   drift: SkillDriftEntry[] | undefined;
   /** Any row is ticked: every checkbox shows. */
   selecting: boolean;
@@ -48,8 +46,6 @@ function useSublineText(item: SkillAttention, agents: readonly AgentOut[]): stri
       const agent = agents.find((a) => a.name === item.agentName);
       return t("skills.row.folderInWay", { agent: agent?.display_name ?? item.agentName });
     }
-    case "requires":
-      return t("skills.row.needsMissing", { command: item.missing[0] });
     case "toolOff": {
       const tool = item.tools[0];
       return t("skills.row.needsTool", {
@@ -117,7 +113,6 @@ function ReachMark({ skill, agents }: { skill: SkillOut; agents: readonly AgentO
 export function SkillLibraryRow({
   skill,
   agents,
-  clis,
   drift,
   selecting,
   to,
@@ -129,7 +124,7 @@ export function SkillLibraryRow({
   const rowRef = useScrollIntoViewWhenCurrent<HTMLAnchorElement>(current);
   const { t } = useTranslation();
   // Built-in skills are never a problem to fix.
-  const attention = (skill.builtin ? [] : skillAttention(skill, clis, drift))[0];
+  const attention = (skill.builtin ? [] : skillAttention(skill, drift))[0];
   return (
     <li
       onClick={openRowTarget}

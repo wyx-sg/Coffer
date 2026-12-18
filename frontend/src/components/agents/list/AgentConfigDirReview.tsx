@@ -132,7 +132,6 @@ export function AgentConfigDirReview({ row, uid, parts, newDir, open, onOpenChan
       summaries={[{ agentType: row.type, text: t("agents.configDirDialog.reviewSummary") }]}
       onApply={() => void run()}
       onRetry={() => void run()}
-      activityHref="/activity"
     />
   );
 }

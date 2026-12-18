@@ -1,5 +1,5 @@
 // src/components/sessions/SessionRow.tsx — one row of a session list, shared by
-// the Conversations page and an agent's Sessions tab (spec chat "Show every agent's sessions on the
+// the Conversations page and an agent's Sessions tab (spec chat "Show every channel conversation on the
 // Conversations page", agent-registry "Open an agent's sessions from its Sessions tab"): the title
 // with a status word, the channel it came from, the agent (where the list spans agents), the
 // working directory, when it was last active, an inline Stop while a turn runs and a ⋯ menu with
@@ -10,12 +10,11 @@
 // other terminal on this machine, then Copy command — the same shape as Hand off to <Agent>. The
 // row's actions always show, less what its agent cannot do. A row with no native session yet shows
 // a muted "Not started" in the split button's place, with the reason in a tooltip. The Source
-// column names the channel a conversation came from, and "This Mac" for a session no channel
-// started; a row without a ⋯ menu keeps its place. A link from elsewhere (a scheduled run's
-// History) lands on one row, marked selected and scrolled into view.
+// column names the channel a conversation came from; a row without a ⋯ menu keeps its
+// place. A link from elsewhere lands on one row, marked selected and scrolled into view.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Laptop, Pencil, Square, Trash2 } from "lucide-react";
+import { Pencil, Square, Trash2 } from "lucide-react";
 
 import { AgentBadge } from "@/components/agent/AgentBadge";
 import { StatusWord } from "@/components/status/StatusWord";
@@ -189,10 +188,7 @@ export function SessionRow({
         row.channel ? (
           <SourceBadge channel={row.channel} className="max-w-full" />
         ) : (
-          <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-text">
-            <Laptop aria-hidden className="size-3.5 shrink-0 text-text-muted" />
-            {t("conversations.filters.thisMac")}
-          </span>
+          <span />
         )
       ) : null}
       {columns === "agent" || columns === "channel_agent" ? (

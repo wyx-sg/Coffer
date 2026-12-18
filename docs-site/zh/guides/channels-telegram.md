@@ -163,7 +163,7 @@ Telegram 机器人默认**开启隐私模式**，即机器人只能看到提及�
 提及它或回复它。如果你关掉了 `require_mention`，检查上面提到的隐私模式警告。
 
 **守护进程日志里反复出现 `telegram.poll.retry`。**
-轮询一直失败。除了网络问题，当另一个程序在轮询同一个机器人，或者机器人设置了 webhook（比如你之前测试过的某个机器人框架设的）时，Telegram 也会拒绝 `getUpdates`。Coffer 不会替你删除 webhook：停掉另一个程序，或者用 Bot API 的 `deleteWebhook` 方法清除 webhook。Coffer 会自己退避并恢复。**活动 → 守护进程日志**会显示这些记录。
+轮询一直失败。除了网络问题，当另一个程序在轮询同一个机器人，或者机器人设置了 webhook（比如你之前测试过的某个机器人框架设的）时，Telegram 也会拒绝 `getUpdates`。Coffer 不会替你删除 webhook：停掉另一个程序，或者用 Bot API 的 `deleteWebhook` 方法清除 webhook。Coffer 会自己退避并恢复。守护进程日志（`coffer path logs` 会给出文件位置）里有这些记录。
 
 **格式看起来很平。**
 Bot API 服务器不提供富文本消息，所以回复用的是 HTML 回退。所有内容仍然会送达。

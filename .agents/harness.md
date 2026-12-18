@@ -68,7 +68,7 @@ line each:
 | `scripts/check_frontend_colors.py`           | `make lint`           | A colour literal appears in `frontend/src/` outside `index.css` (tests: `test_frontend_colors_gate.py`)                     |
 | `scripts/check_ignored_sources.py`           | `make lint`           | A `.gitignore` rule hides a path in a source tree, or an unanchored pattern names a source-folder word such as `lib/`      |
 | `scripts/check_bare_tasks.py`                | `make lint`           | A module under `backend/coffer/` makes more `create_task` / `ensure_future` calls than its allowance in the script (background work goes through `application/runtime/supervisor`; tests: `test_bare_tasks_gate.py`) |
-| `scripts/dump_i18n_backend_keys.py --check`  | `make lint`           | A backend error code or audit event type is missing from the frontend's locale-coverage fixture                             |
+| `scripts/dump_i18n_backend_keys.py --check`  | `make lint`           | A backend error code is missing from the frontend's locale-coverage fixture                                                 |
 | `scripts/check_unit_purity.py`               | `make verify-unit`    | A test under `backend/tests/unit/` imports an I/O module                                                                    |
 | `openspec validate --all --strict`          | `make verify-acceptance` | A spec or change is malformed, or a requirement owns no scenario (runs first, before `audit_acceptance.py`)             |
 | `scripts/audit_acceptance.py`                | `make verify-acceptance` | A spec scenario has no test marker, or a marker names no scenario                                                        |

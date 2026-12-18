@@ -26,7 +26,7 @@ GUIDES = {
 }
 
 #: Table columns after the type, in order: one feature name each.
-COLUMNS = ("mcp", "skills", "provider", "chat", "sessions", "plugins", "hooks")
+COLUMNS = ("mcp", "skills", "provider", "chat", "sessions")
 
 
 def _table(guide: pathlib.Path) -> dict[str, list[str]]:

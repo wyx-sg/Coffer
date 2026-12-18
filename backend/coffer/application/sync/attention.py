@@ -16,10 +16,9 @@ One item per situation, each with the action that answers it:
 - ``sync_layout`` — the remote is at a newer layout than this build's;
 - ``sync_unreachable`` — the remote cannot be reached.
 
-A missing ``git`` raises no sync item: the CLIs attention source reports it
-(``cli_missing`` for ``git``, which Coffer needs for the vault's history as
-well as for sync), and while it is missing the last round's problem is not
-raised either. The Sync page still shows its own in-page problem.
+A missing ``git`` raises no sync item: the daemon's setup state and the Sync
+page's own problem report it, and while it is missing the last round's problem
+is not raised either. The Sync page still shows its own in-page problem.
 
 Ignoring is by the item's key (kind, uid, reason). The uid is a fingerprint of
 the situation — which files conflict and against which commits, which files
@@ -140,8 +139,8 @@ class SyncAttentionSource:
                     uid=fingerprint(c.path for c in choices),
                 )
             )
-        # A missing ``git`` is the CLIs source's item (Coffer needs it for the
-        # vault's history too); the last round's problem would only repeat it.
+        # A missing ``git`` is the daemon's setup problem (Coffer needs it for
+        # the vault's history too); the last round's problem would only repeat it.
         last = await self._sync.last_round()
         if last is not None and self._sync.git_missing_handoff() is None:
             found = _problem_item(last, remote)

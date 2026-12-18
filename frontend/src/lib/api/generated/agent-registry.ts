@@ -57,8 +57,7 @@ export interface paths {
         };
         /**
          * List All Agent Sessions
-         * @description Every managed agent's sessions, newest activity first (agent key and
-         *     session id break ties), paged by one opaque cursor.
+         * @description Every channel conversation, newest activity first, paged by one opaque cursor.
          */
         get: operations["list_all_agent_sessions_api_v1_agent_sessions_get"];
         put?: never;
@@ -217,64 +216,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agents/{uid}/config-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Config Files */
-        get: operations["list_config_files_api_v1_agents__uid__config_files_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/config-files/{key}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Config File Preview
-         * @description One allowlisted config file, as written, for a read-only preview.
-         */
-        get: operations["read_config_file_preview_api_v1_agents__uid__config_files__key__content_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/hooks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Agent Hooks
-         * @description Every hook the agent's own files and enabled plugins declare. Writes
-         *     nothing.
-         */
-        get: operations["list_agent_hooks_api_v1_agents__uid__hooks_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/agents/{uid}/mcp-entries": {
         parameters: {
             query?: never;
@@ -327,148 +268,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agents/{uid}/plugins": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Plugins */
-        get: operations["list_plugins_api_v1_agents__uid__plugins_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Plugin */
-        get: operations["get_plugin_api_v1_agents__uid__plugins__plugin_id__get"];
-        put?: never;
-        post?: never;
-        /** Delete Plugin */
-        delete: operations["delete_plugin_api_v1_agents__uid__plugins__plugin_id__delete"];
-        options?: never;
-        head?: never;
-        /** Patch Plugin */
-        patch: operations["patch_plugin_api_v1_agents__uid__plugins__plugin_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}/agents/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Plugin Subagent */
-        get: operations["get_plugin_subagent_api_v1_agents__uid__plugins__plugin_id__agents__name__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}/commands/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Plugin Command */
-        get: operations["get_plugin_command_api_v1_agents__uid__plugins__plugin_id__commands__name__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}/mcp-servers/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Plugin Mcp Server */
-        get: operations["get_plugin_mcp_server_api_v1_agents__uid__plugins__plugin_id__mcp_servers__name__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}/skills/{skill}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Plugin Skill */
-        get: operations["get_plugin_skill_api_v1_agents__uid__plugins__plugin_id__skills__skill__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}/skills/{skill}/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Plugin Skill Files */
-        get: operations["list_plugin_skill_files_api_v1_agents__uid__plugins__plugin_id__skills__skill__files_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/{uid}/plugins/{plugin_id}/skills/{skill}/files/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Plugin Skill File
-         * @description One file of a plugin's skill. A path resolving outside the skill's folder
-         *     (``..``, absolute, escaping symlink) is refused with 400 before anything is read.
-         */
-        get: operations["read_plugin_skill_file_api_v1_agents__uid__plugins__plugin_id__skills__skill__files_content_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/agents/{uid}/sessions": {
         parameters: {
             query?: never;
@@ -478,7 +277,7 @@ export interface paths {
         };
         /**
          * List Agent Sessions
-         * @description The agent's sessions, most recent activity first.
+         * @description The agent's channel conversations, most recent activity first.
          */
         get: operations["list_agent_sessions_api_v1_agents__uid__sessions_get"];
         put?: never;
@@ -547,13 +346,6 @@ export interface components {
             /** Config Dir */
             config_dir?: string | null;
             type: components["schemas"]["AgentType"];
-        };
-        /** AgentHooksOut */
-        AgentHooksOut: {
-            /** Items */
-            items: components["schemas"]["NativeHookOut"][];
-            /** Parse Errors */
-            parse_errors: components["schemas"]["ParseErrorOut"][];
         };
         /** AgentListOut */
         AgentListOut: {
@@ -646,7 +438,7 @@ export interface components {
         };
         /**
          * AgentSessionOut
-         * @description One of the agent's sessions as the list shows it.
+         * @description One of the agent's channel conversations as the list shows it.
          */
         AgentSessionOut: {
             channel_binding: components["schemas"]["SessionChannelOut"] | null;
@@ -664,7 +456,7 @@ export interface components {
              */
             running: boolean;
             /** Session Id */
-            session_id: string;
+            session_id: string | null;
             /** Title */
             title: string;
         };
@@ -678,7 +470,7 @@ export interface components {
         };
         /**
          * AgentSessionRowOut
-         * @description A row of the cross-agent list: the agent's session row plus whose it is.
+         * @description A row of the cross-agent list: the agent's row plus whose it is.
          */
         AgentSessionRowOut: {
             /** Agent Key */
@@ -707,7 +499,7 @@ export interface components {
          * @description Supported agent products.
          * @enum {string}
          */
-        AgentType: "claude_code" | "codex" | "antigravity" | "cursor" | "opencode" | "deepseek_harness";
+        AgentType: "claude_code" | "codex" | "antigravity" | "opencode";
         /**
          * AgentTypeOut
          * @description One supported type, registered or not — a row the Agents page always
@@ -760,15 +552,13 @@ export interface components {
         };
         /**
          * AllAgentSessionsResponse
-         * @description Response for GET /api/v1/agent-sessions (no ``total``: an agent may not count).
+         * @description Response for GET /api/v1/agent-sessions.
          */
         AllAgentSessionsResponse: {
             /** Next Cursor */
             next_cursor: string | null;
             /** Sessions */
             sessions: components["schemas"]["AgentSessionRowOut"][];
-            /** Unavailable */
-            unavailable: components["schemas"]["UnavailableAgentOut"][];
         };
         /** CofferConnectionOut */
         CofferConnectionOut: {
@@ -788,63 +578,6 @@ export interface components {
             installed: boolean;
             /** Key */
             key: string;
-        };
-        /**
-         * ConfigFileContentOut
-         * @description One config file's read-only preview. No fingerprint: there is no write.
-         */
-        ConfigFileContentOut: {
-            /** Abs Path */
-            abs_path: string;
-            /** Binary */
-            binary: boolean;
-            /** Content */
-            content: string;
-            format: components["schemas"]["ConfigFileFormat"];
-            /** Key */
-            key: string;
-            /** Size */
-            size: number;
-            /** Truncated */
-            truncated: boolean;
-        };
-        /**
-         * ConfigFileFormat
-         * @description Format of an allowlisted config file.
-         * @enum {string}
-         */
-        ConfigFileFormat: "json" | "toml" | "yaml" | "markdown";
-        /** ConfigFileInfoOut */
-        ConfigFileInfoOut: {
-            /** Display Name */
-            display_name: string;
-            /** Exists */
-            exists: boolean;
-            /** Files */
-            files: components["schemas"]["DirChildOut"][] | null;
-            /** Folder Path */
-            folder_path: string;
-            format: components["schemas"]["ConfigFileFormat"];
-            /** Key */
-            key: string;
-            kind: components["schemas"]["ConfigFileKind"];
-            /** Modified At */
-            modified_at: string | null;
-            /** Path */
-            path: string;
-            /** Size */
-            size: number | null;
-        };
-        /**
-         * ConfigFileKind
-         * @description Whether an allowlist entry is a single file or a directory of files.
-         * @enum {string}
-         */
-        ConfigFileKind: "file" | "directory";
-        /** ConfigFileListOut */
-        ConfigFileListOut: {
-            /** Items */
-            items: components["schemas"]["ConfigFileInfoOut"][];
         };
         /**
          * DetectionState
@@ -885,20 +618,6 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** DirChildOut */
-        DirChildOut: {
-            /**
-             * Modified At
-             * Format: date-time
-             */
-            modified_at: string;
-            /** Path */
-            path: string;
-            /** Relpath */
-            relpath: string;
-            /** Size */
-            size: number;
-        };
         /** ErrorDetail */
         ErrorDetail: {
             /**
@@ -928,24 +647,6 @@ export interface components {
         HandoffOut: {
             /** Prompt */
             prompt: string;
-        };
-        /**
-         * HookSource
-         * @description Where a hook was found. ``user`` is a file in the agent's config
-         *     directory; ``plugin`` is an installed, enabled plugin's hook file. A
-         *     project's own settings are not read: Coffer does not know which
-         *     repositories the agent is used in.
-         * @enum {string}
-         */
-        HookSource: "user" | "plugin";
-        /** MarketplaceOut */
-        MarketplaceOut: {
-            /** Name */
-            name: string;
-            /** Source */
-            source: string | null;
-            /** Source Type */
-            source_type: string | null;
         };
         /** McpEntriesOut */
         McpEntriesOut: {
@@ -1006,6 +707,8 @@ export interface components {
             secret_keys: string[];
             /** Source */
             source: string;
+            /** Source Path */
+            source_path: string | null;
             /**
              * Transport
              * @enum {string}
@@ -1050,6 +753,8 @@ export interface components {
             secret_keys: string[];
             /** Source */
             source: string;
+            /** Source Path */
+            source_path: string | null;
             /**
              * Transport
              * @enum {string}
@@ -1241,28 +946,6 @@ export interface components {
              */
             transport: "stdio" | "http";
         };
-        /** NativeHookOut */
-        NativeHookOut: {
-            /** Command */
-            command: string;
-            /** Event */
-            event: string;
-            /** Group Index */
-            group_index: number;
-            /** Hook Index */
-            hook_index: number;
-            /** Matcher */
-            matcher: string | null;
-            /** Path */
-            path: string;
-            /** Plugin */
-            plugin: string | null;
-            source: components["schemas"]["HookSource"];
-            /** Timeout */
-            timeout: number | null;
-            /** Type */
-            type: string;
-        };
         /** ParseErrorOut */
         ParseErrorOut: {
             /** Error */
@@ -1271,121 +954,6 @@ export interface components {
             path: string;
             /** Source */
             source: string;
-        };
-        /** PluginComponentOut */
-        PluginComponentOut: {
-            /** Description */
-            description: string | null;
-            /** Name */
-            name: string;
-        };
-        /**
-         * PluginDetailOut
-         * @description One plugin's detail page (spec agent-registry "Read one installed plugin's
-         *     detail read-only"): the listing row, where it came from, and what it adds.
-         */
-        PluginDetailOut: {
-            /** Agents */
-            agents: components["schemas"]["PluginComponentOut"][];
-            /** Can Uninstall */
-            can_uninstall: boolean;
-            /** Commands */
-            commands: components["schemas"]["PluginComponentOut"][];
-            /** Hooks */
-            hooks: string[];
-            /** Install Path */
-            install_path: string | null;
-            /** Marketplace Source */
-            marketplace_source: string | null;
-            /** Marketplace Source Type */
-            marketplace_source_type: string | null;
-            /** Mcp Servers */
-            mcp_servers: string[];
-            plugin: components["schemas"]["PluginOut"];
-            /** Skills */
-            skills: components["schemas"]["PluginComponentOut"][];
-        };
-        /**
-         * PluginDocumentOut
-         * @description A plugin's command or subagent: its markdown file, whole.
-         */
-        PluginDocumentOut: {
-            /** Content */
-            content: string;
-            /** Description */
-            description: string | null;
-            /** Name */
-            name: string;
-            /** Path */
-            path: string;
-            /** Truncated */
-            truncated: boolean;
-        };
-        /** PluginMcpServerOut */
-        PluginMcpServerOut: {
-            /** Config */
-            config: {
-                [key: string]: unknown;
-            };
-            /** Name */
-            name: string;
-            /** Path */
-            path: string;
-        };
-        /** PluginOut */
-        PluginOut: {
-            /** Author */
-            author: string | null;
-            /** Cache Present */
-            cache_present: boolean;
-            /** Commands */
-            commands: string[];
-            /** Description */
-            description: string | null;
-            /** Enabled */
-            enabled: boolean;
-            /** Homepage */
-            homepage: string | null;
-            /** Id */
-            id: string;
-            /** Marketplace */
-            marketplace: string;
-            /** Mcp Servers */
-            mcp_servers: string[];
-            /** Name */
-            name: string;
-            /** Skills */
-            skills: string[];
-            /** Version */
-            version: string | null;
-        };
-        /** PluginPatch */
-        PluginPatch: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /** PluginSkillOut */
-        PluginSkillOut: {
-            /** Description */
-            description: string | null;
-            /** Name */
-            name: string;
-            /** Path */
-            path: string;
-        };
-        /** PluginsOut */
-        PluginsOut: {
-            /**
-             * Can Uninstall
-             * @default false
-             */
-            can_uninstall: boolean;
-            /** Items */
-            items: components["schemas"]["PluginOut"][];
-            /** Marketplaces */
-            marketplaces: components["schemas"]["MarketplaceOut"][];
-            /** Parse Errors */
-            parse_errors: components["schemas"]["ParseErrorOut"][];
         };
         /**
          * ReconcileItemOut
@@ -1484,62 +1052,6 @@ export interface components {
              */
             thread: boolean;
         };
-        /** SkillFileContentOut */
-        SkillFileContentOut: {
-            /** Abs Path */
-            abs_path: string;
-            /** Binary */
-            binary: boolean;
-            /** Content */
-            content: string;
-            /** Folder Abs Path */
-            folder_abs_path: string;
-            /** Path */
-            path: string;
-            /** Size */
-            size: number;
-            /** Truncated */
-            truncated: boolean;
-        };
-        /** SkillFileNodeOut */
-        SkillFileNodeOut: {
-            /** Abs Path */
-            abs_path: string;
-            /** Children */
-            children: components["schemas"]["SkillFileNodeOut"][];
-            /** Folder Abs Path */
-            folder_abs_path: string;
-            /** Name */
-            name: string;
-            /** Path */
-            path: string;
-            /** Size */
-            size: number | null;
-            /**
-             * Truncated
-             * @default false
-             */
-            truncated: boolean;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "file" | "dir";
-        };
-        /** SkillFileTreeOut */
-        SkillFileTreeOut: {
-            root: components["schemas"]["SkillFileNodeOut"];
-        };
-        /**
-         * UnavailableAgentOut
-         * @description An agent whose sessions could not be read.
-         */
-        UnavailableAgentOut: {
-            /** Agent */
-            agent: string;
-            /** Reason */
-            reason: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -1599,9 +1111,9 @@ export interface operations {
                 limit?: number;
                 /** @description The previous page's next_cursor. Bound to the filters it was issued for; any other value is 400 CURSOR_INVALID. */
                 cursor?: string | null;
-                /** @description Title or working directory contains this text (each agent's own search). */
+                /** @description Title or working directory contains this text. */
                 q?: string | null;
-                /** @description Comma-separated `local` (sessions no channel conversation points at) and channel uids. Absent is everything. */
+                /** @description Comma-separated channel uids. Absent is every channel conversation; local sessions are not listed. */
                 source?: string | null;
                 /** @description Comma-separated agent keys (e.g. `claude_code,codex`). Absent is every agent. */
                 agent?: string | null;
@@ -2155,136 +1667,6 @@ export interface operations {
             };
         };
     };
-    list_config_files_api_v1_agents__uid__config_files_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConfigFileListOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    read_config_file_preview_api_v1_agents__uid__config_files__key__content_get: {
-        parameters: {
-            query?: {
-                /** @description Under a directory entry: a file's relpath as the listing returns it. */
-                child?: string | null;
-            };
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConfigFileContentOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_agent_hooks_api_v1_agents__uid__hooks_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentHooksOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     list_mcp_entries_api_v1_agents__uid__mcp_entries_get: {
         parameters: {
             query?: never;
@@ -2464,449 +1846,10 @@ export interface operations {
             };
         };
     };
-    list_plugins_api_v1_agents__uid__plugins_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginsOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_plugin_api_v1_agents__uid__plugins__plugin_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginDetailOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    delete_plugin_api_v1_agents__uid__plugins__plugin_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-                "x-coffer-actor"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    patch_plugin_api_v1_agents__uid__plugins__plugin_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-                "x-coffer-actor"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PluginPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_plugin_subagent_api_v1_agents__uid__plugins__plugin_id__agents__name__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginDocumentOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_plugin_command_api_v1_agents__uid__plugins__plugin_id__commands__name__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginDocumentOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_plugin_mcp_server_api_v1_agents__uid__plugins__plugin_id__mcp_servers__name__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginMcpServerOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_plugin_skill_api_v1_agents__uid__plugins__plugin_id__skills__skill__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-                skill: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginSkillOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_plugin_skill_files_api_v1_agents__uid__plugins__plugin_id__skills__skill__files_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-                skill: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SkillFileTreeOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    read_plugin_skill_file_api_v1_agents__uid__plugins__plugin_id__skills__skill__files_content_get: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                uid: string;
-                plugin_id: string;
-                skill: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SkillFileContentOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     list_agent_sessions_api_v1_agents__uid__sessions_get: {
         parameters: {
             query?: {
-                /** @description Case-insensitive search (Codex: title only). */
+                /** @description Case-insensitive search over title and directory. */
                 q?: string | null;
                 limit?: number;
                 /** @description The previous page's next_cursor. Bound to the agent and search it was issued with; any other value is 400 CURSOR_INVALID. */

@@ -1,8 +1,8 @@
 """What a skill's SKILL.md says it needs, read from its master folder on each
-request: the commands, the Coffer secrets, the MCP servers and custom-tool
-groups (``requires:``), and the other skills it loads (``metadata.requires``).
-Spec skill-manager "Show the commands a skill declares it needs", "Declare the
-secrets a skill requires" and "Declare the tools a skill requires"."""
+request: the Coffer secrets, the MCP servers and custom-tool groups
+(``requires:``), and the other skills it loads (``metadata.requires``).
+Spec skill-manager "Declare the secrets a skill requires" and "Declare the
+tools a skill requires"."""
 
 from __future__ import annotations
 
@@ -19,11 +19,9 @@ from coffer.domain.skill.requirements import (
 from coffer.domain.skill.tool_state import resolve_tools
 from coffer.surfaces.http.skill_dependencies import get_skill_secret_presence, get_skill_tool_states
 from coffer.surfaces.http.skill_source_schemas import (
-    SkillRequirementOut,
     SkillSecretRequirementOut,
     SkillSkillRequirementOut,
     SkillToolRequirementOut,
-    requirement_out,
 )
 
 
@@ -31,7 +29,6 @@ from coffer.surfaces.http.skill_source_schemas import (
 class RequiresView:
     #: A ``requires:`` key is written in SKILL.md or a profile (even an empty one).
     declared: bool = False
-    commands: list[SkillRequirementOut] = field(default_factory=list)
     secrets: list[SkillSecretRequirementOut] = field(default_factory=list)
     tools: list[SkillToolRequirementOut] = field(default_factory=list)
     skills: list[SkillSkillRequirementOut] = field(default_factory=list)
@@ -99,7 +96,6 @@ async def requires_view(
     is_set = get_skill_secret_presence()
     view = RequiresView(
         declared=parsed.declared,
-        commands=[requirement_out(q) for q in parsed.requirements],
         secrets=[
             SkillSecretRequirementOut(name=n, is_set=bool(is_set and is_set(n)))
             for n in parsed.secrets
@@ -107,7 +103,7 @@ async def requires_view(
     )
     states = get_skill_tool_states()
     if parsed.tools and states is not None:
-        found, _unknown = resolve_tools(parsed.tools, await states.tool_states())
+        found = resolve_tools(parsed.tools, await states.tool_states())
         delivered = _live_agents(bindings)
         view.tools = [
             SkillToolRequirementOut(

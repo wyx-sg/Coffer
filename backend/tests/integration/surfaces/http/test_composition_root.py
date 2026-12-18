@@ -41,11 +41,6 @@ def test_app_mounts_all_kind_agnostic_routes(tmp_path, monkeypatch):
             ("skill", "coffer-guide")
         ]
 
-        # /audit (token required)
-        r = c.get("/api/v1/audit", headers=headers)
-        assert r.status_code == 200
-        assert "entries" in r.json()
-
         # /retention/policies (token required; audit_log + mcp_invocations policies seeded)
         r = c.get("/api/v1/retention/policies", headers=headers)
         assert r.status_code == 200

@@ -346,10 +346,6 @@ Two outbound requests go to addresses Coffer chose itself rather than ones you t
 
 The guard resolves DNS at validation time and the HTTP client resolves again when it connects, so a host that re-points between the two can slip past. Pinning the resolved address through to the client would break TLS certificate verification; for a single-user daemon where you typed the URL yourself, that residual risk is accepted.
 
-## Commands Coffer runs for skill requirements
-
-A skill can declare the command-line tools it needs ([Skill requirements](/architecture/skill-requirements)), and checking them runs nothing on your machine: Coffer only looks each bare name up on your `PATH` (or checks a path you added by hand is an executable file). It checks no version and no login, so it never runs a command that could print an account name or token. It runs no installer and no login command either: installing is handed to your agent as a prompt ([the agent hand-off](/architecture/skill-requirements#the-agent-hand-off)), which asks it to check with you before anything that needs `sudo` and to leave logging in to you.
-
 ## Agent identity
 
 When Coffer installs its MCP entry into an agent, it writes `coffer-mcp-shim --agent-uid <uid>`. The shim stamps that uid onto the MCP handshake, in the `_meta` field under the key `coffer/agent-uid`, and the gateway uses it for two things:

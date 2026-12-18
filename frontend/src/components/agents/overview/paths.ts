@@ -4,9 +4,8 @@
 // directory when that directory is the standard `~/.claude` (so the file is
 // `~/.claude.json`), and inside the directory otherwise; its hooks sit in
 // `settings.json`. Codex keeps both in its directory: `config.toml` and
-// `hooks.json`. Cursor, OpenCode and DeepSeek Harness keep their MCP entries
-// in `mcp.json`, `opencode.json` and `cordis.patch.yml` inside their
-// directories. Paths come back home-relative, as the board prints them.
+// `hooks.json`. OpenCode keeps its MCP entries in `opencode.json` inside its
+// directory. Paths come back home-relative, as the board prints them.
 import { abbreviateHomePath } from "@/lib/agents/display";
 import { connectionFiles } from "@/lib/agents/connectionPlan";
 import type { AgentOut, AgentTypeOut } from "@/lib/api/agents";
@@ -43,9 +42,7 @@ export function mcpConfigPath(
 const MAIN_FILE: Partial<Record<string, string>> = {
   codex: "config.toml",
   antigravity: "mcp_config.json",
-  cursor: "cli-config.json",
   opencode: "opencode.json",
-  deepseek_harness: "cordis.patch.yml",
 };
 
 /** The file whose absence means the agent is gone from its directory. */

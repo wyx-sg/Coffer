@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 import { useAgents } from "@/lib/hooks/useAgents";
 import { useChannels } from "@/lib/hooks/useChannels";
 import { useCustomToolGroups } from "@/lib/hooks/useCustomTools";
-import { useClis } from "@/lib/hooks/useClis";
 import { isFeatureOn } from "@/lib/hooks/useFeatures";
 import { useKnowledgeCollections } from "@/lib/hooks/useKnowledge";
 import { useProviders } from "@/lib/hooks/useProviders";
@@ -55,9 +54,6 @@ const CUSTOM_TOOL_STATUS: Partial<Record<string, PaletteStatus>> = {
   attention: { key: "attention", tone: "warn" },
   off: OFF,
 };
-const CLI_STATUS: Partial<Record<string, PaletteStatus>> = {
-  missing: { key: "notFound", tone: "warn" },
-};
 
 // One hook per kind, each the list hook that kind's own page reads.
 const useAgentObjects = () => kindState(useAgents());
@@ -95,21 +91,6 @@ const useSkillObjects = (): KindState => {
 const useProviderObjects = () => useMapped(useProviders(), offWhenDisabled);
 const useChannelObjects = () => useMapped(useChannels(), offWhenDisabled);
 const useKnowledgeObjects = () => kindState(useKnowledgeCollections());
-// A command has no uid: it is its own identity, so it stands in as both.
-const useCliObjects = (): KindState => {
-  const q = useClis();
-  const items = useMemo(
-    () =>
-      q.data?.items.map((cli) => ({
-        uid: cli.command,
-        name: cli.command,
-        title: cli.title,
-        status: CLI_STATUS[cli.status],
-      })),
-    [q.data],
-  );
-  return kindState({ status: q.status, data: items });
-};
 // A secret is its ref; the listing carries no value, only who uses it.
 const useSecretObjects = (): KindState => {
   const { t } = useTranslation();
@@ -142,7 +123,6 @@ export const KIND_LIST_HOOKS: Record<ObjectKind, (text: string) => KindState> = 
   mcpServer: useMcpServerObjects,
   customTool: useCustomToolObjects,
   skill: useSkillObjects,
-  cli: useCliObjects,
   knowledge: useKnowledgeObjects,
   secret: useSecretObjects,
 };

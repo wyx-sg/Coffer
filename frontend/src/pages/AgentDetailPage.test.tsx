@@ -4,7 +4,7 @@
 // (type → uid), the row actions (the dialogs and menu the list shares), the
 // counts, and each tab — every tab has its own test next to it.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
@@ -22,12 +22,9 @@ const { change, enable, stub } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/hooks/useAgents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/useAgents")>()),
-  useAgentHooks: () => ({ data: undefined, refetch: vi.fn(), isFetching: false }),
   useAgentConnection: () => ({ data: undefined }),
   useAgent: () => ({ data: undefined }),
-  useAgentPlugins: () => ({ data: pluginsData }),
 }));
-let pluginsData: { items: { cache_present: boolean }[] } | undefined;
 // Rotate proxy token is in ⋯ only while the agent routes through Coffer's proxy.
 let rotateAction: { key: string; label: string; onSelect: () => void } | null = null;
 vi.mock("@/components/agents/detail/useRotateProxyToken", () => ({
@@ -41,9 +38,6 @@ vi.mock("@/lib/hooks/useAgentProviders", () => ({ useAgentProviders: () => ({ da
 vi.mock("@/components/agents/AgentOverviewTab", () => ({ AgentOverviewTab: stub("overview") }));
 vi.mock("@/components/agents/AgentSkillsTab", () => ({ AgentSkillsTab: stub("skills") }));
 vi.mock("@/components/agents/AgentMcpServersTab", () => ({ AgentMcpServersTab: stub("mcp") }));
-vi.mock("@/components/agents/AgentPluginsTab", () => ({ AgentPluginsTab: stub("plugins") }));
-vi.mock("@/components/agents/AgentHooksTab", () => ({ AgentHooksTab: stub("hooks") }));
-vi.mock("@/components/agents/AgentConfigFilesTab", () => ({ AgentConfigFilesTab: stub("config") }));
 vi.mock("@/components/agents/sessions/AgentSessionsTab", () => ({
   AgentSessionsTab: stub("sessions"),
 }));
@@ -122,32 +116,24 @@ function renderAt(path = "/agents/claude_code") {
 
 afterEach(() => {
   vi.clearAllMocks();
-  pluginsData = undefined;
   rotateAction = null;
 });
 
 describe("AgentDetailPage", () => {
   // Tabs and paths here; Overview's summary rows and Config files' instructions
   // file are asserted under the same scenario in their own tab tests.
-  acceptance("agent-registry", "the agent detail page carries six tabs and a More menu", () => {
+  acceptance("agent-registry", "the agent detail page carries four tabs", () => {
     mockRoute();
     renderAt("/agents/claude_code/skills");
-    // Six in the strip, no counts, and no Model tab; Plugins sits behind More.
+    // Four in the strip, no counts, no More, and no Model tab.
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs).toEqual([
-      "Overview",
-      "Skills",
-      "MCP servers",
-      "Hooks",
-      "Config files",
-      "Sessions",
-    ]);
-    expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
+    expect(tabs).toEqual(["Overview", "Skills", "MCP servers", "Sessions"]);
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
     expect(screen.getByRole("tab", { name: /Skills/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("tab-body")).toHaveTextContent("skills");
     // Radix activates a tab on mousedown.
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Hooks/ }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/agents/claude_code/hooks");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Sessions/ }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/agents/claude_code/sessions");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Overview" }));
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/agents\/claude_code$/);
   });
@@ -158,25 +144,6 @@ describe("AgentDetailPage", () => {
     expect(screen.queryByTestId("scope-control")).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: /^(enabled|disabled|every agent)$/i })).toBeNull();
-  });
-
-  test("an open tab inside More gives More its name; a hidden tab that needs you adds a dot", () => {
-    mockRoute();
-    renderAt("/agents/claude_code");
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Plugins"]);
-    fireEvent.click(items[0]);
-    expect(screen.getByTestId("where")).toHaveTextContent("/agents/claude_code/plugins");
-    expect(screen.getByRole("button", { name: "Plugins" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
-  });
-
-  test("a plugin whose files are gone puts a warning dot on More", () => {
-    pluginsData = { items: [{ cache_present: false }] };
-    mockRoute();
-    const { container } = renderAt("/agents/claude_code");
-    expect(container.querySelector("button[aria-haspopup='menu'] .bg-warning")).not.toBeNull();
   });
 
   test("the removed Model address opens Overview", () => {

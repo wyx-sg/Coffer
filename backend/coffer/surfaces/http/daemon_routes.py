@@ -1,4 +1,4 @@
-"""/api/v1/daemon/* routes — status, residency, logs, shutdown, rotate-token."""
+"""/api/v1/daemon/* routes — status, residency, shutdown, rotate-token."""
 
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ from coffer.infrastructure.vault.home import coffer_home, daemon_json_path
 from coffer.surfaces.http import daemon_port
 from coffer.surfaces.http.agent_dependencies import get_agent_connection_service_optional
 from coffer.surfaces.http.auth import require_token, set_active_token
-from coffer.surfaces.http.daemon_log_routes import router as log_router
 from coffer.surfaces.http.daemon_runtime import runtime_health
 from coffer.surfaces.http.dependencies import (
     get_actor,
@@ -50,7 +49,6 @@ from coffer.surfaces.http.schemas import (
 from coffer.surfaces.http.setup_state import current_setup
 
 router = APIRouter(prefix="/api/v1/daemon", tags=["daemon"])
-router.include_router(log_router)
 
 # Daemon lifecycle phase: owned by infrastructure.daemon.phase (the entry's
 # uvicorn server flips it to "draining" the moment shutdown begins, before the

@@ -1,7 +1,7 @@
 export type Lang = "en" | "zh";
 
 export const PROMPT =
-  "Install Coffer on this machine by following https://wyx-sg.github.io/Coffer/start/install — pick the install path that fits this machine (a release build if one is published for this OS and architecture, otherwise from source). Ask me before running anything with sudo or editing my shell profile. When it is installed, check it with `coffer daemon status`. Then tell me to open Coffer's Agents page and press Connect on each coding agent installed here (Claude Code, Codex); the dialog shows which config files it will change. Do not handle any credentials: if a step needs a login, tell me what to do instead.";
+  "Install Coffer on this machine by following https://wyx-sg.github.io/Coffer/start/install — pick the install path that fits this machine (a release build if one is published for this OS and architecture, otherwise from source). Ask me before running anything with sudo or editing my shell profile. When it is installed, check it with `coffer daemon status`. Then tell me to open Coffer's Agents page and press Connect on each coding agent installed here (Claude Code, Codex, Antigravity, OpenCode); the dialog shows which files it will change. Do not handle any credentials: if a step needs a login, tell me what to do instead.";
 
 export const SHELL_CMD =
   "curl -fsSL --proto '=https' --tlsv1.2 https://wyx-sg.github.io/Coffer/install.sh | sh";
@@ -12,7 +12,6 @@ export const GITHUB = "https://github.com/wyx-sg/Coffer";
 // The pictures on the home page, in tab order: files under public/shots/, made
 // by `make docs-shots`. Each language's `shots` list follows this order.
 export const SHOT_IDS = [
-  "overview",
   "agents",
   "model-providers",
   "conversations",
@@ -20,11 +19,8 @@ export const SHOT_IDS = [
   "mcp-servers",
   "custom-tools",
   "skills",
-  "clis",
   "knowledge",
-  "memory",
   "secrets",
-  "activity",
   "sync",
   "settings",
 ] as const;
@@ -32,7 +28,7 @@ export const SHOT_IDS = [
 export const STR = {
   en: {
     h1: "One setup for all your AI coding agents.",
-    lead: "Everything your AI coding agents share — MCP servers, tools, skills, model providers, knowledge — set up once on your Mac. Claude Code and Codex both use it, and it stays in files you own.",
+    lead: "Everything your AI coding agents share — MCP servers, tools, skills, model providers, knowledge — set up once on your Mac. Claude Code, Codex, Antigravity and OpenCode all use it, and it stays in files you own.",
     start: "Get started",
     install: "Install",
     tabDesktop: "Desktop app",
@@ -48,19 +44,15 @@ export const STR = {
     note: "Prebuilt for macOS on Apple silicon. On other machines, install from source.",
     shotsLabel: "Parts of the Coffer app",
     shots: [
-      { label: "Overview", text: "What Coffer runs for your agents, and what needs you, on one page.", alt: "The Coffer app open on Overview: items that need attention, then a health card for each area" },
-      { label: "Agents", text: "Claude Code and Codex, with what each one is connected to.", alt: "The Coffer app open on an agent, showing its connection and what it can use" },
+      { label: "Agents", text: "Claude Code, Codex, Antigravity and OpenCode, with what each one is connected to.", alt: "The Coffer app open on an agent, showing its connection and what it can use" },
       { label: "Model providers", text: "Store a provider once, switch agents onto it, and see what each costs.", alt: "The Coffer app open on Model providers" },
-      { label: "Conversations", text: "Every session of every agent, wherever it was started.", alt: "The Coffer app open on Conversations, listing sessions by day" },
+      { label: "Conversations", text: "Every conversation a channel opened, and where to pick it up.", alt: "The Coffer app open on Conversations, listing conversations by day" },
       { label: "Channels", text: "Talk to your agents from Telegram or SeaTalk.", alt: "The Coffer app open on Channels, with the chat platforms to connect" },
       { label: "MCP servers", text: "Register a server once; every agent reaches it through one endpoint.", alt: "The Coffer app open on a healthy MCP server, with its tools listed" },
       { label: "Custom tools", text: "Turn an HTTP API into tools, with the secret kept out of the agent's reach.", alt: "The Coffer app open on a custom-tool group and its environment" },
       { label: "Skills", text: "One skill library, delivered into each agent you choose.", alt: "The Coffer app open on Skills, listing imported skills" },
-      { label: "CLIs", text: "The command-line tools your skills and servers need, checked on this Mac.", alt: "The Coffer app open on CLIs, showing which are found and which are missing" },
       { label: "Knowledge", text: "Plain Markdown collections every agent can read and add to.", alt: "The Coffer app open on Knowledge, showing a collection and a document" },
-      { label: "Memory", text: "What one agent learns about a repository, the others know too.", alt: "The Coffer app open on Memory" },
       { label: "Secrets", text: "Keys and tokens, encrypted on this Mac and never handed to an agent.", alt: "The Coffer app open on a stored secret and where it is used" },
-      { label: "Activity", text: "Every change, tool call and daemon record, newest first.", alt: "The Coffer app open on Activity, listing recent events" },
       { label: "Sync", text: "Keep the same vault on every Mac through a git repository you own.", alt: "The Coffer app open on Sync, with the remote settings" },
       { label: "Settings", text: "Language, theme, data and the daemon, in one place.", alt: "The Coffer app with Settings open on General" },
     ],
@@ -81,7 +73,6 @@ export const STR = {
         items: [
           ["chat", "Conversations", "Drive Claude Code or Codex from the browser, with the folder and model you pick.", "Conversations", "/guides/chat", false],
           ["send", "Channels", "Message your agents from Telegram or SeaTalk, in chats, groups and threads.", "Channels", "/guides/channels", false],
-          ["memory", "Memory", "What one agent learns about a repository, the others know too.", "Memory", "/guides/memory", true],
           ["sync", "Vault sync", "Keep the same vault on every Mac through a git remote you own.", "Vault sync", "/guides/vault-sync", false],
         ],
       },
@@ -91,9 +82,9 @@ export const STR = {
     arch: "Architecture overview",
     you: "You manage it from",
     youItems: ["Desktop app", "Web UI", "CLI", "Telegram / SeaTalk"],
-    agents: { title: "Your agents", sub: "One entry in each config", rows: [["CC", "Claude Code", ""], ["CX", "Codex", ""], ["", "Any MCP client", "by hand"]] },
+    agents: { title: "Your agents", sub: "One entry in each config", rows: [["CC", "Claude Code", ""], ["CX", "Codex", ""], ["OC", "OpenCode", ""], ["AG", "Antigravity", ""], ["", "Any MCP client", "by hand"]] },
     coffer: { title: "Coffer", sub: "One daemon on 127.0.0.1", rows: [["plug", "MCP gateway", "/mcp"], ["swap", "Model proxy", "providers"], ["layers", "Delivery", "skills, config"]], foot: "Nothing listens beyond loopback." },
-    vault: { title: "Vault", sub: "~/.coffer", rows: [["folder", "skills/", ""], ["folder", "knowledge/", ""], ["folder", "memory/", "read-only"], ["folder", "runs.db", ""], ["folder", "secrets", "encrypted"]], foot: "Plain files in a git repository." },
+    vault: { title: "Vault", sub: "~/.coffer", rows: [["folder", "skills/", ""], ["folder", "knowledge/", ""], ["folder", "runs.db", ""], ["folder", "secrets", "encrypted"]], foot: "Plain files in a git repository." },
     remote: { title: "Git remote", sub: "Optional", note: "Each Mac keeps a full copy." },
     arrows: ["MCP", "reads, writes", "pull, push"],
     diagramLabel: "You manage Coffer from the app, the web UI, the CLI or a chat channel. Agents reach Coffer over MCP; Coffer reads and writes the vault, which can sync with a git remote.",
@@ -114,7 +105,7 @@ export const STR = {
   },
   zh: {
     h1: "一次配置，所有 AI 编程智能体共用。",
-    lead: "AI 编程智能体共用的一切——MCP 服务器、工具、技能、模型提供商、知识——在你的 Mac 上只配一次。Claude Code 和 Codex 都能用，全部留在你自己的文件里。",
+    lead: "AI 编程智能体共用的一切——MCP 服务器、工具、技能、模型提供商、知识——在你的 Mac 上只配一次。Claude Code、Codex、Antigravity 和 OpenCode 都能用，全部留在你自己的文件里。",
     start: "开始使用",
     install: "安装",
     tabDesktop: "桌面 app",
@@ -130,19 +121,15 @@ export const STR = {
     note: "预编译版本支持 Apple 芯片的 macOS；其他机器请从源码安装。",
     shotsLabel: "Coffer app 的各个部分",
     shots: [
-      { label: "总览", text: "Coffer 为你的智能体运行的一切，以及需要你处理的事，都在一页里。", alt: "打开总览页的 Coffer app：先是需要处理的事项，再是各个方面的健康卡片" },
-      { label: "智能体", text: "Claude Code 和 Codex，以及各自连到了什么。", alt: "打开某个智能体页的 Coffer app，显示它的连接和能用的内容" },
+      { label: "智能体", text: "Claude Code、Codex、Antigravity 和 OpenCode，以及各自连到了什么。", alt: "打开某个智能体页的 Coffer app，显示它的连接和能用的内容" },
       { label: "模型提供商", text: "提供商只存一次，把智能体切换过去，并查看各自的花费。", alt: "打开模型提供商页的 Coffer app" },
-      { label: "对话", text: "每个智能体的每一次会话，无论从哪里开始。", alt: "打开对话页的 Coffer app，按日期列出会话" },
+      { label: "对话", text: "消息渠道开启的每一段对话，以及在哪里接着聊。", alt: "打开对话页的 Coffer app，按日期列出对话" },
       { label: "消息渠道", text: "在 Telegram 或 SeaTalk 里和你的智能体对话。", alt: "打开消息渠道页的 Coffer app，列出可连接的聊天平台" },
       { label: "MCP 服务器", text: "服务器只注册一次，每个智能体通过同一个端点使用。", alt: "打开某个运行正常的 MCP 服务器的 Coffer app，列出它的工具" },
       { label: "自定义工具", text: "把 HTTP API 变成工具，密钥不会交到智能体手里。", alt: "打开某个自定义工具组的 Coffer app，显示它的环境" },
       { label: "技能", text: "一份技能库，投递进你选的每个智能体。", alt: "打开技能页的 Coffer app，列出已导入的技能" },
-      { label: "命令行工具", text: "技能和服务器需要的命令行工具，在这台 Mac 上逐个检查。", alt: "打开命令行工具页的 Coffer app，显示哪些已找到、哪些缺失" },
       { label: "知识", text: "普通 Markdown 文集，每个智能体都能读、能补充。", alt: "打开知识页的 Coffer app，显示一个集合和一篇文档" },
-      { label: "记忆", text: "一个智能体对某个仓库学到的，其他智能体也知道。", alt: "打开记忆页的 Coffer app" },
       { label: "密钥", text: "密钥和令牌加密保存在这台 Mac 上，从不交给智能体。", alt: "打开某个已存储密钥的 Coffer app，显示它被谁使用" },
-      { label: "活动", text: "每一次改动、工具调用和守护进程记录，最新的在前。", alt: "打开活动页的 Coffer app，列出最近的事件" },
       { label: "同步", text: "通过你自己的 git 仓库，让每台 Mac 上的保险库保持一致。", alt: "打开同步页的 Coffer app，显示远端设置" },
       { label: "设置", text: "语言、主题、数据和守护进程，都在一处。", alt: "在常规页打开设置的 Coffer app" },
     ],
@@ -163,7 +150,6 @@ export const STR = {
         items: [
           ["chat", "对话", "在浏览器里驱动 Claude Code 或 Codex，文件夹和模型由你选。", "对话", "/guides/chat", false],
           ["send", "渠道", "在 Telegram 或 SeaTalk 里给智能体发消息，私聊、群聊和话题都行。", "渠道", "/guides/channels", false],
-          ["memory", "记忆", "一个智能体在某个仓库学到的，其他智能体也知道。", "记忆", "/guides/memory", true],
           ["sync", "保险库同步", "通过你自己的 git 远端，在每台 Mac 上保持同一个保险库。", "保险库同步", "/guides/vault-sync", false],
         ],
       },
@@ -173,9 +159,9 @@ export const STR = {
     arch: "架构总览",
     you: "你从这里管理它",
     youItems: ["桌面 app", "Web UI", "CLI", "Telegram / SeaTalk"],
-    agents: { title: "你的智能体", sub: "每个配置里一条入口", rows: [["CC", "Claude Code", ""], ["CX", "Codex", ""], ["", "任何 MCP 客户端", "手动"]] },
+    agents: { title: "你的智能体", sub: "每个配置里一条入口", rows: [["CC", "Claude Code", ""], ["CX", "Codex", ""], ["OC", "OpenCode", ""], ["AG", "Antigravity", ""], ["", "任何 MCP 客户端", "手动"]] },
     coffer: { title: "Coffer", sub: "一个守护进程，127.0.0.1", rows: [["plug", "MCP 网关", "/mcp"], ["swap", "模型代理", "提供商"], ["layers", "投递", "技能、配置"]], foot: "只监听本机回环地址。" },
-    vault: { title: "保险库", sub: "~/.coffer", rows: [["folder", "skills/", ""], ["folder", "knowledge/", ""], ["folder", "memory/", "只读"], ["folder", "runs.db", ""], ["folder", "secrets", "已加密"]], foot: "git 仓库里的普通文件。" },
+    vault: { title: "保险库", sub: "~/.coffer", rows: [["folder", "skills/", ""], ["folder", "knowledge/", ""], ["folder", "runs.db", ""], ["folder", "secrets", "已加密"]], foot: "git 仓库里的普通文件。" },
     remote: { title: "Git 远端", sub: "可选", note: "每台 Mac 都有完整副本。" },
     arrows: ["MCP", "读写", "拉取、推送"],
     diagramLabel: "你从 app、Web UI、CLI 或聊天渠道管理 Coffer。智能体通过 MCP 访问 Coffer；Coffer 读写保险库，保险库可以与 git 远端同步。",

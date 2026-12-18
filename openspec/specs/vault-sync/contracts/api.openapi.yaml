@@ -1441,18 +1441,12 @@ components:
         name:
           title: Name
           type: string
-        plugins:
-          items:
-            $ref: '#/components/schemas/SyncPluginOut'
-          title: Plugins
-          type: array
         type:
           title: Type
           type: string
       required:
       - type
       - name
-      - plugins
       title: AgentInventoryOut
       type: object
     Answer:
@@ -2525,35 +2519,6 @@ components:
       - path
       - status
       title: SyncChangeOut
-      type: object
-    SyncPluginOut:
-      properties:
-        enabled:
-          title: Enabled
-          type: boolean
-        id:
-          title: Id
-          type: string
-        marketplace:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Marketplace
-        name:
-          title: Name
-          type: string
-        version:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Version
-      required:
-      - id
-      - name
-      - marketplace
-      - enabled
-      - version
-      title: SyncPluginOut
       type: object
     SyncRemoteClearedOut:
       properties:

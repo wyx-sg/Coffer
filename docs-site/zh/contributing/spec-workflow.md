@@ -37,8 +37,8 @@ openspec/
 
 | 能力 | 负责什么 |
 | --- | --- |
-| [`agent-registry`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/agent-registry/spec.md) | 已注册的智能体、它们的配置文件、MCP 安装、插件、模型目录和对话记录 |
-| `agent-registry/claude-code`、`agent-registry/codex` | 每种智能体类型如何实现这些切面 |
+| [`agent-registry`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/agent-registry/spec.md) | 已注册的智能体、它们的配置文件、MCP 条目、模型目录和会话 |
+| `agent-registry/claude-code`、`agent-registry/codex`、`agent-registry/antigravity`、`agent-registry/opencode` | 每种智能体类型如何实现这些切面 |
 | [`channels`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/channels/spec.md) | 通往智能体的消息渠道，与具体平台无关 |
 | `channels/telegram`、`channels/seatalk` | 各平台的具体机制 |
 | [`chat`](https://github.com/wyx-sg/Coffer/blob/main/openspec/specs/chat/spec.md) | 轮次平台（智能体适配器、对话、事件流）和在终端里打开会话的对话列表 |
@@ -65,8 +65,8 @@ openspec/
 ```markdown
 ### Requirement: Declare the experimental features in one registry
 Coffer MUST declare its experimental features in one registry, and every
-surface MUST take the list from it. The registry names exactly two features,
-in this order: `knowledge` and `scheduled_tasks`.
+surface MUST take the list from it. The registry names exactly one feature:
+`knowledge`.
 
 A stored setting for a key the registry does not name MUST be ignored by every
 read — logged, never listed — and MUST NOT fail anything.
@@ -169,7 +169,7 @@ def test_a_stored_setting_for_a_retired_feature_is_ignored(home):
 ```ts [Vitest / Playwright]
 import { acceptance } from "@/test/acceptance"; // e2e specs import ./_acceptance
 
-acceptance("web-ui", "activity gives each record its own tab", async ({ page }) => {
+acceptance("web-ui", "the agent detail page carries four tabs", async ({ page }) => {
   // ...
 });
 ```

@@ -1,9 +1,7 @@
 """``coffer agent`` — the Agents page and an agent's tabs, one route each.
 
 Spec agent-registry "Offer every agent operation over REST and on the Agents
-page". An agent is named by its type (``claude-code``,
-``codex``) or its uid. Its config files and native memory are the agent's own
-files and are read with the reader's own tools; the listings are commands.
+page". An agent is named by its type (``claude-code``, ``codex``) or its uid.
 """
 
 from __future__ import annotations
@@ -39,7 +37,7 @@ SPECS = [
         "POST",
         "/agents",
         _UI + "Connect (register)",
-        "Register an agent. Body: type (claude-code | codex), config_dir.",
+        "Register an agent. Body: type, config_dir.",
         body=True,
     ),
     RouteCommand(
@@ -56,7 +54,7 @@ SPECS = [
         "POST",
         "/agents/{uid}/coffer-connection",
         _UI + "Connect",
-        "Write Coffer's MCP entry, hooks and skills into the agent.",
+        "Write Coffer's MCP entry and skills into the agent.",
         names=A,
     ),
     RouteCommand(
@@ -73,22 +71,6 @@ SPECS = [
         "/agents/{uid}/coffer-connection",
         _UI + "the Coffer connection's state",
         "Each part of the connection and its state.",
-        names=A,
-    ),
-    RouteCommand(
-        "agent config-files",
-        "GET",
-        "/agents/{uid}/config-files",
-        _UI + "Config tab",
-        "The agent's config files and their paths (read them with your own tools).",
-        names=A,
-    ),
-    RouteCommand(
-        "agent hooks",
-        "GET",
-        "/agents/{uid}/hooks",
-        _UI + "Hooks tab",
-        "The hooks in the agent's config.",
         names=A,
     ),
     RouteCommand(
@@ -164,47 +146,13 @@ SPECS = [
         pending=True,
         wait=_waits.NETWORK_S,
     ),
-    # Plugins.
-    RouteCommand(
-        "agent plugin list",
-        "GET",
-        "/agents/{uid}/plugins",
-        _UI + "Plugins tab",
-        "The agent's plugins.",
-        names=A,
-    ),
-    RouteCommand(
-        "agent plugin show",
-        "GET",
-        "/agents/{uid}/plugins/{plugin_id}",
-        _UI + "Plugins tab · open",
-        "One plugin and what it brings.",
-        names=A,
-    ),
-    RouteCommand(
-        "agent plugin set",
-        "PATCH",
-        "/agents/{uid}/plugins/{plugin_id}",
-        _UI + "Plugins tab · switch on or off",
-        "Switch a plugin on or off. Body: enabled (--set enabled=false).",
-        names=A,
-        body=True,
-    ),
-    RouteCommand(
-        "agent plugin uninstall",
-        "DELETE",
-        "/agents/{uid}/plugins/{plugin_id}",
-        _UI + "Plugins tab · Uninstall",
-        "Uninstall a plugin with the agent's own CLI.",
-        names=A,
-    ),
     # Sessions.
     RouteCommand(
         "agent session list",
         "GET",
         "/agents/{uid}/sessions",
         _UI + "Sessions tab",
-        "The agent's native sessions, newest first.",
+        "The agent's channel conversations, newest first.",
         names=A,
         query=(Q("q", "Text to search for"), Q("limit", kind=int), Q("cursor")),
     ),
@@ -212,11 +160,11 @@ SPECS = [
         "agent session all",
         "GET",
         "/agent-sessions",
-        "Conversations · every agent's sessions",
-        "Every agent's sessions in one list.",
+        "Conversations · every channel conversation",
+        "Every channel conversation in one list.",
         query=(
             Q("q"),
-            Q("source"),
+            Q("source", "Channel uids, comma-separated"),
             Q("agent", "Agent keys, comma-separated (e.g. claude_code,codex)"),
             Q("limit", kind=int),
             Q("cursor"),
@@ -227,7 +175,7 @@ SPECS = [
         "PATCH",
         "/agents/{uid}/sessions/{session_id}",
         _UI + "Sessions tab · Rename",
-        "Rename a session. Body: title.",
+        "Rename a conversation's session. Body: title.",
         names=A,
         body=True,
     ),
@@ -236,7 +184,7 @@ SPECS = [
         "DELETE",
         "/agents/{uid}/sessions/{session_id}",
         _UI + "Sessions tab · Delete",
-        "Delete a session from the agent's store.",
+        "Delete a conversation's session from the agent's store.",
         names=A,
     ),
     # Skills the agent holds that Coffer does not manage.

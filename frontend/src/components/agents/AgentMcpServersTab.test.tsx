@@ -5,8 +5,8 @@
 // rows, the `coffer` entry never being one, the agent's own entries with their
 // state, one button and a ⋯ menu holding Remove… only, the entry dialog (JSON,
 // Close, Remove, Adopt), Adopt through the dialog, Remove duplicate behind a
-// confirm, a config file that failed to parse (inline warning, read-only rows,
-// a way to the Config files tab), and the shared empty box. Hooks run for real
+// confirm, a config file that failed to parse (inline warning,
+// read-only rows), and the shared empty box. Hooks run for real
 // against the mocked wire (agentsApi + the resources client).
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -33,7 +33,6 @@ vi.mock("@/lib/api/agents", () => ({
     mcpEntries: vi.fn(),
     mcpEntry: vi.fn(),
     connection: vi.fn(),
-    listConfigFiles: vi.fn(),
     removeMcpEntry: vi.fn(),
     adoptMcpEntry: vi.fn(),
   },
@@ -62,6 +61,7 @@ function entry(name: string, extra: Partial<McpEntryOut> = {}): McpEntryOut {
   return {
     name,
     source: "global",
+    source_path: "/Users/me/.claude.json",
     transport: "stdio",
     command: "npx",
     args: ["-y", `@acme/${name}`],
@@ -126,9 +126,6 @@ function stub({
     }) as unknown as ReturnType<typeof getApiClient>,
   );
   api.mcpEntries.mockResolvedValue({ items, parse_errors });
-  api.listConfigFiles.mockResolvedValue({
-    items: [{ key: "global", path: "/Users/me/.claude.json" }],
-  } as Awaited<ReturnType<typeof agentsApi.listConfigFiles>>);
   api.removeMcpEntry.mockResolvedValue(undefined);
   api.adoptMcpEntry.mockResolvedValue({ uid: "r-pg", kind: "mcp_server", name: "postgres-local" });
 }

@@ -1,9 +1,6 @@
-"""A free-text "contains" filter over several columns, for the log tables.
-
-The Activity page's search box is applied by the database (spec web-ui "Read
-each Activity tab from its record owner's route"), so a page of results is the
-first page of what matches, not a filter over whatever happened to be loaded.
-"""
+"""A free-text "contains" filter over several columns, applied by the database
+so a page of results is the first page of what matches, not a filter over
+whatever happened to be loaded."""
 
 from __future__ import annotations
 

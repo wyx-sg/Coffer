@@ -11,52 +11,30 @@ toggling its capabilities) looks and feels finished rather than scaffolded. A
 first-time user can register an MCP server and reach a working gateway in-app;
 pointing an MCP client at the shim is documented in the project README.
 
-The sidebar is grouped **by what the person comes to do**: Overview on top,
-then five groups — **Agents** (the agents and the model providers they run on),
-**Run** (conversations and channels), **Capabilities** (MCP servers, custom
-tools, skills, CLIs), **Context** (knowledge) and **System**
-(secrets, activity, sync) — with Settings a modal opened from the sidebar
-footer. See
+The sidebar is grouped **by what the person comes to do**: the five groups
+**Agents** (the agents and the model providers they run on), **Run**
+(conversations and channels), **Capabilities** (MCP servers, custom tools,
+skills), **Context** (knowledge) and **System** (secrets, sync) — with Settings
+a modal opened from the sidebar footer. See
 [The Sidebar Is Grouped by What the Person Comes to Do](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md)
 for the decision behind it, and the earlier
 [The Sidebar Is Grouped by What the Person Comes to Do: Agents, Run, Capabilities, Context, System](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md)
 for the axis it replaced (sidebar policy kept from it: no "soon" placeholders).
 **Observability** (system health / metrics) is a reserved future surface and
-appears in the sidebar only once it ships; Activity is not it, because a record
-of what happened is not a measurement of how the system is doing.
+appears in the sidebar only once it ships.
 
 Coffer shows files; the person's own editor changes them. Viewing a file Coffer
-manages or reads — a knowledge document, a skill file, an agent's
-config file — happens in Coffer's own UI, and so does a vault file's history,
-including putting back an earlier version of it. Changing a file's content is never done in
+manages or reads — a knowledge document or a skill file — happens in Coffer's
+own UI, and so does a vault file's history, including putting back an earlier
+version of it. Changing a file's content is never done in
 Coffer's UI: every file viewer is read-only and offers **Open in editor** (see
-"Let the user choose an external editor"). A config file is previewed raw and
-read-only, as the agent reads it, never through a form that rewrites it.
+"Let the user choose an external editor").
 
 This capability adds no REST route and no backend of its own. Every screen
 renders over routes and entities other capabilities own, and those are named
-where they are used. The Activity page in particular reads three records with
-three owners: `GET /api/v1/audit` is the resource framework's record, written
-for every kind; `GET /api/v1/mcp/invocations` (cross-server, each row naming its
-server) is [mcp-gateway](../mcp-gateway/spec.md)'s; and `GET /api/v1/daemon/logs`
-is [daemon](../daemon/spec.md)'s. What the page needs of them and does not
-itself provide: that the invocation and daemon-log routes exist as read-only,
-cross-cutting lanes, and that the daemon-log route is authenticated (the daemon
-router leaves `/status` open, and log contents are not status). Normalising the
-daemon log onto one field set is the daemon's work, not this page's: Coffer's
-own records are one JSON object per line ([daemon](../daemon/spec.md) "Write one bounded daemon log in one format"), while the other
-processes sharing `daemon.log` — uvicorn, rich output from an upstream MCP
-server, a tail written before the daemon's
-own format was fixed — are normalised onto the same fields on the daemon's side
-of the wire, escape sequences stripped, a traceback riding with the record that
-raised it, and a line no format fits kept whole rather than dropped. The page
-renders what it is given and must not invent: a row shows a dash where its line
-stated no time, no level or no logger, and each record is one row.
-An agent reads each record on its own with `coffer log audit`, `coffer log mcp` and
-`coffer log daemon`, and correlates them itself. The page's Everything tab
-interleaves the three by time for a person, but each row keeps its own record's
-columns and each record keeps its own tab, so a call's duration and a record's
-level still have somewhere to live.
+where they are used. A person reads one MCP server's call history from the
+command line with `coffer log mcp --server <name-or-uid>`, and an agent correlates
+audit rows, MCP invocations and daemon log lines by trace id itself.
 
 ## Requirements
 
@@ -84,41 +62,34 @@ participant in convergence rather than a surface of its own.
 - **THEN** each is a link to a route the app serves
 - **AND** none is marked as coming soon or not yet implemented
 
-### Requirement: Keep the sidebar to its fourteen entries
-The sidebar's entries MUST be exactly these, at these routes: one ungrouped entry
-and five groups — fourteen today, and no fifteenth without a spec change.
-Settings is not an entry: it is a modal opened from the sidebar footer (see
-"Open Settings as a modal from the sidebar footer"). Usage is not an entry:
-it is a tab of Model providers (see provider-switching "Show metered usage on a
-Usage tab of Model providers"). Custom
-tools and CLIs are specified by "Manage custom tool groups on their own page" and "Show
-every CLI a skill requires on the CLIs page". An
+### Requirement: Keep the sidebar to its ten entries
+The sidebar's entries MUST be exactly these, at these routes: five groups —
+ten today, and no eleventh without a spec change. Settings is not an entry: it
+is a modal opened from the sidebar footer (see "Open Settings as a modal from
+the sidebar footer"). Usage is not an entry: it is a tab of Model providers
+(see provider-switching "Show metered usage on a Usage tab of Model providers").
+Custom tools is specified by "Manage custom tool groups on their own page". An
 entry whose experimental feature is switched off (spec
 [experimental-features](../experimental-features/spec.md) "Close every surface of a switched-off feature")
 MUST be left out, and MUST appear on the next render after the feature is
-switched on. Knowledge belongs to `knowledge` and
-Scheduled tasks to `scheduled_tasks`; every other entry, Model providers, Sync, Conversations and Channels included, is
+switched on. Knowledge belongs to `knowledge`; every other entry, Model providers, Sync, Conversations and Channels included, is
 owned by no feature and is always there:
 
 ```
-  Overview         /                  — the landing page
  AGENTS
   Agents           /agents            — the consumers (Bot icon)
   Model providers  /model-providers   — the endpoints agents' models are served from, and what requests through Coffer cost (tabs Providers | Usage)
  RUN
-  Conversations    /conversations     — every agent's sessions, wherever they started, each opened in the agent's own terminal
+  Conversations    /conversations     — every channel conversation, each opened in the agent's own terminal
   Channels         /channels          — the IM bots agents answer on
-  Scheduled tasks  /scheduled-tasks   — prompts Coffer sends an agent on a schedule, each run a conversation of its own
  CAPABILITIES
   MCP servers      /mcp-servers       — the aggregated upstream servers
   Custom tools     /custom-tools      — HTTP APIs Coffer serves to agents as tools, in groups
   Skills           /skills            — what Coffer delivers to agents
-  CLIs             /clis              — the command-line tools skills require
  CONTEXT
   Knowledge        /knowledge         — the collections under ~/.coffer/vault/knowledge/
  SYSTEM
   Secrets          /secrets           — every stored secret and what uses it
-  Activity         /activity          — what changed, what was called, what broke
   Sync             /sync              — converging this vault with a git remote
 ```
 
@@ -127,17 +98,17 @@ owned by no feature and is always there:
 - **AND** every experimental feature is switched on
 - **AND** `coffer daemon start` is running (so daemon.json exists in user HOME)
 - **WHEN** they navigate to `http://localhost:5173/` in a real browser
-- **THEN** the index renders the Overview page at `/`, with the sidebar and main content area, within 2 seconds
-- **AND** the main content shows the Overview page (no generic error card)
-- **AND** the sidebar lists exactly Coffer's operational surfaces — Overview; Agents, Model providers; Conversations, Channels, Scheduled tasks; MCP servers, Custom tools, Skills, CLIs; Knowledge; Secrets, Activity, Sync — with Overview under no heading and the rest grouped under "Agents", "Run", "Capabilities", "Context" and "System" headings, with no other entry
+- **THEN** the app lands on the Agents page at `/agents`, with the sidebar and main content area, within 2 seconds
+- **AND** the main content shows the Agents page (no generic error card)
+- **AND** the sidebar lists exactly Coffer's ten operational surfaces — Agents, Model providers; Conversations, Channels; MCP servers, Custom tools, Skills; Knowledge; Secrets, Sync — grouped under "Agents", "Run", "Capabilities", "Context" and "System" headings, with no Overview or Activity entry and no other entry
 - **AND** no navigation entry is Settings; a labelled Settings row sits at the bottom of the sidebar
 
 #### Scenario: a switched-off feature leaves the sidebar
 - **GIVEN** a sidebar entry owned by a registered experimental feature that is switched off
 - **WHEN** the app shell is rendered
 - **THEN** the sidebar leaves that entry out and lists every other entry under its heading
-- **AND** with every feature switched on, the sidebar lists all fourteen entries
-- **AND** with every feature switched off, it lists only Overview, Agents, Model providers, Conversations, Channels, MCP servers, Custom tools, Skills, CLIs, Secrets, Activity and Sync
+- **AND** with every feature switched on, the sidebar lists all ten entries
+- **AND** with every feature switched off, it lists only Agents, Model providers, Conversations, Channels, MCP servers, Custom tools, Skills, Secrets and Sync
 
 ### Requirement: Call a surface by one name everywhere
 A surface MUST carry one name in every place it is named — sidebar, page header,
@@ -147,7 +118,6 @@ nothing else:
 
 | English | 中文 |
 | --- | --- |
-| Overview | 总览 |
 | Agents (group and entry) | 智能体 |
 | Model providers | 模型提供商 |
 | Run (group) | 运行 |
@@ -157,12 +127,10 @@ nothing else:
 | MCP servers | MCP 服务器 |
 | Custom tools | 自定义工具 |
 | Skills | 技能 |
-| CLIs | 命令行工具 |
 | Context (group) | 上下文 |
 | Knowledge | 知识 |
 | System (group) | 系统 |
 | Secrets | 密钥 |
-| Activity | 活动 |
 | Usage (a tab of Model providers) | 用量 |
 | Sync | 同步 |
 | Settings | 设置 |
@@ -234,18 +202,16 @@ and paginated where its list needs that, and it behaves the same everywhere:
 The rules above have their exceptions: Sync's rounds table, whose quiet rounds
 fold into one row, has no search or filter. A row click MUST open that item's
 detail page, or for a sync round, its drawer. The Model providers, Channels, MCP
-servers, Custom tools, Skills and CLIs pages are lists beside a reading pane
+servers, Custom tools and Skills pages are lists beside a reading pane
 instead: a filterable list of rows, each a link that opens its item in the pane
 at the item's own address, so a row click opens the item there; the same holds
-for the rows of an agent's Skills, MCP servers and Plugins tabs, where the row
+for the rows of an agent's Skills and MCP servers tabs, where the row
 opens the dialog or page its name opens. A click anywhere on such a row MUST do
 what a click on its name does, except when it lands on a control inside the row
 (a button, link, switch, checkbox, menu item or input), carries a modifier key,
 or ends a text selection; the name stays a real link or button, so keyboard
 focus, Cmd/Ctrl-click and middle-click keep working. Knowledge is
-its collection tree beside the pane in the same way, opening in the drawer. Activity's tabs share one
-record list of their own, each row opening its record (see "Filter each
-Activity tab and expand any row"). Sync's Remote tab is not a list surface: it
+its collection tree beside the pane in the same way, opening in the drawer. Sync's Remote tab is not a list surface: it
 is the remote's settings, and the machine registry on its Machines tab is a
 small plain table.
 
@@ -255,7 +221,7 @@ small plain table.
 - **THEN** a bar reads "2 of N selected" with the actions that apply and holds no select-all, and Esc leaves no row selected and no bar
 
 #### Scenario: a click anywhere on a list row opens its detail
-- **GIVEN** the Skills library, the MCP servers list or an agent's Plugins tab showing at least one row
+- **GIVEN** the Skills library or the MCP servers list showing at least one row
 - **WHEN** the user clicks the row's empty space or a plain text cell, and then, on another row, clicks its switch or ⋯ menu
 - **THEN** the first click opens that item's detail page or dialog, and the second only toggles or opens the menu without opening a detail
 
@@ -287,16 +253,16 @@ only that they are tabs on a detail page laid out like every other.
 
 Every detail page MUST put its tab in the path: `/<kind>/<id>/<tab>`, with the
 default tab at the bare `/<kind>/<id>`, never in a `?tab=` query. A list page
-with no detail to nest under (Sync, Activity) carries its tab in the query
+with no detail to nest under (Sync) carries its tab in the query
 instead, as `?tab=`, with the default tab at the bare address. The `<id>` is
 the resource's name where the kind's name is fixed and unique within the kind —
 skills (`/skills/<name>`), MCP servers (`/mcp-servers/<name>`) and custom tool
 groups (`/custom-tools/<group>`), which are `mcp_server` resources — the agent's
-type for agents (`/agents/<type>`), and the command for CLIs (`/clis/<command>`).
+type for agents (`/agents/<type>`).
 A kind whose name can be renamed — model providers, channels, knowledge
 collections — MUST keep its immutable `uid` as the `<id>`
 (`/model-providers/<uid>`), because a renamed name would break every
-address to it. A page opened from a tab (a plugin, a direct MCP entry) nests under that
+address to it. A page opened from a tab (a direct MCP entry) nests under that
 tab's path.
 
 #### Scenario: detail pages share one tab layout
@@ -427,19 +393,17 @@ Delete stays its own button beside it.
 No surface may render a blank page, or a generic error, where a next action
 exists. Empty, loading and error states MUST be first-class on every surface,
 not an afterthought on some of them. A split-view list page (MCP servers,
-Skills, CLIs, Channels, Custom tools, Model providers, Knowledge) keeps its
+Skills, Channels, Custom tools, Model providers, Knowledge) keeps its
 header and filter in every state and states each inside the pane it belongs to:
 while the list loads, seven two-line skeleton rows stand in the list pane and
 the right pane is empty; when the list read fails, a compact danger block in the
 list pane titled "Couldn’t load <kind>" says nothing was changed and offers
-Retry, Open daemon log (Activity › Daemon log) and the failed request as
-`GET <path> · <status> · trace <id>`; when a filter hides every row, the list
+Retry and the failed request as `GET <path> · <status> · trace <id>`; when a filter hides every row, the list
 pane names the filter ("No server matches “terraform”") with what the filter
 searches and a Clear filter button, and the right pane reads Nothing selected
 with the page's Add action as an outline button. A detail whose object no
 longer exists is a page-size state — "This server no longer exists", the
-address that was asked for, Last seen and Audit rows read from the audit log,
-Back to the list and View in Activity.
+address that was asked for and Back to the list.
 
 #### Scenario: a list surface shows first-class loading and error states
 - **GIVEN** a list surface whose query is still pending, and then one whose query fails
@@ -450,8 +414,8 @@ Back to the list and View in Activity.
 #### Scenario: a failed list shows its error block in the list pane
 - **GIVEN** the MCP servers list read fails with a 500 and a trace id
 - **WHEN** the page renders
-- **THEN** the header and the filter stay, and the list pane shows "Couldn’t load MCP servers" with Retry, Open daemon log and the line `GET /api/v1/resources?kind=mcp_server · 500 · trace <id>`
-- **AND** Open daemon log leads to Activity's Daemon log tab
+- **THEN** the header and the filter stay, and the list pane shows "Couldn’t load MCP servers" with Retry and the line `GET /api/v1/resources?kind=mcp_server · 500 · trace <id>`
+- **AND** it offers no Open daemon log control and no link to a removed page
 
 #### Scenario: a filter that matches nothing names the filter and offers Clear filter
 - **GIVEN** the MCP servers list with servers
@@ -462,7 +426,7 @@ Back to the list and View in Activity.
 #### Scenario: a detail whose object is gone says so and leads back
 - **GIVEN** the address names an MCP server that is not registered
 - **WHEN** the detail pane renders
-- **THEN** it reads "This server no longer exists" with the address, and offers Back to MCP servers and View in Activity
+- **THEN** it reads "This server no longer exists" with the address, and offers Back to MCP servers and no call-history link
 
 ### Requirement: Show loading only when it lasts
 A loading placeholder (a skeleton row, the page fallback) MUST stay invisible for
@@ -527,11 +491,11 @@ offline state in the workspace — the sidebar stays — naming the recovery the
 host can offer: in the desktop shell a Start daemon control, because only it can
 spawn a daemon; in both hosts Retry, the `coffer daemon start` command to copy
 ("Or start it from a terminal"), and a footer line with when the next check
-runs and when the daemon last answered. The daemon log is read without the
-daemon, which the Activity page's Daemon log tab needs: in the desktop shell an
-Open daemon log control has the shell open `~/.coffer/logs/daemon.log` in the
-system's default viewer; in a browser the screen shows the `coffer log daemon`
-command to copy ("Read the daemon log from a terminal"). The reconnecting bar
+runs and when the daemon last answered. The daemon log can be read without the
+daemon: in the desktop shell an Open daemon log control has the shell open
+`~/.coffer/logs/daemon.log` in the system's default viewer; in a browser the
+screen shows the `coffer path logs` command to copy ("Read the daemon log from a
+terminal"). The reconnecting bar
 marks its state with a still partial ring, not a spinner.
 Both MUST clear themselves once the daemon is reachable again, with no manual
 page reload: every query is read again and a toast says the app reconnected.
@@ -552,7 +516,7 @@ sidebar's Settings row carries none of it.
 #### Scenario: the offline screen offers the daemon log command in a browser
 - **GIVEN** the offline state is showing in a browser
 - **WHEN** the user reads the screen
-- **THEN** it shows the `coffer log daemon` command with a Copy button instead of a link to Activity
+- **THEN** it shows the `coffer path logs` command with a Copy button and no Open daemon log button or link
 
 #### Scenario: a daemon that comes back within seconds leaves the page in place
 - **GIVEN** a page open with a running daemon
@@ -577,17 +541,17 @@ Overview, before the per-capability tabs, and its tabs — Overview, Tools,
 Resources, Prompts — MUST carry no counts. Under the banner the
 Overview stacks **Last 24 hours** (the server's calls and errors, with a table of
 the agents that made them and a line for a session that named no agent; for a
-server that is off, only its last call and who made it; for a server that is on,
-a View in Activity link to Activity's Tool calls tab searching the server's name; the server's page has no calls tab, because calls are read on the Activity page), **Requires** — what the
+server that is off, only its last call and who made it), **Requires** — what the
 server's command and settings need from this machine (see mcp-gateway "Show what
 an MCP server requires"): the launcher as a row reading "Found · <version>" or
-"Not found" with a View in CLIs link to `/clis/<launcher>`, and each secret as
+"Not found", and each secret as
 named by the secret's own name (the setting that carries it is its tooltip) as
 Set, Missing, Refused or Waiting for approval with a View in Secrets link to
 `/secrets?q=<name>`, the Secrets list searched for it —
 and **Most-called tools**: the busiest four, read-only with no switches, each
 marked when it sits behind search, with the rest one link away ("Show all N in
-Tools").
+Tools"). The server's page has no calls tab, because no call-history page exists;
+one server's calls are read from the command line with `coffer log mcp --server`.
 
 #### Scenario: a server's detail page opens on its Overview
 - **GIVEN** a registered MCP server
@@ -601,20 +565,13 @@ Tools").
 - **THEN** it shows the totals and the table of the agents that called it, then Requires with the launcher found and linked to its CLI page and the secret Missing under its own name and linked to Secrets searched for it, then the four busiest tools without switches and a link to all five
 - **AND** no Agents section and no reach note sit on it
 
-#### Scenario: the 24-hour block opens the server's own call history
-- **GIVEN** a server named `sentry` that is on, with calls in the last 24 hours
-- **WHEN** the user chooses View in Activity on its Overview
-- **THEN** Activity opens on its Tool calls tab searching `sentry`, at `/activity?tab=mcp&q=sentry`
-- **AND** the server's page offers no Invocations tab
-
 ### Requirement: Keep an MCP server's header fixed and answer each state in a banner
 An MCP server's header MUST carry the same actions whatever the server's state —
 **Reach**, **Test** and **Edit** and a **⋯** menu — and Test MUST never become
 "Test again". What is wrong MUST be said in a banner under the tabs that holds the
-fix: a failing server says its last error, since when and its last success, and
-offers **View errors** for an HTTP server — which Coffer does not start, so it has
-no log — opening Activity's Tool calls tab on the server's failed calls, or **View log** for a stdio
-server, opening the Server log; a rejected key says so and offers **Replace key**;
+fix: a failing server says its last error and its last success, and offers **View log** for a stdio
+server, opening the Server log, while an HTTP server — which Coffer does not start, so it has
+no log — offers no log or error-history control; a rejected key says so and offers **Replace key**;
 a server that is off says no agent can use it and offers **Turn on**; a secret
 missing on this machine is named with **Add secret**. The ⋯ menu of a stdio server
 holds Server log, Copy config as JSON, Turn off and Delete…; an HTTP server's has
@@ -623,11 +580,11 @@ a drawer with no tabs, each line saying who wrote it (Coffer or the server's own
 stderr). Turning a server off answers with a toast offering Undo, saying its
 settings and the agents chosen are kept.
 
-#### Scenario: a failing HTTP server says why and offers View errors, not a log
-- **GIVEN** an HTTP server that is failing with a last error, a time it started failing and a last success
+#### Scenario: a failing HTTP server says why and offers no log
+- **GIVEN** an HTTP server that is failing with a last error and a last success
 - **WHEN** its page opens
-- **THEN** the banner shows the error, since when and the last successful call, the header still offers Test, and the banner offers View errors and no View log
-- **AND** View errors opens Activity's Tool calls tab searching the server and filtered to failed calls, at `/activity?tab=mcp&q=<name>&status=failed`
+- **THEN** the banner shows the error, who cannot call how many tools and the last successful call, the header still offers Test, and the banner offers neither View log nor View errors
+- **AND** no call-history page is linked
 
 #### Scenario: a failing stdio server opens its Server log
 - **GIVEN** a stdio server that is failing
@@ -845,216 +802,6 @@ request.
 - **THEN** the dialog says it could not read a server from it and what it accepts, and offers stdio and Streamable HTTP as a manual choice
 - **AND** choosing one opens the empty form for that type, and no request is sent
 
-### Requirement: Gather the three records on one Activity page
-The three records Coffer keeps — the audit log (what changed in the vault, and
-who changed it), the MCP invocation log (every call the gateway proxied, and
-which agent's session made it) and the daemon log (what Coffer itself did,
-including what broke) — MUST reach a person through one page at `/activity`,
-under System. The header carries the title, a **Live** mark (a dot and the word,
-**Reconnecting…** while the daemon's change feed is closed), the line "Every
-change, tool call and daemon record, newest first."
-Five tabs follow, without counts: **Everything**, the default, merging the
-changes, the secret uses, the calls and the daemon's warnings and errors into one
-newest-first stream, then **Changes**, **Secret use**, **Tool calls** and
-**Daemon log** —
-each a newest-first table in a bordered box with the columns that record
-actually has: Everything — time, an icon, the event, who (an agent or the actor)
-and how long a call took; Changes — time, an icon, the change, who; Secret use —
-time, a key icon, the use, who; Tool calls —
-time, agent, `server.` (muted) and tool, how long it took (right-aligned,
-sortable over the loaded rows) and the status as a dot and its word; Daemon log —
-time with milliseconds, level, logger and message. The day a run of rows falls
-on is a sunken heading row inside the box ("Today · Sep 29"); no summary line
-sits above the table.
-
-Changes holds what changed; Secret use holds every time a secret's value was
-used — handed by Coffer to a server, a custom tool or a model connection it
-starts, handed to a program by `coffer run`, or revealed in the Coffer app
-([resource-framework](../resource-framework/spec.md) "Tell a secret's use from a
-change in the audit log"). A secret use shows a key icon wherever it appears, and
-uses of one secret by one destination less than ten minutes apart fold into one
-row ending in "×N", newest first, the drawer listing each.
-
-Every change and use MUST read as a sentence that names what it acted on and,
-for a use, where the value went — the secret's name, the server, tool or
-connection and the environment variable or header it filled, or the program and
-folder `coffer run` started; a file's path; a sync round's outcome and file
-counts; the setting and its old and new value; the approval and what it
-approves — from fields the record already holds, so records written before this
-read the same way. A sentence never names a secret's value. Who MUST read in
-words: "You · web UI", "You · Coffer app", "You · command line", "API",
-"Coffer" for Coffer itself (`coffer`, `system` and `system:<worker>`), "Sync",
-"Outside Coffer" for a vault file edited on disk, or the agent's name. A tab whose log failed to load shows a warning icon. Each tab pages older records on request:
-the box's last row says "Showing 30 of 1,204 · next 50 from before 13:58" with
-**Load 50 more**, and only once everything kept is shown does it say so, with how
-long tool calls are kept and a link to Settings › Data.
-
-#### Scenario: activity gives each record its own tab
-- **GIVEN** Coffer has recorded an audit entry, an MCP invocation and a daemon log record
-- **WHEN** the user opens `/activity` and moves through its tabs
-- **THEN** Everything shows all three newest first, and each other tab renders that record's own newest-first table with the columns that record has, and no tab carries a count
-- **AND** a change reads as a plain-language line, not a raw event code
-- **AND** Changes has its own Kind filter listing the eleven kinds of change
-
-#### Scenario: a secret Coffer hands to a server reads where it went
-- **GIVEN** Coffer started the MCP server `github`, handing it the secret `GITHUB_TOKEN` in the environment variable `GITHUB_TOKEN`, twice within five minutes, and `coffer run` handed `OPENAI_KEY` to `python` in `~/proj`
-- **WHEN** the user opens the Secret use tab
-- **THEN** one row reads "Handed secret GITHUB_TOKEN to MCP server github (environment variable GITHUB_TOKEN)" with "×2", a key icon and who "Coffer"
-- **AND** another reads "Handed secret OPENAI_KEY to coffer run: python, in ~/proj"
-- **AND** neither row appears on the Changes tab, and no row says a secret went to `coffer run` when Coffer handed it to a server
-
-#### Scenario: a change names what it changed
-- **GIVEN** the user stored the secret `SENTRY_TOKEN` over an older value, a sync round pulled 3 files and pushed 1, and a vault file `knowledge/notes/x.md` was edited on disk
-- **WHEN** the user opens the Changes tab
-- **THEN** the rows read "Stored secret SENTRY_TOKEN, replacing its value", "Synced: pulled 3 files, pushed 1" and "Edited vault file knowledge/notes/x.md on disk"
-
-#### Scenario: the daemon tab reads every writer in the log
-- **GIVEN** `daemon.log` holds lines from several writers at once — Coffer's own JSON, an upstream's `LEVEL - logger - message` lines, uvicorn and rich — with a colour-escaped line among them and a traceback written under the record that raised it
-- **WHEN** the user opens the Daemon tab
-- **THEN** each row carries the time, level and logger its own line stated, and nothing carries a time or a level it never stated
-- **AND** no message renders a terminal escape sequence as text
-- **AND** the traceback rides with the record that raised it rather than becoming rows of its own
-- **AND** the severity-floor filter judges each line by its own level rather than treating every non-JSON line as an error
-
-#### Scenario: the box ends with what is shown and what is kept
-- **GIVEN** the Changes tab with more records than the first page holds
-- **WHEN** the user reads to the end of the first page, and later of everything kept
-- **THEN** the box's last row first says how many are shown of how many, what the next page holds and from before when, with Load 50 more
-- **AND** only after the last page does it say "That's everything kept" with how long tool calls are kept and a link to Settings › Data
-
-### Requirement: Filter each Activity tab and expand any row
-Every Activity tab MUST filter in one row — the search first (240 wide), then
-the time range and the pills, with **Clear filters** at the far right while
-anything is set — and show no counts in it. Everything: search, time range,
-**By** and **Kind**; Changes: search, time range, **By** and **Kind**; Secret use:
-search, time range and **By**; Tool calls:
-a segmented **All / OK / Failed** first (Failed is an error, a timeout or a
-denial), then search, time range and **By**; Daemon log: a segmented **All /
-Info / Warnings / Errors** first, then search, time range and **Logger**. There
-is no filter for a server: the search matches a server's name. **By** chooses
-several values, listing the agents and, under "Not an agent", you (the web UI,
-the desktop app), the command line, Coffer itself and sync, last; on Tool calls
-it lists agents only. **Kind** on Everything is four flat values — Tool calls,
-Changes, Secret uses, Daemon records — and on Changes the eleven kinds of change (a resource
-kind, or secrets, sync, settings and CLIs for a change that names no resource),
-flat. A pill lists no counts and searches only above eight values. The time
-range is the shared picker: Last hour, Last 24 h, Last 7 days, Last 30 days and
-a custom range (calendar days, optional HH:MM, an end of "now", at most 90 days
-back); a tab opens on the last hour, the Daemon log on the last 24 hours, until
-the user picks one. A record passes when it matches any chosen value.
-
-Selecting a row on Everything, Changes, Secret use or Tool calls MUST open it in the shared
-right-hand drawer (640 wide until its left edge is dragged, the page dimmed behind it; Esc, a click outside or
-its ✕ closes it, ↑ ↓ step to the previous or next record, focus returns to the
-row), answer first — a failed call's error and how its server has been doing
-(since when it has been failing, and its errors in the last 24 hours), a
-change's who and what, then its configuration before and after as a diff, a
-daemon record's message and traceback — then the records written within five
-minutes of it, ending in its raw underlying record, pretty-printed in a
-monospace, scrollable block, open and foldable. The footer holds
-the next step: **Open** the resource's own detail page beside **Copy details**. A call's drawer
-shows, after its answer, the content the call recorded ([mcp-gateway](../mcp-gateway/spec.md)
-"Record invocations with redacted, bounded content"), read when the drawer opens: **Arguments**,
-**Result** (or **Error**), and for a custom tool **Request** and **Response**, each a foldable
-monospace block — JSON laid out, other text as it is — with **Copy**, and a cut part ending in
-"Cut at 16 KB — the call carried N KB". A call recorded while recording was off says "Content
-was not recorded for this call" with a link to the setting, and the drawer notes that secret
-values are masked before anything is stored. A
-change whose event the page has no sentence for reads through the same facts and
-diff. On the Daemon log a row opens in place under its own line instead, with its
-traceback, **Copy record** and, when the record names a server and tool, **Show
-the tool call**, which opens the Tool calls tab looking for that call.
-
-#### Scenario: activity row expands to its raw record
-- **GIVEN** an Activity tab has at least one row
-- **WHEN** the user clicks (or presses Enter/Space on) that row on Everything, Changes, Secret use or Tool calls
-- **THEN** the shared drawer opens over the page with its raw underlying record open — the full JSON, pretty-printed in a monospace, scrollable block
-
-#### Scenario: a daemon log row opens in place
-- **GIVEN** the Daemon log tab with an error record carrying a traceback and naming `server=github tool=search_issues`
-- **WHEN** the user selects that row, then chooses Show the tool call
-- **THEN** the row opens under its own line with the traceback and Copy record, and no drawer opens
-- **AND** Show the tool call opens the Tool calls tab searching `github.search_issues`
-
-#### Scenario: who and kind choose several values
-- **GIVEN** Everything holding a call by an agent, a change made in the web UI, a change made from the command line and a daemon warning
-- **WHEN** the user chooses the agent and "You" under By, then Tool calls and Changes under Kind
-- **THEN** the list keeps the agent's call and the web UI's change and drops the others, and the Kind pill reads "Kind: Tool calls, Changes"
-
-#### Scenario: a call's drawer shows its arguments and result
-- **GIVEN** a recorded tool call with arguments, a cut result and a call recorded while recording was off
-- **WHEN** the user opens each on the Tool calls tab
-- **THEN** the first drawer shows Arguments and Result as laid-out JSON with Copy, the result ending in its cut note
-- **AND** the second says its content was not recorded and links to Settings › Data
-
-### Requirement: Query only the visible Activity tab and isolate failures
-Only the visible tab pages through records — Everything through all three
-logs, each other tab through its own — and no tab reads a count: tabs carry
-none. A record whose route fails MUST render its error inside its own tab,
-leaving the other two working — one failing lane must not take the other two
-down with it; on Everything the failing record is named in one warning banner
-above the box with its error and which records below are complete ("Changes and
-daemon records below are complete."), the stream shows the other two records,
-the failed record's tab shows a warning icon, and the banner offers **Retry**
-for the failed log only. The banner cannot be closed. There MUST be no manual
-refresh control and no Pause / Resume control: switching tab or changing a
-filter refetches, and new records arrive on their own (see "Stream new Activity
-records while the list is at the top").
-
-#### Scenario: a failing record shows its error inside its own tab
-- **GIVEN** one of the three routes is unavailable (an older daemon that does not serve it)
-- **WHEN** the user opens `/activity`
-- **THEN** the failing record's tab renders a readable error and carries a warning icon
-- **AND** the other two tabs still render their rows
-
-#### Scenario: a failed log is one banner that retries only that log
-- **GIVEN** Everything with the MCP call log unavailable
-- **WHEN** the banner's Retry is chosen
-- **THEN** only the call log is read again, and the banner has no close control
-
-### Requirement: Keep the command-line record readers
-Each of the three records the Activity page shows MUST also be readable from the
-command line, over the same route the page reads: `coffer log audit` reads the
-audit log (`GET /api/v1/audit`), `coffer log mcp` reads the invocation log, and
-`coffer log daemon` reads the daemon log (`GET /api/v1/daemon/logs`). Without
-`--server`, `coffer log mcp` reads the same cross-server log the Tool calls tab
-renders (`GET /api/v1/mcp/invocations`), Coffer's own built-in calls (`coffer`)
-and deleted servers' rows (`deleted:<name>`) included; with `--server <name>`, it
-reads that server's log. Each reader takes `--since`, `--limit`, `--cursor`
-and `--json`, and MUST offer every filter the page sends for its record: `--q`
-on all three (with repeatable `--q-type` on the audit log), `--status`,
-`--agent-uid` and `--uid` on invocations, and `--errors`, `--level` and
-`--with-total` on the daemon log. A page with more after it ends with the
-`--cursor` value that reads the next one. `coffer log daemon` reads through the
-daemon; the file itself, with no daemon, is the one `coffer path logs` names.
-
-#### Scenario: every filter the Activity page sends has a reader option
-- **GIVEN** the Activity page's search, event-type, agent, server-uid, severity, paging and count filters
-- **WHEN** `coffer log audit`, `coffer log mcp` and `coffer log daemon` are run with the matching options
-- **THEN** each request carries the same query parameters the page sends, and a combination the route cannot serve (`--q-type` without `--q`, `--server` with `--uid` or `--q`) exits 2 before any request
-
-#### Scenario: the command-line readers still read the records
-- **GIVEN** a running daemon that has recorded an audit entry, MCP invocations on
-  two servers, on Coffer's own built-in tools and on a deleted server, and a daemon
-  log record
-- **WHEN** a script runs `coffer log audit`, `coffer log mcp --server <server>`,
-  `coffer log mcp` with no server and `coffer log daemon`
-- **THEN** each exits successfully and prints that record's entries, the per-server
-  reader only that server's calls and the reader with no server every row, each
-  naming its server
-- **AND** with `--json` each prints one parseable document and no human-readable framing
-
-### Requirement: Render event types as plain-language lines
-Event types MUST render as plain-language activity lines ("Enabled demo-fs") in
-both locales, guarded the way error codes are: a new event type with no string
-fails CI rather than showing a reader a raw `resource_enabled`.
-
-#### Scenario: every audit event type reads as a sentence in both locales
-- **GIVEN** every audit event type the daemon can record
-- **WHEN** each is looked up in the English and the 中文 strings
-- **THEN** each has a plain-language line in both locales
-- **AND** a change of that type renders as its line rather than as the raw event code
-
 ### Requirement: Organise Settings into six tabs
 Settings — the modal of "Open Settings as a modal from the sidebar footer" —
 MUST carry six tabs, in this order, in every build, grouped by what they manage
@@ -1078,7 +825,7 @@ rather than by how Coffer is built, and MUST open on General:
   History (see "Group the Data tab by what kind of data it is").
 - **Daemon** (`/settings/daemon`) — the daemon's state and the controls a user
   needs for it (see "Show and manage the daemon on Settings → Daemon").
-- **Features** (`/settings/features`) — the two experimental features, each
+- **Features** (`/settings/features`) — the experimental feature (`knowledge`),
   marked Experimental, with its switch (spec
   [experimental-features](../experimental-features/spec.md) "Show the Features tab in every build").
 - **About** (`/settings/about`) — version, license, source, whether a newer
@@ -1119,7 +866,7 @@ a Save button, and a text field applies on Enter or when it loses focus.
 The General tab MUST also expose a **preferred external editor**: the
 application Coffer uses when the user opens a managed file, or its containing
 folder, from a read-only file viewer or file list — a knowledge document, a
-skill file, an agent's config file, a conflicting sync file's copy.
+skill file, a conflicting sync file's copy.
 These open in that editor because Coffer edits none of them itself. The default
 is the operating system's
 default application; the user MAY override it by picking an editor the daemon
@@ -1147,21 +894,6 @@ under `coffer.language`.
 - **WHEN** the user opens Settings › General and selects 简体中文
 - **THEN** all sidebar labels, page titles, and form labels switch to Chinese without a full page reload, on the very next render
 - **AND** the preference persists across reloads (localStorage `coffer.language`)
-
-### Requirement: Read each Activity tab from its record owner's route
-The Activity page MUST add no route of its own: each tab reads the read-only
-route belonging to whichever capability owns that record (see Purpose) — the
-Changes tab `GET /api/v1/audit`, the Tool calls tab `GET /api/v1/mcp/invocations`
-and the Daemon tab `GET /api/v1/daemon/logs`, Everything all three — and its
-filters list agents and servers from those kinds' own list routes. An agent or
-a script that asks "what happened" reads the same three records from the
-command line (see "Keep the command-line record readers").
-
-#### Scenario: each activity tab reads its owner's route
-- **GIVEN** a running daemon that has recorded an audit entry, an MCP invocation and a daemon log record
-- **WHEN** the user opens each of the Activity tabs in turn
-- **THEN** each tab shows only its own record's rows, read from that record's owner's route
-- **AND** no tab requests a route of the Activity page's own
 
 ### Requirement: Draw every colour from the theme tokens
 Every colour the web UI renders MUST come from a theme token: a role such as
@@ -1230,8 +962,8 @@ face.
 ### Requirement: Show an agent by its official mark
 Wherever the UI names an agent in a compact form, it MUST show the agent's
 official mark on a neutral tile — Claude Code as the Claude Spark, Codex as the
-OpenAI Blossom beside the word "Codex", Cursor, OpenCode and Antigravity as their
-vendors' marks, and DeepSeek Harness as the DeepSeek whale — and never letters;
+OpenAI Blossom beside the word "Codex", and OpenCode and Antigravity as their
+vendors' marks — and never letters;
 a monochrome mark turns light on the dark theme. An agent type Coffer
 does not support MUST get a neutral agent glyph on the same tile. Every agent
 sits on the same neutral tile, so colour outside the mark stays reserved for
@@ -1246,7 +978,7 @@ its display name ("Claude Code"), never by its registry key ("claude-code").
 - **WHEN** each renders as an agent badge
 - **THEN** Claude Code shows the Claude Spark mark and Codex the OpenAI Blossom mark, on the same neutral tile, and neither shows letters
 - **AND** a badge without a visible name is labelled with the agent's name and state, such as "Codex, not connected to Coffer"
-- **AND** Cursor, OpenCode, Antigravity and DeepSeek Harness each show their own mark, not the neutral glyph
+- **AND** OpenCode and Antigravity each show their own mark, not the neutral glyph
 
 #### Scenario: an agent Coffer does not support gets the neutral glyph
 - **GIVEN** an agent type that is none of the supported ones
@@ -1442,7 +1174,7 @@ application.
 An address no route matches MUST render a not-found page in the workspace,
 with the shell around it, that names the address, suggests the sidebar page
 closest to its first segment when one is close ("Did you mean /mcp-servers"),
-and offers **Back to Overview** (outline) and **Search Coffer ⌘K** (ghost),
+and offers **Back to Agents** (outline) and **Search Coffer ⌘K** (ghost),
 which opens the command palette over the page; the suggestion is a bordered card
 with the page's icon, "Did you mean" over its path and a trailing chevron. The address of a page that belongs to a switched-off
 experimental feature is an address no route matches: it MUST render this page,
@@ -1453,7 +1185,7 @@ feature look absent in the UI").
 #### Scenario: an unknown address suggests the closest page
 - **GIVEN** the user opens `/mcp/sentri`
 - **WHEN** the route resolves
-- **THEN** the page says nothing lives at `/mcp/sentri`, suggests `/mcp-servers`, and offers Back to Overview and Search Coffer
+- **THEN** the page says nothing lives at `/mcp/sentri`, suggests `/mcp-servers`, and offers Back to Agents and Search Coffer
 - **AND** Search Coffer opens the command palette
 
 #### Scenario: a switched-off feature's address is not found
@@ -1461,66 +1193,57 @@ feature look absent in the UI").
 - **WHEN** the user opens `/knowledge`
 - **THEN** the not-found page shows, with no mention of the feature being switched off and no switch-on button
 
-### Requirement: Let the user ignore any item on Overview
-Every row of Needs you — whatever its severity — MUST carry a ⋯ menu whose last entry is
-**Ignore**. The daemon MUST remember an ignored item on this machine, by the item's stable key
-(its kind, resource and reason), and audit each ignore and each stop: `GET /api/v1/attention` then
-lists it under `ignored`, out of `items` and `counts_by_kind`, so Needs you, the Agents health tile
-and the menu bar's count all leave it out alike. Overview MUST NOT list ignored
-items or count them. A banner on the page an item belongs to MUST carry an **×** that is the same
-Ignore, so ignoring from the page and from Overview are one act with one key; an
-ignored item returns by itself when the situation it describes changes (a
-different set of conflicts, say), because the key names the situation. The page an
-ignored item belongs to (the page its name opens on Overview)
-MUST show one muted line under its header — the item's reason, "ignored on Overview", and a
-**Show it again** button that stops the ignore (`DELETE /api/v1/attention/ignored/{key}`) and
-confirms with "Back on Overview". Ignoring changes nothing about the resource itself. Asking to ignore a key that
-names no item in the list is refused with `ATTENTION_NOT_IGNORABLE`.
+### Requirement: Let the user ignore any attention item
+Any item in the daemon's attention list — whatever its severity — MUST be ignorable on this
+machine by its stable key (its kind, resource and reason), through the attention routes
+(`PUT /api/v1/attention/ignored/{key}`), `coffer attention ignore`, and a banner's **×**. The
+daemon MUST audit each ignore and each stop: `GET /api/v1/attention` then lists the item under
+`ignored`, out of `items` and `counts_by_kind`, so page banners, the menu bar's count and
+`coffer attention` all leave it out alike. A banner that offers Ignore MUST carry an **×** that
+is the same act with the same key; an ignored item returns by itself when the situation it
+describes changes (a different set of conflicts, say), because the key names the situation. The
+page an ignored item belongs to MUST show one muted line under its header per ignored item —
+the item's reason, "— ignored.", and a **Show it again** button that stops the ignore
+(`DELETE /api/v1/attention/ignored/{key}`) and confirms with "Shown again". Ignoring changes
+nothing about the resource itself. Asking to ignore a key that names no item in the list is
+refused with `ATTENTION_NOT_IGNORABLE`.
 
 #### Scenario: an ignored item leaves needs you whatever its severity
-- **GIVEN** Overview listing Codex as not connected and an MCP server that fails
-- **WHEN** the user chooses Ignore in Codex's menu, then Ignore in the failing server's menu
-- **THEN** each leaves Needs you in turn, and Overview shows no "ignored" line and no list of ignored items
-- **AND** the daemon's attention list carries them only under `ignored`, its counts leave them out, and both changes are audited
+- **GIVEN** the attention list holds an unconnected agent and a failing MCP server
+- **WHEN** each is ignored through `PUT /api/v1/attention/ignored/{key}`
+- **THEN** each leaves `items` and `counts_by_kind` and is listed under `ignored`, and both changes are audited
+- **AND** stopping the ignore with `DELETE /api/v1/attention/ignored/{key}` lists the item again and audits the stop, while ignoring it again is a no-op
 
 #### Scenario: a page banner's × ignores the item on Overview too
-- **GIVEN** a page banner for an item that Overview also lists
+- **GIVEN** a page banner that offers Ignore for an item in the attention list
 - **WHEN** the user presses the banner's ×
-- **THEN** the banner goes, Overview stops listing and counting the item, and the page's header reads "… — ignored on Overview" with Show it again
-- **AND** when the situation changes the item is listed again
+- **THEN** the banner goes and the daemon records the item as ignored under its stable key
+- **AND** the attention list carries it only under `ignored`, its counts leave it out, and the page's header reads "… — ignored." with Show it again
 
 #### Scenario: an ignored item can be shown again from its own page
-- **GIVEN** an MCP server that fails and was ignored on Overview
+- **GIVEN** an MCP server that fails and was ignored
 - **WHEN** the user opens that server's page
-- **THEN** under the header a muted line gives the reason and says it was ignored on Overview, with **Show it again**
-- **AND** choosing it stops the ignore, the line goes, and the item is back on Overview
+- **THEN** under the header a muted line gives the reason and says it was ignored, with **Show it again**
+- **AND** choosing it stops the ignore, the line goes, and the item is listed again
 
 ### Requirement: Hand installing an agent to the person when none is found
 While no supported agent is installed on this machine, `GET /api/v1/agents/types` MUST carry
 `install_handoff`, a prompt the daemon writes (see
-[skill-manager](../skill-manager/spec.md) "Hand a required command to an agent with a prompt"
+[web-ui](../web-ui/spec.md) "Hand a machine-dependent problem to an agent with one split button"
 for the shape every hand-off takes) asking the person's assistant to install one of the
 supported agents — naming each with its program and settings folder, this machine's OS and
 architecture and the `PATH` Coffer looks programs up on — choosing the install method that fits
 this machine, keeping any settings folder that already exists, confirming the program with
 `--version`, leaving signing in to the person, and then coming back to Scan again; it MUST name
 no installer, package manager or command, and it MUST be `null` once any supported agent is
-installed. Overview's first run with no agent found MUST NOT offer that prompt: its agent rows
-name each agent, so each one not found carries an **Install** link to the agent's official install
-page (agent-registry "Report every supported type's detection state", `install_url`).
+installed.
 
 #### Scenario: with no agent found the install prompt is built by the daemon
-- **GIVEN** neither supported agent's program is installed on this machine
+- **GIVEN** no supported agent's program is installed on this machine
 - **WHEN** the types are read, and read again after one is installed
-- **THEN** the first answer carries an install prompt naming both agents and their settings
-  folders, no installer, and the standing rules every hand-off ends with
+- **THEN** the first answer carries an install prompt naming the supported agents and their
+  settings folders, no installer, and the standing rules every hand-off ends with
 - **AND** the second carries none
-
-#### Scenario: with no agent found overview links each agent's install page
-- **GIVEN** a first run on a machine where no supported agent is found
-- **WHEN** Overview renders
-- **THEN** each agent row reads Not found with an Install link to that agent's official install page
-- **AND** it offers no install prompt and no Ask an agent
 
 ### Requirement: Hand an agent's missing program to an agent on the agent pages
 Wherever the web UI shows an agent type whose program is not found — its Agents list row, its detail page while it is not added, and the
@@ -1531,9 +1254,8 @@ button", whose main part, **Hand off to <Agent>**, is offered only for a managed
 itself cannot run the prompt. On a list row the split button sits before the row's ⋯
 menu, which holds neither Copy prompt nor a hand-off, and the detail page's header ⋯ holds
 neither. None
-of these surfaces MUST show an install command or tell the person to restart Coffer. The
-Plugins tab of a Claude Code agent whose program is not found, where Uninstall cannot run, MUST
-say so and offer the same prompt. The Connect review MUST offer the hand-off a `SHIM_NOT_FOUND`
+of these surfaces MUST show an install command or tell the person to restart Coffer.
+The Connect review MUST offer the hand-off a `SHIM_NOT_FOUND`
 refusal carries beside Retry (agent-registry "Install Coffer's MCP server into an agent in one
 action").
 
@@ -1559,8 +1281,10 @@ action").
 An MCP server's page MUST offer the backend's hand-off (Copy prompt, and Ask an agent when a managed agent
 is available) wherever the server's state is a chore for an agent, passing the prompt on as served and
 never assembling it: the missing-launcher callout offers the status read's `handoff` in place of any install
-command, and the failing callout and a failed test's result offer the diagnosis `handoff` beside View log
-(or Show stderr) while Test stays in the header. The page MUST NOT show a package-manager command or an
+command, and the failing callout and a failed test's result offer the diagnosis `handoff` while Test
+stays in the header. A stdio server's failing callout also keeps View log, and a failed test with
+stderr lines offers Show stderr; an HTTP server has no log and offers neither View log nor View
+errors. The page MUST NOT show a package-manager command or an
 "install it, then refresh" instruction. A failed test of an unsaved config in the Add and Edit dialogs offers the daemon's hand-off in the result when the failure depends on this machine, and the page never writes a prompt of its own.
 
 #### Scenario: a missing launcher offers the hand-off, not an install command
@@ -1569,14 +1293,14 @@ command, and the failing callout and a failed test's result offer the diagnosis 
 - **THEN** the launcher callout names the launcher and offers Copy prompt, which copies the served prompt, and shows no `brew install` line
 
 #### Scenario: a rejected key reads Replace key
-- **GIVEN** an MCP server whose status reads failing with `failure_reason` `auth_rejected`, and an Overview item with the verb `replace_key`
-- **WHEN** the server's page opens and the Overview lists the item
-- **THEN** the failing callout says the key was rejected and offers Replace key, which opens the Replace dialog on the secret its env or headers cite (the edit dialog when the key is typed into the config itself), and the Overview row's action reads Replace key and opens the server's page
+- **GIVEN** an MCP server whose status reads failing with `failure_reason` `auth_rejected`
+- **WHEN** the server's page opens
+- **THEN** the failing callout says the key was rejected and offers Replace key, which opens the Replace dialog on the secret its env or headers cite (the edit dialog when the key is typed into the config itself)
 
 #### Scenario: a failed test offers a diagnosis hand-off beside View log
 - **GIVEN** an MCP server whose test just failed with an error and a `handoff`
 - **WHEN** the result is shown
-- **THEN** the result callout shows the error with View log and Copy prompt beside it, and the header still offers Test
+- **THEN** the result callout shows the error with the diagnosis hand-off and no View log or View errors control, and the header still offers Test
 
 ### Requirement: Show, copy and rotate the access token on Settings › Security
 Settings › Security MUST be the one place in the web UI that shows the daemon's access token. It
@@ -1617,34 +1341,31 @@ groups, under headings in this order:
 - **AGENTS** — set up the agents and the models they run on: Agents, then Model
   providers. Agents come first because they are the subject of the product; a
   provider is the endpoint and key each agent's model is served from.
-- **RUN** — see and start what agents are working on, and set up the IM bots that put them
-  to work: Conversations, then Channels.
-- **CAPABILITIES** — give agents things they can do: MCP servers, Custom tools,
-  Skills, then CLIs.
+- **RUN** — see the channel conversations agents are having, and set up the IM bots that put
+  them to work: Conversations, then Channels.
+- **CAPABILITIES** — give agents things they can do: MCP servers, Custom tools
+  and Skills.
 - **CONTEXT** — give agents things they know: Knowledge.
 - **SYSTEM** — look after Coffer and what every other part shares: Secrets,
-  Activity, then Sync.
+  then Sync.
 
 Settings sits in no group: it is machine-level configuration visited rarely, so
 it opens as a modal from the sidebar footer rather than taking an entry (see
 "Open Settings as a modal from the sidebar footer").
 
-**Overview**, the landing page, MUST sit above the five groups under no heading:
-it summarises all of them, so filing it under one would misname it.
-
 A new entry MUST join the group that names what the user comes to it for, and no
 group may grow past five entries; growth that is more of an existing thing — one
 more agent, channel or custom tool — is a row inside that thing's page, not an
 entry. A group whose every entry is left out (see "Keep the sidebar to its
-fourteen entries") MUST leave its heading out too, so no heading stands over
+ten entries") MUST leave its heading out too, so no heading stands over
 nothing. The decision and the options it was weighed against are in
 [The Sidebar Is Grouped by What the Person Comes to Do](../../../docs/decisions/sidebar-grouped-by-what-the-person-comes-to-do.md).
 
 #### Scenario: the sidebar groups entries by what the user comes to do
 - **GIVEN** the app shell is rendered with every experimental feature switched on
 - **WHEN** the sidebar lists its entries
-- **THEN** Overview comes first, under no heading, and the rest sit under five headings in the order Agents, Run, Capabilities, Context, System
-- **AND** Agents holds Agents then Model providers, Run holds Conversations, Channels then Scheduled tasks, Capabilities holds MCP servers, Custom tools, Skills and CLIs, Context holds Knowledge, and System holds Secrets, Activity and Sync
+- **THEN** the entries sit under five headings in the order Agents, Run, Capabilities, Context, System, with no ungrouped entry
+- **AND** Agents holds Agents then Model providers, Run holds Conversations and Channels, Capabilities holds MCP servers, Custom tools and Skills, Context holds Knowledge, and System holds Secrets and Sync
 
 #### Scenario: a group with every entry switched off leaves the sidebar
 - **GIVEN** a group whose every entry is owned by a registered experimental feature that is switched off
@@ -1664,10 +1385,10 @@ word a user navigates by:
   agent in that agent's Change model dialog (spec
   [provider-switching](../provider-switching/spec.md) "Offer every connection operation over REST and in the web UI").
 - **Channels** is filed under Run, beside Conversations and not merged into it:
-  Conversations is where a person finds every session of every agent — a channel's among
-  them — and opens or starts one in the terminal, while a channel is an IM bot set up once
+  Conversations is where a person finds every channel conversation — a channel's among
+  them — and opens it in the terminal, while a channel is an IM bot set up once
   and revisited rarely. The conversations a channel carries are listed on the Conversations
-  page with its badge (spec [chat](../chat/spec.md) "Show every agent's sessions on the
+  page with its badge (spec [chat](../chat/spec.md) "Show every channel conversation on the
   Conversations page"), reached from the channel's Overview by one link; the Channels page
   holds setup, status and settings only.
 - **MCP servers** and **Skills** are filed under Capabilities; **Knowledge** under
@@ -1678,10 +1399,6 @@ word a user navigates by:
   "make my own tool" finds it; the MCP servers entry lists the other servers and
   the Custom tools entry these, so each resource still appears under exactly one
   entry.
-
-**CLIs** is not a resource kind: it lists the commands skills require, with their
-presence and version (see "Show every CLI a skill requires on the
-CLIs page"), and sits under Capabilities beside Skills.
 
 Agents are stored as resources of kind `agent` but are the consumers of the
 others, so the Agents entry heads the Agents group and no agent is listed on a
@@ -1696,19 +1413,17 @@ stored secrets on the Secrets page").
 - **AND** the MCP servers and Custom tools entries open `/mcp-servers` and `/custom-tools`, and a custom-tool group is not listed on the MCP servers page
 - **AND** no heading reads "Resources"
 
-### Requirement: Open the app on Overview
-The app's index (`/`) MUST render the Overview page, the landing page, in place
-rather than redirecting elsewhere, so a visitor lands on the whole of the vault
-before any one part of it. This requirement fixes where the app lands; what the
-Overview page shows is a requirement of its own. Agents live at `/agents` (list)
-and `/agents/<type>` (detail, with each tab at `/agents/<type>/<tab>`), addressed
-by the agent's type because an agent's name is fixed to its type, and
-MUST NOT appear in the `/mcp-servers` kind browser.
+### Requirement: Open the app on Agents
+The app's index (`/`) MUST land on the Agents page at `/agents`, so a visitor
+lands on the first sidebar entry rather than a separate landing page. Agents live
+at `/agents` (list) and `/agents/<type>` (detail, with each tab at
+`/agents/<type>/<tab>`), addressed by the agent's type because an agent's name
+is fixed to its type, and MUST NOT appear in the `/mcp-servers` kind browser.
 
-#### Scenario: the index opens Overview
+#### Scenario: the root opens the Agents page
 - **GIVEN** the app's route table
 - **WHEN** the user opens `/`
-- **THEN** the Overview page renders at `/` with no redirect, and the sidebar marks the Overview entry as current
+- **THEN** the app redirects to `/agents` and renders the Agents page, and the sidebar marks Agents as current and carries no Overview entry
 - **AND** `/agents` still opens the Agents page, and the `/mcp-servers` list asks only for MCP servers, so no agent appears there
 
 ### Requirement: Keep daemon shutdown on the command line
@@ -1776,7 +1491,7 @@ for it, and nothing that stops it:
 - **Start at login** — see "Set when the daemon runs on the Daemon tab".
 
 The tab has no token row (the token is on Settings › Security) and no
-Troubleshooting section: the daemon log is read on Activity's Daemon tab, and
+Troubleshooting section: `coffer path logs` names the daemon log file, and
 Copy diagnostics is on Settings › About.
 
 While the status has not yet answered, the tab MUST keep its layout over
@@ -1841,7 +1556,7 @@ succeeded; a failure stays in it under a title naming the verb and the object
 ("Couldn’t delete sentry") with the reason, and the button becomes Retry.
 
 Deleting an MCP server MUST say which agents lose how many tools on their next
-call and that its call history stays in Activity. A secret only this server cites
+call. A secret only this server cites
 MUST be offered as an unticked **Also delete the secret** with its name and
 "No other server uses it."; a secret anything else uses is never offered, so a
 delete never takes a credential by surprise.
@@ -1849,7 +1564,7 @@ delete never takes a credential by surprise.
 #### Scenario: Delete server says what it costs and offers its own secret
 - **GIVEN** an MCP server that two agents reach and that cites one secret no other server uses and one that another does
 - **WHEN** the user opens its Delete dialog
-- **THEN** it says which agents lose how many tools and that the history stays in Activity, and offers an unticked Also delete the secret for the first secret only
+- **THEN** it says which agents lose how many tools, and offers an unticked Also delete the secret for the first secret only
 - **AND** confirming without ticking it deletes the server and no secret
 
 #### Scenario: a refused delete stays open under its error title
@@ -1869,7 +1584,7 @@ It lists two kinds of entry, filtered together by what the user types:
   sidebar and the tabs use (see "Call a surface by one name everywhere"). A
   Settings tab opens in the Settings modal over the current page.
 - **Objects** — the agents, the resources of every kind
-  with a list surface (custom tools included), the CLIs and the stored secrets
+  with a list surface (custom tools included) and the stored secrets
   (by ref, never a value), matched by name — each
   opening its detail page; a secret, which has none, opens the Secrets page.
 
@@ -1897,8 +1612,8 @@ searches, rather than show an empty panel.
 
 #### Scenario: the palette jumps to a page
 - **GIVEN** the app open on any page
-- **WHEN** the user presses ⌘K, types "act" and presses Enter
-- **THEN** the app navigates to `/activity` and the palette closes
+- **WHEN** the user presses ⌘K, types "sync" and presses Enter
+- **THEN** the app navigates to `/sync` and the palette closes
 
 #### Scenario: the palette jumps to an object
 - **GIVEN** a registered provider named "Team search (EU)"
@@ -2020,7 +1735,7 @@ The page MUST carry:
   secret, the secret a server or custom tool is missing), it shows that
   secret's displayed name — never its id or URI — and the name opens
   `/secrets/<ref>`. Individual uses are not
-  listed on the page; they are audit entries, read in Activity.
+  listed on the page; they are recorded as audit entries.
 - **Find plaintext keys** — the entry point that moves plaintext secrets out of
   what Coffer manages and into the store (spec [secret](../secret/spec.md)
   "Move plaintext secrets in managed resources into the store").
@@ -2030,10 +1745,10 @@ The page MUST carry:
   A rejection shows a toast; the page keeps no list of refused changes and has
   no "Ask again".
 
-Each banner has an × that ignores it exactly as Ignore does on Overview, where
-the same two situations are listed (spec [secret](../secret/spec.md) "List
-secrets with no value here and waiting approvals on Overview"); the page's
-header then says it is ignored on Overview and offers Show it again, and the
+Each banner has an × that ignores it as any attention item is ignored on this
+machine (spec [secret](../secret/spec.md) "List
+secrets with no value here and waiting approvals in the attention list"); the page's
+header then says it is ignored and offers Show it again, and the
 banner returns when the set changes. The help icon beside the title is gone: how
 to run a command with a secret is in the documentation, not on the page.
 
@@ -2057,7 +1772,7 @@ secret capability's, specified with it.
 - **GIVEN** a stored secret listed on the Secrets page in the desktop app
 - **WHEN** the page renders, and then the user chooses Reveal value on that row and confirms
 - **THEN** no value is shown until the reveal is confirmed, and then only that secret's value is asked for and shown
-- **AND** the page says the reveal is recorded as `secret_revealed`
+- **AND** the page says the reveal is recorded
 
 #### Scenario: the secrets page offers to find plaintext keys
 - **GIVEN** the Secrets page
@@ -2081,7 +1796,7 @@ secret capability's, specified with it.
 - **THEN** the first save stores only the notes and writes no value, the second replaces the value without showing the old one, and the reference stays the same
 
 ### Requirement: Open Settings as a modal from the sidebar footer
-Settings MUST NOT be a navigation entry: it is not one of the sidebar's fourteen
+Settings MUST NOT be a navigation entry: it is not one of the sidebar's ten
 entries and belongs to no group. It MUST open as a large modal over the current
 page from three places: a labelled **Settings** row — a gear icon and the word
 Settings, not an icon-only button — at the bottom of the sidebar; the ⌘,
@@ -2105,14 +1820,14 @@ Opening it from a page MUST keep that page rendered underneath, unchanged.
 Closing it — the close control, Escape, or a click outside it — MUST return to
 the page underneath at that page's own route. A deep link opened with no page
 underneath, as on a fresh load of `/settings/daemon`, MUST render the modal over
-Overview, and closing it lands on `/`. Browser Back from an open modal MUST
+the Agents page, and closing it lands on `/agents`. Browser Back from an open modal MUST
 close it and return to the page underneath.
 
 #### Scenario: the Settings row opens Settings over the current page
 - **GIVEN** the user on `/mcp-servers`
 - **WHEN** they click the labelled Settings row at the bottom of the sidebar
 - **THEN** the Settings modal opens on General, the URL reads `/settings/general`, and the MCP servers list stays rendered underneath
-- **AND** the Settings row shows as active while the modal is open and not after it closes, and the fourteen navigation entries do not include Settings
+- **AND** the Settings row shows as active while the modal is open and not after it closes, and the ten navigation entries do not include Settings
 
 #### Scenario: the collapsed rail keeps Settings as a gear with a tooltip
 - **GIVEN** the sidebar collapsed to its icon rail
@@ -2125,15 +1840,15 @@ close it and return to the page underneath.
 - **THEN** the Settings modal opens on General over that page
 
 #### Scenario: closing Settings returns to the page underneath
-- **GIVEN** the Settings modal opened from `/activity` and switched to its Data tab
+- **GIVEN** the Settings modal opened from `/agents` and switched to its Data tab
 - **WHEN** the user presses Escape, and again after reopening it and pressing browser Back
-- **THEN** each time the modal closes and the app is on `/activity`, with the Activity page as it was
+- **THEN** each time the modal closes and the app is on `/agents`, with the Agents page as it was
 
 #### Scenario: a deep link opens a Settings tab
 - **GIVEN** a fresh load of `/settings/daemon`
 - **WHEN** the route resolves
-- **THEN** the Settings modal opens on its Daemon tab over the Overview page
-- **AND** closing it lands on `/`
+- **THEN** the Settings modal opens on its Daemon tab over the Agents page
+- **AND** closing it lands on `/agents`
 
 #### Scenario: the palette opens a Settings tab over the current page
 - **GIVEN** the user on `/agents`
@@ -2209,103 +1924,6 @@ row's scheme MUST be stored without it. The form has no Secret | Plain toggle.
 - **WHEN** the user chooses Store it in Coffer?
 - **THEN** the row holds a new secret named from the key, saved with the form
 
-### Requirement: Show every CLI a skill requires on the CLIs page
-The CLIs page (`/clis`, under Capabilities) MUST list one row per command that
-any skill requires or any enabled stdio MCP server starts with (spec
-skill-manager "Check every required command where the agent runs"), with
-whether it was found and how many MCP servers and skills need it, problems
-first — missing, grouped under Needs attention above
-Ready — as a split view with the selected CLI's detail beside the list
-(`/clis/<command>`). The detail's Needed by MUST list the MCP servers started
-with the command, each opening that server's page and naming its launcher, and
-the skills that declare it, each opening that skill's Requires tab; each row
-carries its kind, and a skill's row its `why`. Coffer runs no command it checks,
-so the page shows no version and checks no login, and the app MUST NOT
-show an install, update or login command, a "run it in a terminal" instruction, or run any of them: a CLI
-that needs the user says what it costs in a plain sentence — which servers can't
-start and which skills fail — and its detail page and the skill's Requires tab
-MUST offer the daemon's hand-off prompt (spec skill-manager "Hand a required
-command to an agent with a prompt") through the hand-off split button of "Hand a machine-dependent problem to an agent with one split button"
-— **Hand off to <Agent>** starts the hand-off agent in the preferred terminal with the prompt sent, and **Copy prompt** copies it;
-with no managed agent available only Copy prompt is offered. **Check**, beside the list pane's filter, probes every command afresh (the header holds Add CLI), and the banner that
-states a problem re-checks that one tool. Under the header's meta line a CLI with
-a description shows it as plain text, and one without shows nothing there; the
-header holds no field to type into.
-Every CLI — added by hand or required — has **Edit** on the header's right,
-which opens the Add CLI form with the command locked and every field — display
-name and description — filled with what the CLI
-reads now. For a CLI only a skill or MCP server requires, the form says that
-its changes replace what those say and that a cleared field goes back to
-theirs, and it sends only the fields that changed (spec skill-manager "Declare
-a command-line tool without a skill"). Only a CLI a person added also
-has a **⋯** menu with **Remove** (a 420-wide confirmation saying the tool stays
-installed on this machine). **Add CLI** opens a 480-wide form for a command name
-or path, with an optional display name (the request's `title`, shown before the
-meta line's "needed by") and description, which says what Coffer found — where it is, and whether it is
-already added or required — before anything is saved, and keeps a refused save in
-the dialog with Retry (see skill-manager "Declare a command-line tool without a
-skill"). With nothing required and nothing added the page shows one
-empty state with Add CLI and a link to how `requires:` works; `requires:` entries
-Coffer skipped are one muted line under the subtitle with a link to Skills. Coffer
-reads no command's `--help` and shows no tree of subcommands. A skill's detail page MUST link each requirement it declares to
-that CLI's page, and Overview MUST show an attention item while any required CLI
-is missing. What a skill declares and how a command
-is probed are specified by skill-manager; this page shows what they report.
-
-#### Scenario: the CLIs page lists problems first
-- **GIVEN** skills requiring `jq` (not found), and `gh` and `uv` (found)
-- **WHEN** the user opens `/clis`
-- **THEN** `jq` is listed under Needs attention above `gh` and `uv` under Ready, each row counts the skills that need it, and no row shows a version
-
-#### Scenario: a CLI that needs the user offers a prompt for an agent
-- **GIVEN** a required CLI that is missing and a Coffer-managed agent
-- **WHEN** the user opens its detail page and presses Hand off to <Agent>
-- **THEN** the hand-off agent starts in the preferred terminal with the prompt sent
-- **AND** the page offers Copy prompt, shows no install command, and with no managed agent available offers only Copy prompt
-
-#### Scenario: check again after fixing a CLI
-- **GIVEN** a CLI's detail page showing it not found, with the hand-off to an agent
-- **WHEN** the agent installs it and the user chooses Check in the banner
-- **THEN** the page looks that one command up afresh, the banner is gone and the row reads ready
-
-#### Scenario: a CLI an MCP server starts with lists that server
-- **GIVEN** `uv` missing, needed by the MCP server `duckdb` (started with `uvx`) and the skill `data-profiling`
-- **WHEN** the user opens `/clis/uv`
-- **THEN** the list row reads "Not found · duckdb needs it" with "1 server · 1 skill", the header reads "needed by 1 MCP server and 1 skill", and the banner says duckdb can't start and data-profiling fails at the step that calls uv
-- **AND** Needed by lists `duckdb` (MCP server, "starts with uvx") opening `/mcp-servers/duckdb` and `data-profiling` (Skill) opening its Requires tab
-
-#### Scenario: every CLI has Edit, only one added by hand has Remove
-- **GIVEN** `demo` added by hand and `uv` required by a skill
-- **WHEN** the user opens each one's page
-- **THEN** `demo` shows Edit and a ⋯ menu whose Remove asks "Remove demo?" and says the tool stays installed, and `uv` shows Edit and no ⋯ menu
-
-#### Scenario: Add CLI shows what Coffer found before anything is saved
-- **GIVEN** the Add CLI dialog
-- **WHEN** the user types a command name
-- **THEN** it says where Coffer found the command, or that it is not on this machine and can still be added, and says when a skill or MCP server already requires it
-- **AND** a refused declaration stays in the dialog with its reason
-
-#### Scenario: the empty CLIs page offers Add CLI and the docs
-- **GIVEN** no required command and no tool added by hand
-- **WHEN** the user opens `/clis`
-- **THEN** the page shows "No command-line tools yet" with one Add CLI button, a link to how `requires:` works and no header buttons
-
-#### Scenario: a skill's requirement links to its CLI
-- **GIVEN** a skill that requires `gh`
-- **WHEN** the user opens the skill's detail page and chooses the `gh` requirement
-- **THEN** the app opens `/clis/gh`
-
-#### Scenario: overview flags a required CLI that needs attention
-- **GIVEN** a required CLI that is missing
-- **WHEN** the user opens Overview
-- **THEN** an attention item names the CLI and the problem, and its name and its Check action open the CLI's page
-- **AND** once the daemon's list no longer reports it — every required CLI present — the item is gone
-
-#### Scenario: a required CLI is edited in the same dialog
-- **GIVEN** `uv`, required by a skill and not added by hand
-- **WHEN** the user opens `/clis/uv`, chooses Edit, changes the display name and saves
-- **THEN** the dialog showed the display name and description, and the page saves only the display name for `uv`
-
 ### Requirement: Resize every split view by its divider
 Every split view — a list beside its detail, a file tree beside its file, and the sidebar beside the workspace — MUST
 be resizable by dragging the divider between its panes. Each pane MUST keep a
@@ -2348,152 +1966,6 @@ and a remembered width that no longer fits the window is clamped to the bounds.
 - **WHEN** a split view opens and the user drags its divider
 - **THEN** the split opens at its default width, the drag still resizes it, and no error is shown
 
-### Requirement: Stream new Activity records while the list is at the top
-The visible Activity tab MUST show new records as they are written, newest first, with no Pause /
-Resume control. While the user is at the top of the list and has no record open, a new record MUST
-be inserted at the top at once. While the user has scrolled down or has a record open, new records
-MUST be held rather than inserted — so the row being read does not move — and a **N new** control
-MUST appear, counting them; choosing it scrolls to the top and inserts them. Scrolling back to the
-top by hand inserts them too. New records MUST honour the tab's filters: one the filters exclude is
-neither inserted nor counted.
-
-#### Scenario: new records stream in at the top
-- **GIVEN** the Tool calls tab open at the top of its list, with no row open
-- **WHEN** the gateway proxies two calls
-- **THEN** both appear at the top of the table without any control being used, and the page has no Pause or Resume control
-
-#### Scenario: new records are held while the user reads
-- **GIVEN** the Changes tab scrolled down, or with one row expanded
-- **WHEN** three new audit entries are written
-- **THEN** the rows on screen do not move and a 3 new control appears
-- **AND** choosing it scrolls to the top and inserts the three entries
-
-### Requirement: Show what needs the user and each area's health on Overview
-Overview MUST answer "is everything OK, and what needs me?" at a glance, from
-the capabilities' own reads and never a route of its own. **Needs you** comes
-first: one row per item of the attention list ([resource-framework](../resource-framework/spec.md)
-"Report what needs a person across every kind"), most severe first and then
-oldest, each with its resource and kind, the reason in a sentence, since when
-where that is known, and exactly one action that opens the page — or the tab —
-where the item is dealt with. The name and the action MUST land on the item
-itself, never on a list the person has to search: its detail page with its row
-selected in the list (and scrolled into view), a skill-store folder no skill
-claims open under the Skills page's **Not in your library**, a missing secret
-open on Secrets, a stopped sync round on its own review page (conflicts,
-a first join's differing files). Only an item that names no
-single thing (all missing secrets on this Mac, a check that failed) opens its
-area's page. The action reads what it does for that kind and
-reason, not the bare verb — a channel's check is **Reconnect channel**, sync's
-review **Review sync** — behind a
-small icon for its verb (a key for a secret, an eye for a review, a plug for connecting,
-a wrench for repairing, a refresh for checking or testing again), and the reason
-may wrap to two lines before it is cut, its whole text on hover. An action that is a non-GET call into Coffer's
-own state needing no preview — testing an MCP server again, probing a command
-again — MUST run in place instead: the button turns into a disabled
-"Retrying…" or "Checking…", the reason gains an accent line ("Starting
-postgres… it leaves this list once it answers."), and that lasts until the
-attention list has been read again after the call; a row still listed then
-returns to its button, and a failed call returns it at once with the error as
-a toast. Every other action — connecting an agent or repairing its config
-(writes into the agent's own files, previewed on their page), adding a secret,
-turning approval on, and every read-only review — keeps opening its page. Every row MUST also
-carry the hand-off split button, Hand off to <Agent> ▾ with Copy prompt behind it, and a ⋯ menu
-holding Ignore — the daemon's prompt as given (every item carries one, the
-kind's own where it has one); the list scrolls inside a frame of about six
-rows, under its title, which shows how many items it holds. An attention source that failed MUST be named
-above the rows in one muted status line, saying that what it would report is missing. Rows MUST clear
-themselves as problems resolve: the page follows the daemon's event stream and
-rereads the list when an `attention` change arrives. **Health** follows: one
-tile per sidebar area whose feature is switched on — Agents, MCP servers,
-Skills, Knowledge, Model providers, Channels, Sync, Custom tools, CLIs,
-Secrets and Usage, in that order (Conversations show in Recent activity) —
-each with a status word drawn from that area's attention items (Secrets, which
-has no attention source, words its own list: a secret missing on this machine is
-a warning, one nothing uses is plain subtle text with no dot; Usage shows its
-period, "Last 24 h", and no health), a count from its own list and a one-line
-summary, opening the area's page — Usage, which is a tab of Model providers, opening that tab; an area with no backend has no tile. Agents
-and Channels count "1 of 2" with the unit "connected" — for Agents only the
-items about connecting count — and Channels names the reconnecting one ("SeaTalk
-reconnecting since 13:41"), otherwise the names joined with " · ". Knowledge's
-line reads "4 collections · edited today 13:30", Sync's number is when its last round ended ("4 min ago", "last round")
-over "1 behind · 0 ahead", and Usage counts the tokens of the last 24 hours in
-one decimal ("2.1M"). A CLI tile words its problem by reason when every item
-shares one ("1 missing") and generically
-("2 need attention") otherwise. Each tile loads and fails
-on its own: a failed tile says what failed, shows the failed request in mono
-("GET /api/v1/overview · knowledge · 503 · trace 01JA2M7X4Q"), and offers Retry
-and a link to its page while the rest of the page keeps working. **Recent activity** lists the last few changes
-with a link to Activity, leaving out changes to a resource whose experimental
-feature is switched off. With nothing needing the user the list is a calm "all
-good" card rather than an empty space, with one sentence on what is fine — the
-agents connected, the servers answering and, while sync is on and has nothing
-held, the vault in sync — each clause only for an area with something to report. With no agent registered the page is
-the first-run panel alone: the supported agents with their config folders and
-whether each was found on this machine, the found ones ticked, and **Review
-and connect** opening the connection review for the ticked ones (every file
-change shown before Coffer writes it); with none found it says so and its first
-step is **Scan again**, each agent not found carrying an **Install** link to its
-official install page; both offer adding an agent by hand, and the first step
-for what agents share follows.
-
-#### Scenario: overview lists what needs the user, most severe first
-- **GIVEN** two failing MCP servers, one failing for five hours and one for two, a skill whose link drifted an hour ago, and an agent the user has not connected
-- **WHEN** the user opens Overview
-- **THEN** Needs you lists the older failing server first, then the other, then the skill, then the agent, each with its reason, since when where that is known, and one action opening the page or tab where it is dealt with
-
-#### Scenario: a needs-you row opens with its item selected
-- **GIVEN** a folder in Coffer's skill store that no skill claims, a skill whose secret is not set, and a sync round stopped on conflicts
-- **WHEN** the user follows each row's action from Needs you
-- **THEN** the folder opens selected under Not in your library, the secret opens on Secrets, and the conflicts open on their review page
-
-#### Scenario: health tiles carry the numbers and lines of Overview's board
-- **GIVEN** two agents where one is not connected, a reconnecting channel, a knowledge collection edited a minute ago, a sync round that ended 4 minutes ago with one commit behind, a command that is missing, and a secret nothing uses
-- **WHEN** the user opens Overview
-- **THEN** Agents reads "1 of 2 connected" and "1 to connect", Channels "0 of 1" with "SeaTalk reconnecting since" a time, Knowledge "1 collection · edited" a time, Sync "4 min ago", "last round" and "1 behind · 0 ahead", CLIs "1 missing", Secrets "1 unused", and Usage "2.1M" with "Last 24 h"
-
-#### Scenario: a row's action that runs in place shows it is in progress
-- **GIVEN** a failing MCP server in Needs you whose action is to test it again, and an agent row whose action is to connect it
-- **WHEN** the user clicks the server's action
-- **THEN** the server's button reads "Retrying…" and is disabled, its reason carries "Starting <name>… it leaves this list once it answers.", and the test is called once
-- **AND** once the list is read again with the server still listed, its button returns to normal, while the agent row's action stayed a link to its page throughout
-
-#### Scenario: a needs-you row offers the item's hand-off in its menu
-- **GIVEN** an attention item carrying a hand-off prompt, and a managed agent available
-- **WHEN** the user opens the split button's menu and chooses Copy prompt, then presses Hand off to <Agent>
-- **THEN** the daemon's prompt is copied as given, and Hand off to <Agent> starts the hand-off agent in the preferred terminal with the prompt sent
-- **AND** with no managed agent available the row offers a Copy prompt button only, and every row's ⋯ menu ends with Ignore
-
-#### Scenario: overview shows a calm card when nothing needs the user
-- **GIVEN** an attention list with no items and no failed source, two connected agents, two enabled MCP servers and sync on with nothing held
-- **WHEN** the user opens Overview
-- **THEN** Needs you shows "Nothing needs you" with when it was checked and the sentence "Both agents are connected, 2 servers are answering and your vault is in sync. Anything that needs you shows up here.", and the health tiles show their areas as fine
-
-#### Scenario: a needs-you row's action reads what it does for its kind
-- **GIVEN** an attention item on a channel whose verb is check, and one on sync whose verb is review
-- **WHEN** the user opens Overview
-- **THEN** the channel's action reads Reconnect channel and carries an icon, and sync's reads Review sync
-
-#### Scenario: overview welcomes a first run with the agents to connect
-- **GIVEN** a vault with no agent registered
-- **WHEN** the user opens Overview
-- **THEN** the page offers to connect the supported agents, naming which were found on this machine, followed by the first step for what they share
-- **AND** with no supported agent found it says none was found and offers Scan again in place of connecting
-
-#### Scenario: one area failing to load leaves the rest of overview working
-- **GIVEN** the skills read fails while every other read answers
-- **WHEN** the user opens Overview
-- **THEN** the Skills tile says it could not load, with the failed request in mono, Retry and a link to Skills, and every other tile and the Needs you list render
-
-#### Scenario: overview hides an area whose backend or feature is off
-- **GIVEN** an area owned by a registered experimental feature that is switched off
-- **WHEN** the user opens Overview
-- **THEN** there is no tile for that area, while Custom tools, CLIs, Secrets and Usage each have one
-
-#### Scenario: a resolved problem leaves overview on its own
-- **GIVEN** Overview open with one item in Needs you
-- **WHEN** the problem is resolved and the daemon announces an `attention` change
-- **THEN** the page rereads the attention list and the row disappears without a reload
-
 ### Requirement: Hand a machine-dependent problem to an agent with one split button
 Installing, setting up, logging in and troubleshooting depend on the machine, so a problem whose fix
 is outside Coffer and for which the backend wrote a concrete prompt MUST be handed over with one split
@@ -2511,7 +1983,7 @@ Retry, View log), appears once per problem, never on a healthy, success or empty
 a missing secret or an approval, which only the person can give. Wherever another requirement names
 Copy prompt and **Ask an agent** together — the button's former name — they are this button's menu item
 and main part. On a row of the Agents list the main part reads **Ask an agent**, so the button fits the
-row's Actions column; its mark and tooltip still name the hand-off agent. On a Needs you row the same split button sits beside the row's action, and the ⋯ menu holds Ignore.
+row's Actions column; its mark and tooltip still name the hand-off agent.
 
 #### Scenario: the split button hands a prompt over or copies it
 - **GIVEN** a problem with a prompt and a managed agent installed
@@ -2525,56 +1997,13 @@ row's Actions column; its mark and tooltip still name the hand-off agent. On a N
 - **WHEN** the person opens the split button's menu
 - **THEN** it holds Hand off to Codex and then Copy prompt, and choosing the first starts Codex in the preferred terminal with the prompt sent
 
-### Requirement: Keep Activity's filters in the address
-The Activity page MUST keep its tab and every filter in the address, so a link
-or a reload comes back to the same view: `tab`, `q` (the search), `range`
-(a preset id or a custom range), `by` and `kind` (comma-joined), `status`,
-`level` and `logger`; a value at its default is left out. A link from another
-page — "View in Activity" with a name — opens already searching it. Moving to
-another tab keeps the search, the time range the reader chose and who, and drops
-the filters only the old tab had.
-
-#### Scenario: a link opens already searching
-- **GIVEN** the address `/activity?tab=mcp&q=github`
-- **WHEN** the page opens
-- **THEN** the Tool calls tab shows `github` in its search box and asks the route for calls matching it
-- **AND** Clear filters empties the box and removes `q` from the address
-
-### Requirement: Show the first run with nothing to filter
-When Coffer has recorded nothing at all — no change, no call and no daemon
-warning — the Activity page MUST hide the filter row, keep its tabs,
-and say "Changes you make in Coffer and the tools agents call through it show up
-here." with **Connect an agent** and **Add an MCP server**. An empty time range
-while older records exist is not the first run: it says so and keeps the filters.
-
-#### Scenario: nothing recorded hides the filter row
-- **GIVEN** no audit entry, call or daemon record exists
-- **WHEN** the user opens `/activity`
-- **THEN** the page shows the empty state with its two actions and no filter row
-- **AND** with a record older than the time range the filter row stays
-
-### Requirement: Hand an environment failure on Activity to an agent
-Activity MUST offer the hand-off ([Ask an agent ▾]) only for a daemon ERROR about
-an external service or the environment, as the first button of the opened record,
-with the prompt the backend wrote; a Coffer-internal error offers **Copy record**
-alone. A call carries no hand-off of its own: its drawer's conclusion card names
-the failure in Coffer's words, and its footer is the server's page, whose one
-hand-off covers every failing call (mcp-gateway "Hand a failing MCP server's
-diagnosis to an agent"). It carries no step to read the daemon log.
-
-#### Scenario: an environment error carries the hand-off and a call does not
-- **GIVEN** a call refused by its server, a denied call, and a daemon ERROR that is a refused connection beside one that is Coffer's own
-- **WHEN** each is opened
-- **THEN** only the environment error's button row leads with the hand-off; the refused call's drawer offers its server's page instead
-
 ### Requirement: Match a list's search on names only
 A search box over a list of named things — MCP servers and their tools, resources
 and prompts, skills, channels, model providers, custom tool groups, secrets and
-what uses a secret, an agent's skills, plugins and MCP servers,
+what uses a secret, an agent's skills and MCP servers,
 and a picker's options — MUST match the item's name (its title too, where it has
 one) and nothing else: not its description, endpoint, host, path, kind or the
-names of what it contains. A hook has no name, so the agent's own hooks match on
-their command. Searches over records — Activity, conversations, a document's
+names of what it contains. Searches over records — conversations, a document's
 text — are not lists of named things and keep matching their text.
 
 #### Scenario: a search does not match descriptions
@@ -2603,20 +2032,6 @@ MCP servers and Skills lists.
 - **GIVEN** a group that reaches only Claude Code and another that reaches every agent
 - **WHEN** the user opens `/custom-tools?agent=<Codex uid>`
 - **THEN** only the group that reaches every agent is listed, with Codex chosen in the Reach filter
-
-### Requirement: Show the commands Coffer itself runs on the CLIs page
-The CLIs page MUST list the commands Coffer runs itself (spec skill-manager
-"List the commands Coffer itself runs") like any other CLI, counting Coffer
-among who needs one — "Coffer", or "Coffer and 1 skill" when a skill needs it
-too. The detail's Needed by MUST show a Coffer row first, of kind Coffer, naming
-its uses (Vault history · Sync) and opening nothing, and the banner of a missing
-one MUST say what Coffer can't do without it ("Coffer can't keep the
-vault's history and sync the vault.").
-
-#### Scenario: git shows Coffer under Needed by
-- **GIVEN** `git` needed by Coffer alone and missing on this machine
-- **WHEN** the user opens `/clis/git`
-- **THEN** the list row reads "Not found · Coffer needs it", the banner says Coffer can't keep the vault's history and sync the vault, and Needed by shows one Coffer row naming Vault history · Sync
 
 ### Requirement: Show a setup screen while the daemon waits for git
 While the daemon reports `status: "setup"` (spec [daemon](../daemon/spec.md)
@@ -2797,7 +2212,7 @@ MUST show only a first-run panel, with Add custom tool in the header and in the
 panel. A group's header MUST carry the same actions whatever its state — **Reach** (whose
 Off turns the group off), **Edit group** and a **⋯** menu that holds only Delete
 group… — and each problem is answered in a banner under it, never in the header:
-failing calls (with **View calls**, which opens Activity on its calls, and the daemon's hand-off), a group that is
+failing calls (with the daemon's hand-off and no call-history link), a group that is
 off (Turn on), a secret missing (Add secret, Choose another, no hand-off) and a
 secret waiting for approval (Open approvals, the only button) and a secret
 whose approval a person refused (Ask again, the only button: in the desktop app
@@ -2813,9 +2228,8 @@ default, at the bare `/custom-tools/<group>`) stacks the group's **definition**
 response rules — "HTTP status only" when it has none), then
 what an MCP server's Overview shows ("Open an MCP server on its Overview"):
 **Last 24 hours** — the group's calls and errors with a table of the agents that
-made them, and for a group that is on a View in Activity link to Activity's Tool
-calls tab searching the group's name (for a group that is off, only its last
-call and who made it); **Requires** — each secret its headers cite, named by the
+made them (for a group that is off, only its last call and who made it);
+**Requires** — each secret its headers cite, named by the
 secret's own name, as Set, Missing, Refused or Waiting for approval with a View in
 Secrets link to `/secrets?q=<name>` (a group runs no command, so it has no
 launcher row); and **Most-called tools** — the busiest four, read-only with no
@@ -2826,10 +2240,9 @@ green; POST, PUT and PATCH amber; DELETE red), and its path, its switch, its cha
 and its **exposure**, the same choice as an MCP server's Tools tab ("Auto ·
 Listed", "Always listed", "Search only"; [mcp-gateway](../mcp-gateway/spec.md)
 "Choose how each tool is exposed"), shown for a tool that is on while tool
-tiering is on. The group's calls are read on the Activity page, not on the
-group's page; the failing banner's View calls opens Activity's Tool calls tab
-searching the group's name. Above the table one row
-carries a search, which narrows the rows by tool name, and **Add request**, so
+tiering is on. The group's page carries no call-history tab or link; one server's
+calls are read from the command line with `coffer log mcp --server`. Above the
+table one row carries a search, which narrows the rows by tool name, and **Add request**, so
 adding stays in view however many tools the group has. Tools are ticked with a
 per-row checkbox (select-all in the header); while any is ticked a selection bar
 replaces that row with **Turn on**, **Turn off** and, while the exposure column
@@ -2909,7 +2322,7 @@ the gateway").
 #### Scenario: a group's Overview shows what it requires, its busiest tools and the last 24 hours
 - **GIVEN** the `billing` group, on, whose `Authorization` header is bound to the stored secret `billing-token`, with 31 calls from Claude Code in 24 hours, most of them to `get_invoice`
 - **WHEN** its Overview opens
-- **THEN** it shows Last 24 hours with the totals, the table of the agents that called it and View in Activity opening `/activity?tab=mcp&q=billing`
+- **THEN** it shows Last 24 hours with the totals, the table of the agents that called it and no call-history link
 - **AND** Requires lists `billing-token` as Set, linked to `/secrets?q=billing-token`, with no launcher row
 - **AND** Most-called tools lists `get_invoice` first, without switches
 
@@ -2998,15 +2411,13 @@ store holds that no skill claims, listed under Not in your library, MUST show it
 files in the same locked tree and viewer, with its meta line saying how many files
 it holds and when it was found.
 
-The Requires tab MUST list what the skill declares in four groups: **Commands**,
-each with its state and a link to the CLIs page, **Secrets** (spec skill-manager
-"Declare the secrets a skill requires"), **Tools** — the MCP servers and
-custom-tool groups it names under `requires: tools:` (spec skill-manager "Declare
-the tools a skill requires"), each with its state and a link to its page — and
-**Skills** it needs. A skill that never declared what it needs (`requires_declared` is `false`; spec skill-manager "Tell a skill that declares nothing from one that has not declared") MUST show an unknown state — "This skill doesn’t declare what it needs, so Coffer doesn’t know" — in place of "Nothing required", carrying the hand-off button **Add requires with <agent>** (the label names the agent the button starts, e.g. Claude Code); a declared skill carries **Check with <agent>** at the top, with a one-line muted note beside it saying what the agent will do of the tab and, when it declares nothing, "Nothing required" (spec skill-manager "Hand a skill's review to an agent"). Both are the shared hand-off split button whose prompt is asked of the daemon when a verb is picked. Unknown is shown on this tab only: not in the Skills list, not as an attention item, not on Overview. A row's name is shown in full, never cut short: a group's
-name column is as wide as its longest name. **Check** re-checks the commands. The rows carry no
-install, copy-command or login step and no hand-off of their own: one banner
-carries a single hand-off to an agent for every command that needs the person. A
+The Requires tab MUST list what the skill declares in three groups: **Secrets**
+(spec skill-manager "Declare the secrets a skill requires"), **Tools** — the MCP
+servers and custom-tool groups it names under `requires: tools:` (spec
+skill-manager "Declare the tools a skill requires"), each with its state and a
+link to its page — and **Skills** it needs. A skill that never declared what it needs (`requires_declared` is `false`; spec skill-manager "Tell a skill that declares nothing from one that has not declared") MUST show an unknown state — "This skill doesn’t declare what it needs, so Coffer doesn’t know" — in place of "Nothing required", carrying the hand-off button **Add requires with <agent>** (the label names the agent the button starts, e.g. Claude Code); a declared skill carries **Check with <agent>** at the top, with a one-line muted note beside it saying what the agent will do of the tab and, when it declares nothing, "Nothing required" (spec skill-manager "Hand a skill's review to an agent"). Both are the shared hand-off split button whose prompt is asked of the daemon when a verb is picked. Unknown is shown on this tab only: not in the Skills list and not as an attention item. A row's name is shown in full, never cut short: a group's
+name column is as wide as its longest name. The rows carry no
+install, copy-command or login step and no hand-off of their own. A
 secret is named by the label the person gave it on the Secrets page (its id only
 when it has none), and its link MUST open that secret's own entry
 (`/secrets/secret%2F<id>`), selected. A
@@ -3033,9 +2444,9 @@ choice to keep that agent's folder is offered. The Add skill dialog is 640 wide,
 validates its source inline and MUST carry the Available to reach control.
 
 #### Scenario: a library row says what needs attention in place of its description
-- **GIVEN** a skill whose declared command is missing and a Git skill with an update waiting
+- **GIVEN** a skill whose declared tool is off and a Git skill with an update waiting
 - **WHEN** the user opens the Skills page
-- **THEN** the first row reads "Needs <command> · not installed" and the second "Update available" under their names, and a row with nothing to say shows its name alone
+- **THEN** the first row reads "Needs <tool> · off" and the second "Update available" under their names, and a row with nothing to say shows its name alone
 
 #### Scenario: selected skills are set or deleted together from the bar above the list
 - **GIVEN** the built-in skill and two of the user's skills
@@ -3051,11 +2462,6 @@ validates its source inline and MUST carry the Available to reach control.
 - **GIVEN** a skill whose folder holds `SKILL.md` and a script
 - **WHEN** the user opens the script in the Files tab
 - **THEN** its header bar offers Open in editor and Reveal in Finder, its body is read-only, and there is no Edit, Save or Not saved state
-
-#### Scenario: the requires tab checks the commands again and keeps the hand-off out of its rows
-- **GIVEN** a skill whose declared commands are missing or too old
-- **WHEN** the user opens its Requires tab and chooses Check again
-- **THEN** each command shows its state with a link to its CLI page, no install or Copy prompt appears in a row, and every command is probed again
 
 #### Scenario: a folder in the way of a skill's link is resolved by a confirmed choice
 - **GIVEN** a skill whose link in one agent is a real folder Coffer did not make
@@ -3091,9 +2497,9 @@ validates its source inline and MUST carry the Available to reach control.
 - **AND** with Chosen agents and none ticked the dialog refuses to add, as does every dialog that carries a draft reach (add MCP server, adopt, import, custom-tool group)
 
 #### Scenario: the requires tab lists a skill's secrets and opens Secrets for a missing one
-- **GIVEN** a skill declaring the command `jq` and the secrets `GITHUB_TOKEN`, which is set, and `NPM_TOKEN`, which is not
+- **GIVEN** a skill declaring the secrets `GITHUB_TOKEN`, which is set, and `NPM_TOKEN`, which is not
 - **WHEN** the user opens its Requires tab
-- **THEN** below the commands `GITHUB_TOKEN` reads Set and `NPM_TOKEN` reads "secret NPM_TOKEN is not set" with View in Secrets, which opens that secret's entry at `/secrets/secret%2FNPM_TOKEN`
+- **THEN** `GITHUB_TOKEN` reads Set and `NPM_TOKEN` reads "secret NPM_TOKEN is not set" with View in Secrets, which opens that secret's entry at `/secrets/secret%2FNPM_TOKEN`
 - **AND** the secrets offer no Copy prompt and no command
 
 #### Scenario: the requires tab names a secret by its label
@@ -3338,7 +2744,7 @@ itself, and the add forms' secret field, which chooses one, are not Replace dial
 - **AND** **Keep current key** folds the fields away and Save then leaves the key as it was
 
 ### Requirement: Draw Mermaid diagrams in every Markdown preview
-Every place the UI renders Markdown — a knowledge file, a skill's file, an agent's file, and conversation and channel text — MUST draw a fenced
+Every place the UI renders Markdown — a knowledge file, a skill's file, and conversation and channel text — MUST draw a fenced
 block whose language is `mermaid` as its diagram, for every diagram type the
 bundled Mermaid draws, in the palette of the current light or dark theme.
 Mermaid MUST be loaded only when a page holds such a block, and MUST run with

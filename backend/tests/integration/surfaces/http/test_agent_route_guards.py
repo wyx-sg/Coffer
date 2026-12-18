@@ -56,7 +56,7 @@ def test_agent_routes_refuse_a_skill_uid(tmp_path, monkeypatch):
 
         _assert_not_found(c.get(f"/api/v1/agents/{skill_uid}"))
         _assert_not_found(c.patch(f"/api/v1/agents/{skill_uid}", json={"model": "x"}))
-        _assert_not_found(c.get(f"/api/v1/agents/{skill_uid}/config-files"))
+        _assert_not_found(c.get(f"/api/v1/agents/{skill_uid}/sessions"))
         _assert_not_found(c.delete(f"/api/v1/agents/{skill_uid}"))
 
         # The skill is untouched: still there, under the same uid and name.

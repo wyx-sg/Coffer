@@ -1,44 +1,35 @@
-"""/api/v1/agents/{uid}/sessions* — the agent's own conversations.
+"""/api/v1/agents/{uid}/sessions* — an agent's channel conversations and their sessions.
 
-The agent keeps its sessions (Claude Code in its project files, Codex in its
-thread store) and answers for them: the listing is the agent's own, read through
-the Claude Agent SDK or a short-lived ``codex app-server``. Coffer keeps no copy
-and no message text; a row is ``session_id``, ``title``, ``cwd`` and two times.
-
-``GET`` searches (case-insensitively; Claude Code over title and working
-directory, Codex over the title — its server's own filter) and pages by an
-opaque ``cursor``. ``total`` is the number of matches, or ``null`` where the
-agent cannot count them without reading everything (Codex). ``PATCH`` renames
-and ``DELETE`` deletes the session in the agent's own store.
+The channel conversation index is the one listing: every row is a conversation
+a Coffer channel opened, carries its channel binding, and may have no native
+session yet (no turn has run). ``GET`` searches over title and working directory
+and pages by an opaque ``cursor``. ``PATCH`` renames and ``DELETE`` deletes the
+native session in the agent's own store for a conversation that has one.
 
 Nothing here is audited (spec agent-registry "Audit every agent lifecycle
 event"): the listing is read-only, and rename and delete are the agent's own act
-on its own record. A session that a channel conversation points at also carries
-that conversation (``conversation_id``, ``running``,
-``channel_binding``); renaming it retitles the conversation and deleting it
-cancels the conversation's turn and removes its index row.
+on its own record. Renaming retitles the conversation; deleting cancels the
+conversation's turn and removes its index row.
 
 A session id that is not ``[A-Za-z0-9-]{1,128}``, or one the agent rejects as
-malformed, is 400; an unknown session is 404; an agent type with no listing is
-400.
+malformed, is 400; an unknown session is 404; an agent type with no native
+session support is 400.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 
 from coffer.application.agent.agent_sessions_listing import AgentSessionsListing, ListedSession
 from coffer.application.agent.native_session_service import NativeSessionService
-from coffer.domain.agent.native_sessions import (
-    NativeSession,
-    SessionChannel,
-    SessionConversation,
-)
+from coffer.domain.agent.config import AgentConfig
+from coffer.domain.agent.native_sessions import SessionChannel
 from coffer.domain.channel_type import ChannelType
+from coffer.surfaces.http.agent_dependencies import get_agent_service
 from coffer.surfaces.http.agent_type_path import resolve_agent_path
 from coffer.surfaces.http.auth import require_token
 from coffer.surfaces.http.workspace_dependencies import (
@@ -82,20 +73,19 @@ class SessionChannelOut(BaseModel):
 
 
 class AgentSessionOut(BaseModel):
-    """One of the agent's sessions as the list shows it."""
+    """One of the agent's channel conversations as the list shows it."""
 
-    session_id: str
-    #: The agent's own title (custom title, summary or first prompt), scrubbed
-    #: of well-known secret shapes.
+    #: Null for a channel conversation on which no turn has run yet.
+    session_id: str | None
     title: str
     cwd: str | None = None
     created_at: datetime | None = None
     last_activity_at: datetime | None = None
-    #: The channel conversation that points at this session; null when none does.
+    #: The channel conversation index row this list row came from.
     conversation_id: str | None = None
-    #: A turn is in flight on the session's conversation right now.
+    #: A turn is in flight on the conversation right now.
     running: bool = False
-    #: The conversation's channel binding; null when no conversation points here.
+    #: The conversation's channel binding.
     channel_binding: SessionChannelOut | None = None
 
 
@@ -105,34 +95,23 @@ class AgentSessionListResponse(BaseModel):
     sessions: list[AgentSessionOut]
     #: Reads the page after this one; null on the last page.
     next_cursor: str | None
-    #: Sessions matching ``q``; null where the agent cannot count them cheaply.
+    #: Conversation index pages carry no total count.
     total: int | None
 
 
 class AgentSessionRowOut(AgentSessionOut):
-    """A row of the cross-agent list: the agent's session row plus whose it is."""
+    """A row of the cross-agent list: the agent's row plus whose it is."""
 
     #: The agent's key (its type, e.g. ``claude_code``).
     agent_key: str
-    #: Null for a channel conversation on which no turn has run yet.
-    session_id: str | None = None  # type: ignore[assignment]
-
-
-class UnavailableAgentOut(BaseModel):
-    """An agent whose sessions could not be read."""
-
-    agent: str
-    reason: str
 
 
 class AllAgentSessionsResponse(BaseModel):
-    """Response for GET /api/v1/agent-sessions (no ``total``: an agent may not count)."""
+    """Response for GET /api/v1/agent-sessions."""
 
     sessions: list[AgentSessionRowOut]
     #: Reads the page after this one; null on the last page.
     next_cursor: str | None
-    #: Agents left out of this page because their listing failed.
-    unavailable: list[UnavailableAgentOut]
 
 
 class AgentSessionRename(BaseModel):
@@ -163,23 +142,9 @@ def _binding(channel: SessionChannel | None) -> SessionChannelOut | None:
     )
 
 
-def _row(s: NativeSession, conv: SessionConversation | None) -> AgentSessionOut:
-    return AgentSessionOut(
-        session_id=s.session_id,
-        title=s.title,
-        cwd=s.cwd,
-        created_at=s.created_at,
-        last_activity_at=s.last_activity_at,
-        conversation_id=conv.conversation_id if conv is not None else None,
-        running=conv.running if conv is not None else False,
-        channel_binding=_binding(conv.channel) if conv is not None else None,
-    )
-
-
-def _listed_row(row: ListedSession) -> AgentSessionRowOut:
+def _session_out(row: ListedSession) -> AgentSessionOut:
     conv = row.conversation
-    return AgentSessionRowOut(
-        agent_key=row.agent_key,
+    return AgentSessionOut(
         session_id=row.session_id,
         title=row.title,
         cwd=row.cwd,
@@ -189,6 +154,10 @@ def _listed_row(row: ListedSession) -> AgentSessionRowOut:
         running=conv.running if conv is not None else False,
         channel_binding=_binding(conv.channel) if conv is not None else None,
     )
+
+
+def _listed_row(row: ListedSession) -> AgentSessionRowOut:
+    return AgentSessionRowOut(agent_key=row.agent_key, **_session_out(row).model_dump())
 
 
 @all_router.get("", response_model=AllAgentSessionsResponse)
@@ -204,14 +173,14 @@ async def list_all_agent_sessions(
     q: str | None = Query(
         None,
         max_length=200,
-        description="Title or working directory contains this text (each agent's own search).",
+        description="Title or working directory contains this text.",
     ),
     source: str | None = Query(
         None,
         max_length=2000,
         description=(
-            "Comma-separated `local` (sessions no channel conversation points at) and "
-            "channel uids. Absent is everything."
+            "Comma-separated channel uids. Absent is every channel conversation; "
+            "local sessions are not listed."
         ),
     ),
     agent: str | None = Query(
@@ -221,20 +190,18 @@ async def list_all_agent_sessions(
     ),
     svc: AgentSessionsListing = Depends(get_agent_sessions_listing),  # noqa: B008
 ) -> AllAgentSessionsResponse:
-    """Every managed agent's sessions, newest activity first (agent key and
-    session id break ties), paged by one opaque cursor."""
+    """Every channel conversation, newest activity first, paged by one opaque cursor."""
     page = await svc.list(limit=limit, cursor=cursor, q=q, source=source, agent=agent)
     return AllAgentSessionsResponse(
         sessions=[_listed_row(r) for r in page.items],
         next_cursor=page.next_cursor,
-        unavailable=[UnavailableAgentOut(agent=u.agent, reason=u.reason) for u in page.unavailable],
     )
 
 
 @router.get("/{uid}/sessions", response_model=AgentSessionListResponse)
 async def list_agent_sessions(
     uid: str,
-    q: str | None = Query(None, description="Case-insensitive search (Codex: title only)."),
+    q: str | None = Query(None, description="Case-insensitive search over title and directory."),
     limit: int = Query(50, ge=1, le=200),
     cursor: str | None = Query(
         None,
@@ -243,14 +210,17 @@ async def list_agent_sessions(
             "issued with; any other value is 400 CURSOR_INVALID."
         ),
     ),
-    svc: NativeSessionService = Depends(get_native_session_service),  # noqa: B008
+    listing: AgentSessionsListing = Depends(get_agent_sessions_listing),  # noqa: B008
+    agent_svc: Any = Depends(get_agent_service),  # noqa: B008
 ) -> AgentSessionListResponse:
-    """The agent's sessions, most recent activity first."""
-    page = await svc.list(uid, q=q, limit=limit, cursor=cursor)
+    """The agent's channel conversations, most recent activity first."""
+    agent = await agent_svc.get(uid)
+    agent_key = AgentConfig.model_validate(agent.config).type.value
+    page = await listing.list(limit=limit, cursor=cursor, q=q, agent=agent_key)
     return AgentSessionListResponse(
-        sessions=[_row(s, page.conversations.get(s.session_id)) for s in page.items],
+        sessions=[_session_out(r) for r in page.items],
         next_cursor=page.next_cursor,
-        total=page.total,
+        total=None,
     )
 
 

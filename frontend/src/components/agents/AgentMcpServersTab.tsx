@@ -8,8 +8,7 @@
 // entries in the agent's own config files"). Adopt moves one into Coffer
 // (AgentAdoptMcpDialog); Remove duplicate takes out an entry Coffer's gateway
 // already serves; Remove… (⋯) takes any entry out of its file. A config file
-// that fails to parse is named above the list, with a way to its Config files
-// tab, and its entries stay read-only.
+// that fails to parse is named above the list, and its entries stay read-only.
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Server, Wrench } from "lucide-react";
@@ -32,14 +31,13 @@ import { FromCofferRow } from "@/components/agents/tabs/FromCofferRow";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { abbreviateHomePath, agentTypeLabel } from "@/lib/agents/display";
 import type { AgentOut } from "@/lib/api/agents";
-import { useAgentConfigFiles, useAgentMcpEntries, useRemoveMcpEntry } from "@/lib/hooks/useAgents";
+import { useAgentMcpEntries, useRemoveMcpEntry } from "@/lib/hooks/useAgents";
 import { useResources } from "@/lib/hooks/useResources";
 
 export function AgentMcpServersTab({ agent }: { agent: AgentOut }) {
   const { t } = useTranslation();
   const servers = useResources("mcp_server");
   const entries = useAgentMcpEntries(agent.uid);
-  const configFiles = useAgentConfigFiles(agent.uid);
   const removeEntry = useRemoveMcpEntry(agent.uid);
   const [adoptTarget, setAdoptTarget] = useState<OwnMcpRow | null>(null);
   const [removeTarget, setRemoveTarget] = useState<OwnMcpRow | null>(null);
@@ -61,12 +59,18 @@ export function AgentMcpServersTab({ agent }: { agent: AgentOut }) {
     [agent.uid, servers.data],
   );
 
-  // A direct entry's file: its absolute path, home-relative as the row shows it
-  // (the key itself until the listing is read).
+  // A direct entry's file: its absolute path, home-relative, or the source key
+  // until the listing or a parse error names it.
+  const sourcePaths = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of entries.data?.items ?? []) {
+      if (entry.source_path) map.set(entry.source, entry.source_path);
+    }
+    for (const pe of parseErrors) map.set(pe.source, pe.path);
+    return map;
+  }, [entries.data, parseErrors]);
   const whereLabel = (source: string) => {
-    const path =
-      configFiles.data?.find((f) => f.key === source)?.path ??
-      parseErrors.find((pe) => pe.source === source)?.path;
+    const path = sourcePaths.get(source);
     return path ? abbreviateHomePath(path) : source;
   };
 

@@ -16,7 +16,7 @@ import { SkillDeliveryRow } from "@/components/skills/SkillDeliveryRow";
 import { Button } from "@/components/ui/button";
 import type { AgentOut } from "@/lib/api/agents";
 import type { SkillOut } from "@/lib/api/skills";
-import { relativeTime } from "@/lib/clis/format";
+import { relativeTime } from "@/lib/relativeTime";
 import { useAgents } from "@/lib/hooks/useAgents";
 import { useSkillCopies } from "@/lib/hooks/useSkills";
 import { deliveryRows } from "@/lib/skills/delivery";

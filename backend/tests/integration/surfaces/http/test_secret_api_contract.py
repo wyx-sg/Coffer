@@ -19,6 +19,7 @@ from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.secret_composition import get_secret_store
 from tests.fixtures.keyring import InMemoryKeyring, install_in_memory_keyring
+from tests.support.audit_read import audit_get
 
 TOKEN = "test-token-secrets-contract"
 
@@ -35,12 +36,12 @@ class _Daemon:
         self.home = home
 
     def audit(self, event_type: str) -> list[dict]:
-        r = self.client.get("/api/v1/audit", params={"event_type": event_type, "limit": 500})
+        r = audit_get(self.client, params={"event_type": event_type, "limit": 500})
         assert r.status_code == 200, r.text
         return list(r.json()["entries"])
 
     def secret_audit(self) -> list[dict]:
-        r = self.client.get("/api/v1/audit", params={"event_prefix": "secret", "limit": 500})
+        r = audit_get(self.client, params={"event_prefix": "secret", "limit": 500})
         assert r.status_code == 200, r.text
         return list(r.json()["entries"])
 

@@ -15,6 +15,7 @@ from starlette.testclient import TestClient
 
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
+from tests.support.audit_read import audit_get
 
 _TOKEN = "test-token-toggleable"
 
@@ -54,7 +55,7 @@ def test_a_collection_and_an_agent_refuse_to_be_disabled(client) -> None:  # typ
         assert read.json()["toggleable"] is False
 
     # Nothing was recorded, because nothing changed.
-    audit = client.get("/api/v1/audit", params={"limit": 500}).json()["entries"]
+    audit = audit_get(client, params={"limit": 500}).json()["entries"]
     assert not any(e["event_type"] in ("resource_enabled", "resource_disabled") for e in audit)
 
 

@@ -12,7 +12,7 @@ This tutorial takes about 15 minutes. By the end you will have Claude Code conne
 You need:
 
 - **Coffer installed**, with `coffer` on your `PATH`. See [Install](/start/install).
-- **Claude Code installed**, with its config directory at `~/.claude`. Codex works the same way. Use `codex` wherever this page says `claude_code` or `claude-code`.
+- **Claude Code installed**, with its config directory at `~/.claude`. Codex, Antigravity and OpenCode connect the same way; use `codex`, `antigravity` or `opencode` wherever this page says `claude_code` or `claude-code` (Antigravity has no chat or provider, but MCP and skills work the same).
 - **Node.js**, so that `npx` can run the example MCP server.
 
 ## Six steps
@@ -102,7 +102,7 @@ Claude Code adds its own prefix to every MCP tool, so in its tool list the names
 > Use the filesystem tools to list what is in ~/projects.
 ```
 
-Claude Code calls `filesystem__list_directory`. Coffer routes the call to the filesystem server under its original name, `list_directory`, and records the call. You can see the record on the **Activity** page (search the server's name), or with `coffer log mcp --server filesystem`. The record holds the tool, the time, the duration and the outcome, and, unless **Settings › Data › Record tool call content** is switched off on this machine, its arguments and result with secrets masked.
+Claude Code calls `filesystem__list_directory`. Coffer routes the call to the filesystem server under its original name, `list_directory`, and records the call. You can see the 24-hour calls and errors on the server's **Overview** tab, or read the record with `coffer log mcp --server filesystem`. The record holds the tool, the time, the duration and the outcome, and, unless **Settings › Data › Record tool call content** is switched off on this machine, its arguments and result with secrets masked.
 
 Every agent you connect in step 3 now gets this server. You did not edit Claude Code's MCP config again, and you will not need to for the next server either.
 
@@ -170,7 +170,7 @@ flowchart LR
 - **Curate tools.** Switch off tools you do not want agents to see, or restrict a server to particular agents. See [MCP servers](/guides/mcp-servers).
 - **Store a key.** Register a server that needs an API key, using a secret ref. See [Secret store](/guides/secret-store).
 - **Share knowledge.** Create a collection on the Knowledge page and upload files to it, which are kept as sources, or ask an agent to write a page into the collection. See [Knowledge](/guides/knowledge).
-- **Switch providers.** Point both agents at the same model gateway in one step. See [Model providers](/guides/providers).
+- **Switch providers.** Point your agents at the same model gateway in one step. See [Model providers](/guides/providers).
 - **Learn the model.** [Core concepts](/start/concepts) explains the terms used throughout these docs.
 
 </LinkList>

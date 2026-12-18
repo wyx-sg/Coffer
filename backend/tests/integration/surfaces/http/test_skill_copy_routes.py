@@ -268,8 +268,6 @@ def test_requires_tools_and_skills_reach_the_read_model(
     [dep] = got["requires_skills"]
     assert dep["found"] is True and dep["uid"] == evidence["uid"]
     assert dep["delivered_to_same_agents"] is False and len(dep["missing_agent_names"]) == 1
-    warnings = c.get("/api/v1/clis").json()["warnings"]
-    assert any("ghost" in w["message"] and w["skill_name"] == "triage" for w in warnings)
 
 
 @pytest.mark.acceptance(

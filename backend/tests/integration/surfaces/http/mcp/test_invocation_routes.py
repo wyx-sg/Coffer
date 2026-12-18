@@ -16,7 +16,6 @@ from coffer.application.audit_service import AuditService
 from coffer.application.resource_service import ResourceService
 from coffer.domain.activity_content import capture_parts
 from coffer.domain.mcp.capability import (
-    BUILTIN_SERVER_UID,
     MCPInvocation,
 )
 from coffer.domain.mcp.server_config import MCPServerConfig
@@ -32,9 +31,6 @@ from coffer.surfaces.http import errors as err_handlers
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.dependencies import get_resource_service
 from coffer.surfaces.http.mcp.dependencies import get_invocation_repo
-from coffer.surfaces.http.mcp.invocation_routes import (
-    aggregate_router as invocation_aggregate_router,
-)
 from coffer.surfaces.http.mcp.invocation_routes import router as invocation_router
 from tests.support.vault_stores import make_resource_repo
 
@@ -106,7 +102,6 @@ async def _build_app(
     app = FastAPI()
     err_handlers.register(app)
     app.include_router(invocation_router)
-    app.include_router(invocation_aggregate_router)
     app.dependency_overrides[get_invocation_repo] = lambda: inv_repo
     app.dependency_overrides[get_resource_service] = lambda: rsvc
 
@@ -320,106 +315,25 @@ async def test_invocation_response_shape(inv_client: tuple) -> None:
     spec="mcp-gateway", scenario="invocation log records a call's arguments and result"
 )
 @pytest.mark.asyncio
-async def test_a_list_carries_no_content_and_one_call_does(inv_client: tuple) -> None:
+async def test_a_list_carries_no_content_and_the_row_records_it(inv_client: tuple) -> None:
     client, _engine, repo, _rsvc, uids = inv_client
     content = capture_parts(
         {"arguments": {"query": "coffer"}, "result": {"content": [{"type": "text", "text": "ok"}]}}
     )
     await repo.insert(_make_invocation(uids["fs"], capability_key="search", content=content))
 
-    listed = (await client.get("/api/v1/mcp/invocations")).json()["invocations"][0]
-    assert "content" not in listed
-
-    r = await client.get(f"/api/v1/mcp/invocations/{listed['id']}")
-    assert r.status_code == 200, r.text
-    one = r.json()
-    assert one["capability_key"] == "search" and one["resource_name"] == "fs"
-    assert json.loads(one["content"]["arguments"]["text"]) == {"query": "coffer"}
-    assert one["content"]["arguments"]["truncated"] is False
-    assert json.loads(one["content"]["result"]["text"])["content"][0]["text"] == "ok"
-    assert one["content"]["error"] is None
+    listed = (await client.get(f"/api/v1/resources/mcp_server/{uids['fs']}/invocations")).json()
+    inv = listed["invocations"][0]
+    assert "content" not in inv
+    assert inv["capability_key"] == "search" and inv["resource_name"] == "fs"
+    stored = await repo.get(inv["id"])
+    assert stored is not None and stored.content is not None
+    assert json.loads(stored.content["arguments"]["text"]) == {"query": "coffer"}
+    assert json.loads(stored.content["result"]["text"])["content"][0]["text"] == "ok"
 
 
 @pytest.mark.asyncio
-async def test_a_call_recorded_without_content_reads_null(inv_client: tuple) -> None:
-    client, _engine, repo, _rsvc, uids = inv_client
-    await repo.insert(_make_invocation(uids["fs"]))
-    [row] = await repo.query(resource_uid=uids["fs"])
-    r = await client.get(f"/api/v1/mcp/invocations/{row.id}")
-    assert r.status_code == 200 and r.json()["content"] is None
-    missing = await client.get("/api/v1/mcp/invocations/999999")
-    assert missing.status_code == 404
-    assert missing.json()["error"]["code"] == "INVOCATION_NOT_FOUND"
-
-
-# ---------------------------------------------------------------------------
-# Cross-server timeline (/api/v1/mcp/invocations)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_aggregate_returns_rows_across_servers(inv_client: tuple) -> None:
-    """The Activity page shows one timeline, so the row has to say which server
-    it came from — the per-server path no longer supplies that context."""
-    client, _engine, repo, _rsvc, uids = inv_client
-    await repo.insert(_make_invocation(uids["fs"]))
-    await repo.insert(_make_invocation(uids["jira"], capability_key="search_issues"))
-
-    r = await client.get("/api/v1/mcp/invocations")
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert {inv["resource_uid"] for inv in body["invocations"]} == {uids["fs"], uids["jira"]}
-    assert {inv["resource_name"] for inv in body["invocations"]} == {"fs", "jira"}
-
-
-@pytest.mark.asyncio
-async def test_aggregate_requires_auth(tmp_path: Path) -> None:
-    app, engine, _repo, _rsvc, _uids = await _build_app(tmp_path)
-    try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app),
-            base_url="http://test",
-            headers={"X-Coffer-Token": "bad-token"},
-        ) as client:
-            r = await client.get("/api/v1/mcp/invocations")
-            assert r.status_code == 401
-    finally:
-        await engine.dispose()
-
-
-@pytest.mark.asyncio
-async def test_aggregate_uid_filter_narrows_to_one_server(inv_client: tuple) -> None:
-    client, _engine, repo, _rsvc, uids = inv_client
-    await repo.insert(_make_invocation(uids["fs"]))
-    await repo.insert(_make_invocation(uids["jira"], capability_key="search_issues"))
-
-    r = await client.get(f"/api/v1/mcp/invocations?uid={uids['jira']}")
-    assert r.status_code == 200
-    [inv] = r.json()["invocations"]
-    assert inv["resource_uid"] == uids["jira"]
-    assert inv["resource_name"] == "jira"
-    assert inv["capability_key"] == "search_issues"
-
-
-@pytest.mark.asyncio
-async def test_aggregate_status_and_limit_filters(inv_client: tuple) -> None:
-    client, _engine, repo, _rsvc, uids = inv_client
-    await repo.insert(_make_invocation(uids["fs"], status="ok"))
-    await repo.insert(_make_invocation(uids["jira"], capability_key="a", status="error"))
-    await repo.insert(_make_invocation(uids["jira"], capability_key="b", status="error"))
-
-    r = await client.get("/api/v1/mcp/invocations?status=error")
-    assert {inv["resource_name"] for inv in r.json()["invocations"]} == {"jira"}
-    assert len(r.json()["invocations"]) == 2
-
-    r = await client.get("/api/v1/mcp/invocations?status=error&limit=1")
-    assert len(r.json()["invocations"]) == 1
-
-    assert (await client.get("/api/v1/mcp/invocations?limit=0")).status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_per_server_route_also_carries_resource_name(inv_client: tuple) -> None:
+async def test_per_server_route_carries_resource_name(inv_client: tuple) -> None:
     client, _engine, repo, _rsvc, uids = inv_client
     await repo.insert(_make_invocation(uids["fs"]))
 
@@ -453,46 +367,14 @@ async def test_rename_carries_the_whole_history_under_the_new_name(inv_client: t
 
 
 @pytest.mark.asyncio
-async def test_builtin_and_deleted_uids_resolve_to_a_null_name(inv_client: tuple) -> None:
-    """Two recorded values resolve to no resource: the sentinel Coffer's own
-    built-in tools log under, and the uid of a server since deleted. Both must
-    still appear on the timeline, with a null name the client falls back from."""
-    client, _engine, repo, _rsvc, _uids = inv_client
-    await repo.insert(_make_invocation(BUILTIN_SERVER_UID, capability_key="coffer__search"))
-    await repo.insert(_make_invocation(_GONE_UID, capability_key="do_thing"))
-
-    r = await client.get("/api/v1/mcp/invocations")
-    by_uid = {inv["resource_uid"]: inv for inv in r.json()["invocations"]}
-    assert by_uid[BUILTIN_SERVER_UID]["resource_name"] is None
-    assert by_uid[_GONE_UID]["resource_name"] is None
-
-
-@pytest.mark.asyncio
-async def test_aggregate_filter_accepts_the_builtin_sentinel(inv_client: tuple) -> None:
-    """``?uid=`` takes the value the rows were written under, so the reserved
-    forms are filterable too — a name filter never could be."""
-    client, _engine, repo, _rsvc, uids = inv_client
-    await repo.insert(_make_invocation(uids["fs"]))
-    await repo.insert(_make_invocation(BUILTIN_SERVER_UID, capability_key="coffer__search"))
-
-    r = await client.get(f"/api/v1/mcp/invocations?uid={BUILTIN_SERVER_UID}")
-    [inv] = r.json()["invocations"]
-    assert inv["capability_key"] == "coffer__search"
-    assert inv["resource_name"] is None
-
-
-@pytest.mark.asyncio
 async def test_name_resolution_is_one_lookup_for_the_whole_page(
     inv_client: tuple,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A page of rows costs ONE resource query, not one per row. Left
-    unbounded that is 500 lookups of the same handful of servers on the
-    Activity page's largest page size."""
+    """A page of rows costs ONE resource query, not one per row."""
     client, _engine, repo, rsvc, uids = inv_client
     for i in range(12):
         await repo.insert(_make_invocation(uids["fs"], capability_key=f"tool_{i}"))
-        await repo.insert(_make_invocation(uids["jira"], capability_key=f"jira_{i}"))
 
     calls: list[Any] = []
     real_list = rsvc.list
@@ -503,8 +385,8 @@ async def test_name_resolution_is_one_lookup_for_the_whole_page(
 
     monkeypatch.setattr(rsvc, "list", _counting_list)
 
-    r = await client.get("/api/v1/mcp/invocations")
-    assert len(r.json()["invocations"]) == 24
+    r = await client.get(f"/api/v1/resources/mcp_server/{uids['fs']}/invocations")
+    assert len(r.json()["invocations"]) == 12
     assert len(calls) == 1, f"expected one resource lookup for the page, got {len(calls)}"
 
 
@@ -514,49 +396,40 @@ async def test_name_resolution_is_one_lookup_for_the_whole_page(
 
 
 @pytest.mark.asyncio
-async def test_agent_uid_is_carried_and_filters_both_routes(inv_client: tuple) -> None:
+async def test_agent_uid_is_carried_and_filters_the_server_route(inv_client: tuple) -> None:
     client, _engine, repo, _rsvc, uids = inv_client
     fs = uids["fs"]
     await repo.insert(_make_invocation(fs, capability_key="mine", agent_uid="agent-a"))
     await repo.insert(_make_invocation(fs, capability_key="theirs", agent_uid="agent-b"))
     await repo.insert(_make_invocation(fs, capability_key="nobody"))
-    await repo.insert(_make_invocation(uids["jira"], capability_key="jira", agent_uid="agent-a"))
-
-    everything = (await client.get("/api/v1/mcp/invocations")).json()
-    by_key = {inv["capability_key"]: inv["agent_uid"] for inv in everything["invocations"]}
-    assert by_key == {"mine": "agent-a", "theirs": "agent-b", "nobody": None, "jira": "agent-a"}
-
-    agg = (await client.get("/api/v1/mcp/invocations?agent_uid=agent-a")).json()
-    assert {inv["capability_key"] for inv in agg["invocations"]} == {"mine", "jira"}
-    assert agg["total"] == 2
 
     per_server = await client.get(
         f"/api/v1/resources/mcp_server/{fs}/invocations?agent_uid=agent-a"
     )
     assert [inv["capability_key"] for inv in per_server.json()["invocations"]] == ["mine"]
+    assert per_server.json()["invocations"][0]["agent_uid"] == "agent-a"
     assert per_server.json()["total"] == 1
 
 
 @pytest.mark.asyncio
 async def test_a_cursor_is_bound_to_the_agent_filter(inv_client: tuple) -> None:
     client, _engine, repo, _rsvc, uids = inv_client
+    fs = uids["fs"]
     for i in range(3):
         await repo.insert(
-            _make_invocation(uids["fs"], capability_key=f"t{i}", offset_seconds=i, agent_uid="a")
+            _make_invocation(fs, capability_key=f"t{i}", offset_seconds=i, agent_uid="a")
         )
 
-    issued = (await client.get("/api/v1/mcp/invocations?limit=1")).json()["next_cursor"]
+    base = f"/api/v1/resources/mcp_server/{fs}/invocations"
+    issued = (await client.get(base, params={"limit": 1})).json()["next_cursor"]
     assert issued is not None
-    refused = await client.get(
-        "/api/v1/mcp/invocations", params={"limit": 1, "agent_uid": "a", "cursor": issued}
-    )
+    refused = await client.get(base, params={"limit": 1, "agent_uid": "a", "cursor": issued})
     assert refused.status_code == 400, refused.text
     assert refused.json()["error"]["code"] == "CURSOR_INVALID"
 
-    bound = (await client.get("/api/v1/mcp/invocations?limit=1&agent_uid=a")).json()
+    bound = (await client.get(base, params={"limit": 1, "agent_uid": "a"})).json()
     follow = await client.get(
-        "/api/v1/mcp/invocations",
-        params={"limit": 1, "agent_uid": "a", "cursor": bound["next_cursor"]},
+        base, params={"limit": 1, "agent_uid": "a", "cursor": bound["next_cursor"]}
     )
     assert follow.status_code == 200, follow.text
     assert [inv["capability_key"] for inv in follow.json()["invocations"]] == ["t1"]
@@ -567,82 +440,108 @@ async def test_a_cursor_is_bound_to_the_agent_filter(inv_client: tuple) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.acceptance(
+    spec="resource-framework", scenario="a malformed or foreign cursor is refused"
+)
 @pytest.mark.asyncio
-async def test_total_counts_every_matching_row_on_every_page(inv_client: tuple) -> None:
+async def test_a_malformed_or_foreign_cursor_is_refused(inv_client: tuple) -> None:
+    client, _engine, repo, _rsvc, uids = inv_client
+    fs = uids["fs"]
+    await repo.insert(_make_invocation(fs, capability_key="ok-1", status="ok"))
+    await repo.insert(_make_invocation(fs, capability_key="ok-2", status="ok"))
+    await repo.insert(_make_invocation(fs, capability_key="err-1", status="error"))
+
+    base = f"/api/v1/resources/mcp_server/{fs}/invocations"
+    issued = (await client.get(base, params={"status": "ok", "limit": 1})).json()["next_cursor"]
+    assert issued is not None
+    foreign = await client.get(base, params={"status": "error", "cursor": issued})
+    assert foreign.status_code == 400, foreign.text
+    assert foreign.json()["error"]["code"] == "CURSOR_INVALID"
+    malformed = await client.get(base, params={"cursor": "not-a-cursor"})
+    assert malformed.status_code == 400, malformed.text
+    assert malformed.json()["error"]["code"] == "CURSOR_INVALID"
+
+
+@pytest.mark.acceptance(
+    spec="resource-framework",
+    scenario="a page read after new rows arrive neither repeats nor skips",
+)
+@pytest.mark.asyncio
+async def test_a_page_read_after_new_rows_arrive_neither_repeats_nor_skips(
+    inv_client: tuple,
+) -> None:
     client, _engine, repo, _rsvc, uids = inv_client
     fs = uids["fs"]
     for i in range(5):
         await repo.insert(
+            _make_invocation(fs, capability_key=f"original-{i}", offset_seconds=100 + i * 10)
+        )
+
+    base = f"/api/v1/resources/mcp_server/{fs}/invocations"
+    first = (await client.get(base, params={"limit": 2})).json()
+    assert [inv["capability_key"] for inv in first["invocations"]] == [
+        "original-0",
+        "original-1",
+    ]
+    assert first["next_cursor"] is not None
+
+    await repo.insert(_make_invocation(fs, capability_key="new", offset_seconds=0))
+    second = (await client.get(base, params={"limit": 2, "cursor": first["next_cursor"]})).json()
+    third = (await client.get(base, params={"limit": 2, "cursor": second["next_cursor"]})).json()
+    assert [inv["capability_key"] for inv in second["invocations"]] == [
+        "original-2",
+        "original-3",
+    ]
+    assert [inv["capability_key"] for inv in third["invocations"]] == ["original-4"]
+    assert third["next_cursor"] is None
+    read = [inv["capability_key"] for page in (first, second, third) for inv in page["invocations"]]
+    assert read == [f"original-{i}" for i in range(5)]
+    assert "new" not in read
+
+
+@pytest.mark.acceptance(spec="resource-framework", scenario="the last page carries no next cursor")
+@pytest.mark.asyncio
+async def test_the_last_page_carries_no_next_cursor(inv_client: tuple) -> None:
+    client, _engine, repo, _rsvc, uids = inv_client
+    fs = uids["fs"]
+    for i in range(3):
+        await repo.insert(_make_invocation(fs, capability_key=f"row-{i}", offset_seconds=i))
+
+    body = (
+        await client.get(f"/api/v1/resources/mcp_server/{fs}/invocations", params={"limit": 3})
+    ).json()
+    assert len(body["invocations"]) == 3
+    assert body["next_cursor"] is None
+
+
+@pytest.mark.acceptance(
+    spec="resource-framework", scenario="a page carries the count of every matching row"
+)
+@pytest.mark.asyncio
+async def test_total_counts_every_matching_row_on_every_page(inv_client: tuple) -> None:
+    client, _engine, repo, _rsvc, uids = inv_client
+    fs = uids["fs"]
+    for i in range(3):
+        await repo.insert(
             _make_invocation(fs, capability_key=f"err{i}", status="error", offset_seconds=i)
         )
-    await repo.insert(_make_invocation(fs, capability_key="fine", status="ok"))
-    await repo.insert(_make_invocation(uids["jira"], capability_key="j", status="error"))
+    await repo.insert(_make_invocation(fs, capability_key="fine-1", status="ok"))
+    await repo.insert(_make_invocation(fs, capability_key="fine-2", status="ok"))
 
-    first = (await client.get("/api/v1/mcp/invocations?status=error&limit=2")).json()
+    base = f"/api/v1/resources/mcp_server/{fs}/invocations"
+    first = (await client.get(base, params={"status": "error", "limit": 2})).json()
     assert len(first["invocations"]) == 2
-    assert first["total"] == 6
+    assert first["total"] == 3
     second = (
         await client.get(
-            "/api/v1/mcp/invocations",
+            base,
             params={"status": "error", "limit": 2, "cursor": first["next_cursor"]},
         )
     ).json()
-    assert len(second["invocations"]) == 2
-    assert second["total"] == 6
-
-    per_server = (
-        await client.get(f"/api/v1/resources/mcp_server/{fs}/invocations?status=error&limit=2")
-    ).json()
-    assert per_server["total"] == 5
-    assert (await client.get("/api/v1/mcp/invocations")).json()["total"] == 7
-
-
-# ---------------------------------------------------------------------------
-# Free-text search is the database's
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_q_matches_the_tool_the_error_and_the_servers_current_name(
-    inv_client: tuple,
-) -> None:
-    client, _engine, repo, _rsvc, uids = inv_client
-    await repo.insert(_make_invocation(uids["fs"], capability_key="read_file", offset_seconds=30))
-    await repo.insert(_make_invocation(uids["fs"], capability_key="write_file", offset_seconds=20))
-    await repo.insert(
-        _make_invocation(uids["jira"], capability_key="search", status="error", offset_seconds=10)
-    )
-
-    by_tool = (await client.get("/api/v1/mcp/invocations", params={"q": "WRITE"})).json()
-    by_error = (await client.get("/api/v1/mcp/invocations", params={"q": "boom"})).json()
-    by_server = (await client.get("/api/v1/mcp/invocations", params={"q": "jira"})).json()
-    paged = (await client.get("/api/v1/mcp/invocations", params={"q": "file", "limit": 1})).json()
-
-    assert [i["capability_key"] for i in by_tool["invocations"]] == ["write_file"]
-    assert [i["capability_key"] for i in by_error["invocations"]] == ["search"]
-    assert [i["capability_key"] for i in by_server["invocations"]] == ["search"]
-    assert by_server["total"] == 1
-    assert paged["total"] == 2 and paged["next_cursor"] is not None
-    # The cursor belongs to the query it was issued for.
-    other = await client.get(
-        "/api/v1/mcp/invocations", params={"q": "jira", "limit": 1, "cursor": paged["next_cursor"]}
-    )
-    assert other.status_code == 400
+    assert len(second["invocations"]) == 1
+    assert second["total"] == 3
 
 
 # ---------------------------------------------------------------------------
 # Hand-off for a call the server never answered
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.acceptance(spec="mcp-gateway", scenario="status failed is every outcome but ok")
-@pytest.mark.asyncio
-async def test_status_failed_is_every_outcome_but_ok(inv_client: tuple) -> None:
-    """The Activity page's "Failed" filter: an error, a timeout and a denial."""
-    client, _engine, repo, _rsvc, uids = inv_client
-    fs = uids["fs"]
-    for key, status in (("a", "ok"), ("b", "error"), ("c", "timeout"), ("d", "denied")):
-        await repo.insert(_make_invocation(fs, capability_key=key, status=status))
-    body = (await client.get("/api/v1/mcp/invocations?status=failed")).json()
-    assert {r["capability_key"] for r in body["invocations"]} == {"b", "c", "d"}
-    assert body["total"] == 3

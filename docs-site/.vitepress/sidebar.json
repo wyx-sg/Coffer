@@ -30,7 +30,6 @@
       "text": { "en": "What agents share", "zh": "智能体共享的内容" },
       "items": [
         { "text": { "en": "Skills", "zh": "技能" }, "link": "/guides/skills" },
-        { "text": { "en": "CLIs", "zh": "命令行工具" }, "link": "/guides/clis" },
         { "text": { "en": "Writing skill libraries", "zh": "编写技能库" }, "link": "/guides/writing-skill-libraries" },
         { "text": { "en": "Knowledge", "zh": "知识" }, "link": "/guides/knowledge" }
       ]
@@ -41,8 +40,7 @@
         { "text": { "en": "Conversations", "zh": "对话" }, "link": "/guides/chat" },
         { "text": { "en": "Channels", "zh": "消息渠道" }, "link": "/guides/channels" },
         { "text": { "en": "Telegram", "zh": "Telegram" }, "link": "/guides/channels-telegram" },
-        { "text": { "en": "SeaTalk", "zh": "SeaTalk" }, "link": "/guides/channels-seatalk" },
-        { "text": { "en": "Scheduled tasks", "zh": "定时任务" }, "link": "/guides/scheduled-tasks" }
+        { "text": { "en": "SeaTalk", "zh": "SeaTalk" }, "link": "/guides/channels-seatalk" }
       ]
     },
     {
@@ -58,7 +56,6 @@
         { "text": { "en": "Running the daemon", "zh": "运行守护进程" }, "link": "/guides/daemon" },
         { "text": { "en": "Editing the vault by hand", "zh": "手工编辑保险库" }, "link": "/guides/vault-files" },
         { "text": { "en": "Vault sync", "zh": "保险库同步" }, "link": "/guides/vault-sync" },
-        { "text": { "en": "Activity and audit", "zh": "活动与审计" }, "link": "/guides/activity" },
         { "text": { "en": "Experimental features", "zh": "实验功能" }, "link": "/guides/experimental-features" },
         { "text": { "en": "Troubleshooting", "zh": "故障排查" }, "link": "/guides/troubleshooting" },
         { "text": { "en": "FAQ", "zh": "常见问题" }, "link": "/guides/faq" }
@@ -95,7 +92,6 @@
       "items": [
         { "text": { "en": "Skills", "zh": "技能" }, "link": "/architecture/skills" },
         { "text": { "en": "Knowledge", "zh": "知识" }, "link": "/architecture/knowledge" },
-        { "text": { "en": "Skill requirements", "zh": "技能依赖" }, "link": "/architecture/skill-requirements" },
         { "text": { "en": "Vault sync", "zh": "保险库同步" }, "link": "/architecture/vault-sync" }
       ]
     },

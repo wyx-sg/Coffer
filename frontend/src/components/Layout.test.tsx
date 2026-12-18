@@ -152,8 +152,8 @@ describe("Layout", () => {
     renderShell("/agents/codex");
     expect(screen.getByRole("link", { name: "Agents" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Skills" })).not.toHaveAttribute("aria-current");
-    // Overview is the index: it marks itself only.
-    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    // The removed Overview page has no sidebar entry.
+    expect(screen.queryByRole("link", { name: "Overview" })).toBeNull();
   });
 
   test("collapsing hides labels, keeps the brand mark, and keeps expand at the top of the rail", () => {
@@ -208,12 +208,12 @@ describe("Layout", () => {
   });
 
   acceptance("web-ui", "the keyboard shortcut opens Settings", () => {
-    renderShell("/activity");
+    renderShell("/agents");
     const input = document.createElement("input");
     document.body.appendChild(input);
     fireEvent.keyDown(input, { key: ",", ctrlKey: true });
     fireEvent.keyDown(input, { key: ",", metaKey: true });
-    expect(screen.getByTestId("where")).toHaveTextContent("/activity");
+    expect(screen.getByTestId("where")).toHaveTextContent("/agents");
     input.remove();
 
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });

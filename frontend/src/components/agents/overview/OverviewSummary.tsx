@@ -1,21 +1,12 @@
-// src/components/agents/overview/OverviewSummary.tsx — "What this agent can use": five tiles, each opening its tab (board 2.1.08).
+// src/components/agents/overview/OverviewSummary.tsx — "What this agent can use": two tiles, each opening its tab.
 //
-// MCP servers, Skills, Config files, Plugins and Hooks — a grid of
-// cards, each a name with its icon and a chevron, the count in big type, one
-// fact line and, when something of the agent's own waits for a look, a warning
-// "N to review". Every number comes from useAgentCounts, the same queries the
-// tabs read, so the tile and the tab agree.
+// MCP servers and Skills — a grid of cards, each a name with its icon and a
+// chevron, the count in big type, one fact line and, when something of the
+// agent's own waits for a look, a warning "N to review". Every number comes from
+// useAgentCounts, the same queries the tabs read, so the tile and the tab agree.
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import {
-  Anchor,
-  ChevronRight,
-  FileCog,
-  Plug,
-  Server,
-  Sparkle,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronRight, Server, Sparkle, type LucideIcon } from "lucide-react";
 
 import { Section } from "@/components/Section";
 import { StatusWord } from "@/components/status/StatusWord";
@@ -24,18 +15,10 @@ import { abbreviateHomePath } from "@/lib/agents/display";
 import { agentHasTab, agentTabPath, type AgentTab } from "@/lib/agents/routes";
 import type { AgentOut, AgentTypeOut } from "@/lib/api/agents";
 import { useAgentCounts } from "@/lib/hooks/useAgentCounts";
-import { useAgentConfigFiles, useAgentHooks } from "@/lib/hooks/useAgents";
 
 import { SectionLine } from "./OverviewParts";
 import { baseName, mcpConfigPath } from "./paths";
-import {
-  configLine,
-  hooksLine,
-  mcpLine,
-  pluginsLine,
-  skillsLine,
-  type SummaryLine,
-} from "./summaryLines";
+import { mcpLine, skillsLine, type SummaryLine } from "./summaryLines";
 
 const K = "agents.overviewTab.summary";
 
@@ -49,32 +32,22 @@ interface Props {
 export function OverviewSummary({ agent, typeRow, notConnected = false }: Props) {
   const { t } = useTranslation();
   const counts = useAgentCounts(agent.uid);
-  const hooks = useAgentHooks(agent.uid);
-  const configFiles = useAgentConfigFiles(agent.uid);
 
-  const hookPaths = new Set((hooks.data?.items ?? []).map((h) => h.path));
   const ctx = {
     notConnected,
     mcpFile: baseName(mcpConfigPath(agent, typeRow)),
     skillDir: abbreviateHomePath(typeRow.default_skill_dir),
-    hookFile: hookPaths.size === 1 ? baseName([...hookPaths][0]) : undefined,
   };
-  const configNames = configFiles.data
-    ?.filter((f) => f.exists)
-    .map((f) => (f.kind === "directory" ? `${f.display_name}/` : f.display_name));
 
   const tiles: { tab: AgentTab; icon: LucideIcon; summary: SummaryLine | undefined }[] = [
     { tab: "mcp-servers", icon: Server, summary: mcpLine(t, counts.mcp, ctx) },
     { tab: "skills", icon: Sparkle, summary: skillsLine(t, counts.skills, ctx) },
-    { tab: "config", icon: FileCog, summary: configLine(t, configNames) },
-    { tab: "plugins", icon: Plug, summary: pluginsLine(t, counts.plugins) },
-    { tab: "hooks", icon: Anchor, summary: hooksLine(t, counts.hooks, ctx) },
   ];
 
   return (
     <Section title={t(`${K}.heading`)} as="h2">
       <SectionLine>{t(`${K}.description`)}</SectionLine>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tiles
           .filter(({ tab }) => agentHasTab(agent, tab))
           .map(({ tab, icon: Icon, summary }) => (

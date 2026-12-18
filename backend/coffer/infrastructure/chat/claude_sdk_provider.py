@@ -145,8 +145,8 @@ class ClaudeSdkProvider:
         # Overrides only: the SDK merges ``options.env`` over the daemon's own
         # environment itself. Empty for the default config dir.
         home_env = dict(await self._resolve_home_env()) if self._resolve_home_env else {}
-        # The PATH the CLIs page checks commands on (spec skill-manager "Check
-        # every required command where the agent runs").
+        # The user's real PATH, so an agent finds what the person's terminal
+        # finds.
         home_env.update(await asyncio.to_thread(user_path_env))
         # The turn's token: the shim in the agent's MCP entry forwards it, so the
         # gateway offers this turn's turn-scoped tools.

@@ -22,6 +22,7 @@ from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
 from coffer.surfaces.http.secret_composition import get_secret_store
 from coffer.surfaces.http.skill_dependencies import get_skill_source_service
+from tests.support.audit_read import audit_get
 from tests.support.skill_sources import Upstream, make_upstream, skill_md, stage_dirs
 
 TOKEN = "test-token-skill-git"
@@ -99,17 +100,15 @@ def test_a_git_stage_names_the_commit_and_confirm_records_the_source(
     assert stage_dirs(get_skill_source_service()) == []
 
 
-@pytest.mark.acceptance(spec="skill-manager", scenario="a skill's requires tab links each command")
-def test_requires_reaches_the_skill_read_model(c: TestClient, up: Upstream) -> None:
+def test_a_legacy_commands_declaration_stays_declared_without_commands(
+    c: TestClient, up: Upstream
+) -> None:
     item = _add(c, up, path="skills/review")
-    expected = [
-        {"command": "jq"},
-        {"command": "gh"},
-    ]
-    assert item["requires"] == expected
-    assert c.get(f"/api/v1/skills/{item['uid']}").json()["requires"] == expected
+    assert item["requires_declared"] is True
+    assert "requires" not in item
+    assert item["requires_secrets"] == []
     listed = {i["name"]: i for i in c.get("/api/v1/skills").json()["items"]}
-    assert listed["review"]["requires"] == expected
+    assert listed["review"]["requires_declared"] is True
     assert listed["coffer-guide"]["source_status"] is None
 
 
@@ -123,7 +122,7 @@ def test_requires_secrets_reach_the_read_model_with_their_state(
         tmp_path / "upstream-secrets",
         {
             "skills/review/SKILL.md": skill_md(
-                "review", "v1", requires="{commands: [jq], secrets: [GH_TOKEN, NPM_TOKEN]}"
+                "review", "v1", requires="{secrets: [GH_TOKEN, NPM_TOKEN]}"
             )
         },
     )
@@ -133,7 +132,6 @@ def test_requires_secrets_reach_the_read_model_with_their_state(
         {"name": "GH_TOKEN", "is_set": False},
         {"name": "NPM_TOKEN", "is_set": True},
     ]
-    assert item["requires"] == [{"command": "jq"}]
     assert item["requires_secrets"] == expected
     r = c.get(f"/api/v1/skills/{item['uid']}")
     assert r.json()["requires_secrets"] == expected
@@ -245,7 +243,7 @@ def test_merged_moves_the_pin_and_keeps_the_files(c: TestClient, up: Upstream) -
     assert r.json()["source"]["commit"] == new
     assert r.json()["source_status"]["update_available"] is False
     assert "mine" in (_master() / "SKILL.md").read_text()
-    audit = c.get("/api/v1/audit", params={"event_type": "skill_update_merged"}).json()
+    audit = audit_get(c, params={"event_type": "skill_update_merged"}).json()
     [event] = [e for e in audit["entries"] if e["resource_name"] == "review"]
     assert (event["details"]["from_commit"], event["details"]["to_commit"]) == (first, new)
     assert stage_dirs(get_skill_source_service()) == []

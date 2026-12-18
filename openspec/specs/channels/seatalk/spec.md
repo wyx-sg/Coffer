@@ -10,7 +10,7 @@ turn runs and when it ends, the card payload shape, thread identity, and the two
 ids a member has.
 
 **SeaTalk is Coffer-hosted for every agent**, because no external gateway speaks
-SeaTalk at all: there is no official Claude, Codex, Cursor or agent-native
+SeaTalk at all: there is no official Claude, Codex or agent-native
 integration for it. Everything a user does with an agent on SeaTalk goes through
 this adapter or does not happen.
 
@@ -120,7 +120,7 @@ alternative either: none is published. See
   null in every other state. The channel page MUST show one sentence linking
   the platform's download page, the hand-off (Copy prompt, and Ask an agent
   when a managed agent is available) and the header's Retry — and no manual
-  procedure. The Overview's attention item for the channel MUST carry the same
+  procedure. The attention item for the channel MUST carry the same
   prompt as its `handoff`, with the reason code `channel_sdk_missing` and a
   reason sentence that names no command.
 - An installation without the SDK has **no SeaTalk inbound**. The websocket
@@ -146,7 +146,7 @@ alternative either: none is published. See
 - **AND** the page's banner links the platform's download page and offers Copy prompt beside the header's Retry, without the error text
 - **AND** once the websocket connects, `handoff` is null
 
-#### Scenario: a missing sdk is handed to an agent on the Overview
+#### Scenario: a missing sdk is handed to an agent in the attention list
 - **GIVEN** an enabled SeaTalk channel whose websocket reports `sdk_missing`
 - **WHEN** the attention list is read
 - **THEN** the channel's item has reason code `channel_sdk_missing`, a reason that names no command, and the same hand-off prompt as its status

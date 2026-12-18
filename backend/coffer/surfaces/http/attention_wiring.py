@@ -24,8 +24,9 @@ from coffer.application.mcp.attention import McpAttentionSource
 from coffer.application.provider.attention import HealthPort, ProviderAttentionSource
 from coffer.application.resource_service import ResourceService
 from coffer.application.secret.attention import PendingApprovalsPort, SecretAttentionSource
-from coffer.application.skill.cli_attention import CliAttentionSource
-from coffer.application.skill.cli_requirements import CliRequirementService
+from coffer.application.skill.attention import SkillAttentionSource
+from coffer.application.skill.documents import MasterSkillDocuments
+from coffer.application.skill.service import SkillService
 from coffer.application.sync.attention import SyncAttentionSource
 from coffer.application.sync.service import SyncService
 from coffer.domain.secrets import SecretApproval
@@ -44,7 +45,8 @@ def build_attention_sources(
     sync_service: SyncService | None,
     channel_service: ChannelService | None,
     health_repo: MCPServerHealthRepo | None,
-    cli_service: CliRequirementService | None = None,
+    skill_service: SkillService | None = None,
+    skill_secret_set: Callable[[str], bool] | None = None,
     protections_on: Callable[[], bool] | None = None,
     approvals: PendingApprovalsPort | None = None,
     provider_health: HealthPort | None = None,
@@ -77,8 +79,12 @@ def build_attention_sources(
         )
     if sync_service is not None:
         sources.append(SyncAttentionSource(sync=sync_service))
-    if cli_service is not None:
-        sources.append(CliAttentionSource(cli_service))
+    if skill_service is not None and skill_secret_set is not None:
+        sources.append(
+            SkillAttentionSource(
+                skills=MasterSkillDocuments(skill_service), secret_set=skill_secret_set
+            )
+        )
     if protections_on is not None:
         sources.append(
             SecretAttentionSource(
@@ -113,10 +119,13 @@ def lifespan_attention_sources(
     published."""
     from coffer.surfaces.http.agent_dependencies import get_auto_detect_service
     from coffer.surfaces.http.channel_routes import get_channel_service
-    from coffer.surfaces.http.cli_dependencies import get_cli_requirement_service_optional
     from coffer.surfaces.http.mcp.dependencies import get_health_repo_optional
     from coffer.surfaces.http.provider_health_routes import get_provider_health_service_optional
     from coffer.surfaces.http.secret_boundary_wiring import get_secret_boundary
+    from coffer.surfaces.http.skill_dependencies import (
+        get_skill_secret_presence,
+        get_skill_service_optional,
+    )
 
     return build_attention_sources(
         resource_svc=resource_svc,
@@ -126,7 +135,8 @@ def lifespan_attention_sources(
         sync_service=sync_service,
         channel_service=get_channel_service(),
         health_repo=get_health_repo_optional(),
-        cli_service=get_cli_requirement_service_optional(),
+        skill_service=get_skill_service_optional(),
+        skill_secret_set=get_skill_secret_presence(),
         # The "approval is off" item is for a signed build someone turned it off
         # in; an unsigned build defaults it off and does not nag.
         protections_on=lambda: not get_secret_boundary().off_by_choice(),

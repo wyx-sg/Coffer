@@ -5,13 +5,12 @@ A state document is a JSON object at a format version this build can read.
 The areas this build writes are checked for their shape: an MCP server's
 capability switches (``mcp-preferences``: ``server_uid``, a ``disabled``
 map of capability type to key lists and a ``tool_exposure`` map of tool to
-``listed`` / ``search``), the command-line tools a person added by hand
-(``cli-tools``: a ``tools`` list, each entry naming its ``command``), what a
-person said about a secret (``secret-notes``: a ``notes`` map keyed by ref),
+``listed`` / ``search``), what
+a person said about a secret (``secret-notes``: a ``notes`` map keyed by ref),
 and Coffer's own settings (``settings``). Only one document per owner is
 admitted: a second path claiming an owner ``HEAD`` already files elsewhere is
 ``DUPLICATE_UID``. A key this build does not know is a warning; an area it
-does not know is accepted as it is.
+does not know (including the retired ``cli-tools``) is accepted as it is.
 """
 
 from __future__ import annotations
@@ -36,7 +35,6 @@ STATE_FORMAT = FormatSpec(current=1)
 #: area -> (owner field, the document's own keys).
 AREAS: dict[str, tuple[str | None, frozenset[str]]] = {
     "mcp-preferences": ("server_uid", frozenset({"server_uid", "disabled", "tool_exposure"})),
-    "cli-tools": (None, frozenset({"tools"})),
     "secret-notes": (None, frozenset({"notes"})),
     # ``model``, ``curate_owner_machine_id`` and ``model_timeout_s`` are keys an
     # older build wrote; they are accepted and ignored, and the next write of
@@ -64,16 +62,6 @@ def _shape_error(area: str, doc: dict[str, Any]) -> str | None:
             v in ("listed", "search") for v in exposure.values()
         ):
             return "tool_exposure must map a tool name to listed or search"
-    if area == "cli-tools":
-        tools = doc.get("tools", [])
-        if not isinstance(tools, list) or not all(
-            isinstance(t, dict) and isinstance(t.get("command"), str) and t["command"]
-            for t in tools
-        ):
-            return "tools must be a list of objects, each naming its command"
-        commands = [t["command"] for t in tools]
-        if len(set(commands)) != len(commands):
-            return "a command is listed twice"
     if area == "secret-notes":
         notes = doc.get("notes", {})
         if not isinstance(notes, dict) or not all(

@@ -1,15 +1,11 @@
 """One turn of an agent driven through its own one-shot command line (spec chat
-"Run a turn through the agent's one-shot command"; ADR
-cursor-opencode-and-deepseek-harness-chat-through-their-one-shot-commands).
+"Run a turn through the agent's one-shot command").
 
-OpenCode (``opencode run --format json``), Cursor (``cursor-agent -p
---output-format stream-json``) and DeepSeek Harness (``dsh --profile headless
---json``) each answer one message per process and print one JSON object per
-line while they work. What differs between them is the command and the shape
-of a line; both live in the agent's own module as a :class:`CliAgent`. This
-module is the part they share: spawn the process, read its lines, hand each to
-the agent's :class:`CliMapper`, and end the turn honestly however the process
-ended.
+OpenCode (``opencode run --format json``) answers one message per process and
+prints one JSON object per line while it works. The command and the shape of a
+line live in the agent's own module as a :class:`CliAgent`. This module is the
+shared part: spawn the process, read its lines, hand each to the agent's
+:class:`CliMapper`, and end the turn honestly however the process ended.
 
 The process runs with the agent's full permissions, as Claude Code and Codex
 do: the owner driving the conversation is the trust boundary.

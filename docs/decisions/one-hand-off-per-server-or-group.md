@@ -3,14 +3,14 @@
 **Status**: Accepted
 **Date**: 2026-11-06
 **Deciders**: Yuxing Wu
-**Related**: spec mcp-gateway "Hand a failing MCP server's diagnosis to an agent", "Name a missing stdio launcher", "Hand a failing custom tool group to an agent", "Name why an upstream failed in Coffer's words", "Explain a server's state on its page"; spec web-ui "Hand an environment failure on Activity to an agent"
+**Related**: spec mcp-gateway "Hand a failing MCP server's diagnosis to an agent", "Name a missing stdio launcher", "Hand a failing custom tool group to an agent", "Name why an upstream failed in Coffer's words", "Explain a server's state on its page"
 
 ## Context
 
 A failing MCP server had four hand-off prompts, each written by its own
-function: a missing launcher, a failing server, a single failed call (on its
-Activity record), and a failing custom tool group (plus a fifth for a group's
-failed test). The server page also derived several facts about the failure:
+function: a missing launcher, a failing server, a single failed call, and a
+failing custom tool group (plus a fifth for a group's failed test). The server
+page also derived several facts about the failure:
 when the last error happened, since when the server had been failing, and
 which tool the last success called. Meanwhile the error every prompt quoted was
 the exception's class name (`MCPError`, `ConnectError`), so none of them said
@@ -32,7 +32,7 @@ share one function too. A single call has no hand-off: its record names the
 failure and links to the server page, where the server's hand-off is.
 
 - Pros: one prompt to maintain per kind, and the same words on the page, the
-  test result and Overview; the prompt finally says what failed.
+  test result and the attention list; the prompt finally says what failed.
 - Cons: the per-call prompt's call id and session are not handed over; the
   agent finds them with `coffer log mcp` if it needs them.
 
@@ -55,6 +55,8 @@ failing-since time and the last successful tool.
 
 ## Consequences
 
-- `InvocationOut.handoff` is gone; the Activity drawer's footer opens the
-  server, and a daemon ERROR about the environment keeps its hand-off.
-- The Overview's MCP items carry the server's hand-off with its newest error.
+- `InvocationOut.handoff` is gone; a failed call's record names the failure and
+  its server page carries the hand-off, and a daemon ERROR about the
+  environment keeps its hand-off.
+- The attention list's MCP items carry the server's hand-off with its newest
+  error.

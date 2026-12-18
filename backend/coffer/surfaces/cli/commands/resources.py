@@ -18,7 +18,6 @@ KINDS = {
     "channel": ("channel", "Channels", "channel"),
     "knowledge": ("knowledge", "Knowledge", "collection"),
     "skill": ("skill", "Skills", "skill"),
-    "task": ("scheduled_task", "Scheduled tasks", "task"),
 }
 
 SPECS: list[RouteCommand] = [
@@ -29,7 +28,7 @@ SPECS: list[RouteCommand] = [
         "every page · its list",
         "Resources of every kind, or of one.",
         query=(
-            Q("kind", "mcp_server, agent, skill, knowledge, provider, channel, scheduled_task"),
+            Q("kind", "mcp_server, agent, skill, knowledge, provider, channel"),
             Q("name"),
         ),
         columns=("kind", "name", "enabled", "uid"),
@@ -96,38 +95,38 @@ SPECS: list[RouteCommand] = [
 
 for group, (kind, page, noun) in KINDS.items():
     named = {"uid": kind}
-    if kind != "scheduled_task":  # a task's list and show are its own (with next runs)
-        SPECS += [
-            RouteCommand(
-                f"{group} list",
-                "GET",
-                "/resources",
-                f"{page} · list",
-                f"Every {noun}.",
-                fixed_query={"kind": kind},
-                columns=("name", "enabled", "description", "uid"),
-            ),
-            RouteCommand(
-                f"{group} show",
-                "GET",
-                "/resources/{uid}",
-                f"{page} · open a {noun}",
-                f"One {noun}: its config, reach and state.",
-                names=named,
-            ),
-        ]
     SPECS += [
         RouteCommand(
-            f"{group} update",
-            "PATCH",
+            f"{group} list",
+            "GET",
+            "/resources",
+            f"{page} · list",
+            f"Every {noun}.",
+            fixed_query={"kind": kind},
+            columns=("name", "enabled", "description", "uid"),
+        ),
+        RouteCommand(
+            f"{group} show",
+            "GET",
             "/resources/{uid}",
-            f"{page} · edit a {noun}",
-            f"Change a {noun}. Body: name, description, config.",
+            f"{page} · open a {noun}",
+            f"One {noun}: its config, reach and state.",
             names=named,
-            body=True,
-            pending=True,
         ),
     ]
+    if kind != "skill":  # a skill has no edit operation (its SKILL.md is edited in place)
+        SPECS.append(
+            RouteCommand(
+                f"{group} update",
+                "PATCH",
+                "/resources/{uid}",
+                f"{page} · edit a {noun}",
+                f"Change a {noun}. Body: name, description, config.",
+                names=named,
+                body=True,
+                pending=True,
+            )
+        )
     if kind != "skill":  # a skill's delete is its own route (``coffer skill delete``)
         SPECS.append(
             RouteCommand(
@@ -158,7 +157,7 @@ for group, (kind, page, noun) in KINDS.items():
                 names=named,
             ),
         ]
-    if kind not in ("knowledge", "scheduled_task"):  # a task reaches no agent
+    if kind != "knowledge":
         SPECS.append(
             RouteCommand(
                 f"{group} reach",

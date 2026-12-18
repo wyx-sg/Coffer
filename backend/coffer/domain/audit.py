@@ -34,7 +34,7 @@ class AuditEventType(StrEnum):
     DAEMON_RESTARTED = "daemon_restarted"
     RETENTION_UPDATED = "retention_updated"
     CALL_CONTENT_RECORDING_UPDATED = "call_content_recording_updated"
-    # spec web-ui "Let the user ignore any item on Overview": a
+    # spec web-ui "Let the user ignore any attention item": a
     # "needs you" item ignored on this machine, or no longer.
     ATTENTION_IGNORED = "attention_ignored"
     ATTENTION_UNIGNORED = "attention_unignored"
@@ -71,6 +71,7 @@ class AuditEventType(StrEnum):
     AGENT_CONFIG_FILE_DELETED = "agent_config_file_deleted"
     AGENT_MCP_ENTRY_REMOVED = "agent_mcp_entry_removed"
     AGENT_MCP_ENTRY_ADOPTED = "agent_mcp_entry_adopted"
+    # no longer emitted; kept so recorded events still read
     AGENT_PLUGIN_TOGGLED = "agent_plugin_toggled"
     AGENT_PLUGIN_UNINSTALLED = "agent_plugin_uninstalled"
     # spec skill-manager
@@ -85,7 +86,8 @@ class AuditEventType(StrEnum):
     SKILL_DRIFT_REMEDIATED = "skill_drift_remediated"
     SKILL_ADOPTED = "skill_adopted"
     SKILL_UNMANAGED_DELETED = "skill_unmanaged_deleted"
-    # spec skill-manager "Declare the commands a skill requires"
+    # The retired CLIs feature's events: no longer emitted, kept so a row
+    # written by an earlier build keeps its name (Activity shows past rows).
     CLI_TOOL_ADDED = "cli_tool_added"
     CLI_TOOL_EDITED = "cli_tool_edited"
     CLI_TOOL_REMOVED = "cli_tool_removed"

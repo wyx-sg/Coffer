@@ -23,8 +23,6 @@ interface Context {
   mcpFile: string;
   /** Where Coffer links skills (`~/.codex/skills`). */
   skillDir: string;
-  /** The one file every hook sits in, when they share one. */
-  hookFile?: string;
 }
 
 /** How many direct entries wait for a look: duplicates of a server Coffer has. */
@@ -62,42 +60,4 @@ export function skillsLine(
       ? t(`${K}.skills.line`, { coffer: c.coffer, own: c.own })
       : t(`${K}.skills.lineCofferOnly`, { coffer: c.coffer, dir: ctx.skillDir });
   return { count: c.coffer + c.own, line };
-}
-
-export function pluginsLine(t: TFunction, c: AgentCounts["plugins"]): SummaryLine | undefined {
-  if (!c) return undefined;
-  if (c.total === 0) return { count: 0, line: t(`${K}.plugins.none`) };
-  return {
-    count: c.total,
-    line: t(`${K}.plugins.line`, { count: c.marketplaces, total: c.total, enabled: c.enabled }),
-  };
-}
-
-export function hooksLine(
-  t: TFunction,
-  c: AgentCounts["hooks"],
-  ctx: Context,
-): SummaryLine | undefined {
-  if (!c) return undefined;
-  if (c.total === 0) {
-    return {
-      count: 0,
-      line: t(`${K}.hooks.none`),
-    };
-  }
-  const where = ctx.hookFile
-    ? t(`${K}.hooks.inFile`, { count: c.total, file: ctx.hookFile })
-    : t(`${K}.hooks.inPlaces`, { count: c.total, places: c.files });
-  return {
-    count: c.total,
-    line: where,
-  };
-}
-
-export function configLine(t: TFunction, names: string[] | undefined): SummaryLine | undefined {
-  if (names === undefined) return undefined;
-  return {
-    count: names.length,
-    line: names.length === 0 ? t(`${K}.config.none`) : names.join(", "),
-  };
 }

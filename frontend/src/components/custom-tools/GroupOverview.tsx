@@ -1,6 +1,6 @@
 // src/components/custom-tools/GroupOverview.tsx — a group's Overview tab: its definition (the environments have
 // their own tab), then what an MCP server's Overview shows (spec web-ui "Manage custom tool groups on their own
-// page") — Last 24 hours with View in Activity, Requires (the secrets its headers cite; nothing is launched, so no
+// page") — Last 24 hours, Requires (the secrets its headers cite; nothing is launched, so no
 // CLI row) and the most-called tools.
 import { SectionStack } from "@/components/Section";
 import { McpLast24h } from "@/components/mcp/server/McpLast24h";
@@ -61,7 +61,6 @@ export function GroupOverview({
           agents={agents}
           summary={summary}
           summaryPending={summaryPending}
-          activityHref={`/activity?tab=mcp&q=${encodeURIComponent(group.name)}`}
         />
         <McpRequires requires={groupRequires(group)} onRebind={(r, ref) => rebind(r.name, ref)} />
         <GroupTopTools name={group.name} rows={rows} toolsHref={toolsHref} />

@@ -2,14 +2,13 @@
 //
 // One row per thing: the launcher (a CLI, found or not) and
 // each secret its environment or headers cite (set, missing here, or waiting
-// for approval). A CLI row links to its CLIs page; a secret row names the env
+// for approval). A secret row names the env
 // var or header, then the secret by its Secrets-page name (a link to its page)
 // with Replace key… beside it. A secret waiting for approval offers Open
 // approvals; a refused one offers Ask again, which in the desktop app asks for
 // Touch ID at once. A Streamable HTTP server has no launcher row.
 // Nothing to show when it needs nothing.
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { KeyRound } from "lucide-react";
 
@@ -72,14 +71,7 @@ export function McpRequires({ requires, serverUid, onRebind }: Props) {
                 {t(`mcp.page.requires.status.${r.status}`)}
               </span>
               <span className="flex justify-end">
-                {secret === null ? (
-                  <Link
-                    to={`/clis/${encodeURIComponent(r.name)}`}
-                    className="text-xs font-label text-accent-text hover:underline"
-                  >
-                    {t("mcp.page.requires.viewClis")}
-                  </Link>
-                ) : r.status === "missing" ? (
+                {secret === null ? null : r.status === "missing" ? (
                   replace ? (
                     <Button variant="outline" size="sm" onClick={replace}>
                       <KeyRound aria-hidden /> {t("secretRef.replaceOpen")}

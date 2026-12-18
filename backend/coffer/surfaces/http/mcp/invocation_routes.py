@@ -1,4 +1,4 @@
-"""MCP invocation log query routes — one server's calls, and all of them."""
+"""MCP invocation log query route — one server's calls."""
 
 from __future__ import annotations
 
@@ -10,17 +10,11 @@ from fastapi import APIRouter, Depends, Query
 
 from coffer.application.resource_service import ResourceService
 from coffer.domain.mcp.capability import MCPInvocation
-from coffer.domain.mcp.invocation_errors import InvocationNotFound
 from coffer.domain.pagination import Page, decode_cursor, paginate, position_of, time_and_id
 from coffer.infrastructure.mcp.persistence import MCPInvocationRepo
 from coffer.surfaces.http.auth import require_token
 from coffer.surfaces.http.dependencies import get_resource_service
-from coffer.surfaces.http.log_schemas import (
-    InvocationContentOut,
-    InvocationDetailOut,
-    InvocationListOut,
-    InvocationOut,
-)
+from coffer.surfaces.http.log_schemas import InvocationListOut, InvocationOut
 from coffer.surfaces.http.mcp.dependencies import get_invocation_repo, require_mcp_server
 
 router = APIRouter(
@@ -29,42 +23,19 @@ router = APIRouter(
     dependencies=[Depends(require_token)],
 )
 
-# The cross-server view is not about one resource, so it does not belong under
-# the per-resource prefix. Same file because it is the same query and the same
-# projection — only the scope differs.
-aggregate_router = APIRouter(
-    prefix="/api/v1/mcp",
-    tags=["mcp"],
-    dependencies=[Depends(require_token)],
-)
-
-
 _CURSOR_HELP = (
     "The previous page's next_cursor. Bound to the filters it was issued with; "
     "any other value is 400 CURSOR_INVALID."
 )
 
-_STATUS_HELP = (
-    "One outcome, or ``failed`` for every outcome but ``ok`` (an error, a timeout or a denial)."
-)
 _AGENT_UID_HELP = (
     "Only the calls made by this agent's sessions — the uid its shim reported. "
     "Calls from a session that reported no agent match no value."
-)
-_Q_HELP = (
-    "Free text, matched in any case against the tool, the error, the session, "
-    "the outcome and the server's name."
 )
 _TRACE_ID_HELP = (
     "Only the calls made under this correlation id — one /mcp request's — the "
     "same id its audit rows and daemon log lines carry."
 )
-
-
-async def _uids_named(resources: ResourceService, text: str) -> list[str]:
-    """The uids of the MCP servers whose name contains ``text``."""
-    needle = text.lower()
-    return [r.uid for r in await resources.list(kind="mcp_server") if needle in r.name.lower()]
 
 
 async def _page(
@@ -77,15 +48,11 @@ async def _page(
     limit: int,
     cursor: str | None,
     trace_id: str | None = None,
-    q: str | None = None,
-    q_resources: ResourceService | None = None,
 ) -> tuple[Page[MCPInvocation], int]:
     """One newest-first page, continued by ``cursor`` (spec resource-framework
     "Page growing lists by an opaque cursor").
 
-    The per-server route and the cross-server one narrowed to that server read
-    the same rows in the same order, so they share one list tag: the filters,
-    not the path, are what a cursor is bound to.
+    The filters, not the path, are what a cursor is bound to.
 
     Returns the page and ``total`` — every row the filters match, across every
     page (spec resource-framework "Count a log's matching rows beside each
@@ -97,12 +64,8 @@ async def _page(
         "since": since.isoformat() if since else None,
         "agent_uid": agent_uid,
         "trace_id": trace_id,
-        "q": q,
     }
     tag = "mcp_invocations"
-    # The log stores a server's uid, the page shows its current name: a search
-    # for a server's name finds its calls through the uids that name matches.
-    q_uids = await _uids_named(q_resources, q) if q and q_resources is not None else ()
     after = time_and_id(decode_cursor(cursor, list_tag=tag, filters=filters), int)
     rows = await repo.query(
         resource_uid=resource_uid,
@@ -112,8 +75,6 @@ async def _page(
         limit=limit + 1,
         after=after,
         trace_id=trace_id,
-        q=q,
-        q_resource_uids=q_uids,
     )
     total = await repo.count(
         resource_uid=resource_uid,
@@ -121,8 +82,6 @@ async def _page(
         since=since,
         agent_uid=agent_uid,
         trace_id=trace_id,
-        q=q,
-        q_resource_uids=q_uids,
     )
     page = paginate(
         rows, limit, list_tag=tag, filters=filters, key=lambda r: position_of(r.timestamp, r.id)
@@ -134,7 +93,6 @@ async def _project(
     page: Page[MCPInvocation],
     total: int,
     resources: ResourceService,
-    repo: MCPInvocationRepo,
 ) -> InvocationListOut:
     """Turn log rows into the wire shape, attaching each server's current label.
 
@@ -219,66 +177,4 @@ async def list_invocations(
         cursor=cursor,
         trace_id=trace_id,
     )
-    return await _project(page, total, resource_service, repo)
-
-
-@aggregate_router.get("/invocations", response_model=InvocationListOut)
-async def list_all_invocations(
-    uid: str | None = Query(default=None),
-    since: datetime | None = Query(default=None),  # noqa: B008
-    limit: int = Query(default=50, ge=1, le=500),
-    cursor: str | None = Query(default=None, description=_CURSOR_HELP),
-    status_filter: Literal["ok", "error", "timeout", "denied", "failed"] | None = Query(
-        default=None, alias="status", description=_STATUS_HELP
-    ),
-    agent_uid: str | None = Query(default=None, description=_AGENT_UID_HELP),
-    trace_id: str | None = Query(default=None, description=_TRACE_ID_HELP),
-    q: str | None = Query(default=None, description=_Q_HELP),
-    repo: MCPInvocationRepo = Depends(get_invocation_repo),  # noqa: B008
-    resource_service: ResourceService = Depends(get_resource_service),  # noqa: B008
-) -> InvocationListOut:
-    """Every server's invocations on one timeline, newest-first.
-
-    ``uid`` narrows to a single server, which makes this a superset of the
-    per-server route; that one stays because the resource page addresses its
-    own server by path, not by filter. The filter takes the value the rows were
-    written under, so the reserved ``coffer`` value is filterable too — and, unlike
-    the name filter this replaced, it neither
-    hides the history of a server that has since been renamed nor hands a
-    reused name the previous holder's calls.
-
-    Unknown uids are NOT rejected here: this is a filter over a log, not an
-    address for a resource, and the rows it can legitimately select include
-    those belonging to servers that no longer exist.
-    """
-    page, total = await _page(
-        repo,
-        resource_uid=uid,
-        status=status_filter,
-        since=since,
-        agent_uid=agent_uid,
-        limit=limit,
-        cursor=cursor,
-        trace_id=trace_id,
-        q=q or None,
-        q_resources=resource_service,
-    )
-    return await _project(page, total, resource_service, repo)
-
-
-@aggregate_router.get("/invocations/{invocation_id}", response_model=InvocationDetailOut)
-async def get_invocation(
-    invocation_id: int,
-    repo: MCPInvocationRepo = Depends(get_invocation_repo),  # noqa: B008
-    resource_service: ResourceService = Depends(get_resource_service),  # noqa: B008
-) -> InvocationDetailOut:
-    """One call with its redacted content (spec mcp-gateway "Record invocations
-    with redacted, bounded content"); lists never carry it."""
-    row = await repo.get(invocation_id)
-    if row is None:
-        raise InvocationNotFound(invocation_id)
-    listed = await _project(Page(items=[row], next_cursor=None), 1, resource_service, repo)
-    return InvocationDetailOut(
-        **listed.invocations[0].model_dump(),
-        content=InvocationContentOut.model_validate(row.content) if row.content else None,
-    )
+    return await _project(page, total, resource_service)

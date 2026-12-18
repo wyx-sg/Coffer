@@ -130,7 +130,7 @@ person in the loop for a case where there is nothing to protect.
 ## Consequences
 
 - A turn on a session that a terminal has open ends that terminal's process,
-  in the Coffer app's own conversations as well as in channels.
+  in every channel conversation.
 - A Codex turn whose thread the background server holds can take about a
   minute longer to answer, the server's unload delay.
 - Coffer depends on the background server's control socket and on

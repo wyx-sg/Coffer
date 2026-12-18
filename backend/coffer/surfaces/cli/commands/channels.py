@@ -1,7 +1,7 @@
 """``coffer channel`` and ``coffer conversation`` — the Channels and Conversations pages.
 
 Spec channels "Manage channels from the Channels page" and
-chat "Show every agent's sessions on the Conversations page". Creating,
+chat "Show every channel conversation on the Conversations page". Creating,
 changing and deleting a channel is a resource (``coffer resource``); these are
 a channel's own actions.
 """

@@ -5,22 +5,19 @@
 // one route everywhere (spec web-ui "Call a surface by one name everywhere").
 //
 // The sidebar is grouped by what the person comes to do (ADR
-// sidebar-grouped-by-what-the-person-comes-to-do): Overview under no heading,
-// then Agents · Run · Capabilities · Context · System — fourteen entries, and no
-// fifteenth without a spec change (spec web-ui "Keep the sidebar to its
-// fourteen entries"). Settings is not an entry: it is a modal opened from the
-// labelled row in the sidebar footer, from ⌘, and from the palette.
+// sidebar-grouped-by-what-the-person-comes-to-do): Agents · Run ·
+// Capabilities · Context · System — ten entries. Settings is not an entry: it
+// is a modal opened from the labelled row in the sidebar footer, from ⌘, and
+// from the palette.
 import {
   Activity,
   Book,
   Bot,
   Box,
-  CalendarClock,
   Database,
   FlaskConical,
   IdCard,
   Info,
-  LayoutDashboard,
   MessageSquare,
   Radio,
   RefreshCw,
@@ -28,7 +25,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkle,
-  Terminal,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -47,17 +43,14 @@ export interface NavEntry {
 }
 
 export interface NavGroup {
-  /** `null` for the ungrouped Overview entry that sits above the headings. */
   labelKey: string | null;
   entries: NavEntry[];
 }
 
+/** The page the app opens on, and where `/` redirects. */
+export const LANDING_PATH = "/agents";
+
 export const NAV_GROUPS: readonly NavGroup[] = [
-  {
-    // Overview summarises all five groups, so it is filed under none of them.
-    labelKey: null,
-    entries: [{ to: "/", labelKey: "nav.overview", icon: LayoutDashboard }],
-  },
   {
     // Set up the agents and the models they run on.
     labelKey: "nav.group.agents",
@@ -72,12 +65,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     entries: [
       { to: "/conversations", labelKey: "nav.conversations", icon: MessageSquare },
       { to: "/channels", labelKey: "nav.channels", icon: Radio },
-      {
-        to: "/scheduled-tasks",
-        labelKey: "nav.scheduledTasks",
-        icon: CalendarClock,
-        feature: "scheduled_tasks",
-      },
     ],
   },
   {
@@ -87,22 +74,18 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server },
       { to: "/custom-tools", labelKey: "nav.customTools", icon: Wrench },
       { to: "/skills", labelKey: "nav.skills", icon: Sparkle },
-      { to: "/clis", labelKey: "nav.clis", icon: Terminal },
     ],
   },
   {
     // Give agents things they know.
     labelKey: "nav.group.context",
-    entries: [
-      { to: "/knowledge", labelKey: "nav.knowledge", icon: Book, feature: "knowledge" },
-    ],
+    entries: [{ to: "/knowledge", labelKey: "nav.knowledge", icon: Book, feature: "knowledge" }],
   },
   {
     // Look after Coffer and what every other part shares.
     labelKey: "nav.group.system",
     entries: [
       { to: "/secrets", labelKey: "nav.secrets", icon: IdCard },
-      { to: "/activity", labelKey: "nav.activity", icon: Activity },
       { to: "/sync", labelKey: "nav.sync", icon: RefreshCw },
     ],
   },

@@ -1,24 +1,12 @@
-"""Claude Code's own sessions, through the Claude Agent SDK.
+"""Claude Code's own sessions, renamed and deleted through the Claude Agent SDK.
 
-``claude_agent_sdk.list_sessions`` reads each session file's head and tail (no
-parse of the conversation) and returns what a list needs; ``rename_session`` and
-``delete_session`` change the agent's own store. This source keeps
-nothing; the application layer's ``SnapshotSessionSource`` holds the last answer
-in memory for a few minutes (never on disk) so a repeated read is not repeated work.
-
-The SDK locates sessions through ``CLAUDE_CONFIG_DIR`` in ``os.environ``. A
-registered agent whose config directory is not ``~/.claude`` therefore gets the
-variable set around the call, under one module lock (the environment is process
-wide) and restored afterwards. The SDK calls block on disk, so each runs in a
-worker thread.
-
-The SDK has no search, no cursor and no count: the whole listing is fetched,
-filtered (case-insensitive, over title and working directory), ordered newest
-activity first with the session id as the tie-break, and cut to the page here.
-The continuation is a keyset over that order — the last row's activity time and
-session id — and not an offset, so a session written between two reads neither
-repeats nor skips a row (spec agent-registry/claude-code "List Claude Code
-sessions through the Agent SDK").
+``rename_session`` and ``delete_session`` change the agent's own store. The
+listing comes from the channel conversation index, not from the agent's local
+store. The SDK locates sessions through ``CLAUDE_CONFIG_DIR`` in
+``os.environ``. A registered agent whose config directory is not ``~/.claude``
+therefore gets the variable set around the call, under one module lock (the
+environment is process wide) and restored afterwards. The SDK calls block on
+disk, so each runs in a worker thread.
 """
 
 from __future__ import annotations
@@ -29,21 +17,15 @@ import pathlib
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from typing import Any
 
 import claude_agent_sdk
 
-from coffer.application.agent.native_session_service import SourcePage
 from coffer.domain.agent.home_env import home_env
 from coffer.domain.agent.native_sessions import (
-    NativeSession,
     NativeSessionInvalid,
     NativeSessionNotFound,
-    scrub_secrets,
 )
 from coffer.domain.agent.types import AgentType
-from coffer.domain.pagination import position_of, time_and_id
 
 #: Serialises every SDK call that needs a non-default ``CLAUDE_CONFIG_DIR``:
 #: ``os.environ`` is shared by the whole daemon.
@@ -70,71 +52,12 @@ def _config_dir_env(config_dir: pathlib.Path) -> Iterator[None]:
                     os.environ[name] = value
 
 
-def _when(ms: int | None) -> datetime | None:
-    if ms is None:
-        return None
-    try:
-        return datetime.fromtimestamp(ms / 1000, tz=UTC)
-    except (OverflowError, OSError, ValueError):
-        return None
-
-
-def _to_session(info: Any) -> NativeSession:
-    title = info.custom_title or info.summary or info.first_prompt or ""
-    return NativeSession(
-        session_id=info.session_id,
-        title=scrub_secrets(title),
-        cwd=info.cwd,
-        created_at=_when(info.created_at),
-        last_activity_at=_when(info.last_modified),
-    )
-
-
-def _matches(session: NativeSession, needle: str) -> bool:
-    return needle in session.title.lower() or needle in (session.cwd or "").lower()
-
-
-_FLOOR = datetime.min.replace(tzinfo=UTC)
-
-
-def _order_key(session: NativeSession) -> tuple[datetime, str]:
-    """Where the session sits in the listing: newest activity first, then the id
-    descending (a session with no known activity sorts last)."""
-    return (session.last_activity_at or _FLOOR, session.session_id)
-
-
 class ClaudeNativeSessions:
     """``NativeSessionSource`` for Claude Code.
 
     The SDK functions are looked up on the SDK module at call time, so a test
     replaces them with ``monkeypatch.setattr(claude_agent_sdk, ...)``.
     """
-
-    async def list(
-        self, config_dir: pathlib.Path, *, q: str | None, limit: int, position: list[Any] | None
-    ) -> SourcePage:
-        after = time_and_id(position, str)
-
-        def work() -> list[Any]:
-            with _config_dir_env(config_dir):
-                return list(claude_agent_sdk.list_sessions())
-
-        infos = await asyncio.to_thread(work)
-        sessions = [_to_session(info) for info in infos]
-        if q:
-            needle = q.lower()
-            sessions = [s for s in sessions if _matches(s, needle)]
-        sessions.sort(key=_order_key, reverse=True)
-        total = len(sessions)
-        if after is not None:
-            sessions = [s for s in sessions if _order_key(s) < after]
-        window = sessions[:limit]
-        more = len(sessions) > limit
-        return SourcePage(
-            items=window,
-            next_position=position_of(*_order_key(window[-1])) if more else None,
-            total=total,
-        )
 
     async def rename(self, config_dir: pathlib.Path, session_id: str, title: str) -> None:
         await asyncio.to_thread(

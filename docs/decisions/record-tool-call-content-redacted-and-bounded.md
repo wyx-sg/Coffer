@@ -8,7 +8,6 @@
 [Only a Present Human Sees a Secret or Sends It Somewhere New](only-a-present-human-sees-a-secret-or-sends-it-somewhere-new.md),
 spec mcp-gateway "Record invocations with redacted, bounded content",
 spec mcp-gateway "Switch call content recording per machine",
-spec web-ui "Filter each Activity tab and expand any row",
 architecture [observability](../../docs-site/architecture/observability.md#call-content)
 
 ## Context
@@ -18,8 +17,8 @@ through the gateway, which capability ran, when, for how long and with what
 status, and nothing the call carried. Error text from the upstream was replaced
 by a fixed Coffer-authored marker. The reason was sound: arguments and results
 carry file contents, query results and tokens an upstream echoes back, and the
-log is kept for 30 days in plaintext SQLite and is readable through
-`coffer log`.
+log is kept for 30 days in plaintext SQLite and was readable through
+`coffer log` (its readers are now trimmed to metadata).
 
 In use, the record was too thin to answer the question people open it with:
 *what did that call actually do?* A failed custom HTTP tool showed `error` with
@@ -68,8 +67,10 @@ Masking runs before the row is written, in two layers:
 Each part is then cut at 16 KB, and says how big it was. Recording is on by
 default; `record_call_content` in `~/.coffer/daemon-config.json` (Settings ›
 Data › History, `coffer settings call-content`) switches it per machine, and
-the switch is audited. List routes omit `content`; one call is read with it by
-id. Content never goes to `daemon.log`. The fixed `error_message` markers stay,
+the switch is audited. List routes omit `content`, and the single-call content
+route (`GET /api/v1/mcp/invocations/{id}`) was removed with the Activity page;
+recorded content stays in `mcp_invocations` for retention and future readers.
+Content never goes to `daemon.log`. The fixed `error_message` markers stay,
 so the server status logic that tells a failing tool from a failing server is
 unchanged.
 
@@ -152,7 +153,8 @@ completion.
 - Masking rules live in `domain/activity_content.py`; the backstop scan in
   `infrastructure/mcp/invocation_scrub.py`. Both run before insert, so a stored
   row is never rewritten.
-- The Activity call drawer and `coffer log call <id>` read one call with its
-  content; lists stay light because they defer the column.
+- The Activity call drawer, aggregate `GET /api/v1/mcp/invocations/{id}` and
+  `coffer log call <id>` are gone with the Activity page; no route returns
+  recorded content today, and lists stay light by omitting the column.
 - Turning recording off does not erase content already stored; it ages out on
   the invocation log's retention period.

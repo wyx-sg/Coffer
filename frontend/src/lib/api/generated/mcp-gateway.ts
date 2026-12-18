@@ -231,59 +231,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/mcp/invocations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List All Invocations
-         * @description Every server's invocations on one timeline, newest-first.
-         *
-         *     ``uid`` narrows to a single server, which makes this a superset of the
-         *     per-server route; that one stays because the resource page addresses its
-         *     own server by path, not by filter. The filter takes the value the rows were
-         *     written under, so the reserved ``coffer`` value is filterable too — and, unlike
-         *     the name filter this replaced, it neither
-         *     hides the history of a server that has since been renamed nor hands a
-         *     reused name the previous holder's calls.
-         *
-         *     Unknown uids are NOT rejected here: this is a filter over a log, not an
-         *     address for a resource, and the rows it can legitimately select include
-         *     those belonging to servers that no longer exist.
-         */
-        get: operations["list_all_invocations_api_v1_mcp_invocations_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/mcp/invocations/{invocation_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Invocation
-         * @description One call with its redacted content (spec mcp-gateway "Record invocations
-         *     with redacted, bounded content"); lists never carry it.
-         */
-        get: operations["get_invocation_api_v1_mcp_invocations__invocation_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/resources/mcp_server/test-config": {
         parameters: {
             query?: never;
@@ -710,18 +657,6 @@ export interface components {
              * @description The error the server answered with.
              */
             error: string | null;
-        };
-        /**
-         * CapturedPartOut
-         * @description One recorded part of a call: its JSON (or the first 16 KB of it), redacted.
-         */
-        CapturedPartOut: {
-            /** Bytes */
-            bytes: number;
-            /** Text */
-            text: string;
-            /** Truncated */
-            truncated: boolean;
         };
         /**
          * CustomToolEnvironmentIn
@@ -1271,61 +1206,6 @@ export interface components {
         HandoffOut: {
             /** Prompt */
             prompt: string;
-        };
-        /**
-         * InvocationContentOut
-         * @description What a call carried (spec mcp-gateway "Record invocations with redacted,
-         *     bounded content"). A part the call did not have is null.
-         */
-        InvocationContentOut: {
-            arguments: components["schemas"]["CapturedPartOut"] | null;
-            error: components["schemas"]["CapturedPartOut"] | null;
-            request: components["schemas"]["CapturedPartOut"] | null;
-            response: components["schemas"]["CapturedPartOut"] | null;
-            result: components["schemas"]["CapturedPartOut"] | null;
-        };
-        /**
-         * InvocationDetailOut
-         * @description One call, with its content; ``content`` is null for a call recorded
-         *     while recording was off.
-         */
-        InvocationDetailOut: {
-            /** Agent Uid */
-            agent_uid: string | null;
-            /** Capability Key */
-            capability_key: string;
-            /**
-             * Capability Type
-             * @enum {string}
-             */
-            capability_type: "tool" | "resource" | "prompt";
-            content: components["schemas"]["InvocationContentOut"] | null;
-            /** Duration Ms */
-            duration_ms: number;
-            /** Environment */
-            environment: string | null;
-            /** Error Message */
-            error_message: string | null;
-            /** Id */
-            id: number;
-            /** Resource Name */
-            resource_name: string | null;
-            /** Resource Uid */
-            resource_uid: string;
-            /** Session Id */
-            session_id: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "error" | "timeout" | "denied";
-            /**
-             * Timestamp
-             * Format: date-time
-             */
-            timestamp: string;
-            /** Trace Id */
-            trace_id: string | null;
         };
         /**
          * InvocationListOut
@@ -2643,102 +2523,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpBuiltinServerOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_all_invocations_api_v1_mcp_invocations_get: {
-        parameters: {
-            query?: {
-                uid?: string | null;
-                since?: string | null;
-                limit?: number;
-                /** @description The previous page's next_cursor. Bound to the filters it was issued with; any other value is 400 CURSOR_INVALID. */
-                cursor?: string | null;
-                /** @description One outcome, or ``failed`` for every outcome but ``ok`` (an error, a timeout or a denial). */
-                status?: ("ok" | "error" | "timeout" | "denied" | "failed") | null;
-                /** @description Only the calls made by this agent's sessions — the uid its shim reported. Calls from a session that reported no agent match no value. */
-                agent_uid?: string | null;
-                /** @description Only the calls made under this correlation id — one /mcp request's — the same id its audit rows and daemon log lines carry. */
-                trace_id?: string | null;
-                /** @description Free text, matched in any case against the tool, the error, the session, the outcome and the server's name. */
-                q?: string | null;
-            };
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvocationListOut"];
-                };
-            };
-            /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Any other error, as Coffer's error envelope. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_invocation_api_v1_mcp_invocations__invocation_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-coffer-token"?: string | null;
-            };
-            path: {
-                invocation_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvocationDetailOut"];
                 };
             };
             /** @description The request failed validation (`CONFIG_INVALID`); the submitted values are not echoed back. */

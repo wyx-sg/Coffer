@@ -1,7 +1,6 @@
 // src/components/custom-tools/GroupProblemBanner.tsx — the banners a group shows for calls that fail (4.2.21: View
-// calls, the Activity page on this group's calls · Hand off to <Agent> ▾ · ?) and for a group that is off (4.2.22: Turn on).
+// calls · Hand off to <Agent> ▾ · ?) and for a group that is off (4.2.22: Turn on).
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import { CircleAlert, Power } from "lucide-react";
 
 import { AgentHandoff } from "@/components/handoff/AgentHandoff";
@@ -26,16 +25,7 @@ export function GroupFailingBanner({ group }: { group: CustomToolGroup }) {
           ? t("customTools.alert.failingTitleGroup", { group: group.name })
           : t("customTools.alert.failingTitle", { host: hostOf(group.base_url) })
       }
-      actions={
-        <>
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/activity?tab=mcp&q=${encodeURIComponent(group.name)}`}>
-              {t("customTools.group.viewCalls")}
-            </Link>
-          </Button>
-          {group.handoff ? <AgentHandoff prompt={group.handoff.prompt} size="sm" /> : null}
-        </>
-      }
+      actions={group.handoff ? <AgentHandoff prompt={group.handoff.prompt} size="sm" /> : undefined}
     >
       {group.last_call_at
         ? t("customTools.alert.failingBodyAt", { time: formatDateTime(group.last_call_at) })

@@ -1,15 +1,15 @@
 # Agent Mechanisms Are Optional Facets on the Descriptor, and Projection Is One Registry
 
 **Status**: Accepted
-**Date**: 2026-09-29
+**Date**: 2026-12-18
 **Deciders**: Yuxing Wu
-**Related**: [Per-Agent Behaviour Lives in One Descriptor Record per Agent](agent-descriptor-manifest.md), [LLM Connections Are Projected Into Each Agent's Own Config File](provider-connections-projected-into-agent-config.md), [Coffer Drives Claude Code Through the Agent SDK and Codex Through `codex app-server`](driving-agents-through-sdk-and-app-server.md), [Keep Memory in One Place in the Vault, Written by the Agents Themselves](keep-memory-in-one-place-agents-write-themselves.md), [Skills Reach an Agent as a Directory Link to One Master Folder](cross-platform-skill-delivery.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), [One Level-Triggered Reconciler Converges What Coffer Writes Outside Its Database](one-level-triggered-reconciler-compares-parameters.md), research note [agent plugins](../research/agent-plugins.md), research note [agent chat clients](../research/agent-chat-clients.md), spec agent-registry "Support exactly the Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness agent types", spec chat "Run Claude Code and Codex as subprocess providers on the type's one agent", spec provider-switching "Keep projection transforms pure", PR #87, PR #309
+**Related**: [Per-Agent Behaviour Lives in One Descriptor Record per Agent](agent-descriptor-manifest.md), [LLM Connections Are Projected Into Each Agent's Own Config File](provider-connections-projected-into-agent-config.md), [Coffer Drives Claude Code Through the Agent SDK and Codex Through `codex app-server`](driving-agents-through-sdk-and-app-server.md), [OpenCode Chats Through Its One-Shot Command](opencode-chats-through-its-one-shot-command.md), [Skills Reach an Agent as a Directory Link to One Master Folder](cross-platform-skill-delivery.md), [Writing Agent-Native Config Safely](writing-agent-native-config-safely.md), [One Level-Triggered Reconciler Converges What Coffer Writes Outside Its Database](one-level-triggered-reconciler-compares-parameters.md), research note [agent chat clients](../research/agent-chat-clients.md), spec agent-registry "Support exactly the Claude Code, Codex, Antigravity and OpenCode agent types", spec chat "Run Claude Code and Codex as subprocess providers on the type's one agent", spec provider-switching "Keep projection transforms pure", PR #87, PR #309
 
 ## Context
 
 [Per-Agent Behaviour Lives in One Descriptor Record per Agent](agent-descriptor-manifest.md)
 puts every per-agent *value* — config directory, allowlist, MCP file shape,
-skill subpath, plugin capability — in `AgentDescriptor`
+skill path, home environment variable, model-list flag — in `AgentDescriptor`
 (`domain/agent/descriptor.py`). That leaves the per-agent *mechanisms*: the
 code that translates, runs or reads. Before this decision they branched on
 `AgentType` in their own modules:
@@ -19,9 +19,9 @@ code that translates, runs or reads. Before this decision they branched on
   type**; deactivation, the boot heal and a `use-builtin/{wire}` route all
   relied on it. A second agent that speaks the Anthropic protocol had no
   representation.
-- **Native memory and transcripts** branched on the agent type in the domain
-  and in the readers under `infrastructure/memory/readers/` and
-  `infrastructure/agent/`.
+- **Session sources and other adapters** branched on the agent type under
+  `infrastructure/agent/` (`claude_native_sessions.py`,
+  `codex_native_sessions.py`, `cli_native_sessions.py`).
 - **Chat drivers** were constructed by name in the chat wiring.
 - **Model catalogue** probes (`infrastructure/agent/claude_binary_models.py`,
   `infrastructure/agent/codex_rpc_models.py`) were selected by type.
@@ -57,7 +57,7 @@ the implementation):
 | Facet | Answers | Code it absorbs |
 | --- | --- | --- |
 | `projection` | Which asset types this agent can receive, where each lands, and how Coffer's asset is translated into the agent's native shape | the MCP injection spec, the skill subpath, the provider translation (`domain/provider/agent_projection.py`) |
-| `driver` | How Coffer runs a turn on this agent | the Claude Code and Codex chat drivers (`infrastructure/chat/drivers.py`) |
+| `driver` | How Coffer runs a turn on this agent | the Claude Code, Codex and OpenCode chat drivers (`infrastructure/chat/drivers.py`) |
 | `dependency_probe` | Whether the agent is installed here, which version, and what that version supports (model catalogue) | the program probe (`infrastructure/agent/program_probe.py`), the model catalogue probes |
 
 The projection facet is a **registry keyed by asset type × landing point**.
@@ -137,8 +137,8 @@ agent's own plugin loader place it.
   Claude Code renames MCP tools, and Codex copies at install so later edits
   do not arrive. Each of those breaks a standing decision (fixed names, one
   master folder, reach applied by the reconciler).
-- **Why it loses.** The evidence. Plugins remain something Coffer *reads and
-  toggles* (the descriptor's `plugins` capability), not a place it writes to.
+- **Why it loses.** The evidence. Plugins are the agent's own product; Coffer
+  neither projects nor lists or toggles them.
 
 ### Option E — ACP as the one driver for every agent
 
@@ -150,7 +150,7 @@ Drive every agent through the Agent Client Protocol, using adapters such as
   app-server Coffer already drives (the research note records `codex-acp`
   starting app-server and translating), so it adds a process and a
   translation while hiding vendor features the direct protocols expose.
-  One adapter's registry licence and its GitHub licence disagree.
+  OpenCode's ACP support differs between 1.x and 2.x.
 - **Why it loses.** Direct is strictly better where it exists; ACP earns its
   place only where it is the agent's own protocol.
 
@@ -164,10 +164,7 @@ translation and a minimal capability declaration. Provider protocols are
 declared per agent and may be empty; nothing maps one protocol to one agent
 type. Drivers are direct where the vendor offers a structured protocol; ACP
 serves only agents that speak it natively. The agent plugin format is not a
-projection target. Where Coffer's memory
-hook goes is plain data beside them, `session_hook`, since installing it needs
-no code of the agent's own ([Keep Memory in One Place in the Vault, Written by
-the Agents Themselves](keep-memory-in-one-place-agents-write-themselves.md)).
+projection target; Coffer leaves hooks and plugins to each agent's own tooling.
 
 The facets are bound in `surfaces/http/agent_facet_wiring.py`, which calls
 `bind_facets` in `domain/agent/facets.py`; each implementation declares the
@@ -197,9 +194,11 @@ Rules a future change must respect:
   proxy. A mode that writes the vendor endpoint into the agent's config is not
   part of the facet.
 - Not built yet: the `project` and `shared` landing points. `Landing`
-  declares them, but every entry the two shipped agents have lands at `user`.
-- Not built yet: ACP drivers. The two shipped agents are driven directly; an
-  ACP driver would be added with the first long-tail agent that needs it.
+  declares them, but every entry the four supported agents have lands at
+  `user`.
+- Not built yet: ACP drivers. Claude Code and Codex are driven directly and
+  OpenCode through its one-shot command; an ACP driver would be added with the
+  first long-tail agent that needs it.
 - Not built yet: one facet contract test run against a fake agent directory
-  for each shipped agent; `backend/tests/unit/domain/agent/test_facets.py`
+  for each supported agent; `backend/tests/unit/domain/agent/test_facets.py`
   covers binding and the registry, not each facet's behaviour.

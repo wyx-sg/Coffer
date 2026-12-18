@@ -2,13 +2,10 @@
 turn through the agent's one-shot command").
 
 Runs in the ``agent-cli`` CI job with ``COFFER_SMOKE_AGENT_CLI=1``, like
-``test_agent_cli_smoke``. OpenCode and DeepSeek Harness answer from a stand-in
-model server through the same adapter the daemon uses: one tool call, its
-result, an answer, and a second turn on the same session; then the session is
-found in the agent's own store (spec agent-registry "List the sessions an agent
-keeps in its own store"), and OpenCode deletes it through its own command. Cursor signs in with
-its own account, which CI has not got, so its test only proves the command
-line Coffer builds is one Cursor accepts.
+``test_agent_cli_smoke``. OpenCode answers from a stand-in model server through
+the same adapter the daemon uses: one tool call, its result, an answer, and a
+second turn on the same session; OpenCode deletes that session through its own
+command.
 """
 
 from __future__ import annotations
@@ -17,20 +14,14 @@ import json
 import os
 import pathlib
 import shutil
-import subprocess
 from typing import Any
 
 import pytest
 
 from coffer.domain.agent.native_sessions import NativeSessionNotFound
 from coffer.domain.chat.events import MessageEnd, TextDelta, ToolCall, ToolResult, TurnDone
-from coffer.infrastructure.agent.cli_native_sessions import (
-    DshNativeSessions,
-    OpenCodeNativeSessions,
-)
+from coffer.infrastructure.agent.cli_native_sessions import OpenCodeNativeSessions
 from coffer.infrastructure.chat.cli_turn import CliAgent, CliTurnAdapter
-from coffer.infrastructure.chat.cursor_print import CursorPrint
-from coffer.infrastructure.chat.dsh_headless import DshHeadless
 from coffer.infrastructure.chat.opencode_run import OpenCodeRun
 
 from .fake_responses import TEXT, StandIn
@@ -120,80 +111,9 @@ async def test_opencode_runs_a_turn_and_resumes_it(
         assert isinstance(again[-1], TurnDone), again
         assert saved_again == [], "the same session was continued"
 
-    # The session is in OpenCode's own list, and goes through its own delete.
+    # OpenCode deletes the session through its own command; deleting it again is not found.
     sessions = OpenCodeNativeSessions(which=lambda _p: opencode, env=dict)
     config_dir = tmp_path / ".config" / "opencode"
-    page = await sessions.list(config_dir, q=None, limit=10, position=None)
-    listed = {s.session_id: s for s in page.items}
-    assert saved[0] in listed, page
-    assert listed[saved[0]].cwd == str(work)
     await sessions.delete(config_dir, saved[0])
-    after = await sessions.list(config_dir, q=None, limit=10, position=None)
-    assert saved[0] not in {s.session_id for s in after.items}
     with pytest.raises(NativeSessionNotFound):
         await sessions.delete(config_dir, saved[0])
-
-
-async def test_deepseek_harness_runs_a_turn_and_resumes_it(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    dsh = _program("dsh")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    work = tmp_path / "work"
-    work.mkdir()
-    home = tmp_path / ".dsh"
-    home.mkdir()
-    with StandIn() as upstream:
-        route = {
-            "displayName": "Coffer",
-            "api": "openai-responses",
-            "baseURL": upstream.base_url,
-            "apiKeyEnv": "COFFER_SMOKE_KEY",
-            "models": [{"id": "stand-in", "contextWindow": 100_000}],
-        }
-        (home / "cordis.patch.yml").write_text(
-            json.dumps([{"id": "llm-pi-ai", "config": {"providers": {"coffer": route}}}])
-        )
-        env = {"DSH_HOME": str(home), "COFFER_SMOKE_KEY": "cfr_smoke"}
-        events, saved = await _turn(DshHeadless(), dsh, work, env, None)
-        _assert_whole_turn(events)
-        assert saved and saved[0].startswith("session-")
-        assert _context_reached(upstream.seen)
-        assert {s["req"].get("model") for s in upstream.seen} == {"stand-in"}
-        again, saved_again = await _turn(DshHeadless(), dsh, work, env, saved[0])
-        assert isinstance(again[-1], TurnDone), again
-        assert saved_again == []
-
-    # The session is in DeepSeek Harness's own store, with its folder.
-    page = await DshNativeSessions().list(home, q=None, limit=10, position=None)
-    listed = {s.session_id: s for s in page.items}
-    assert saved[0] in listed, page
-    assert listed[saved[0]].cwd == str(work)
-    assert listed[saved[0]].last_activity_at is not None
-
-
-async def test_cursor_accepts_the_command_coffer_builds(tmp_path: pathlib.Path) -> None:
-    cursor = _program("cursor-agent")
-    plan = await CursorPrint().plan(
-        binary=cursor,
-        prompt="say hi",
-        model=None,
-        resume=None,
-        system_context="note",
-        scratch=tmp_path,
-    )
-    env = {k: v for k, v in os.environ.items() if k != "CURSOR_API_KEY"}
-    env["HOME"] = str(tmp_path)
-    done = subprocess.run(
-        plan.argv,
-        env=env,
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        stdin=subprocess.DEVNULL,
-    )
-    said = (done.stdout + done.stderr).lower()
-    # Not signed in, so the run fails, but on the sign-in, not on a flag.
-    assert "unknown option" not in said and "unknown argument" not in said, said
-    assert "login" in said or "auth" in said or "api key" in said, said

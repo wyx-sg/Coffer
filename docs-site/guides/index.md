@@ -11,7 +11,7 @@ One page per task. Each guide shows the place in the app, and a command where an
 
 <LinkList>
 
-- [Agents](/guides/agents) Register Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness and look after their config.
+- [Agents](/guides/agents) Register Claude Code, Codex, Antigravity or OpenCode and look after their MCP entries, skills, models and conversations.
 - [Connect a client](/guides/connect-a-client) Wire an agent to Coffer through one entry.
 - [MCP servers](/guides/mcp-servers) Register upstream servers once for every agent.
 - [Custom tools](/guides/custom-tools) Turn an HTTP API into tools.
@@ -27,7 +27,6 @@ One page per task. Each guide shows the place in the app, and a command where an
 <LinkList>
 
 - [Skills](/guides/skills) Import a skill library and deliver it.
-- [CLIs](/guides/clis) Find missing command-line tools and hand the fix to your agent.
 - [Writing skill libraries](/guides/writing-skill-libraries) Structure skills that travel between agents.
 - [Knowledge](/guides/knowledge) Markdown every agent reads and adds to.
 
@@ -37,11 +36,10 @@ One page per task. Each guide shows the place in the app, and a command where an
 
 <LinkList>
 
-- [Conversations](/guides/chat) Drive an agent from the browser.
+- [Conversations](/guides/chat) See the conversations your channels started and open one in your terminal.
 - [Channels](/guides/channels) Chat with your agents from Telegram or SeaTalk.
 - [Telegram](/guides/channels-telegram) Pair a Telegram bot.
 - [SeaTalk](/guides/channels-seatalk) Pair a SeaTalk bot.
-- [Scheduled tasks](/guides/scheduled-tasks) Have an agent run a prompt at a time, each run in a conversation of its own.
 
 </LinkList>
 
@@ -61,7 +59,6 @@ One page per task. Each guide shows the place in the app, and a command where an
 - [Running the daemon](/guides/daemon) Start, stop and check the daemon.
 - [Editing the vault by hand](/guides/vault-files) Edit the vault\'s plain files and bring back an earlier version through git or your agent.
 - [Vault sync](/guides/vault-sync) Keep the vault on every Mac through git.
-- [Activity and audit](/guides/activity) See what changed and every tool call.
 - [Experimental features](/guides/experimental-features) Switch capabilities that are not ready yet.
 - [Troubleshooting](/guides/troubleshooting) Fix the common failures.
 - [FAQ](/guides/faq) Short answers to common questions.

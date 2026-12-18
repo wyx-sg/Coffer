@@ -37,8 +37,6 @@ interface ChangePreviewProps {
   onApply(): void;
   /** Called with only the failed ids; applied ones are not rewritten. */
   onRetry?(failedIds: string[]): void;
-  /** "View in Activity" on the applied state. */
-  activityHref?: string;
   /** The confirm button while reviewing; defaults to "Apply N changes". */
   applyLabel?: string;
   /** Tint the confirm button as destructive (a disconnect, say). */
@@ -74,7 +72,6 @@ export function ChangePreview({
   summaries = NO_SUMMARIES,
   onApply,
   onRetry,
-  activityHref,
   applyLabel,
   applyDestructive = false,
   note,
@@ -151,11 +148,6 @@ export function ChangePreview({
     case "applied":
       footer = (
         <Footer note={t("changePreview.applied.recorded")}>
-          {activityHref ? (
-            <Button variant="ghost" asChild>
-              <a href={activityHref}>{t("changePreview.applied.viewActivity")}</a>
-            </Button>
-          ) : null}
           <Button onClick={close}>{t("common.done")}</Button>
         </Footer>
       );

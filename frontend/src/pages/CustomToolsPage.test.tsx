@@ -309,14 +309,11 @@ describe("CustomToolsPage", () => {
     "a group's Overview shows what it requires, its busiest tools and the last 24 hours",
     async () => {
       renderAt("/custom-tools/billing");
-      // Last 24 hours: the totals, the agents that called, and View in Activity.
+      // Last 24 hours: the totals and the agents that called; no Activity link.
       const last = await screen.findByRole("region", { name: "Last 24 hours" });
       expect(await within(last).findByTestId("mcp-24h-totals")).toHaveTextContent("31");
       expect(within(last).getByRole("table", { name: "Called by" })).toBeInTheDocument();
-      expect(within(last).getByRole("link", { name: "View in Activity" })).toHaveAttribute(
-        "href",
-        "/activity?tab=mcp&q=billing",
-      );
+      expect(within(last).queryByRole("link", { name: "View in Activity" })).toBeNull();
       expect(mcp.summary).toHaveBeenCalledWith("uid-billing");
       // Requires: the header its group sends, then the secret by name (a link to its page)
       // with Replace key… beside it.

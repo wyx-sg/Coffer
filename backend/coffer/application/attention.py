@@ -1,4 +1,4 @@
-"""The cross-kind "needs you" list the Overview page shows.
+"""The cross-kind "needs you" list Coffer reports.
 
 Each kind that can truthfully say something needs a person contributes an
 :class:`AttentionSource`; :class:`AttentionService` asks every source whose
@@ -136,7 +136,7 @@ def fallback_handoff(item: AttentionItem) -> str:
             facts=tuple(facts),
             steps=(
                 "Work out the cause and fix it, using the Coffer fix above where it applies.",
-                "Confirm the item no longer appears in Coffer's Overview.",
+                "Confirm the item no longer appears in Coffer.",
             ),
         )
     )

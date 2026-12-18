@@ -20,6 +20,7 @@ from starlette.testclient import TestClient
 from coffer.infrastructure.secret.keyring_adapter import KeyringAdapter
 from coffer.surfaces.http.app import create_app
 from coffer.surfaces.http.auth import set_active_token
+from tests.support.audit_read import audit_get
 
 TOKEN = "test-token-import"
 SECRET = "tok-secret-value-777"
@@ -222,10 +223,7 @@ def test_applying_an_import_adds_merges_and_removes_duplicates_as_planned(
     assert set(codex["mcp_servers"]) == {"keep"}
     claude = json.loads((home / ".claude.json").read_text())
     assert claude["mcpServers"] == {}
-    events = [
-        e["event_type"]
-        for e in client.get("/api/v1/audit", params={"limit": 100}).json()["entries"]
-    ]
+    events = [e["event_type"] for e in audit_get(client, params={"limit": 100}).json()["entries"]]
     assert "agent_mcp_entry_adopted" in events
     assert events.count("agent_mcp_entry_removed") >= 2
 

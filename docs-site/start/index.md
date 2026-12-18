@@ -5,7 +5,7 @@ description: Coffer is a local daemon and vault that every AI coding agent on yo
 
 # What is Coffer?
 
-Coffer is a local-first vault for AI coding agents. It is one daemon on your machine that Claude Code and Codex both connect to, so you set up MCP servers, skills, knowledge and model providers once instead of once per agent. This page is for anyone deciding whether Coffer fits how they work. It covers the problem Coffer solves, what it manages, where you use it, and what it is not.
+Coffer is a local-first vault for AI coding agents. It is one daemon on your machine that Claude Code, Codex, Antigravity and OpenCode connect to, so you set up MCP servers, skills, knowledge and model providers once instead of once per agent. This page is for anyone deciding whether Coffer fits how they work. It covers the problem Coffer solves, what it manages, where you use it, and what it is not.
 
 ## The problem
 
@@ -35,13 +35,13 @@ Everything Coffer manages is a **resource** of one of six **kinds**. Every resou
 | Kind | What it is | Guide |
 | --- | --- | --- |
 | `mcp_server` | An upstream MCP server (stdio or HTTP) that Coffer runs and re-exposes to every agent | [MCP servers](/guides/mcp-servers) |
-| `agent` | A registered local coding agent: Claude Code or Codex | [Agents](/guides/agents) |
+| `agent` | A registered local coding agent: Claude Code, Codex, Antigravity or OpenCode | [Agents](/guides/agents) |
 | `skill` | An [AgentSkills](https://agentskills.io) folder, delivered into agents' `skills/` directories | [Skills](/guides/skills) |
 | `knowledge` | A collection: a folder of Markdown kept by its own rules file, under `~/.coffer/vault/knowledge/` | [Knowledge](/guides/knowledge) |
 | `channel` | A Telegram or SeaTalk bot you use to chat with your agents from your phone | [Channels](/guides/channels) |
 | `provider` | A model-provider profile (protocol, base URL, key) that Coffer writes into each agent's config | [Model providers](/guides/providers) |
 
-Coffer also provides some capabilities that are not resource kinds: an encrypted [secret store](/guides/secret-store), a web [Conversations](/guides/chat) page, an [activity and audit](/guides/activity) record, and [vault sync](/guides/vault-sync) with a git remote you own.
+Coffer also provides some capabilities that are not resource kinds: an encrypted [secret store](/guides/secret-store), a web [Conversations](/guides/chat) page, an audit log and invocation log kept internally, and [vault sync](/guides/vault-sync) with a git remote you own.
 
 ## Where you use it
 
@@ -58,7 +58,7 @@ Every surface talks to the same daemon, so a change made in one shows up in all 
 ## What Coffer is not
 
 - **Not a cloud service.** Coffer has no hosted backend and no account. The API binds to loopback only. Cloud services appear only as the model providers and MCP servers you choose to use. If you sync a vault between your machines, it goes through a git repository you own, and each machine keeps a complete copy.
-- **Not an agent.** Coffer does not act as an assistant you chat with. Its channels drive *your* agents, and its Conversations page lists what they started and opens it in your terminal. Coffer runs a model of its own only to transcribe voice messages, and only if you set one up.
+- **Not an agent.** Coffer does not act as an assistant you chat with. Its channels drive *your* agents, and its Conversations page lists the channel conversations they started and opens one in your terminal. Coffer runs a model of its own only to transcribe voice messages, and only if you set one up.
 - **Not an orchestrator.** Coffer does not plan work or pass tasks from one agent to another. It is the shared layer beneath your agents: the tools, files and settings they all use.
 - **Not a replacement for an agent's own configuration.** An agent's files remain the source of truth. Coffer writes only the documented entries it manages, atomically and with a backup copy in Coffer's own folder, and reads the rest when it needs them.
 
@@ -66,10 +66,10 @@ Every surface talks to the same daemon, so a change made in one shows up in all 
 
 | | Supported |
 | --- | --- |
-| Agents | Claude Code (`claude_code`) and Codex (`codex`) |
+| Agents | Claude Code (`claude_code`), Codex (`codex`), Antigravity (`antigravity`) and OpenCode (`opencode`) |
 | Prebuilt binaries and desktop app | macOS on Apple silicon (arm64) |
 | From source | Python 3.12 or later. The release builds and the login service target macOS. |
-| MCP clients | Any client that can run a stdio MCP server can use `coffer-mcp-shim`. Only Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness get one-step install and skill delivery, and only Claude Code, Codex and OpenCode get provider switching. |
+| MCP clients | Any client that can run a stdio MCP server can use `coffer-mcp-shim`. Only Claude Code, Codex, Antigravity and OpenCode get one-step install and skill delivery, and only Claude Code, Codex and OpenCode get provider switching. |
 
 ## Next steps
 

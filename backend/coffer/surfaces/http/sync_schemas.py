@@ -280,18 +280,9 @@ class VaultMoveOut(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
-class SyncPluginOut(BaseModel):
-    id: str
-    name: str
-    marketplace: str | None
-    enabled: bool
-    version: str | None
-
-
 class AgentInventoryOut(BaseModel):
     type: str
     name: str
-    plugins: list[SyncPluginOut]
 
 
 class MachineOut(BaseModel):
@@ -336,7 +327,6 @@ __all__ = [
     "RemoteCheckOut",
     "RoundOut",
     "SyncChangeOut",
-    "SyncPluginOut",
     "SyncRemoteClearedOut",
     "SyncRemoteIn",
     "SyncRemoteOut",

@@ -28,7 +28,7 @@ Coffer is one local process that holds those assets once and hands them to every
 
 - **One owner of state.** A single long-lived daemon owns the vault repository, the history database, the secret store and every file tree, so there is exactly one writer besides you editing files by hand, and it commits your edits too.
 - **Many thin entry points.** Agents, the CLI, the web UI and the desktop app are all clients of that daemon over loopback HTTP. None of them holds state of its own.
-- **The agent's own files stay authoritative.** Coffer reads an agent's configuration and transcripts where the agent keeps them, and writes only documented surfaces, so uninstalling Coffer leaves each agent working.
+- **The agent's own files stay authoritative.** Coffer reads its allowlisted config files and MCP entries where the agent keeps them, and writes only documented surfaces, so uninstalling Coffer leaves each agent working.
 
 ## Coffer in one diagram
 
@@ -40,7 +40,7 @@ What each box is:
 
 | Part | What it is |
 | --- | --- |
-| Coding agents | Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness, the six agent types Coffer registers. Each reaches Coffer through an MCP server entry Coffer writes into its config, and reads skills Coffer delivers into its skills directory. |
+| Coding agents | Claude Code, Codex, Antigravity and OpenCode, the four agent types Coffer registers. Each reaches Coffer through an MCP server entry Coffer writes into its config, and reads skills Coffer delivers into its skills directory. |
 | `coffer-mcp-shim` | A small stdio-to-HTTP forwarder the agent launches as an MCP server. It finds (or starts) the daemon and relays JSON-RPC to `/mcp`, stamping the agent's identity onto the handshake. |
 | `coffer` CLI | A Typer application with a command for every operation the UI offers, each registered from one command registry, plus the daemon's lifecycle, `coffer update` and `coffer uninstall`, the logs and `coffer run`. Each command that reads or writes state is an HTTP call to the daemon; the CLI never opens the database or the secret store itself. |
 | Web UI | A React single-page app, built to static files that the daemon serves from its own origin. |
@@ -68,7 +68,7 @@ Coffer runs as a small set of cooperating processes. Only one of them holds stat
 | Desktop shell | While the app runs. | Hosts the frontend, supplies secrets over IPC, detect-or-spawns and restarts the daemon. Quitting it does not stop the daemon. |
 | Upstream MCP servers | Per client session, per server. | Spawned by the gateway's per-session supervisor and reaped when the session closes. |
 | `coffer-seatalk-bridge` | One per SeaTalk connection attempt. | Holds a SeaTalk websocket connection with the operator-supplied SDK outside the daemon, and writes events back to it as JSON lines. Exits when the daemon closes its stdin. |
-| Agent runtimes | Per chat turn or conversation. | The Claude Agent SDK and the Codex app-server, started by the chat platform to run a turn. |
+| Agent runtimes | Per chat turn or conversation. | The Claude Agent SDK, the Codex app-server, and OpenCode's one-shot `opencode run`, started by the chat platform to run a turn. |
 
 The CLI, the shim and the desktop shell all discover the daemon through `~/.coffer/daemon.json` (pid, port, token; mode `0600`), which the daemon writes at start and removes at exit. A spawn lock on `~/.coffer/daemon.lock` makes concurrent detect-or-spawn attempts converge on one daemon. On macOS, **Start at login** registers the daemon as a login service. The full lifecycle is in [Daemon and processes](/architecture/daemon).
 
@@ -86,10 +86,10 @@ The CLI, the shim and the desktop shell all discover the daemon through `~/.coff
 
 ### A chat turn
 
-1. **You** You send a message on the **Conversations** page, or a paired owner sends one from Telegram or SeaTalk.
-2. **Turn orchestrator** Both surfaces call the same turn orchestrator, which starts the turn when the conversation is idle or queues the message behind the running one.
-3. **Adapter and bus** The orchestrator asks the agent-provider registry for the conversation's agent, builds an adapter (Claude Agent SDK or Codex app-server), and publishes every event to a per-conversation bus that the web page and the channel renderer both subscribe to.
-4. **Any surface** Once a message reaches the orchestrator, nothing downstream knows which surface it came from. Details: [Chat and turns](/architecture/chat).
+1. **You** A paired owner sends a message from Telegram or SeaTalk.
+2. **Turn orchestrator** The channel submits it to the turn orchestrator, which starts the turn when the conversation is idle or queues the message behind the running one.
+3. **Adapter and bus** The orchestrator asks the agent-provider registry for the conversation's agent, builds an adapter (Claude Agent SDK, Codex app-server or OpenCode's one-shot command), and publishes every event to a per-conversation bus that the channel renderer drains.
+4. **Channel-only** Every conversation originates from a channel; the Conversations page lists channel conversations and opens their sessions in your terminal. Details: [Chat and turns](/architecture/chat).
 
 ### A skill delivery
 
@@ -131,7 +131,7 @@ Most of Coffer's shape follows from a handful of decisions. Each one below is ar
 The same decisions rule things out, and knowing them saves proposing them:
 
 - **Not a hosted service.** There is no Coffer account and no cloud endpoint. The only remote is a git repository you own, and any one machine can rebuild it.
-- **Not an agent.** Coffer runs no model over your knowledge; tidying knowledge is your agent's job, started by the **Tidy** button. Its one model call is optional speech-to-text. Channels drive your installed agents, the Conversations page opens their sessions in your terminal, and Coffer has no chat persona of its own.
+- **Not an agent.** Coffer runs no model over your knowledge; tidying knowledge is your agent's job, started by the **Tidy** button. Its one model call is optional speech-to-text. Channels drive your installed agents, the Conversations page lists their channel conversations and opens their sessions in your terminal, and Coffer has no chat persona of its own.
 - **Not a retrieval engine.** Coffer embeds nothing and keeps no vector or full-text index. An import contract bans embedding libraries from the codebase.
 - **Not a policy engine.** Coffer does not approve individual tool calls. Control happens ahead of time, through per-tool switches and reach, and a channel obeys only its paired owner.
 - **Not a plugin platform.** Kinds are wired explicitly at the composition root. A plugin contract needs several concrete implementations to design against, and a single-user tool has no ecosystem to serve.
@@ -150,7 +150,7 @@ Versions are the ones pinned in [`backend/uv.lock`](https://github.com/wyx-sg/Co
 | Persistence | git; SQLAlchemy 2.0 (async) over aiosqlite, Alembic 1.18 | The vault repository; the history database and its migrations. |
 | Secrets | `cryptography` (Fernet), `keyring` 25 | Envelope encryption; the master key is a Keychain item, and only the secret module touches the Keychain. |
 | MCP | `mcp` SDK 2.2 | The gateway as an MCP server and as a client of upstream servers. |
-| Agent turns | Claude Agent SDK 0.2, Codex app-server | Running a chat turn in Claude Code or Codex. |
+| Agent turns | Claude Agent SDK 0.2, Codex app-server, `opencode run` | Running a chat turn in Claude Code, Codex or OpenCode. |
 | Documents | MarkItDown 0.1 | Uploaded documents and channel attachments to Markdown or text. |
 | CLI | Typer 0.26, Rich | The `coffer` command. |
 | Logging | structlog 26.1 | One JSON line per record under `~/.coffer/logs/`. |

@@ -105,8 +105,7 @@
       "title": "Changes applied",
       "head_one": "Applied {{count}} change",
       "head_other": "Applied {{count}} changes",
-      "recorded": "Recorded in Activity",
-      "viewActivity": "View in Activity"
+      "recorded": "Recorded."
     },
     "failed": {
       "title": "Some changes failed",
@@ -152,7 +151,6 @@
     },
     "retry": "Retry",
     "clear": "Clear",
-    "rawLog": "Raw log",
     "done": "Done",
     "saved": "Saved",
     "showPassword": "Show",
@@ -233,15 +231,11 @@
     "forward": "Forward",
     "agents": "Agents",
     "channels": "Channels",
-    "scheduledTasks": "Scheduled tasks",
-    "activity": "Activity",
     "modelProviders": "Model providers",
     "sync": "Sync",
     "experimentalLabel": "{{label}} · Experimental",
-    "overview": "Overview",
     "conversations": "Conversations",
     "customTools": "Custom tools",
-    "clis": "CLIs",
     "secrets": "Secrets",
     "search": "Search or jump to…",
     "resizeSidebar": "Resize the sidebar",
@@ -576,14 +570,14 @@
         "secretStays": "{{name}} stays in Secrets",
         "footnote": "This can’t be undone. To stop it for a while, turn it off instead.",
         "confirm": "Delete server",
-        "body": "{{agents}} lose {{tools}} on their next call. Its call history stays in Activity.",
-        "bodyNone": "Its call history stays in Activity.",
+        "body": "{{agents}} lose {{tools}} on their next call.",
+        "bodyNone": "Its tools are removed from the agents on their next call.",
         "alsoSecret": "Also delete the secret",
         "secretOnlyHere": "No other server uses it."
       },
       "deleteManyTitle_one": "Delete {{count}} server?",
       "deleteManyTitle_other": "Delete {{count}} servers?",
-      "deleteManyBody": "Agents lose their tools on their next call. Their call history stays in Activity.",
+      "deleteManyBody": "Agents lose their tools on their next call.",
       "edit": "Edit",
       "errors_one": "error",
       "errors_other": "errors",
@@ -679,7 +673,6 @@
       "testPassedBody": "The same set agents see now.",
       "testPassedToast_one": "Test passed · {{count}} tool",
       "testPassedToast_other": "Test passed · {{count}} tools",
-      "viewErrors": "View errors",
       "addSecret": "Add secret",
       "secretBodyWorked": "Secrets don’t travel with a restored vault. Last worked {{at}}, on your other Mac. Add it and Coffer uses it on the next call.",
       "last24hSub": "Calls your agents made to {{name}}, and how many failed.",
@@ -695,7 +688,6 @@
         "sub": "Worked out from the server’s command and settings.",
         "cli": "CLI",
         "secret": "Secret",
-        "viewClis": "View in CLIs",
         "openApprovals": "Open approvals",
         "askAgain": "Ask again",
         "status": {
@@ -707,7 +699,6 @@
           "refused": "Refused"
         }
       },
-      "viewInActivity": "View in Activity",
       "bulkTools": "Selected tools",
       "bulkResources": "Selected resources",
       "bulkPrompts": "Selected prompts",
@@ -749,563 +740,6 @@
       "noResources": "Coffer’s own server offers no resources.",
       "noPrompts": "Coffer’s own server offers no prompts.",
       "alwaysOnSee": "Always on; agents see them as {{names}}."
-    }
-  },
-  "audit": {
-    "activity": {
-      "agent_config_file_deleted": "Deleted {{resource}} config",
-      "agent_config_file_deleted_key": "Deleted {{resource}} config ({{key}})",
-      "agent_config_file_written": "Edited {{resource}} config",
-      "agent_config_file_written_key": "Edited {{resource}} config ({{key}})",
-      "agent_mcp_entry_adopted": "Adopted an MCP entry from {{resource}}",
-      "agent_mcp_entry_adopted_entry": "Adopted MCP entry {{entry}} from {{resource}}",
-      "agent_mcp_entry_removed": "Removed an MCP entry from {{resource}}",
-      "agent_mcp_entry_removed_entry": "Removed MCP entry {{entry}} from {{resource}}",
-      "agent_mcp_installed": "Installed Coffer MCP into {{resource}}",
-      "agent_mcp_installed_path": "Installed Coffer MCP into {{resource}} ({{path}})",
-      "agent_mcp_installed_repaired": "Repaired Coffer MCP in {{resource}}",
-      "agent_mcp_uninstalled": "Removed Coffer MCP from {{resource}}",
-      "agent_mcp_uninstalled_path": "Removed Coffer MCP from {{resource}} ({{path}})",
-      "agent_plugin_toggled": "Turned a plugin on or off in {{resource}}",
-      "agent_plugin_toggled_on": "Turned on plugin {{plugin}} in {{resource}}",
-      "agent_plugin_toggled_off": "Turned off plugin {{plugin}} in {{resource}}",
-      "agent_plugin_uninstalled": "Uninstalled a plugin from {{resource}}",
-      "agent_plugin_uninstalled_plugin": "Uninstalled plugin {{plugin}} from {{resource}}",
-      "capability_disabled": "Turned off a capability on {{resource}}",
-      "capability_disabled_key": "Turned off {{capType}} {{key}} on {{resource}}",
-      "capability_disabled_keyOnly": "Turned off {{key}} on {{resource}}",
-      "capability_enabled": "Turned on a capability on {{resource}}",
-      "capability_enabled_key": "Turned on {{capType}} {{key}} on {{resource}}",
-      "capability_enabled_keyOnly": "Turned on {{key}} on {{resource}}",
-      "channel_paired": "Paired the {{resource}} channel",
-      "channel_paired_person": "Paired {{person}} with the {{resource}} channel",
-      "channel_pairing_issued": "Issued a pairing code for {{resource}}",
-      "channel_person_removed": "Removed a paired owner from {{resource}}",
-      "channel_person_removed_person": "Removed paired owner {{person}} from {{resource}}",
-      "channel_reply_withdrawn": "Withdrew a bot reply in {{resource}}",
-      "channel_reply_withdrawn_count_one": "Withdrew a bot reply of {{count}} message in {{resource}}",
-      "channel_reply_withdrawn_count_other": "Withdrew a bot reply of {{count}} messages in {{resource}}",
-      "internal_engine_model_set": "Changed an internal engine setting",
-      "internal_engine_model_set_transcribe": "Set the speech-to-text model to {{to}}",
-      "internal_engine_model_set_transcribeChange": "Changed the speech-to-text model: {{from}} → {{to}}",
-      "internal_engine_model_set_transcribeCleared": "Cleared the speech-to-text model (was {{from}})",
-      "internal_engine_model_set_syncOn": "Turned on automatic memory sync",
-      "internal_engine_model_set_syncOff": "Turned off automatic memory sync",
-      "internal_engine_model_set_syncInterval": "Changed how often memory syncs: every {{from}} min → every {{to}} min",
-      "knowledge_deleted": "Deleted a document from {{resource}}",
-      "knowledge_deleted_path": "Deleted {{path}} from {{resource}}",
-      "knowledge_edited": "Edited a document in {{resource}}",
-      "knowledge_edited_path": "Edited {{path}} in {{resource}}",
-      "knowledge_edited_description": "Changed the description of {{resource}}",
-      "knowledge_edited_restored_one": "Restored {{count}} document in {{resource}}",
-      "knowledge_edited_restored_other": "Restored {{count}} documents in {{resource}}",
-      "knowledge_edited_collectionRestored": "Restored the collection {{resource}}",
-      "knowledge_written": "Added an item to {{resource}}",
-      "knowledge_written_title": "Added “{{title}}” to {{resource}}",
-      "knowledge_written_path": "Added {{path}} to {{resource}}",
-      "master_key_exported": "Exported the master key",
-      "master_key_exported_path": "Exported the master key to {{path}}",
-      "master_key_imported": "Imported a master key",
-      "master_key_imported_key": "Imported master key {{fingerprint}}",
-      "master_key_imported_replaced": "Imported master key {{fingerprint}}, replacing {{replaced}}",
-      "master_key_relocated": "Master key storage changed",
-      "master_key_relocated_change": "Moved the master key from {{from}} to {{to}}",
-      "master_key_relocated_to": "Moved the master key to {{to}}",
-      "master_key_relocated_at_file": "a file",
-      "master_key_relocated_at_keychain": "the login keychain",
-      "master_key_relocated_at_keychain_access_group": "Coffer's own keychain",
-      "memory_aggregated": "Synced memory from the agents' own stores",
-      "memory_delivery_fired": "Memory delivery hook fired for {{resource}}",
-      "memory_delivery_installed": "Installed memory delivery into {{resource}}",
-      "memory_delivery_removed": "Removed memory delivery from {{resource}}",
-      "memory_distilled": "Distilled memory partition {{resource}}",
-      "memory_note_edited": "Edited a memory in {{resource}}",
-      "memory_note_deleted": "Deleted a memory in {{resource}}",
-      "provider_internal_default_set": "Made {{resource}} the internal engine's default",
-      "provider_transcribe_default_set": "Made {{resource}} the provider Coffer transcribes speech on",
-      "provider_transcribe_default_set_from": "Made {{resource}} the provider Coffer transcribes speech on, instead of {{from}}",
-      "provider_projection_refused": "Refused to project {{resource}} into an agent",
-      "provider_projection_refused_agent": "Refused to project {{resource}} into {{agent}}: its config changed on disk",
-      "provider_projection_refused_noConnection": "Refused to put {{agent}} back on its built-in login: its config changed on disk",
-      "provider_projection_repaired": "Repaired the projection of {{resource}} in an agent's config",
-      "provider_projection_repaired_project": "Repaired the projection of {{connection}} in {{agent}}'s config",
-      "provider_projection_repaired_deproject": "Removed a stale connection from {{agent}}'s config",
-      "provider_projection_repaired_clear": "Cleared {{agent}}'s record of running on {{connection}}; it stays on its built-in login",
-      "provider_switched": "Switched to provider {{resource}}",
-      "provider_switched_agent": "Switched {{agent}} to provider {{resource}}",
-      "provider_switched_agentFrom": "Switched {{agent}} from {{from}} to provider {{resource}}",
-      "provider_switched_off": "Switched {{agent}} back to its built-in login",
-      "resource_created": "Added {{resource}}",
-      "resource_deleted": "Removed {{resource}}",
-      "resource_disabled": "Turned off {{resource}}",
-      "resource_enabled": "Turned on {{resource}}",
-      "resource_renamed": "Renamed to {{resource}}",
-      "resource_renamed_from": "Renamed {{from}} to {{resource}}",
-      "resource_scope_updated": "Updated reach for {{resource}}",
-      "resource_scope_updated_all": "Made {{resource}} reach every agent",
-      "resource_scope_updated_agents": "Made {{resource}} reach only {{agents}}",
-      "resource_scope_updated_none": "Made {{resource}} reach no agent",
-      "resource_scope_updated_separator": ", ",
-      "resource_updated": "Reconfigured {{resource}}",
-      "retention_updated": "Updated a data-retention policy",
-      "retention_updated_change": "Changed how long “{{table}}” is kept: {{from}} → {{to}}",
-      "retention_updated_to": "Set how long “{{table}}” is kept: {{to}}",
-      "retention_updated_days_one": "{{count}} day",
-      "retention_updated_days_other": "{{count}} days",
-      "retention_updated_forever": "forever",
-      "call_content_recording_updated": "Changed whether tool calls record their content",
-      "call_content_recording_updated_on": "Turned on recording what tool calls send and return",
-      "call_content_recording_updated_off": "Turned off recording what tool calls send and return",
-      "cli_tool_added": "Added a command-line tool",
-      "cli_tool_added_command": "Added command-line tool {{command}}",
-      "cli_tool_edited": "Edited a command-line tool",
-      "cli_tool_edited_command": "Edited command-line tool {{command}}",
-      "cli_tool_removed": "Removed a command-line tool",
-      "cli_tool_removed_command": "Removed command-line tool {{command}}",
-      "skill_adopted": "Adopted skill {{resource}}",
-      "skill_adopted_agent": "Adopted skill {{resource}} from {{agent}}",
-      "skill_bound": "Bound skill {{resource}} to {{agent}}",
-      "skill_drift_remediated": "Re-delivered drifted skill {{resource}} from master",
-      "skill_drift_remediated_agent": "Re-delivered drifted skill {{resource}} to {{agent}} from master",
-      "skill_imported": "Imported skill {{resource}}",
-      "skill_relinked": "Re-linked skill {{resource}}",
-      "skill_relinked_agent": "Re-linked skill {{resource}} in {{agent}}",
-      "skill_unbound": "Unbound skill {{resource}} from {{agent}}",
-      "skill_unmanaged_deleted": "Deleted an unmanaged skill",
-      "skill_unmanaged_deleted_name": "Deleted unmanaged skill {{name}}",
-      "skill_unmanaged_deleted_nameAgent": "Deleted unmanaged skill {{name}} from {{agent}}",
-      "skill_updated": "Updated skill {{resource}}",
-      "skill_updated_commits": "Updated skill {{resource}}: {{from}} → {{to}}",
-      "skill_updated_builtin": "Updated built-in skill {{resource}}",
-      "skill_update_merged": "Recorded an update merged into skill {{resource}}",
-      "skill_update_merged_commits": "Recorded an update merged into skill {{resource}}: {{from}} → {{to}}",
-      "skill_update_merged_builtin": "Recorded an update merged into built-in skill {{resource}}",
-      "sync_confirmed": "Confirmed a held converge round",
-      "sync_machine_removed": "Retired a machine from the sync registry",
-      "sync_machine_removed_name": "Retired machine {{name}} from the sync registry",
-      "sync_plaintext_pushed": "Pushed files a round had refused as a plaintext secret",
-      "sync_plaintext_pushed_files": "Pushed files a round had refused as a plaintext secret: {{files}}",
-      "sync_rejected": "Rejected a held converge round",
-      "sync_rolled_back": "Rolled a converge round back",
-      "sync_rolled_back_round": "Rolled back sync round {{round}}",
-      "sync_run": "Ran a converge round",
-      "sync_run_both_one": "Synced: pulled {{count}} file, pushed {{pushed}}",
-      "sync_run_both_other": "Synced: pulled {{count}} files, pushed {{pushed}}",
-      "sync_run_pulled_one": "Synced: pulled {{count}} file",
-      "sync_run_pulled_other": "Synced: pulled {{count}} files",
-      "sync_run_pushed_one": "Synced: pushed {{count}} file",
-      "sync_run_pushed_other": "Synced: pushed {{count}} files",
-      "sync_run_nothing": "Synced: nothing to pull or push",
-      "sync_run_joined": "Joined the sync remote",
-      "sync_run_joinedboth_one": "Joined the sync remote: pulled {{count}} file, pushed {{pushed}}",
-      "sync_run_joinedboth_other": "Joined the sync remote: pulled {{count}} files, pushed {{pushed}}",
-      "sync_run_joinedpulled_one": "Joined the sync remote: pulled {{count}} file",
-      "sync_run_joinedpulled_other": "Joined the sync remote: pulled {{count}} files",
-      "sync_run_joinedpushed_one": "Joined the sync remote: pushed {{count}} file",
-      "sync_run_joinedpushed_other": "Joined the sync remote: pushed {{count}} files",
-      "sync_run_conflicts_one": "Sync stopped: {{count}} file in conflict",
-      "sync_run_conflicts_other": "Sync stopped: {{count}} files in conflict",
-      "sync_run_stopped": "Sync stopped on a conflict",
-      "sync_run_held": "Sync held before deleting files",
-      "sync_run_pushFailedPulled_one": "Synced: pulled {{count}} file, but the remote refused the push",
-      "sync_run_pushFailedPulled_other": "Synced: pulled {{count}} files, but the remote refused the push",
-      "sync_run_pushFailed": "Sync couldn't push: the remote refused it",
-      "sync_run_waitingOnEdit": "Sync waited: an edit in progress is on a file it would change",
-      "sync_run_joinRequired": "Sync waited: this machine has to join the remote first",
-      "sync_run_unreachable": "Sync couldn't reach the remote",
-      "sync_run_authFailed": "Sync stopped: the remote refused the secret",
-      "sync_run_pausedCloudFolder": "Sync paused: the vault is inside a folder another tool syncs",
-      "sync_run_remoteTooNew": "Sync stopped: a newer Coffer wrote the remote",
-      "sync_run_olderRemoteHasChanges": "Sync stopped: the older remote has changes this Mac has not pulled",
-      "sync_run_keyMismatch": "Sync stopped: another Mac has a different master key",
-      "sync_run_plaintextFound": "Sync pushed nothing: a file holds a plaintext secret",
-      "sync_run_failed": "Sync round failed",
-      "token_rotated": "Access token rotated",
-      "tool_exposure_changed": "Changed how a tool on {{resource}} is exposed to agents",
-      "tool_exposure_changed_key": "Changed how agents see {{key}} on {{resource}}",
-      "tool_exposure_changed_mode": "Changed how agents see {{key}} on {{resource}}: {{mode}}",
-      "tool_exposure_changed_tools_one": "{{count}} tool",
-      "tool_exposure_changed_tools_other": "{{count}} tools",
-      "daemon_residency_updated": "Daemon residency changed",
-      "daemon_residency_updated_on": "Set the daemon to start at login",
-      "daemon_residency_updated_off": "Stopped the daemon starting at login",
-      "daemon_restarted": "Daemon restarted from the web UI",
-      "daemon_restarted_port": "Restarted the daemon from the web UI, on port {{port}}",
-      "knowledge_curated": "Curated {{resource}}: folded new items into its documents",
-      "secret_resolved": "Handed a secret over for use",
-      "secret_resolved_secret": "Handed {{secret}} over for use",
-      "secret_resolved_run": "Handed {{secret}} to coffer run: {{program}}, in {{cwd}}",
-      "secret_resolved_runProgram": "Handed {{secret}} to coffer run: {{program}}",
-      "secret_resolved_runBare": "Handed {{secret}} to coffer run",
-      "secret_resolved_mcpServer": "Handed {{secret}} to MCP server {{name}}",
-      "secret_resolved_mcpServerSlot": "Handed {{secret}} to MCP server {{name}} ({{slot}})",
-      "secret_resolved_customTool": "Handed {{secret}} to custom tool {{name}}",
-      "secret_resolved_customToolSlot": "Handed {{secret}} to custom tool {{name}} ({{slot}})",
-      "secret_resolved_provider": "Handed {{secret}} to model connection {{name}}",
-      "secret_resolved_providerSlot": "Handed {{secret}} to model connection {{name}} ({{slot}})",
-      "secret_resolved_channel": "Handed {{secret}} to channel {{name}}",
-      "secret_resolved_channelSlot": "Handed {{secret}} to channel {{name}} ({{slot}})",
-      "secret_resolved_syncRemote": "Handed {{secret}} to the sync remote",
-      "secret_resolved_syncRemoteSlot": "Handed {{secret}} to the sync remote ({{slot}})",
-      "secret_resolved_other": "Handed {{secret}} to {{name}}",
-      "secret_resolved_otherSlot": "Handed {{secret}} to {{name}} ({{slot}})",
-      "secret_resolved_slotEnv": "environment variable {{slot}}",
-      "secret_resolved_slotHeader": "header {{slot}}",
-      "secret_resolved_slotKey": "API key",
-      "secret_resolved_slotBotToken": "bot token",
-      "secret_resolved_slotAppSecret": "app secret",
-      "secret_resolved_slotToken": "access token",
-      "secret_approval_requested": "Asked for approval of a secret change",
-      "secret_approval_requested_bind": "Asked for approval to send {{secret}} somewhere new",
-      "secret_approval_requested_disable": "Asked for approval to turn off secret approval",
-      "secret_approval_approved": "Approved a secret change",
-      "secret_approval_approved_bind": "Approved sending {{secret}} somewhere new",
-      "secret_approval_approved_disable": "Approved turning off secret approval",
-      "secret_approval_rejected": "Rejected a secret change",
-      "secret_approval_rejected_bind": "Rejected sending {{secret}} somewhere new",
-      "secret_approval_rejected_disable": "Rejected turning off secret approval",
-      "secret_imported": "Imported secrets",
-      "secret_imported_secret": "Imported {{secret}}",
-      "secret_imported_moved": "Moved the plain value of {{key}} in {{where}} into {{secret}}",
-      "secret_notes_updated": "Changed a secret's name or description",
-      "secret_notes_updated_secret": "Changed the name or description of {{secret}}",
-      "secret_plaintext_ignored": "Marked values as not secrets",
-      "secret_plaintext_ignored_count_one": "Marked {{count}} value as not a secret",
-      "secret_plaintext_ignored_count_other": "Marked {{count}} values as not secrets",
-      "secret_plaintext_unignored": "Reported remembered values again",
-      "secret_plaintext_unignored_count_one": "Reported {{count}} remembered value again",
-      "secret_plaintext_unignored_count_other": "Reported {{count}} remembered values again",
-      "secret_protection_enabled": "Turned secret approval back on",
-      "secret_local_access_revoked": "Stopped coffer run from handing a secret to programs",
-      "secret_local_access_revoked_secret": "Stopped coffer run from handing {{secret}} to programs",
-      "storage_cache_cleared": "Cleared the rebuildable cache",
-      "vault_file_edited": "Edited a vault file on disk",
-      "vault_file_edited_path": "Edited vault file {{path}} on disk",
-      "vault_file_restored": "Restored an earlier version of a vault file",
-      "vault_file_restored_path": "Restored {{path}} to an earlier version",
-      "secret_deleted": "Removed a secret",
-      "secret_deleted_secret": "Removed {{secret}}",
-      "secret_deleted_released": "Removed {{secret}}: nothing uses it once its resource was removed",
-      "secret_set": "Stored a secret",
-      "secret_set_secret": "Stored {{secret}}",
-      "secret_set_replaced": "Stored {{secret}}, replacing its value",
-      "attention_ignored": "Ignored an item on Overview",
-      "attention_ignored_title": "Ignored “{{title}}” on Overview",
-      "attention_unignored": "Stopped ignoring an item on Overview",
-      "secret_revealed": "Revealed a secret in the Coffer app",
-      "secret_revealed_secret": "Revealed {{secret}} in the Coffer app",
-      "memory_hook_removed": "Removed Coffer's memory hook from an agent",
-      "memory_hook_removed_agent": "Removed Coffer's memory hook from {{agent}}",
-      "memory_synced": "Synced memory between the agents",
-      "memory_synced_count_one": "Synced {{count}} memory between the agents",
-      "memory_synced_count_other": "Synced {{count}} memories between the agents",
-      "memory_sync_undone": "Removed the memories Coffer synced into the agents",
-      "memory_sync_undone_count_one": "Removed {{count}} memory Coffer synced into the agents",
-      "memory_sync_undone_count_other": "Removed {{count}} memories Coffer synced into the agents",
-      "memory_curation_requested": "Asked an agent to tidy its own memory",
-      "memory_curation_requested_agent": "Asked {{agent}} to tidy its own memory",
-      "memory_curation_enabled": "Turned on an agent's own memory tidying",
-      "memory_curation_enabled_agent": "Turned on {{agent}}'s own memory tidying",
-      "memory_sort_requested": "Asked Claude Code to sort task notes out of memory",
-      "memory_sort_requested_count_one": "Asked Claude Code to sort {{count}} task note out of memory",
-      "memory_sort_requested_count_other": "Asked Claude Code to sort {{count}} task notes out of memory",
-      "memory_sorted": "Recorded memories as sorted",
-      "memory_sorted_count_one": "Recorded {{count}} memory as sorted into {{outcome}}",
-      "memory_sorted_count_other": "Recorded {{count}} memories as sorted into {{outcome}}",
-      "memory_hook_installed": "Installed Coffer's memory hook in an agent",
-      "memory_hook_installed_agent": "Installed Coffer's memory hook in {{agent}}"
-    },
-    "capType": {
-      "tool": "tool",
-      "resource": "resource",
-      "prompt": "prompt"
-    },
-    "secretNamed": "secret “{{name}}”",
-    "secretUnnamed": "an unnamed secret",
-    "agentFallback": "an agent"
-  },
-  "activity": {
-    "subtitle": "Every change, tool call and daemon record, newest first.",
-    "title": "Activity",
-    "live": "Live",
-    "tabs": {
-      "everything": "Everything",
-      "changes": "Changes",
-      "uses": "Secret use",
-      "mcp": "Tool calls",
-      "daemon": "Daemon log"
-    },
-    "sources": {
-      "change": "Changes",
-      "use": "Secret use",
-      "call": "Tool calls",
-      "daemon": "Daemon log"
-    },
-    "actor": {
-      "ui": "You · web UI",
-      "user": "You",
-      "cli": "You · command line",
-      "api": "API",
-      "system": "Coffer",
-      "agent": "An agent",
-      "channel": "Channel",
-      "you": "You",
-      "sync": "Sync",
-      "desktop": "You · Coffer app",
-      "human": "Outside Coffer",
-      "owner": "You",
-      "coffer": "Coffer"
-    },
-    "status": {
-      "ok": "OK",
-      "error": "Error",
-      "timeout": "Timeout",
-      "denied": "Denied"
-    },
-    "call": {
-      "failed": "failed",
-      "failedWith": "failed — {{message}}",
-      "timeout": "timed out",
-      "denied": "denied"
-    },
-    "filters": {
-      "by": "By",
-      "who": {
-        "you": "You",
-        "cli": "Command line",
-        "system": "Coffer",
-        "sync": "Sync"
-      },
-      "notAnAgent": "Not an agent",
-      "kind": "Kind",
-      "status": "Status",
-      "logger": "Logger",
-      "clear": "Clear",
-      "clearAll": "Clear filters",
-      "levelLabel": "Log level",
-      "level": {
-        "all": "All",
-        "info": "Info",
-        "warning": "Warnings",
-        "error": "Errors"
-      },
-      "search": {
-        "everything": "Filter by name, tool or path",
-        "changes": "Filter changes",
-        "uses": "Secret, server or program",
-        "mcp": "Tool, server or session",
-        "daemon": "Search log records"
-      },
-      "kinds": {
-        "calls": "Tool calls",
-        "changes": "Changes",
-        "uses": "Secret uses",
-        "daemon": "Daemon records",
-        "notDaemon": "Everything except daemon records"
-      },
-      "changeKinds": {
-        "mcp_server": "MCP servers",
-        "skill": "Skills",
-        "agent": "Agents",
-        "provider": "Model providers",
-        "channel": "Channels",
-        "knowledge": "Knowledge",
-        "memory": "Memory",
-        "secret": "Secrets",
-        "sync": "Sync",
-        "settings": "Settings",
-        "cli": "CLIs"
-      },
-      "findAgent": "Find an agent",
-      "agents": "Agents",
-      "statusLabel": "Call status",
-      "statusOption": {
-        "all": "All",
-        "ok": "OK",
-        "failed": "Failed"
-      },
-      "findKind": "Find a kind",
-      "findLogger": "Find a logger"
-    },
-    "table": {
-      "time": "Time",
-      "event": "Event",
-      "by": "By",
-      "took": "Took",
-      "agent": "Agent",
-      "serverTool": "Server · tool",
-      "status": "Status",
-      "level": "Level",
-      "logger": "Logger",
-      "message": "Message",
-      "change": "Change",
-      "use": "Use"
-    },
-    "day": {
-      "today": "Today · {{date}}",
-      "yesterday": "Yesterday · {{date}}",
-      "undated": "Undated"
-    },
-    "pending_one": "{{count}} new",
-    "pending_other": "{{count}} new",
-    "loadOlder": "Load {{count}} more",
-    "end": "That's everything kept.",
-    "empty": {
-      "title": "Nothing has happened yet",
-      "body": "Changes you make in Coffer and the tools agents call through it show up here.",
-      "connect": "Connect an agent",
-      "addServer": "Add an MCP server",
-      "noMatch": "No records match these filters",
-      "noMatchBody": "Widen the time range or clear the filters.",
-      "window": "Nothing in this time range",
-      "windowBody": "Widen the time range to see older records."
-    },
-    "failed": {
-      "title": "{{sources}} couldn't be loaded",
-      "partial": "{{sources}} below are complete.",
-      "retry": "Retry"
-    },
-    "drawer": {
-      "kinds": {
-        "change": "change",
-        "use": "secret use",
-        "call": "tool call",
-        "daemon": "daemon record"
-      },
-      "who": "Who",
-      "what": "What",
-      "kindNames": {
-        "mcp_server": "MCP server",
-        "skill": "Skill",
-        "agent": "Agent",
-        "provider": "Model provider",
-        "channel": "Channel",
-        "knowledge": "Knowledge",
-        "memory": "Memory"
-      },
-      "whatChanged": "What changed",
-      "noDiff": "The configuration is the same before and after.",
-      "secretNote": "Secret values are never recorded.",
-      "agent": "Agent",
-      "noAgent": "Not reported",
-      "session": "Session",
-      "server": "Server",
-      "capability": {
-        "tool": "Tool",
-        "resource": "Resource",
-        "prompt": "Prompt"
-      },
-      "took": "Took",
-      "callId": "Call id",
-      "trace": "Trace id",
-      "callProblem": {
-        "error": "The call to {{server}} failed",
-        "timeout": "The call to {{server}} timed out",
-        "denied": "The call to {{server}} was denied",
-        "unreachable": "Couldn't reach {{server}}"
-      },
-      "callNote": "Secret values are masked before anything is stored. Each part keeps its first 16 KB; the record is deleted with the tool call history.",
-      "level": "Level",
-      "logger": "Logger",
-      "around": "Around the same time",
-      "open": "Open {{name}}",
-      "copyDetails": "Copy details",
-      "copyRecord": "Copy record",
-      "copied": "Copied",
-      "copyFailed": "Couldn't copy to the clipboard",
-      "failingSince_one": "{{server}} has been failing since {{since}} — {{count}} error in the last 24 hours.",
-      "failingSince_other": "{{server}} has been failing since {{since}} — {{count}} errors in the last 24 hours.",
-      "errorsToday_one": "{{count}} error from this server in the last 24 hours.",
-      "errorsToday_other": "{{count}} errors from this server in the last 24 hours.",
-      "offsetSeconds": "{{sign}}{{n}} s",
-      "offsetMinutes": "{{sign}}{{n}} min",
-      "whenToday": "{{time}} today",
-      "whenYesterday": "{{time}} yesterday",
-      "whenOn": "{{time}}, {{date}}",
-      "environment": "Environment",
-      "content": {
-        "arguments": "Arguments",
-        "result": "Result",
-        "error": "Error",
-        "request": "Request",
-        "response": "Response",
-        "copy": "Copy {{part}}",
-        "cut": "Cut at 16 KB — the call carried {{size}} KB.",
-        "notRecorded": "Content was not recorded for this call.",
-        "setting": "Record tool call content"
-      }
-    },
-    "daemon": {
-      "noMessage": "(log record with no message)"
-    },
-    "actorLong": {
-      "ui": "You, in the web UI",
-      "user": "You",
-      "desktop": "You, in the Coffer app",
-      "cli": "You, from the command line",
-      "api": "Through the API",
-      "system": "Coffer",
-      "sync": "Sync",
-      "channel": "A channel",
-      "human": "Outside Coffer",
-      "owner": "You, from the channel",
-      "coffer": "Coffer",
-      "agent": "An agent",
-      "you": "You"
-    },
-    "time": {
-      "label": "Time range: {{range}}",
-      "heading": "Time range",
-      "15m": "Last 15 minutes",
-      "1h": "Last hour",
-      "24h": "Last 24 h",
-      "7d": "Last 7 days",
-      "30d": "Last 30 days",
-      "all": "Everything kept",
-      "custom": "Custom range",
-      "from": "From",
-      "to": "To",
-      "now": "Now",
-      "start": "The start",
-      "apply": "Apply range",
-      "customLabel": "{{from}} → {{to}}",
-      "phrase": {
-        "15m": "in the last 15 minutes",
-        "1h": "in the last hour",
-        "24h": "in the last 24 hours",
-        "7d": "in the last 7 days",
-        "all": "",
-        "custom": "in this range"
-      }
-    },
-    "summary": {
-      "sources": {
-        "change": "changes",
-        "use": "secret uses",
-        "call": "tool calls",
-        "daemon": "daemon records"
-      }
-    },
-    "older": {
-      "showing": "Showing {{shown}}",
-      "showingOf": "Showing {{shown}} of {{total}}",
-      "next": "next {{count}} from before {{before}}",
-      "kept": "Tool calls are kept {{calls}} —",
-      "settings": "Settings › Data",
-      "forever": "forever",
-      "days_one": "{{count}} day",
-      "days_other": "{{count}} days",
-      "years_one": "1 year",
-      "years_other": "{{count}} years"
-    },
-    "daemonLog": {
-      "showCall": "Show the tool call"
-    },
-    "reconnecting": "Reconnecting…",
-    "tabFailed": "Couldn't be loaded",
-    "folded": {
-      "title_one": "Used {{count}} time in a row",
-      "title_other": "Used {{count}} times in a row"
     }
   },
   "settings": {
@@ -1366,12 +800,10 @@
       "reset": "Reset to default",
       "saveFailed": "Couldn’t save the change: {{reason}}",
       "names": {
-        "knowledge": "Knowledge",
-        "scheduled_tasks": "Scheduled tasks"
+        "knowledge": "Knowledge"
       },
       "descriptions": {
-        "knowledge": "Notes and documents that agents can look up, kept as plain files you can edit.",
-        "scheduled_tasks": "Prompts Coffer sends an agent on a schedule, each run in a new conversation of its own."
+        "knowledge": "Notes and documents that agents can look up, kept as plain files you can edit."
       },
       "source": {
         "pin": "Pinned by COFFER_FEATURES — change it where the daemon is started",
@@ -1592,7 +1024,7 @@
         "description": "Without it the secrets in your vault can't be read, on this Mac or another. Keep the export offline.",
         "export": "Export master key…",
         "exportedTitle": "Master key exported",
-        "exportedBody": "Saved {{file}} to {{dir}} · recorded in Activity.",
+        "exportedBody": "Saved {{file}} to {{dir}}.",
         "exportedHint": "Move it off this Mac — a password manager or a USB drive — and delete the copy here.",
         "showInFinder": "Reveal in Finder",
         "done": "Done",
@@ -1625,10 +1057,10 @@
         "rotateTitle": "Rotate the daemon token?",
         "rotateBody": "A new token replaces the current one at once. Other open Coffer tabs and any client still using the old token stop working until they load the new one. Agents connected through Coffer pick it up on their own.",
         "tokenFile": "Token file",
-        "recorded": "Recorded as token_rotated in Activity",
+        "recorded": "Recorded as token_rotated",
         "rotateConfirm": "Rotate token",
         "rotating": "Rotating…",
-        "rotated": "Token rotated · agents picked up the new one · recorded in Activity"
+        "rotated": "Token rotated · agents picked up the new one"
       },
       "secretsFooter": "Secrets are managed in Secrets.",
       "manageInSecrets": "Manage in Secrets",
@@ -1650,7 +1082,7 @@
         "none": "—",
         "same": "same",
         "different": "different",
-        "recorded": "Recorded in Activity",
+        "recorded": "Recorded.",
         "replace": "Replace key",
         "importSame": "Import key",
         "importing": "Importing…",
@@ -1693,7 +1125,7 @@
       "offlineBrowser": "A page the daemon serves can't start it. Run this in a terminal:",
       "restart": "Restart",
       "restartNow": "Restart now",
-      "restartTimedOut": "The daemon did not come back within 90 seconds. Check Activity › Daemon log once it answers, or start it again.",
+      "restartTimedOut": "The daemon did not come back within 90 seconds. Read its daemon log file once it answers, or start it again.",
       "copyCommand": "Copy {{command}}",
       "port": "Port",
       "portHelp": "{{min}}–{{max}}, default 38470. Press Enter to apply; bookmarks and agent connections follow it.",
@@ -1827,19 +1259,11 @@
   "listStates": {
     "loadFailedTitle": "Couldn’t load {{kinds}}",
     "loadFailedBody": "{{reason}}. Nothing was changed.",
-    "openDaemonLog": "Open daemon log",
     "noMatch": "No {{kind}} matches “{{query}}”",
     "noMatchFilters": "No {{kind}} matches these filters",
     "clearFilter": "Clear filter",
     "nothingSelected": "Nothing selected",
     "nothingSelectedBody": "Choose one from the list.",
-    "notFound": {
-      "lastSeen": "Last seen",
-      "lastSeenValue": "{{when}} · {{actor}}",
-      "noRecord": "No record in the audit log",
-      "audit": "Audit",
-      "viewInActivity": "View in Activity"
-    },
     "kinds": {
       "mcp": {
         "plural": "MCP servers",
@@ -1856,14 +1280,6 @@
         "notFoundTitle": "This skill no longer exists",
         "notFoundBody": "No skill is named <mono>{{id}}</mono>. It was removed or renamed.",
         "back": "Back to Skills"
-      },
-      "clis": {
-        "plural": "CLIs",
-        "singular": "command",
-        "filterHelp": "Filters command names and titles.",
-        "notFoundTitle": "This command no longer exists",
-        "notFoundBody": "No command is listed as <mono>{{id}}</mono>. It was removed or renamed.",
-        "back": "Back to CLIs"
       },
       "channels": {
         "plural": "channels",
@@ -1902,21 +1318,13 @@
         "notFoundTitle": "This secret no longer exists",
         "notFoundBody": "No secret is stored as <mono>{{id}}</mono>. It was deleted.",
         "back": "Back to secrets"
-      },
-      "scheduledTasks": {
-        "plural": "scheduled tasks",
-        "singular": "task",
-        "filterHelp": "Filters names, prompts and channels.",
-        "notFoundTitle": "This task no longer exists",
-        "notFoundBody": "No scheduled task has the id <mono>{{id}}</mono>. It was deleted or ran its last time.",
-        "back": "Back to Scheduled tasks"
       }
     }
   },
   "notFound": {
     "title": "Nothing lives at this address",
     "body": "No page matches <mono>{{path}}</mono>. The link may be stale, or the page was renamed.",
-    "cta": "Back to Overview",
+    "cta": "Back to Agents",
     "didYouMean": "Did you mean",
     "search": "Search Coffer"
   },
@@ -1935,12 +1343,7 @@
     "CHANNEL_NOT_RUNNING": "The channel adapter is not running — turn the channel on to start it",
     "CHANNEL_PERSON_NOT_FOUND": "That person is not paired to this channel",
     "CHANNEL_SEND_FAILED": "Delivery to the IM platform failed",
-    "CLI_NOT_KNOWN": "No skill, MCP server or added tool is called that",
-    "CLI_TOOL_EXISTS": "That command-line tool is already added",
-    "CLI_TOOL_INVALID": "That command-line tool can't be added as given",
-    "CLI_TOOL_NOT_DECLARED": "Only a tool you added by hand can be edited or removed",
     "CONFIG_FILE_FORMAT_INVALID": "The content isn't valid for this file's format. The file was left unchanged.",
-    "CONFIG_FILE_NOT_ALLOWED": "That config file isn't allowed for this agent",
     "CONFIG_FILE_STALE": "The config file changed on disk since you loaded it. Reload and retry.",
     "CONFIG_INVALID": "Configuration is invalid",
     "CONFIG_INVALID_stored_key_destination": "A stored key is sent only to the endpoint of the saved connection that holds it, so nothing was sent. To test this endpoint, paste the key. Or add the provider and approve its key for this endpoint, then test it from the provider's page.",
@@ -1960,7 +1363,7 @@
     "INGEST_REJECTED": "The document was rejected during ingestion",
     "INGEST_REJECTED_scanned_pdf": "This PDF appears to be scanned or image-only — no text could be extracted. Run OCR (or convert it to a text-based PDF) and re-upload.",
     "INGEST_REJECTED_unsupported_type": "This file type isn't supported. Convert it to PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), HTML, EPUB, CSV, or a text/Markdown file and re-upload. Legacy .doc/.ppt: save as .docx/.pptx first.",
-    "INTERNAL_ERROR": "Coffer hit an internal error. The details are in its daemon log: Activity → Daemon.",
+    "INTERNAL_ERROR": "Coffer hit an internal error. The details are in its daemon log.",
     "INVALID_PREFIX": "Invalid prefix",
     "KNOWLEDGE_COLLECTION_EXISTS": "A knowledge collection with that name already exists",
     "KNOWLEDGE_COLLECTION_NOT_FOUND": "Knowledge collection not found",
@@ -1975,16 +1378,11 @@
     "MCP_ENTRY_NOT_FOUND": "MCP entry not found",
     "MCP_ENTRY_PROTECTED": "This MCP entry is protected and can't be changed",
     "MCP_SSE_NOT_SUPPORTED": "This entry uses the old SSE transport, which Coffer doesn't support. Keep it in the agent, or switch it to the server's Streamable HTTP URL.",
-    "MCP_ENTRY_NOT_EDITABLE": "This entry is kept in a file Coffer reads but doesn't rewrite. Edit or remove it in the agent's own file.",
     "MCP_ENTRY_SOURCE_AMBIGUOUS": "The MCP entry's source is ambiguous — specify which one",
     "MCP_INSTALL_UNSUPPORTED": "This agent does not support installing Coffer's MCP entry",
     "NAME_IMMUTABLE": "This name is fixed once added, because agents quote it. Delete it and add it again under the new name",
     "NOT_FOUND": "Not found.",
     "ORIGIN_NOT_ALLOWED": "Coffer does not accept requests from pages on other sites.",
-    "PLUGIN_NOT_FOUND": "Plugin not found",
-    "PLUGIN_TOGGLE_UNSUPPORTED": "This plugin can't be turned on or off here",
-    "PLUGIN_UNINSTALL_FAILED": "Uninstall failed",
-    "PLUGIN_UNINSTALL_UNSUPPORTED": "This plugin can't be uninstalled",
     "PRIVILEGED_PATH": "That path is privileged and can't be used here",
     "PROVIDER_DOES_NOT_REACH_AGENT": "The connection can't be turned on for this agent — the connection is turned off, or its scope doesn't name the agent",
     "PROVIDER_PROTOCOL_LOCKED_WHILE_ACTIVE": "An agent is running on this connection, so its wire format can't change — put that agent back on its built-in login first, then edit the wire, then switch it onto the connection again",
@@ -2076,13 +1474,13 @@
     "CUSTOM_TOOL_ENVIRONMENT_NOT_FOUND": "This group has no environment with that name.",
     "CUSTOM_TOOL_ENVIRONMENT_REQUIRED": "Choose an environment: this group has more than one turned on.",
     "CUSTOM_TOOL_ENVIRONMENT_UNKNOWN": "That environment isn't registered in this group.",
-    "INVOCATION_NOT_FOUND": "That tool call isn't in the log. It may have been cleared by retention.",
     "CUSTOM_TOOL_LAST_ENVIRONMENT": "A group needs at least one environment, so its last one can't be deleted.",
     "DESKTOP_REQUEST_NOT_FOUND": "That request to the Coffer app has expired or was already handled.",
     "KNOWLEDGE_UNDO_CONFLICT": "Not undone: files were edited since. Undo anyway to discard those edits.",
     "KNOWLEDGE_NOT_A_CHANGE": "That change touched no knowledge file, so there is nothing to undo.",
     "KNOWLEDGE_COLLECTION_LINKED": "This is a linked folder. Coffer only shares it with agents and doesn't change it.",
-    "KNOWLEDGE_FOLDER_REFUSED": "This folder can't be linked. Pick an existing folder outside Coffer's own folder."
+    "KNOWLEDGE_FOLDER_REFUSED": "This folder can't be linked. Pick an existing folder outside Coffer's own folder.",
+    "CONFIG_FILE_NOT_ALLOWED": "That config-file key is not one Coffer edits for this agent type."
   },
   "pagination": {
     "showing": "Showing {{shown}} of {{total}}",
@@ -2091,127 +1489,6 @@
     "loadMoreShort": "Load more"
   },
   "agents": {
-    "hooks": {
-      "parseError": "Couldn’t read {{file}}: {{error}}",
-      "own": {
-        "title": "{{agent}}’s own hooks",
-        "help": "Read-only here. Change a hook in its file.",
-        "hooks_one": "{{count}} hook",
-        "hooks_other": "{{count}} hooks",
-        "files_one": "{{count}} file",
-        "files_other": "{{count}} files",
-        "summary": "{{hooks}} in {{files}}, from {{agent}}’s own config. Click one for its details.",
-        "search": "Search command or file",
-        "event": "Event",
-        "eventFilter": "Filter by event",
-        "allEvents": "All events",
-        "showing": "Showing {{shown}} of {{total}}",
-        "colEvent": "Event",
-        "colCommand": "Command",
-        "colMatcher": "Matcher",
-        "colFile": "File",
-        "matcherAny": "Any",
-        "noMatches": "No hooks match.",
-        "emptyTitle": "{{agent}} has no hooks of its own",
-        "emptyBody": "Hooks in {{agent}}’s own config show up here, read-only."
-      },
-      "details": {
-        "title": "{{event}} hook",
-        "description": "From {{agent}}’s own config. Read-only here: change it in its file.",
-        "command": "Command",
-        "event": "Event",
-        "matcher": "Matcher",
-        "anyTool": "Any tool",
-        "type": "Type",
-        "shellCommand": "Shell command",
-        "timeout": "Timeout",
-        "seconds": "{{count}} s",
-        "timeoutDefault": "Default",
-        "file": "File",
-        "entry": "Entry",
-        "copy": "Copy command"
-      },
-      "eventHelp": {
-        "SessionStart": "When a session starts or resumes.",
-        "UserPromptSubmit": "When you send a prompt, before it is processed.",
-        "PreToolUse": "Before a tool call. It can block the call.",
-        "PostToolUse": "After a tool call finishes.",
-        "Stop": "When the agent finishes a reply.",
-        "Notification": "When the agent sends a notification.",
-        "SubagentStop": "When a subagent finishes.",
-        "PreCompact": "Before the conversation is compacted.",
-        "SessionEnd": "When a session ends."
-      }
-    },
-    "pluginsTab": {
-      "search": "Search plugins",
-      "aboutAria": "About plugins",
-      "help": {
-        "claude": "Coffer lists Claude Code’s plugins read-only. The switch turns a plugin on or off; Uninstall runs Claude Code’s own plugin command.",
-        "codex": "Coffer lists Codex’s plugins read-only. The switch turns a plugin on or off; Uninstall removes the plugin’s entry from config.toml and deletes its cache."
-      },
-      "cacheMissing": "Cache missing",
-      "enabledAria": "Enabled: {{name}}",
-      "uninstall": "Uninstall",
-      "menu": {
-        "uninstall": "Uninstall…"
-      },
-      "uninstallDisabled": "{{agent}} isn’t on this Mac",
-      "uninstallTitle": "Uninstall {{name}}?",
-      "uninstallBody": {
-        "claude": "Claude Code runs its own <code>plugin uninstall</code> command. The plugin’s entry and its cache are removed.",
-        "codex": "Coffer removes the plugin’s entry from <code>config.toml</code> (a backup copy is kept in Coffer’s folder) and deletes its cache.",
-        "skills_one": "Its {{count}} skill goes with it.",
-        "skills_other": "Its {{count}} skills go with it."
-      },
-      "programMissing": "{{agent}} isn’t on this Mac, so its plugins can’t be uninstalled here.",
-      "parseError": "Couldn’t read {{file}}: {{error}}",
-      "emptyTitle": "{{agent}} has no plugins",
-      "emptyBody": "Plugins you install in {{agent}} show up here.",
-      "noMatches": "No plugins match",
-      "bulk": {
-        "label": "Selected plugins",
-        "enable": "Enable",
-        "disable": "Disable",
-        "uninstall": "Uninstall…",
-        "alreadyOn_one": "{{count}} selected plugin is already on.",
-        "alreadyOn_other": "{{count}} selected plugins are already on.",
-        "alreadyOff_one": "{{count}} selected plugin is already off.",
-        "alreadyOff_other": "{{count}} selected plugins are already off.",
-        "enabled_one": "Enabled {{count}} plugin.",
-        "enabled_other": "Enabled {{count}} plugins.",
-        "disabled_one": "Disabled {{count}} plugin.",
-        "disabled_other": "Disabled {{count}} plugins.",
-        "enablePartial": "Enabled {{ok}} of {{total}}",
-        "disablePartial": "Disabled {{ok}} of {{total}}",
-        "uninstallTitle_one": "Uninstall {{count}} plugin?",
-        "uninstallTitle_other": "Uninstall {{count}} plugins?",
-        "uninstallConfirm_one": "Uninstall {{count}} plugin",
-        "uninstallConfirm_other": "Uninstall {{count}} plugins",
-        "uninstalling": "Uninstalling…",
-        "uninstalled_one": "Uninstalled {{count}} plugin",
-        "uninstalled_other": "Uninstalled {{count}} plugins",
-        "uninstallPartial": "Uninstalled {{ok}} of {{total}}",
-        "retry": "Retry {{count}} that failed"
-      },
-      "cols": {
-        "name": "Name",
-        "description": "Description",
-        "version": "Version",
-        "marketplace": "Marketplace",
-        "enabled": "Enabled"
-      }
-    },
-    "pluginDetail": {
-      "loadFailed": "Couldn't load this plugin",
-      "notOnDisk": "Not on disk",
-      "skills": "Skills",
-      "commands": "Commands",
-      "agents": "Subagents",
-      "hooks": "Hook events",
-      "mcpServers": "MCP servers",
-      "noContents": "This plugin contributes no skills, commands, subagents, hooks or MCP servers."
-    },
     "title": "Agents",
     "loadFailed": "Failed to load agents.",
     "configDir": "Config directory",
@@ -2242,19 +1519,6 @@
         "detail": {
           "loadFailed": "Couldn't load this MCP server"
         }
-      }
-    },
-    "config": {
-      "none": "No config files found.",
-      "selectFile": "Select a file to view.",
-      "desc": {
-        "settings": "{{agent}} settings: permissions, model and hooks.",
-        "settings_local": "Personal overrides layered on settings.json, kept out of git.",
-        "global": "Claude Code's global state and user-scope MCP servers (.claude.json — beside ~/.claude, or inside a custom config directory).",
-        "instructions": "Instructions {{agent}} reads at the start of every session.",
-        "subagents": "Custom subagents, one Markdown file each.",
-        "config": "Codex CLI configuration: model, providers, and tool settings.",
-        "hooks": "Lifecycle hooks that run commands around Codex events."
       }
     },
     "skillsTab": {
@@ -2470,12 +1734,9 @@
     },
     "tabs": {
       "more": "More",
-      "hooks": "Hooks",
-      "plugins": "Plugins",
       "overview": "Overview",
       "skills": "Skills",
       "mcpServers": "MCP servers",
-      "config": "Config files",
       "sessions": "Sessions"
     },
     "overviewTab": {
@@ -2516,10 +1777,7 @@
         "description": "Everything that reaches it, through Coffer or on its own.",
         "title": {
           "mcp-servers": "MCP servers",
-          "skills": "Skills",
-          "plugins": "Plugins",
-          "hooks": "Hooks",
-          "config": "Config files"
+          "skills": "Skills"
         },
         "toReview": "{{count}} to review",
         "mcp": {
@@ -2531,19 +1789,6 @@
         "skills": {
           "line": "{{coffer}} from Coffer · {{own}} not managed by Coffer",
           "lineCofferOnly": "From Coffer, in {{dir}}"
-        },
-        "plugins": {
-          "none": "None installed",
-          "line_one": "From {{count}} marketplace · {{enabled}} on",
-          "line_other": "From {{count}} marketplaces · {{enabled}} on"
-        },
-        "hooks": {
-          "none": "No hooks",
-          "inFile": "In {{file}}",
-          "inPlaces": "In {{places}} places"
-        },
-        "config": {
-          "none": "No config files yet"
         }
       },
       "model": {
@@ -2566,8 +1811,6 @@
           "claude_code": "Built-in login (Anthropic account)",
           "codex": "Built-in login (ChatGPT account)",
           "opencode": "Own config",
-          "cursor": "Built-in login (Cursor account)",
-          "deepseek_harness": "Own config",
           "antigravity": "Built-in login (Google account)"
         }
       },
@@ -2612,15 +1855,11 @@
         "lastKnown": "Last known configuration"
       }
     },
-    "configTab": {
-      "title": "Config files · {{agent}}",
-      "treeLabel": "Config files"
-    },
     "sessionsTab": {
       "ariaLabel": "Sessions",
       "listFailed": "Couldn’t read the sessions",
-      "emptyTitle": "No sessions yet",
-      "emptyBody": "{{agent}} keeps its sessions in {{dir}}. Run {{program}} in a project and it shows up here.",
+      "emptyTitle": "No conversations yet",
+      "emptyBody": "Conversations started from a channel with {{agent}} show up here.",
       "noMatch": "No sessions match.",
       "search": "Search titles and directories"
     },
@@ -2689,7 +1928,6 @@
       "countsHelp": "Counts are what reaches each agent through Coffer. Choose who gets a resource on its own page (<mcp>MCP servers</mcp>, <skills>Skills</skills>).",
       "empty": "No agents to show.",
       "col": {
-        "plugins": "Plugins",
         "agent": "Agent",
         "configDir": "Config directory",
         "provider": "Provider",
@@ -2749,9 +1987,7 @@
         "keeps": {
           "claude_code": "Its own servers and hooks stay as they are.",
           "codex": "Its own servers, hooks and provider stay as they are.",
-          "cursor": "Its own servers, hooks and rules stay as they are.",
-          "opencode": "Its own servers, agents and provider stay as they are.",
-          "deepseek_harness": "Its own patch rows stay as they are; Coffer only adds its marked block."
+          "opencode": "Its own servers, agents and provider stay as they are."
         },
         "loses": "Loses Coffer’s MCP servers and skills. Its own servers, hooks and settings stay as they are."
       },
@@ -2787,9 +2023,7 @@
         "codexConfig": "Model, provider and MCP entries",
         "hooks": "Hooks",
         "mcp": "MCP entries",
-        "cliConfig": "Permissions and CLI settings",
-        "opencodeConfig": "Model, provider and MCP entries",
-        "dshPatch": "Plugin rows, MCP entries among them"
+        "opencodeConfig": "Model, provider and MCP entries"
       }
     }
   },
@@ -2835,8 +2069,6 @@
         "off": "Off",
         "masterMissing": "Master missing",
         "folderInWay": "Folder in the way",
-        "commandMissing": "Command missing",
-        "commandNotReady": "Command not ready",
         "toolOff": "Tool off",
         "secretMissing": "Secret missing",
         "sourceUnreachable": "Source unreachable",
@@ -2929,24 +2161,13 @@
       "reviewNoteCopy": "Copy a prompt that asks an agent to review this skill and suggest what to declare.",
       "emptyTitle": "Nothing required",
       "emptyBody": "This skill says it needs no commands, secrets, tools or skills.",
-      "commandsTitle": "Commands",
       "secretsTitle": "Secrets",
       "secretSet": "Set",
       "secretMissing": "secret {{name}} is not set",
       "openSecrets": "Open Secrets",
-      "loadFailed": "Couldn't check the commands this skill requires",
-      "found": "Found",
-      "unknown": "Not checked yet",
-      "state": {
-        "missing": "Not installed",
-        "ready": "Found"
-      },
-      "commandsIntro": "Command-line tools the skill runs, declared in SKILL.md under <code>requires: commands</code>.",
       "secretsIntro": "Coffer secrets the skill reads, declared in SKILL.md under <code>requires: secrets</code>. Only names are shown.",
       "toolsIntro": "MCP servers and custom tools the skill calls, declared in SKILL.md under <code>tools:</code>.",
       "skillsIntro": "Other skills this one loads, declared in SKILL.md under <code>metadata.requires</code>.",
-      "checkedAgo": "Checked on this Mac {{when}}.",
-      "viewInClis": "View in CLIs",
       "viewInSecrets": "View in Secrets",
       "viewInSkills": "View in Skills",
       "viewInTools": {
@@ -3000,7 +2221,6 @@
     "row": {
       "masterMissing": "Master missing",
       "folderInWay": "Folder in the way in {{agent}}",
-      "needsMissing": "Needs {{command}} · not installed",
       "needsSecret": "Needs secret {{name}} · not set",
       "needsTool": "Needs {{name}} · {{state}}",
       "sourceUnreachable": "Git source unreachable",
@@ -3039,8 +2259,6 @@
       "masterTitle": "The master folder is gone",
       "folderTitle": "Coffer left {{agent}}'s folder alone — it needs you",
       "folderBody": "Coffer found a folder at {{path}} where {{name}}'s link should be. Compare the two and choose which one to keep.",
-      "requiresMissingPart_one": "{{commands}} isn’t installed",
-      "requiresMissingPart_other": "{{commands}} aren’t installed",
       "secretsTitle_one": "{{count}} secret this skill needs is not set",
       "secretsTitle_other": "{{count}} secrets this skill needs are not set",
       "unreachableTitle": "Can’t reach {{repo}}",
@@ -3051,7 +2269,6 @@
       "defaultBranch": "The default branch",
       "repoTop": "the repository",
       "masterBody": "{{path}} was removed outside Coffer. Its reach is still here; an agent can look for a copy to put back.",
-      "requiresBody": "{{name}} is still delivered, but its steps stop at the first call to a command that isn’t ready. Hand the install to an agent, then check again.",
       "tool": {
         "off": "{{tool}} is off, so {{name}} can’t call it",
         "failing": "{{tool}} is failing, so {{name}} can’t rely on it"
@@ -3420,7 +2637,7 @@
     }
   },
   "conversations": {
-    "subtitle": "Every session of every agent, wherever it was started.",
+    "subtitle": "Every conversation a Coffer channel opened.",
     "title": "Conversations",
     "group": {
       "today": "Today",
@@ -3431,16 +2648,13 @@
       "ariaLabel": "Conversations",
       "loadFailed": "Couldn’t load conversations",
       "emptyTitle": "No conversations yet",
-      "emptyBody": "Sessions appear here once an agent has one: started in a terminal, by a channel, or with New conversation.",
+      "emptyBody": "Conversations appear here once a channel opens one.",
       "noMatches": "No conversations match",
       "openMissing": "The conversation you followed a link to is no longer in this list.",
-      "clearFilters": "Clear filters",
-      "unavailable_one": "Couldn’t read {{agents}}’s sessions",
-      "unavailable_other": "Couldn’t read the sessions of {{agents}}"
+      "clearFilters": "Clear filters"
     },
     "filters": {
       "source": "Source",
-      "thisMac": "This Mac",
       "agent": "Agent",
       "search": "Search titles and directories"
     },
@@ -3473,8 +2687,6 @@
       "title": "Delete “{{title}}”?",
       "conversationBody": "The conversation is deleted from the agent as well and cannot be recovered. Files the agent changed stay.",
       "conversationConfirm": "Delete conversation",
-      "sessionBody": "The session is deleted from the agent and cannot be recovered. Files the agent changed stay.",
-      "sessionConfirm": "Delete session",
       "failed": "Couldn’t delete it"
     },
     "busy": {
@@ -4512,7 +3724,6 @@
       "diffTooLarge": "Too large to show line by line",
       "diffEmpty": "No line changes to show.",
       "rollBack": "Roll back to before this round",
-      "viewActivity": "View in Activity",
       "stop": {
         "title": "Why this round stopped",
         "held": "An earlier version of Coffer held this round before deleting files and waited for you. Nothing was checked out and nothing was pushed.",
@@ -4550,66 +3761,6 @@
     }
   },
   "overview": {
-    "title": "Overview",
-    "subtitle": "Everything Coffer runs for your agents on this Mac, and what needs you.",
-    "retry": "Retry",
-    "live": {
-      "on": "Live",
-      "off": "Not live",
-      "checked": "checked"
-    },
-    "needsYou": {
-      "title": "Needs you",
-      "failing": "Failing",
-      "attention": "Needs attention",
-      "since": "Since",
-      "sinceYesterday": "Since yesterday",
-      "actionFor": "{{action}}: {{name}}",
-      "sourceFailed": "{{area}} couldn't be checked, so anything it needs from you is missing from this list.",
-      "error": "Couldn't check what needs you",
-      "empty": {
-        "title": "Nothing needs you",
-        "body": "Anything that needs you shows up here.",
-        "checked": "Checked",
-        "agentsOne": "your agent is connected",
-        "agentsBoth": "both agents are connected",
-        "agentsMany": "all {{count}} agents are connected",
-        "servers_one": "{{count}} server is answering",
-        "servers_other": "{{count}} servers are answering",
-        "vault": "your vault is in sync",
-        "sep": ", ",
-        "and": " and ",
-        "stop": "."
-      },
-      "pending": {
-        "test": "Retrying…",
-        "check": "Checking…"
-      },
-      "doing": {
-        "test": "Starting {{name}}… it leaves this list once it answers.",
-        "check": "Checking {{name}}… it leaves this list once it answers."
-      },
-      "moreFor": "More for {{name}}",
-      "ignore": "Ignore",
-      "ignoredHere": "{{reason}} — ignored on Overview.",
-      "showAgain": "Show it again",
-      "backOnOverview": "Back on Overview"
-    },
-    "actions": {
-      "connect": "Connect",
-      "test": "Test again",
-      "set_secret": "Add secret",
-      "replace_key": "Replace key",
-      "check": "Check",
-      "run": "Review",
-      "review": "Review",
-      "repair": "Repair drift",
-      "open": "Open",
-      "reconnectChannel": "Reconnect channel",
-      "reviewSync": "Review sync",
-      "openSecrets": "Open Secrets",
-      "turn_on": "Turn on"
-    },
     "kinds": {
       "secret": "Secret approval",
       "agent": "Agent",
@@ -4621,195 +3772,14 @@
       "memory": "Memory",
       "sync": "Sync",
       "reconcile": "Agent config",
-      "cli": "CLI",
       "custom_tool": "Custom tool",
       "other": "Other",
       "scheduled_task": "Scheduled task"
     },
-    "sources": {
-      "agent": "Agents",
-      "mcp_server": "MCP servers",
-      "channel": "Channels",
-      "sync": "Sync",
-      "reconcile": "The agent-config check",
-      "secret": "Secret approval",
-      "vault": "The vault check",
-      "cli": "Command-line tools",
-      "skill": "Skills",
-      "knowledge": "Knowledge",
-      "provider": "Model providers",
-      "custom_tool": "Custom tools"
-    },
-    "health": {
-      "title": "Health",
-      "loadFailed": "Couldn't load",
-      "open": "Open {{area}}",
-      "connected": "connected",
-      "ofTotal": "{{count}} of {{total}}",
-      "loadFailedLabel": "{{area}}: couldn’t load",
-      "ago": {
-        "now": "just now",
-        "minutes": "{{count}} min ago",
-        "hours": "{{count}} h ago",
-        "days": "{{count}} d ago"
-      },
-      "edited": "edited {{day}}",
-      "editedToday": "edited today {{time}}",
-      "failing_one": "{{count}} failing",
-      "failing_other": "{{count}} failing",
-      "agents": {
-        "ok": "All connected",
-        "warn_one": "{{count}} to connect",
-        "warn_other": "{{count}} to connect",
-        "unitRegistered_one": "added",
-        "unitRegistered_other": "added"
-      },
-      "providers": {
-        "ok": "Answering",
-        "warn_one": "{{count}} needs attention",
-        "warn_other": "{{count}} need attention",
-        "unit_one": "provider",
-        "unit_other": "providers",
-        "none": "Agents use their own login"
-      },
-      "channels": {
-        "ok": "All connected",
-        "warn_one": "{{count}} reconnecting",
-        "warn_other": "{{count}} reconnecting",
-        "unit_one": "channel",
-        "unit_other": "channels",
-        "none": "No channels yet",
-        "reconnecting": "{{name}} reconnecting",
-        "reconnectingSince": "{{name}} reconnecting since {{time}}"
-      },
-      "mcpServers": {
-        "ok": "All answering",
-        "warn_one": "{{count}} needs attention",
-        "warn_other": "{{count}} need attention",
-        "unit_one": "server",
-        "unit_other": "servers",
-        "calls": "{{calls}} calls · {{errors}} errors in the last 24 h"
-      },
-      "skills": {
-        "ok": "In sync",
-        "warn_one": "{{count}} drifted",
-        "warn_other": "{{count}} drifted",
-        "unit_one": "skill",
-        "unit_other": "skills",
-        "delivered_one": "Delivered to {{count}} agent",
-        "delivered_other": "Delivered to {{count}} agents",
-        "notDelivered": "Not delivered to any agent yet"
-      },
-      "knowledge": {
-        "ok": "Up to date",
-        "warn_one": "{{count}} needs attention",
-        "warn_other": "{{count}} need attention",
-        "unit_one": "page",
-        "unit_other": "pages",
-        "collections_one": "{{count}} collection",
-        "collections_other": "{{count}} collections"
-      },
-      "sync": {
-        "ok": "In sync",
-        "warn_one": "{{count}} needs attention",
-        "warn_other": "{{count}} need attention",
-        "notSetUp": "Not set up",
-        "noRound": "No round yet",
-        "lastRound": "last round",
-        "drift": "{{behind}} behind · {{ahead}} ahead"
-      },
-      "attention_one": "{{count}} needs attention",
-      "attention_other": "{{count}} need attention",
-      "customTools": {
-        "ok": "All answering",
-        "warn_one": "{{count}} needs attention",
-        "warn_other": "{{count}} need attention",
-        "unit_one": "group",
-        "unit_other": "groups",
-        "calls": "{{calls}} requests · {{errors}} errors in the last 24 h",
-        "none": "No tool groups yet"
-      },
-      "clis": {
-        "ok": "All ready",
-        "missing_one": "{{count}} missing",
-        "missing_other": "{{count}} missing",
-        "unit_one": "CLI",
-        "unit_other": "CLIs",
-        "neededBy_one": "Needed by {{count}} skill · {{names}}",
-        "neededBy_other": "Needed by {{count}} skills · {{names}}",
-        "listed": "{{names}}",
-        "none": "No command-line tools yet"
-      },
-      "secrets": {
-        "ok": "All in use",
-        "missing_one": "{{count}} missing here",
-        "missing_other": "{{count}} missing here",
-        "unused_one": "{{count}} unused",
-        "unused_other": "{{count}} unused",
-        "unit_one": "secret",
-        "unit_other": "secrets",
-        "referencedBy_one": "Referenced by {{count}} server, tool or skill",
-        "referencedBy_other": "Referenced by {{count}} servers, tools and skills",
-        "none": "No secrets yet"
-      },
-      "usage": {
-        "period": "Last 24 h",
-        "unit": "tokens",
-        "label": "Usage"
-      }
-    },
-    "activity": {
-      "title": "Recent activity",
-      "open": "Open Activity",
-      "empty": "Nothing has happened yet.",
-      "by": "by {{actor}}"
-    },
-    "firstRun": {
-      "title": "Connect your coding agents",
-      "body": "Connecting an agent adds Coffer's gateway to its config, so every agent shares the same MCP servers and skills.",
-      "preview": "You'll see every file change before Coffer writes it.",
-      "found": "Found on this Mac",
-      "thenTitle": "Then add what they share",
-      "shared": {
-        "mcpServers": {
-          "body": "No servers yet",
-          "cta": "Add MCP server"
-        },
-        "skills": {
-          "body": "No skills yet",
-          "cta": "Add a skill"
-        },
-        "knowledge": {
-          "body": "No documents yet",
-          "cta": "Open Knowledge"
-        },
-        "providers": {
-          "body": "Agents use their own login",
-          "cta": "Add a provider"
-        },
-        "channels": {
-          "body": "No channels yet",
-          "cta": "Connect a chat app"
-        }
-      },
-      "foundBody_one": "Coffer found {{count}} agent on this Mac. Connecting it adds Coffer's gateway to its config, so it gets the same MCP servers and skills as every agent you add.",
-      "foundBody_other": "Coffer found {{count}} agents on this Mac. Connecting one adds Coffer's gateway to its config, so every agent shares the same MCP servers and skills.",
-      "noneTitle": "No coding agents found",
-      "noneBody": "Coffer looked in your home folder for {{names}} and found neither. Install one and scan again, or point Coffer at an agent's config folder by hand.",
-      "noneBodyMany": "Coffer looked in your home folder for {{names}} and found none of them. Install one and scan again, or point Coffer at an agent's config folder by hand.",
-      "install": "Install ↗",
-      "installFor": "Install {{name}}",
-      "and": " and ",
-      "confirmOnly": "Coffer only connects agents you confirm.",
-      "notFound": "Not found",
-      "tick": "Connect {{name}}",
-      "connect_one": "Review and connect {{count}} agent",
-      "connect_other": "Review and connect {{count}} agents",
-      "byHand": "Add an agent by hand",
-      "scan": "Scan again",
-      "looked": "Looked in your home folder",
-      "lastScanned": "Last scanned",
-      "thenHint": "Each can wait until you need it"
+    "needsYou": {
+      "ignoredHere": "{{reason}} — ignored.",
+      "showAgain": "Show it again",
+      "backOnOverview": "Shown again"
     }
   },
   "customTools": {
@@ -4891,7 +3861,6 @@
       "calls_other": "{{count}} calls",
       "errors_one": "{{count}} error",
       "errors_other": "{{count}} errors",
-      "viewCalls": "View calls",
       "edit": "Edit group",
       "delete": "Delete group",
       "deleteTitle": "Delete {{name}}?",
@@ -4981,7 +3950,7 @@
       "addArgument": "Add input",
       "delete": "Delete tool",
       "deleteTitle": "Delete {{name}}?",
-      "deleteBody": "Agents stop seeing it. Its calls stay in Activity.",
+      "deleteBody": "Agents stop seeing it.",
       "and": " and ",
       "requestHelpAdd": "Added to {{url}}.",
       "requestHelpArgs": "Added to {{url}}. {{holes}} come from the inputs.",
@@ -5132,9 +4101,9 @@
       "body_one": "Its {{count}} tool stops working for {{agents}} on their next call.",
       "body_other": "Its {{count}} tools stop working for {{agents}} on their next call.",
       "noAgents": "every agent",
-      "secretStays_one": "The secret {{secret}} stays on the Secrets page; call history stays in Activity.",
-      "secretStays_other": "The secrets {{secret}} stay on the Secrets page; call history stays in Activity.",
-      "historyStays": "Call history stays in Activity.",
+      "secretStays_one": "The secret {{secret}} stays on the Secrets page.",
+      "secretStays_other": "The secrets {{secret}} stay on the Secrets page.",
+      "historyStays": "Its call history is kept.",
       "undo": "This can't be undone. To stop it for a while, turn the group off instead."
     },
     "environments": {
@@ -5218,128 +4187,6 @@
       "name": "Name",
       "value": "Value",
       "source": "From"
-    }
-  },
-  "clis": {
-    "subtitle": "Command-line tools your skills and MCP servers need. Coffer checks them; an agent installs them.",
-    "title": "CLIs",
-    "addTool": "Add CLI",
-    "check": "Check",
-    "checkHint": "Look every tool up on PATH again",
-    "checking": "Checking…",
-    "status": {
-      "missing": "Not found",
-      "ready": "Ready"
-    },
-    "search": "Filter CLIs",
-    "notOnPath": "Not on PATH",
-    "skillCount_one": "{{count}} skill",
-    "skillCount_other": "{{count}} skills",
-    "warnings": {
-      "line_one": "{{count}} <code>requires:</code> entry in a skill couldn’t be read",
-      "line_other": "{{count}} <code>requires:</code> entries in skills couldn’t be read",
-      "view": "View"
-    },
-    "empty": {
-      "title": "No command-line tools yet",
-      "description": "They show up here when a skill lists them under <code>requires:</code> in its SKILL.md, or when an MCP server starts with one. You can also add one by hand.",
-      "docs": "How requires: works",
-      "docsUrl": "https://wyx-sg.github.io/Coffer/guides/clis#declare-what-a-skill-needs"
-    },
-    "detail": {
-      "notFound": "Couldn't open this command",
-      "sections": {
-        "machine": "On this machine",
-        "neededBy": "Needed by"
-      },
-      "machineNote": "What Coffer found when it last checked, {{when}}.",
-      "today": "today at {{time}}",
-      "onDate": "{{date}} at {{time}}",
-      "foundAt": "Found at",
-      "neededByNote": "What calls it: Coffer itself, skills and MCP servers. Open a skill or server to see why.",
-      "neededByNothing": "No skill or MCP server requires it — you added it by hand, so it stays listed until you remove it.",
-      "cols": {
-        "name": "Name",
-        "kind": "Kind",
-        "needs": "For"
-      },
-      "kind": {
-        "server": "MCP server",
-        "skill": "Skill",
-        "coffer": "Coffer"
-      },
-      "startsWith": "starts with {{launcher}}",
-      "neededBy": "needed by {{needed}}",
-      "addedByYou": "added by you"
-    },
-    "add": {
-      "title": "Add CLI",
-      "body": "Name a command, or the path to an executable.",
-      "editTitle": "Edit {{command}}",
-      "editBody": "Change what Coffer checks for this tool.",
-      "requiredBody": "A skill or MCP server needs this tool. What you change here replaces what they say; clear a field to go back to theirs.",
-      "command": "Command",
-      "commandPlaceholder": "jq, or /opt/tools/bin/jq",
-      "fixed": "Fixed — Coffer finds the tool by it.",
-      "looking": "Looking…",
-      "foundAt": "Found at",
-      "notFound": "{{command}} isn’t on this machine yet. You can still add it — it shows as Not found until an agent installs it.",
-      "alreadyAdded": "{{command}} is already added.",
-      "alsoRequired": "Already listed — a skill or MCP server needs it. Adding it keeps it listed even if they stop.",
-      "titleField": "Display name",
-      "titlePlaceholder": "e.g. GitHub CLI",
-      "description": "Description",
-      "descriptionPlaceholder": "What it’s for, in a sentence",
-      "submit": "Add",
-      "addFailed": "Couldn’t add {{command}}",
-      "editFailed": "Couldn’t save {{command}}"
-    },
-    "menu": {
-      "label": "More actions for {{command}}"
-    },
-    "remove": {
-      "action": "Remove",
-      "title": "Remove {{command}}?",
-      "body": "Coffer stops checking {{command}} and drops it from this list. The tool stays installed on this machine.",
-      "bodyStays": "A skill or MCP server still needs it, so it stays listed; only the entry you added goes.",
-      "pending": "Removing…",
-      "failed": "Couldn’t remove {{command}}"
-    },
-    "banner": {
-      "body": "{{skills}} will fail at the step that calls {{command}}.",
-      "missing": "{{command}} isn’t found on this machine",
-      "skillsBody_one": "{{skills}} fails at the step that calls {{command}}.",
-      "skillsBody_other": "{{skills}} fail at the step that calls {{command}}.",
-      "serversBody": "{{servers}} can’t start.",
-      "bothBody_one": "{{servers}} can’t start, and {{skills}} fails at the step that calls {{command}}.",
-      "bothBody_other": "{{servers}} can’t start, and {{skills}} fail at the step that calls {{command}}.",
-      "hand": {
-        "missing": "Hand the install to an agent, then press Check."
-      },
-      "cofferBody": "Coffer can’t {{uses}}."
-    },
-    "list": {
-      "needsYou": "Needs you",
-      "needsAttention": "Needs attention",
-      "ready": "Ready",
-      "addedByYou": "added by you",
-      "needLine_one": "{{lead}} · {{who}} needs it",
-      "needLine_other": "{{lead}} · {{who}} need it",
-      "missingServersLine": "Not found · {{servers}} can’t start"
-    },
-    "mcpServerCount_one": "{{count}} MCP server",
-    "mcpServerCount_other": "{{count}} MCP servers",
-    "listPair": "{{servers}}, {{skills}}",
-    "neededPair": "{{servers}} and {{skills}}",
-    "withCofferList": "Coffer, {{rest}}",
-    "withCofferSentence": "Coffer and {{rest}}",
-    "cofferUse": {
-      "vault_history": "keep the vault’s history",
-      "sync": "sync the vault"
-    },
-    "cofferUseShort": {
-      "vault_history": "Vault history",
-      "sync": "Sync"
     }
   },
   "secretField": {
@@ -5483,14 +4330,14 @@
     "reveal": {
       "title": "Show the value of {{name}}?",
       "warning": "Anyone who can see your screen can read it",
-      "warningBody": "The value shows for {{seconds}} seconds, then hides again. Revealing it is recorded in Activity.",
+      "warningBody": "The value shows for {{seconds}} seconds, then hides again. Revealing it is recorded.",
       "submit": "Reveal for {{seconds}} s",
       "checking": "Waiting for Touch ID…",
       "revealedAt": "Revealed at {{time}}",
       "valueLabel": "Value of {{name}}",
       "hide": "Hide",
       "copied": "Value copied. The clipboard is cleared in 90 seconds.",
-      "hidesIn": "Hides in {{seconds}} s · Recorded in Activity"
+      "hidesIn": "Hides in {{seconds}} s · Recorded"
     },
     "delete": {
       "title": "Delete {{name}}?",
@@ -5559,7 +4406,7 @@
       "resultTitle_other": "Moved {{moved}} of {{count}} keys",
       "skipped": "Skipped",
       "notChanged": "not changed",
-      "inActivity": "Every change is in Activity",
+      "inActivity": "Every change is recorded.",
       "unwrittenTitle_one": "{{count}} key is saved but still in plain text",
       "unwrittenTitle_other": "{{count}} keys are saved but still in plain text",
       "unwrittenBody": "{{reason}}. The value is stored as {{name}}, but the file or server still holds it in plain text.",
@@ -5616,7 +4463,7 @@
           "not_batchable": "Approve this one on its own.",
           "failed": "It could not be applied; it is still waiting."
         },
-        "recorded": "Every change is recorded in Activity.",
+        "recorded": "Every change is recorded.",
         "skippedWord": "Skipped"
       },
       "subtitleShell": "Nothing takes effect until you approve it. Approving asks for Touch ID or your login password once.",
@@ -5694,7 +4541,7 @@
     "shellReveal": {
       "title": "Secret {{ref}}",
       "body": "You asked for it from the command line and confirmed it here. Anyone who can see the screen can read it.",
-      "hides": "Hides in {{seconds}} s · Recorded in Activity"
+      "hides": "Hides in {{seconds}} s · Recorded"
     }
   },
   "usage": {
@@ -5809,7 +4656,6 @@
       "channel": "Channel",
       "knowledge": "Knowledge",
       "customTool": "Custom tool",
-      "cli": "CLI",
       "page": "Page",
       "secret": "Secret"
     },
@@ -6275,18 +5121,6 @@
     "copyCommand": "Copy command",
     "commandCopied": "Command copied"
   },
-  "newConversation": {
-    "button": "New conversation",
-    "noAgent": "No managed agent yet. Add one in Agents first.",
-    "title": "New conversation",
-    "description": "Starts a blank session in a terminal window on this machine.",
-    "agent": "Agent",
-    "directory": "Working directory",
-    "directoryHint": "Defaults to Coffer's workspace.",
-    "workspacePlaceholder": "~/.coffer/content/workspace",
-    "openIn": "Open in {{terminal}}",
-    "moreTerminals": "Open in another terminal"
-  },
   "secretRef": {
     "replaceOpen": "Replace key…",
     "source": "Where the key comes from",
@@ -6309,137 +5143,5 @@
     "added": "Added a value for {{name}}",
     "replace": "Replace",
     "keep": "Keep current key"
-  },
-  "scheduledTasks": {
-    "title": "Scheduled tasks",
-    "subtitle": "Prompts Coffer sends an agent on a schedule, each run in a new conversation of its own.",
-    "newTask": "New task",
-    "search": "Filter tasks",
-    "on": "On",
-    "off": "Off",
-    "pause": "Pause",
-    "resume": "Resume",
-    "menu": "More for {{name}}",
-    "empty": {
-      "title": "No scheduled tasks yet",
-      "body": "A task sends an agent a prompt at the time you choose, in a new conversation each time: a morning summary, a nightly check. What it does with the answer is up to the prompt."
-    },
-    "list": {
-      "none": "None yet.",
-      "noMatch": "No task matches.",
-      "pausedLine": "Paused",
-      "failedLine": "Last run failed · {{reason}}",
-      "nextLine": "{{when}} · next {{next}}"
-    },
-    "state": {
-      "running": "Running now",
-      "ready": "Scheduled",
-      "paused": "Paused",
-      "failed": "Failing",
-      "done": "Done"
-    },
-    "schedule": {
-      "onceAt": "Once, {{when}}",
-      "hourlyAt": "Every hour at :{{minute}}",
-      "dailyAt": "Every day at {{time}}",
-      "weeklyAt": "Every {{day}} at {{time}}",
-      "cron": "Cron {{expr}}",
-      "manual": "Only when run by hand"
-    },
-    "outcome": {
-      "running": "Running",
-      "skipped": "Skipped",
-      "failed": "Failed",
-      "stopped": "Stopped",
-      "done": "Done"
-    },
-    "runNow": {
-      "action": "Run now",
-      "started": "Started in a new conversation."
-    },
-    "delete": {
-      "action": "Delete",
-      "title": "Delete {{name}}?",
-      "body": "It will not run again. Its run history stays until the retention period ends.",
-      "pending": "Deleting…",
-      "failed": "Couldn’t delete {{name}}"
-    },
-    "detail": {
-      "next": "next {{next}}",
-      "what": "What it does",
-      "nextRun": "Next run",
-      "folder": "Folder",
-      "prompt": "Prompt",
-      "ownFolder": "the task’s own folder"
-    },
-    "runs": {
-      "none": "It hasn't run yet.",
-      "conversation": "Conversation:",
-      "conversationGone": "Its conversation has been removed.",
-      "started": "Started",
-      "outcome": "Outcome",
-      "trigger": "Started by",
-      "duration": "Took",
-      "conversationColumn": "Conversation",
-      "search": "Search reasons and conversations",
-      "by": {
-        "schedule": "On schedule",
-        "late": "Late (catch up)",
-        "manual": "By hand"
-      },
-      "latestOnly": "Showing the latest {{count}} runs."
-    },
-    "dialog": {
-      "title": "New scheduled task",
-      "editTitle": "Edit {{name}}",
-      "body": "At the time you pick, Coffer opens a new conversation with the agent below in the task's own folder and sends it the prompt.",
-      "name": "Name",
-      "when": "When",
-      "weekday": "Day",
-      "time": "Time",
-      "minute": "Minute",
-      "at": "Date and time",
-      "cron": "Cron expression",
-      "kind": {
-        "daily": "Every day",
-        "weekly": "Every week",
-        "hourly": "Every hour",
-        "once": "Once",
-        "cron": "Cron",
-        "manual": "Only by hand"
-      },
-      "localTime": "In this Mac's local time.",
-      "cronHint": "Five fields: minute hour day month weekday, in the timezone you name or this Mac's local time.",
-      "manualHint": "Runs only when you press Run now.",
-      "agent": "Agent",
-      "model": "Model",
-      "catchUp": "Catch up",
-      "catchUpHint": "A run missed while this Mac slept or Coffer was not running runs once, late, if it was due within the last seven days.",
-      "submit": "Create task",
-      "addFailed": "Couldn’t create the task",
-      "editFailed": "Couldn’t save the task",
-      "agentDefault": "Agent default",
-      "timezone": "Timezone",
-      "timezonePlaceholder": "This Mac's time",
-      "timezoneHint": "In the timezone you name (an IANA name such as Asia/Singapore), or this Mac's local time.",
-      "noAgent": "No agent on this Mac can run a task. The agents guide lists which ones Coffer can run.",
-      "agentDefaultNamed": "Agent default ({{model}})",
-      "editBody": "The prompt is the task's PROMPT.md: edit it on the Overview tab.",
-      "prompt": "Prompt",
-      "promptPlaceholder": "What the agent should do on every run",
-      "promptHint": "Saved as the task's PROMPT.md; edit it later on the task's Overview tab. Notifying you, writing a report, using a skill or working in another directory all go here.",
-      "folder": "Folder",
-      "folderPlaceholder": "The task's own folder",
-      "folderHint": "Where every run works. Leave empty to use the task's own folder; the prompt file stays there either way."
-    },
-    "tabs": {
-      "overview": "Overview",
-      "runs": "History"
-    },
-    "prompt": {
-      "unsaved": "Unsaved changes",
-      "revert": "Revert",
-      "edit": "Edit prompt"
-    }
   }
 }

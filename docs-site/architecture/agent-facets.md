@@ -5,13 +5,13 @@ description: How Coffer keeps everything that differs between coding agents in o
 
 # Agent facets
 
-Coffer manages coding agents it does not own: today Claude Code, Codex, Antigravity, Cursor, OpenCode and DeepSeek Harness. Almost everything Coffer does ends in one of them — an MCP entry written into its config, a skill linked into its skills folder, a model provider projected into its settings, a chat turn driven through it. This page explains how Coffer keeps the differences between agents in one place, so that supporting another agent, or placing another kind of asset into the agents it has, is an addition rather than a search. Read it before writing anything that behaves differently per agent. The decision and the alternatives weighed are recorded in the ADR [Agent Mechanisms Are Optional Facets on the Descriptor](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md).
+Coffer manages coding agents it does not own: Claude Code, Codex, Antigravity and OpenCode. Almost everything Coffer does ends in one of them — an MCP entry written into its config, a skill linked into its skills folder, a model provider projected into its settings, a chat turn driven through it. This page explains how Coffer keeps the differences between agents in one place, so that supporting another agent, or placing another kind of asset into the agents it has, is an addition rather than a search. Read it before writing anything that behaves differently per agent. The decision and the alternatives weighed are recorded in the ADR [Agent Mechanisms Are Optional Facets on the Descriptor](https://github.com/wyx-sg/Coffer/blob/main/docs/decisions/agent-mechanisms-are-optional-facets-on-the-descriptor.md).
 
 ## The problem
 
 Two kinds of thing differ between agents.
 
-- **Values.** Where the config directory is, which environment variable moves it, which files Coffer may show and edit, which file holds MCP servers and in which format, where skills go, which program the agent runs as. These are facts about a product.
+- **Values.** Where the config directory is, which environment variable moves it, which allowlisted files Coffer may read and write for its managed entries, which file holds MCP servers and in which format, where skills go, which program the agent runs as. These are facts about a product.
 - **Mechanisms.** How a model provider is written into the agent's settings, how a turn is run on it, how to tell whether it is installed. These are behaviour.
 
 The values have lived in one record per agent for a long time. The mechanisms did not: each one asked "which agent is this?" in its own module. Adding an agent meant finding every such question by search, and a missed one failed only when that agent reached that path. Worse, three places quietly assumed that one model-provider protocol stands for exactly one agent — Anthropic's for Claude Code, OpenAI's for Codex — so a second agent that speaks the same protocol had no way to exist.
@@ -41,7 +41,7 @@ Binding never says which agent is which. Each implementation declares the agent 
 Projection is the facet with the most in it, because the set of things Coffer places into an agent keeps growing. It is a **registry keyed by asset type and landing point**:
 
 - the **asset type** is what is placed: an MCP entry, a skill, a model provider — and later rules, commands, subagents and permissions;
-- the **landing point** is where it lands: **user** (the agent's own config directory), **project** (inside a repository), or **shared** (a directory several agents read, written once and kept while any reader still wants it). Every entry of the two shipped agents lands at user level today.
+- the **landing point** is where it lands: **user** (the agent's own config directory), **project** (inside a repository), or **shared** (a directory several agents read, written once and kept while any reader still wants it). Every entry of the shipped agents lands at user level today.
 
 Each entry states the file or folder it lands in — always through the agent's config-file allowlist, which is the security boundary for what Coffer may write — a translation from Coffer's asset to the agent's native fragment, and a capability declaration. The declaration is deliberately small: only what a shipped agent actually uses. For a model provider it is the wire protocols the agent's native config speaks, which may be none.
 
@@ -49,13 +49,13 @@ The registry is also the list of targets the [reconciler](/architecture/reconcil
 
 ### Provider projection without a protocol map
 
-A model provider connection reaches the agents its addresses serve: Claude Code needs an Anthropic address, Codex an OpenAI one. Each agent's provider entry declares which protocols its native config speaks, and nothing maps a protocol to one agent. Reverting an agent to its own login names the agent, not a wire.
+A model provider connection reaches the agents its addresses serve: Claude Code needs an Anthropic address; Codex and OpenCode need an OpenAI one. Each agent's provider entry declares which protocols its native config speaks, and nothing maps a protocol to one agent. Reverting an agent to its own login names the agent, not a wire.
 
 A provider translation is pure. It returns a plan: the new text of the main file, the files to write before it, and the files to remove after it. Codex's model catalogue is the reason: the catalogue must exist before the settings point at it, and must stay until the pointer is gone, so the agent never reads a pointer to a file that is not there. The same entry also answers whether Coffer's keys are present, which is how the boot check decides that a connection marked active is not really projected — asking the same code that writes the keys means the check can never drift from the writer.
 
 ## Drivers are direct
 
-Coffer drives each agent through the structured protocol its vendor offers: Claude Code through its Agent SDK, Codex through its app server. A generic agent protocol is kept for agents that speak it natively and nothing else; it never replaces a direct driver, because for these two it would add a translation layer over the same protocol and hide what the direct one exposes. The chat feature asks every bound driver to build its turn provider once chat's own dependencies exist, so the chat picker lists exactly the agents that have a driver.
+Coffer drives each agent the way its vendor offers: Claude Code through its Agent SDK, Codex through its app server, and OpenCode through its one-shot `opencode run --format json` command (one process per turn). A generic agent protocol is kept for agents that speak it natively and nothing else; it never replaces a direct driver, because for these it would add a translation layer over the same protocol and hide what the direct one exposes. The chat feature asks every bound driver to build its turn provider once chat's own dependencies exist, so the chat picker lists exactly the agents that have a driver.
 
 ## Detection has two signals
 
@@ -73,11 +73,7 @@ The combination is one state:
 | missing | present | config only | What is left of an uninstalled agent; shown as not installed, and cannot be added. |
 | missing | absent | missing | Nothing of the type on this machine. |
 
-There is one agent per type, named by it (spec agent-registry "Keep one agent per type, named by it"), so detection is reported per type rather than per directory (spec agent-registry "Report every supported type's detection state"). Every supported type gets one row, registered or not, carrying its state, version, the directory it has or would be registered at, its standard directory and whether it can be added. For each type discovery looks at the standard directory and at the directory the type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) names in the daemon's environment, when one is set, and nowhere else. That second directory never becomes a second candidate: it is offered as "use a different config directory" for the one agent, or is the directory Add registers when only it exists. A type that is not registered and is seen by either signal is a candidate, at most one per type. Nothing is stored: the state is read whenever an agent or a candidate is shown.
-
-## Hooks are read {#hooks-are-read}
-
-An agent runs hooks from its own settings files and from its plugins. Coffer writes none; it reads all of them, read only: each hook's event, matcher, command and the file that declares it. Claude Code and Codex keep hooks in the same shape, so one reader serves both; which files carry hooks is a value on each agent's record, and each enabled plugin's hook file is found through the plugin listing. A project's own settings are not read, because Coffer does not know which repositories the agent is used in.
+There is one agent per type, named by it (spec agent-registry "Keep one agent per type, named by it"), so detection is reported per type rather than per directory (spec agent-registry "Report every supported type's detection state"). Every supported type gets one row, registered or not, carrying its state, version, the directory it has or would be registered at, its standard directory and whether it can be added. For each type discovery looks at the standard directory and at the directory the type's own environment variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`) names in the daemon's environment, when one is set, and nowhere else. That second directory never becomes a second candidate: it is offered as "use a different config directory" for the one agent, or is the directory Add registers when only it exists. A type that is not registered and is seen by either signal is a candidate, at most one per type. Nothing is stored: the state is read whenever an agent or a candidate is shown.
 
 ## How the rule is protected
 

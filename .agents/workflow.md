@@ -38,7 +38,7 @@ rule below — it runs as a `commit-msg` pre-commit hook and is what actually
 rejects a message. Read it before asserting a limit.
 
 - **Types**: `feat | fix | docs | refactor | perf | test | build | ci | chore | revert` (the config's `type-enum`).
-- **Scope**: descriptive name of the affected spec or area (`mcp-gateway`, `clis`, `ui`, `build`, `ci`). Spec folders are named, not numbered — use the folder name.
+- **Scope**: descriptive name of the affected spec or area (`mcp-gateway`, `skills`, `ui`, `build`, `ci`). Spec folders are named, not numbered — use the folder name.
 - **Subject**: imperative present tense, no trailing period, **non-empty** (`subject-empty`), **≤ 120 chars** (`subject-max-length`), with the whole `type(scope): subject` header **≤ 150 chars** (`header-max-length`). Body lines wrap at **100** (`body-max-line-length`).
 - **No case rule.** `subject-case` is set to `[0]` on purpose: Conventional Commits mandates no case, acronyms (MCP, REST, HTTP) and product names are routine, and Dependabot's Sentence-case titles would otherwise be unmergeable. A short lowercase subject is a fine house *preference* — it is not a cap, and it is not what `main` does: 49 of the last 100 subjects there run past 72 chars.
 
@@ -89,9 +89,11 @@ the email need not exist):
 | Claude (Anthropic) | `Co-Authored-By: Claude <model> <noreply@anthropic.com>` |
 | Codex (OpenAI) | `Co-Authored-By: Codex <model> <noreply@openai.com>` |
 
-The table mirrors the agents Coffer supports — `claude_code` and `codex`
-(`backend/coffer/domain/agent/types.py`). If Coffer ever supports another, add
-its row here with the agent's documented address, otherwise the vendor's.
+The table lists the agents that author commits here — `claude_code` and `codex`,
+two of the four agent types Coffer supports (`backend/coffer/domain/agent/types.py`;
+Coffer also supports `antigravity` and `opencode`). Add a row here only when
+another agent begins authoring commits, with the agent's documented address,
+otherwise the vendor's.
 
 If multiple AIs collaborated on a single commit, list each `Co-Authored-By:` line.
 

@@ -140,8 +140,8 @@ menus, popovers), `rounded-2xl` 12 (dialogs, the palette), `rounded-full`
   with `Skeleton`; a `DataTable` given `isLoading` renders skeleton rows under
   its mounted header. A region that fails to load says so in one bordered
   **Load error** row inside that region (`LoadErrorRow`: title, one red
-  reason, Retry as a small secondary button, a diagnose link such as Open
-  Activity) — the header and filters around it stay. A state that is not a
+  reason, Retry as a small secondary button, a diagnose link or a hand-off) —
+  the header and filters around it stay. A state that is not a
   failure, such as "History needs git", is the same row in the neutral tone.
 - A non-fatal caution is the `warning` `Alert` (banner) — not a destructive
   alert and not a toast. Banners carry one action.

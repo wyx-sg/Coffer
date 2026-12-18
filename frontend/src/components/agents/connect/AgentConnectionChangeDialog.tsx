@@ -162,7 +162,6 @@ export function AgentConnectionChangeDialog({ request, onClose }: Props) {
       summaries={shown.summaries}
       onApply={apply}
       onRetry={retry}
-      activityHref="/activity"
       applyLabel={disconnect ? t("agents.change.disconnect.confirm") : undefined}
       applyDestructive={disconnect}
       note={disconnect ? t("agents.change.disconnect.note") : undefined}

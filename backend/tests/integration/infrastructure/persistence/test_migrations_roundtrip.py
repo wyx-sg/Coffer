@@ -221,3 +221,33 @@ def test_0149_drops_the_message_store_and_the_conversations_no_channel_owns(tmp_
         columns = [r[1] for r in conn.execute("PRAGMA table_info(conversations)")]
         assert "archived_at" in columns
         assert [r[0] for r in conn.execute("SELECT id FROM conversations")] == ["chan"]
+
+
+def test_0157_drops_scheduled_task_runs_and_downgrade_recreates_it_empty(
+    tmp_path, monkeypatch
+) -> None:
+    db_path = tmp_path / "scheduled-runs.db"
+    monkeypatch.setenv("COFFER_DB_URL", f"sqlite+aiosqlite:///{db_path}")
+    cfg = _alembic_config()
+    command.upgrade(cfg, "0156")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO scheduled_task_runs (run_id, task_uid, task_name, due_at, catch_up,"
+            " trigger, started_at, outcome, reason, conversation_id) VALUES"
+            " ('r1', 't1', 'daily', '2026-10-29 00:00:00', 1, 'schedule',"
+            " '2026-10-29 00:00:00', 'done', '', '')"
+        )
+
+    command.upgrade(cfg, "head")
+
+    with sqlite3.connect(db_path) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert "scheduled_task_runs" not in tables
+        indexes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        assert not {"idx_scheduled_task_runs_task", "idx_scheduled_task_runs_started"} & indexes
+
+    command.downgrade(cfg, "0156")
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM scheduled_task_runs").fetchone()[0] == 0
+        indexes = {r[1] for r in conn.execute("PRAGMA index_list(scheduled_task_runs)")}
+        assert {"idx_scheduled_task_runs_task", "idx_scheduled_task_runs_started"} <= indexes

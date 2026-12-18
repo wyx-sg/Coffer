@@ -170,12 +170,12 @@ def test_the_manual_names_one_tool_and_the_log_reader() -> None:
     assert "trigger" not in text
     assert "derived/memory" not in text
     assert "<MEMORY_ROOT>" not in text
-    # Coffer's own logs are read with ``coffer log`` and located with ``coffer path logs``.
-    assert "`coffer log audit`" in text
-    assert "`coffer log daemon`" in text
+    # One MCP server's call history is read with ``coffer log mcp``; the daemon
+    # log files are located with ``coffer path logs``.
+    assert "`coffer log mcp --server" in text
+    assert "`coffer log audit`" not in text
+    assert "`coffer log daemon`" not in text
     assert "`coffer path logs`" in text
-    # The command-line tools Coffer manages are read with ``coffer cli list``.
-    assert "`coffer cli list`" in text
 
 
 # --- the frontmatter is not ours to interpolate ------------------------------

@@ -87,66 +87,22 @@ framework; on import it is seeded from the frontmatter `description`
 for parity with other kinds, but it is not re-synced afterwards
 (treat it as a free-form human label after the initial write).
 
-### `CommandRequirement` (`domain/skill/requirements.py`)
+### `RequirementsParse` (`domain/skill/requirements.py`)
 
-One entry of a SKILL.md `requires:` list — a command-line tool the skill
-drives. Not stored: it is parsed from the skill's master SKILL.md every time
-the required commands are read, so an edit to the file is picked up without a
-re-import. `SkillFrontmatter` tolerates the key under `extra='allow'`; parsing
-it never fails a skill.
+What a SKILL.md `requires:` mapping declares: the Coffer secrets the skill needs
+and the MCP servers / custom-tool groups it calls, read from the master folder
+every time. Not stored on the resource; `SkillFrontmatter` tolerates the key under
+`extra='allow'`, and parsing it never fails a skill.
 
-| Field         | Type                     | Constraint                                                                 |
-| ------------- | ------------------------ | -------------------------------------------------------------------------- |
-| `command`     | `str`                    | required; `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`, never a path               |
-| `title`       | `str \| None`            | display name, one line, ≤ 200 chars                                        |
-| `why`         | `str \| None`            | one line, ≤ 200 chars                                                      |
-| `profiles`    | `tuple[str, ...]`        | the `profiles/<name>.md` files that declared it; empty when SKILL.md did   |
+| Field      | Type                          | Notes                                                                  |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------- |
+| `secrets`  | `tuple[str, ...]`             | valid secret names in declared order; duplicates and invalid names are skipped |
+| `tools`    | `tuple[ToolRequirement, ...]` | `{name, why}` entries in declared order; invalid names and duplicates are skipped |
+| `declared` | `bool`                        | a `requires` key was written (even an empty one)                        |
 
-A bare string entry is a command with no conditions. An entry that breaks a
-rule is skipped and reported as a warning (`GET /clis` → `warnings`); a field
-not listed here (such as a `brew:` formula) is ignored with a warning and the
-entry kept, except `min_version`, `version`, `login_check` and `login`, which an
-older Coffer read and which are now dropped without a warning (a `gh>=2.40`
-spelling reads as `gh`); a command named twice in one skill keeps its first entry. The
-requirements of a skill are the union of its SKILL.md and every
-`profiles/*.md` frontmatter (`requirements_of_skill`): a command several
-sources declare is one entry with the profiles joined.
-
-`RequirementsParse.declared` is true when a `requires` key was written, even an
-empty one; the union is declared when SKILL.md or any profile is. False means
-the skill never said what it needs, which is not "needs nothing". On the wire it
-is `SkillOut.requires_declared` (`bool`, always emitted).
-
-### Required-command row and check result (`domain/skill/cli_status.py`)
-
-`aggregate()` turns every managed skill's requirements into one
-`RequiredCommand` per command: `title` comes from the first skill (by
-name) that declares each; `needed_by` lists every declaring skill with its
-`why`. Every enabled stdio MCP server adds a `ServerLauncher`
-(`server_uid`, `server_name`, `launcher`) to `needed_by_servers` of the command
-`launcher_cli()` maps its launcher to — `uv` for `uvx`, `node` for `npx`, `bun`
-for `bunx`, the launcher itself otherwise, nothing for a path — creating the row
-when no skill declares it. On the wire it is
-`CliOut.needed_by_servers` (`CliServerOut`).
-
-`ProbeResult` is the in-memory check result, one per command, kept by
-`CliRequirementService` until **Check** or a daemon restart (no
-table):
-
-| Field         | Type                | Notes                                                              |
-| ------------- | ------------------- | ------------------------------------------------------------------ |
-| `path`        | `str \| None`       | where the agent's `PATH` finds it, symlinks resolved; `None` = missing |
-| `checked_at`  | `datetime`          | UTC                                                                |
-
-`status_of()` → `missing` (no path) or `ready`; lists sort in that order, then
-by command. Coffer runs none of the commands it checks, so there is no version.
-
-### Hand-off prompt (`application/skill/cli_handoff.py`)
-
-Derived, never stored: every view of a command that is `missing` carries the prompt text for the person's agent, rendered by
-`domain/handoff.py` from the row, the probe result and the machine's
-`machine_label()` (read once per daemon); a `ready` command carries none. On
-the wire it is `CliOut.handoff` (`HandoffOut {prompt}`), and the CLIs page copies it.
+The list form of `requires:` and the retired `commands` key are accepted and read
+nothing; keys other than `secrets` and `tools` are ignored. `RequirementsParse.declared`
+is what `SkillOut.requires_declared` carries (`bool`, always emitted).
 
 ### `BindingState` (`domain/skill/binding.py`)
 
@@ -186,8 +142,12 @@ are the only mutations.
 
 `scan_locations(agent_type, config_dir)` lives in `domain/agent/scan.py`
 (it depends on `AgentType`, which `domain/skill` must not import — Contract
-5c) and returns the ordered directories to scan: `<config_dir>/skills` for
-both types, plus `~/.agents/skills` for `codex`. The infrastructure layer
+5c) and returns the ordered directories to scan: the agent's delivery skill
+directory first, then `<config_dir>/skills` when the delivery directory is
+elsewhere. Claude Code and Antigravity return `[<config_dir>/skills]`; Codex
+and OpenCode (whose `skill_home_subpath` is `.agents/skills`) return
+`[~/.agents/skills, <config_dir>/skills]`, the second being the older location
+those agents also read for compatibility. The infrastructure layer
 (`infrastructure/skill/workspace_scan.py`) walks them into `ScanEntry` values
 (name, path, `is_dir`, `link_target`), and the pure `classify` in
 `domain/skill/scan.py` turns those into `UnmanagedSkill` results:
@@ -408,29 +368,37 @@ Keys persisted:
 
 The builtin seed writes only `name` and `source`.
 
-Per-agent symlink targets land at:
+Per-agent symlink targets land at the agent's skill directory:
 
 ```
-<config_dir>/skills/<skill-name>  → symlink/junction to  ~/.coffer/vault/skills/<skill-name>
-                                    (coffer-guide: ~/.coffer/derived/skills/coffer-guide)
+<skill dir>/<skill-name>  → symlink/junction to  ~/.coffer/vault/skills/<skill-name>
+                                               (coffer-guide: ~/.coffer/derived/skills/coffer-guide)
 ```
+
+`<skill dir>` is `~/.agents/skills` for Codex and OpenCode, and
+`<config_dir>/skills` for Claude Code and Antigravity.
 
 ### Per-agent delivery targets
 
 Skill delivery has exactly one model: Coffer symlinks (copy fallback) the master
 skill folder into the agent's skills directory. Each agent declares _where_ that
-directory is via the capability manifest (`domain/agent/descriptor.py`) — a
-`skill_subpath` under the agent's config dir. The skill service resolves the
-target dir through a composition-root resolver (Contract 5: the service never
-imports the descriptor).
+directory is via the capability manifest (`domain/agent/descriptor.py`): a
+`skill_subpath` under the agent's config dir, or a shared `skill_home_subpath`
+under the home directory (`~/.agents/skills` for Codex and OpenCode) plus
+`skill_also_reads` for folders the agent reads but Coffer never delivers to
+(OpenCode's `~/.claude/skills`). The skill service resolves the target dir
+through `AgentConfig.resolved_skill_dir()` at the composition root (Contract 5:
+the service never imports the descriptor).
 
-| Agent       | Folder target                | Status    |
-| ----------- | ---------------------------- | --------- |
-| Claude Code | `<config_dir>/skills/<name>` | Delivered |
-| Codex       | `<config_dir>/skills/<name>` | Delivered |
+| Agent       | Folder target                | Also reads / scans                                      | Status    |
+| ----------- | ---------------------------- | ------------------------------------------------------- | --------- |
+| Claude Code | `<config_dir>/skills/<name>` | —                                                       | Delivered |
+| Codex       | `~/.agents/skills/<name>`    | `<config_dir>/skills` (older location, scanned)         | Delivered |
+| Antigravity | `<config_dir>/skills/<name>` | —                                                       | Delivered |
+| OpenCode    | `~/.agents/skills/<name>`    | `~/.claude/skills` (reads, not delivered) and `<config_dir>/skills` (scanned) | Delivered |
 
 The link points at the master folder, so the agent reads the canonical
-`SKILL.md` at `<config_dir>/skills/<name>/SKILL.md`.
+`SKILL.md` at `<skill dir>/<name>/SKILL.md`.
 
 ## Application service contracts (`backend/coffer/application/skill/`)
 
@@ -456,7 +424,7 @@ skill subpackage, same style as `lifecycle_ops.py`):
 | Method                                                                 | Purpose                                                                                                                                                                          |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_unmanaged(agent_uid) -> list[UnmanagedView]`                     | Read-only scan ("List unmanaged skills in an agent's skill locations") over the agent's skill locations (see Unmanaged Skill above).                                                                                              |
-| `adopt_unmanaged(agent_uid, skill_name, location, actor) -> Resource`  | "Adopt an unmanaged skill into the master store": validate → move to `~/.coffer/vault/skills/<name>/` → register → deliver the managed link to `<config_dir>/skills/<name>` → record an enabled binding; audits `skill_adopted`. |
+| `adopt_unmanaged(agent_uid, skill_name, location, actor) -> Resource`  | "Adopt an unmanaged skill into the master store": validate → move to `~/.coffer/vault/skills/<name>/` → register → deliver the managed link to the agent's resolved skill directory (`~/.agents/skills/<name>` for Codex and OpenCode, `<config_dir>/skills/<name>` for Claude Code and Antigravity) → record an enabled binding; audits `skill_adopted`. |
 | `delete_unmanaged(agent_uid, skill_name, location, actor) -> None`     | "Delete an unmanaged skill on explicit request": delete only that folder from disk; audits `skill_unmanaged_deleted`.                                                                                                     |
 | skill-link target (`link_reconcile.py`) and drift view (`drift_view.py`) | "Reconcile deliveries from state on every pass": recompute every enabled agent's wanted set from `skill.enabled AND is_active(skill.scope, agent)`, deliver what is missing, reclaim what is no longer wanted, relink what moved, repair broken links; `verify` / `repair` are read from the reconciler's plan and apply. |
 
@@ -560,11 +528,10 @@ in lockstep and returns an `AgentSkillWiring`. The wiring function:
    `builtin_seed` the lifespan runs once every kind is wired,
    and the transcript reader. Routers are mounted elsewhere (`surfaces/http/routing.py`).
 
-The same function calls `surfaces/http/cli_wiring.wire_cli_requirements`,
-which builds `CliRequirementService` over the skill service
-(`MasterSkillDocuments`), `CommandProbe` (on `UserPath`) and the machine's
-`machine_label` and publishes it for `cli_routes` and the `cli` attention source
-(`attention_wiring`).
+The same function also publishes the secret-presence probe and the MCP tool
+states (`skill_dependencies.set_skill_secret_presence`, `set_skill_tool_states`),
+which the skill read model and the skill attention source use for declared
+secrets and tools; no command-line tool inventory is wired.
 
 Passing the hooks as callables keeps both kinds independent at the application
 layer (neither imports the other) and centralises cross-kind glue at the

@@ -63,26 +63,6 @@ def test_antigravity_is_found_at_gemini_config(tmp_path, monkeypatch):
 
 @pytest.mark.acceptance(
     spec="agent-registry/antigravity",
-    scenario="list exactly Antigravity's five shared config entries",
-)
-def test_antigravity_lists_exactly_its_shared_config_files(tmp_path, monkeypatch):
-    cfg = tmp_path / ".gemini" / "config"
-    cfg.mkdir(parents=True)
-    data = tmp_path / ".gemini" / "antigravity"
-    data.mkdir()
-    (data / "mcp_oauth_tokens.json").write_text("{}", encoding="utf-8")
-    app = _app(tmp_path, monkeypatch, 61410)
-    with _client(app) as c:
-        uid = _register(c)
-        files = {f["key"]: f for f in c.get(f"/api/v1/agents/{uid}/config-files").json()["items"]}
-        assert set(files) == {"mcp", "config", "instructions", "rules", "hooks"}
-        assert files["mcp"]["path"] == str(cfg / "mcp_config.json")
-        assert files["rules"]["path"] == str(cfg / "rules")
-        assert all(str(data) not in f["path"] for f in files.values())
-
-
-@pytest.mark.acceptance(
-    spec="agent-registry/antigravity",
     scenario="install Coffer's MCP into an empty mcp_config.json",
 )
 def test_connect_writes_the_coffer_entry_into_an_empty_mcp_config(tmp_path, monkeypatch):
@@ -116,10 +96,5 @@ def test_sessions_memory_and_plugins_read_empty(tmp_path, monkeypatch):
     with _client(app) as c:
         uid = _register(c)
         r = c.get(f"/api/v1/agents/{uid}/sessions")
-        assert r.status_code == 400 and r.json()["error"]["code"] == "AGENT_TYPE_UNSUPPORTED"
-        for path in ("plugins", "hooks"):
-            r = c.get(f"/api/v1/agents/{uid}/{path}")
-            assert r.status_code == 200, (path, r.text)
-            body = r.json()
-            items = body.get("items", body.get("hooks", body.get("own", [])))
-            assert items == [], (path, body)
+        assert r.status_code == 200, r.text
+        assert r.json()["sessions"] == []

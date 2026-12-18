@@ -41,7 +41,7 @@ port:    38470
 pid:     41822
 ```
 
-守护进程正常服务时 `status` 为 `ready`，关闭过程中为 `draining`，等待 git 时为 `setup`：这时命令还会打印原因和一段给智能体的提示词（见 [Coffer 需要 git](/zh/guides/troubleshooting#coffer-needs-git)）。没有更早的阶段可看：守护进程启动完成后才打开端口。两个[实验功能](/zh/guides/experimental-features)——知识和定时任务——在你开启之前都是关闭的。脚本里可加 `--json`。
+守护进程正常服务时 `status` 为 `ready`，关闭过程中为 `draining`，等待 git 时为 `setup`：这时命令还会打印原因和一段给智能体的提示词（见 [Coffer 需要 git](/zh/guides/troubleshooting#coffer-needs-git)）。没有更早的阶段可看：守护进程启动完成后才打开端口。[实验功能](/zh/guides/experimental-features)知识在你开启之前是关闭的。脚本里可加 `--json`。
 
 没有守护进程运行时，`coffer daemon status` 打印 `status:  not running`（`--json` 下为 `{"status": "stopped"}`），退出码为 3。它不会启动守护进程，所以它的回答不会改变它所报告的对象；要启动请用 `coffer daemon start`。
 
@@ -143,7 +143,7 @@ port 38470 is the port Coffer's daemon binds, but something else is already usin
 
 超过七天的 shim 日志和轮转出去的上游日志会被自动清理。`daemon.log` 及其轮转文件从不删除，只做轮转。在守护进程的环境中设置 `COFFER_LOG_DIR` 可以把目录放到别处。
 
-你很少需要直接打开这个文件：**活动 → 守护进程日志** 标签页会读取它并支持按级别过滤，`coffer log daemon` 在命令行打印同样的记录（`--errors` 只看错误，`--since 1h` 看最近一段时间）。`coffer path logs` 打印目录和 `daemon.log` 的位置，这样 shell 里的智能体可以直接 grep 这个文件。见[活动与审计](/zh/guides/activity)。
+你很少需要直接打开这个文件：`coffer path logs` 打印目录和 `daemon.log` 的位置，这样 shell 里的智能体可以直接 grep 这个文件。失败的 HTTP 响应会带一个 trace id，可以在日志里搜索它。见[可观测性](/zh/architecture/observability)。
 
 ## 访问令牌 {#the-access-token}
 
@@ -239,7 +239,7 @@ coffer daemon start
 
 ## 智能体的 home 变量不会被继承 {#agent-home-variables-are-not-inherited}
 
-如果你从一个导出了 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME` 的 shell 启动守护进程，守护进程会在启动时把它们从自己的环境中移除，并在日志中记下移除了哪些。否则它拉起的每个智能体都会针对那个目录运行，而 Coffer 却把技能和配置投递到智能体注册的目录里。注册时指定了自定义配置目录的智能体，在 Coffer 拉起它时会在它自己的变量中拿到该目录。见[智能体](/zh/guides/agents)。
+如果你从一个导出了 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 或 `OPENCODE_CONFIG_DIR` 的 shell 启动守护进程，守护进程会在启动时把它们从自己的环境中移除，并在日志中记下移除了哪些。否则它拉起的每个智能体都会针对那个目录运行，而 Coffer 却把技能和配置投递到智能体注册的目录里。注册时指定了自定义配置目录的智能体，在 Coffer 拉起它时会在它自己的变量中拿到该目录。见[智能体](/zh/guides/agents)。
 
 ## 工作原理 {#how-it-works}
 
@@ -248,7 +248,6 @@ coffer daemon start
 ## 相关内容 {#related}
 
 - [故障排查](/zh/guides/troubleshooting)
-- [活动与审计](/zh/guides/activity)
 - [实验功能](/zh/guides/experimental-features)
 - [桌面应用](/zh/guides/desktop-app)
 - [命令行参考](/zh/reference/cli)

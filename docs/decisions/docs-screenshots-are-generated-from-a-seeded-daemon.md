@@ -27,7 +27,7 @@ Forces on the answer:
   real daemon with a fixed HOME, fixed ports and frozen animation, in light and
   dark, and has measured zero differing pixels across runs.
 - **The home page picture needs a lived-in app,** not a fresh install: servers
-  with problems, skills, memory. A fresh daemon shows empty states.
+  with problems, skills, knowledge. A fresh daemon shows empty states.
 
 ## Options Considered
 
