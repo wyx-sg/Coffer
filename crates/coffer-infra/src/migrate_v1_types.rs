@@ -22,6 +22,10 @@ pub enum MigrateError {
     InvalidSource(String),
     #[error("keychain_unavailable: {0}")]
     KeychainUnavailable(String),
+    #[error(
+        "keychain_key_exists: a Coffer v2 master key already exists in the Keychain; refusing to overwrite it"
+    )]
+    KeychainKeyExists,
     #[error("migration_failed: {0}")]
     Failed(String),
 }
@@ -37,6 +41,7 @@ impl MigrateError {
             Self::DecryptFailed(_) => "decrypt_failed",
             Self::InvalidSource(_) => "invalid_source",
             Self::KeychainUnavailable(_) => "keychain_unavailable",
+            Self::KeychainKeyExists => "keychain_key_exists",
             Self::Failed(_) => "migration_failed",
         }
     }
@@ -105,4 +110,17 @@ pub struct MigrationReport {
 pub struct NoteInfo {
     pub label: String,
     pub description: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MigrateError;
+
+    #[test]
+    fn keychain_replace_refusal_has_stable_error_code() {
+        assert_eq!(
+            MigrateError::KeychainKeyExists.code(),
+            "keychain_key_exists"
+        );
+    }
 }

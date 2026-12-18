@@ -40,10 +40,25 @@ pub fn write_master_key(
     fs::create_dir_all(&local).map_err(|e| MigrateError::Failed(e.to_string()))?;
     set_mode(&local, 0o700);
     if opts.target_key_mode == "keychain" {
-        let paths = crate::paths::CofferPaths::new(target.to_path_buf());
-        crate::master_key::store_master_key(&paths, &key, None)
-            .map_err(|e| MigrateError::Failed(format!("keychain store failed: {e}")))?;
-        return Ok(key);
+        #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+        {
+            let existing = crate::macos_keychain::load_master_key_optional().map_err(|e| {
+                MigrateError::KeychainUnavailable(format!("keychain read failed: {e}"))
+            })?;
+            if existing.is_some() {
+                return Err(MigrateError::KeychainKeyExists);
+            }
+            let paths = crate::paths::CofferPaths::new(target.to_path_buf());
+            crate::master_key::store_master_key(&paths, &key, None)
+                .map_err(|e| MigrateError::Failed(format!("keychain store failed: {e}")))?;
+            return Ok(key);
+        }
+        #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+        {
+            return Err(MigrateError::KeychainUnavailable(
+                "keychain mode requires signed Coffer.app on macOS".to_owned(),
+            ));
+        }
     }
     let key_path = local.join("master.key");
     fs::write(&key_path, crate::master_key::encode_hex_key(&key))

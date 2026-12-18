@@ -8,6 +8,13 @@ use crate::platform_security::keychain_service_name;
 
 const ACCOUNT_PRIMARY: &str = "master-ikm-v2";
 
+/// Read the primary keychain key without creating or replacing it.
+pub fn load_master_key_optional() -> Result<Option<Zeroizing<[u8; 32]>>, MasterKeyError> {
+    let service = keychain_service_name();
+    crate::macos_native::keychain_load(service, ACCOUNT_PRIMARY)
+        .map_err(MasterKeyError::KeychainFailed)
+}
+
 pub fn load_or_create_master_key() -> Result<Zeroizing<[u8; 32]>, MasterKeyError> {
     let service = keychain_service_name();
     match crate::macos_native::keychain_load(service, ACCOUNT_PRIMARY) {
