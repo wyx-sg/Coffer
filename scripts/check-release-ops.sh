@@ -27,6 +27,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 PKG_OUT="$TMP_DIR/package-dry.txt"
 scripts/package-macos.sh --dry-run >"$PKG_OUT"
 for expected in \
+  "export MACOSX_DEPLOYMENT_TARGET=13.0" \
   "-p coffer-proxy --bin coffer-proxy" \
   "-p coffer-cli --bin coffer" \
   "cargo tauri build --bundles app" \
@@ -77,6 +78,7 @@ scripts/verify-macos-release.sh \
   --dry-run >"$VERIFY_OUT"
 for expected in \
   "codesign --verify --deep --strict" \
+  "LC_BUILD_VERSION minos <= 13.0" \
   "spctl --assess" \
   "xcrun stapler validate" \
   "hdiutil verify" \
@@ -169,6 +171,7 @@ grep -qF "nothing to publish" "$TMP_DIR/tap-publish-noop.txt"
 
 CLI_OUT="$TMP_DIR/cli-dry.txt"
 scripts/build-cli-artifacts.sh --dry-run >"$CLI_OUT"
+grep -qF -- "export MACOSX_DEPLOYMENT_TARGET=13.0" "$CLI_OUT"
 grep -qF -- "aarch64-apple-darwin" "$CLI_OUT"
 grep -qF -- "-p coffer-cli -p coffer-proxy" "$CLI_OUT"
 grep -qF '"binaries": [' "$CLI_OUT"

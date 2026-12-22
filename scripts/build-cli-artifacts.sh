@@ -19,6 +19,7 @@ done
 TARGETS=(
   "aarch64-apple-darwin"
 )
+export MACOSX_DEPLOYMENT_TARGET="13.0"
 
 VERSION="$(awk '/^\[workspace.package\]/{f=1} f && /^version = / {gsub(/"/,"",$3); print $3; exit}' Cargo.toml)"
 if [[ -z "$VERSION" ]]; then
@@ -66,6 +67,7 @@ artifacts = [
 ]
 print(json.dumps({"version": version, "artifacts": artifacts}, indent=2))
 PY
+  echo "+ export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET}"
   for target in "${TARGETS[@]}"; do
     echo "+ cargo build --release --locked --target $target -p coffer-cli -p coffer-proxy"
     echo "+ target/${target}/release/coffer completions zsh > <stage>/completions/_coffer"
@@ -107,6 +109,19 @@ for target in "${TARGETS[@]}"; do
       echo "$binary must not link Security.framework" >&2
       exit 1
     fi
+    minos="$(otool -l "$bin_dir/$binary" | awk '/cmd LC_BUILD_VERSION/{f=1} f && $1=="minos"{print $2; exit}')"
+    if [[ -z "$minos" ]]; then
+      echo "$binary is missing LC_BUILD_VERSION minos" >&2
+      exit 1
+    fi
+    python3 - "$binary" "$minos" "$MACOSX_DEPLOYMENT_TARGET" <<'PYMINOS'
+import sys
+binary, minos, max_minos = sys.argv[1], sys.argv[2], sys.argv[3]
+def parse_ver(s: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in s.split("."))
+if parse_ver(minos) > parse_ver(max_minos):
+    raise SystemExit(f"{binary}: minos {minos} exceeds deployment target {max_minos}")
+PYMINOS
   done
   archive="$DIST/coffer_${VERSION}_${target}.tar.gz"
   stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/coffer-cli-stage.XXXXXX")"

@@ -1,6 +1,6 @@
 # Coffer Threat Model
 
-> Related: [SECURITY.md](../../SECURITY.md) · [ADR-0003](../decisions/0003-macos-privilege-split-and-proxy-socketpair.md) · [ADR-0008](../decisions/0008-crypto-framing-cf2-and-sealed-local-policy.md) · [ADR-0009](../decisions/0009-channels-isolation-and-external-bridge.md)
+> Related: [SECURITY.md](../../SECURITY.md) · [Audit Scope](./audit-scope.md) · [ADR-0003](../decisions/0003-macos-privilege-split-and-proxy-socketpair.md) · [ADR-0008](../decisions/0008-crypto-framing-cf2-and-sealed-local-policy.md) · [ADR-0009](../decisions/0009-channels-isolation-and-external-bridge.md)
 
 Coffer is personal, local-first workstation infrastructure for macOS on Apple Silicon. Its security design focuses on one concrete, high-probability failure mode: **a prompt-injected or misbehaving local AI coding agent running under your own macOS user account**.
 

@@ -70,6 +70,10 @@ if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]] && [[ -z "${TAURI_SIGNING_PRIVATE_K
 fi
 export COFFER_TEAM_ID="$APPLE_TEAM_ID"
 export COFFER_UPDATER_PUBKEY
+export MACOSX_DEPLOYMENT_TARGET="13.0"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  echo "+ export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET}"
+fi
 
 VERSION="$(awk '/^\[workspace.package\]/{f=1} f && /^version = / {gsub(/"/,"",$3); print $3; exit}' Cargo.toml)"
 if [[ -z "$VERSION" ]]; then

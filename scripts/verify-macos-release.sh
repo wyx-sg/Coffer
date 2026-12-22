@@ -34,6 +34,29 @@ run() {
   fi
 }
 
+MAX_MINOS="13.0"
+verify_minos() {
+  local binary="$1"
+  printf '+ otool -l %q # LC_BUILD_VERSION minos <= %s\n' "$binary" "$MAX_MINOS"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    return 0
+  fi
+  local minos
+  minos="$(otool -l "$binary" | awk '/cmd LC_BUILD_VERSION/{f=1} f && $1=="minos"{print $2; exit}')"
+  if [[ -z "$minos" ]]; then
+    echo "missing LC_BUILD_VERSION minos in $binary" >&2
+    exit 1
+  fi
+  python3 - "$binary" "$minos" "$MAX_MINOS" <<'PYMINOS'
+import sys
+binary, minos, max_minos = sys.argv[1], sys.argv[2], sys.argv[3]
+def parse_ver(s: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in s.split("."))
+if parse_ver(minos) > parse_ver(max_minos):
+    raise SystemExit(f"{binary}: minos {minos} exceeds maximum supported {max_minos}")
+PYMINOS
+}
+
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -d "$APP"
   test -f "$DMG"
@@ -46,6 +69,9 @@ fi
 run codesign --verify --deep --strict --verbose=2 "$APP"
 run codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/coffer"
 run codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/coffer-proxy"
+verify_minos "$APP/Contents/MacOS/Coffer"
+verify_minos "$APP/Contents/MacOS/coffer"
+verify_minos "$APP/Contents/MacOS/coffer-proxy"
 if [[ "$DRY_RUN" -eq 0 ]]; then
   APP_ENTITLEMENTS="$(codesign -d --entitlements :- "$APP" 2>/dev/null)"
   grep -q "${TEAM_ID}.coffer" <<<"$APP_ENTITLEMENTS"
