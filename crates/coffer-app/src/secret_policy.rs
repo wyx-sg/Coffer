@@ -7,6 +7,10 @@ use url::Url;
 
 use crate::http_tool_policy::LoadedHttpTool;
 use crate::mcp_config::{McpServerConfig, McpTransportConfig};
+pub use crate::outbound_url::{
+    INSECURE_HTTP_WARNING, OutboundUrlError, is_cloud_metadata_host, is_loopback_host,
+    is_non_loopback_http, validate_outbound_url,
+};
 
 /// Lowercase `scheme://host[:port]` for a URL; falls back to a trimmed string.
 #[must_use]
@@ -206,36 +210,62 @@ fn push_unique(list: &mut Vec<String>, name: String) {
     }
 }
 
+/// Build a human-readable approval summary for a provider destination binding.
+#[must_use]
+pub fn provider_binding_summary(
+    name: &str,
+    secret_name: &str,
+    base_url: &str,
+    allow_insecure_http: bool,
+) -> String {
+    let origin = canonical_origin(base_url);
+    let mut summary =
+        format!("Allow secret://{secret_name} to be sent to provider '{name}' at {origin}");
+    if allow_insecure_http && is_non_loopback_http(base_url) {
+        summary.push(' ');
+        summary.push_str(INSECURE_HTTP_WARNING);
+    }
+    summary
+}
+
 /// Build binding requests for an MCP server's configured secrets.
 #[must_use]
 pub fn mcp_binding_requests(cfg: &McpServerConfig) -> Vec<(String, String, String)> {
     let target = mcp_target(&cfg.name, &cfg.transport);
     let mut secrets = Vec::new();
-    let kind = match &cfg.transport {
+    let (kind, warn_insecure) = match &cfg.transport {
         McpTransportConfig::Stdio { env, .. } => {
             for value in env.values() {
                 if let Some(name) = value.strip_prefix("secret://") {
                     push_unique(&mut secrets, name.to_owned());
                 }
             }
-            "stdio"
+            ("stdio", false)
         }
-        McpTransportConfig::Http { headers, .. } => {
+        McpTransportConfig::Http {
+            url,
+            headers,
+            allow_insecure_http,
+        } => {
             for value in headers.values() {
                 for name in secret_names_in(value) {
                     push_unique(&mut secrets, name);
                 }
             }
-            "http"
+            ("http", *allow_insecure_http && is_non_loopback_http(url))
         }
     };
     secrets
         .into_iter()
         .map(|secret| {
-            let summary = format!(
+            let mut summary = format!(
                 "Allow secret://{secret} to be used by MCP server '{}' ({kind})",
                 cfg.name
             );
+            if warn_insecure {
+                summary.push(' ');
+                summary.push_str(INSECURE_HTTP_WARNING);
+            }
             (secret, target.clone(), summary)
         })
         .collect()
@@ -261,13 +291,18 @@ pub fn http_binding_requests(
         }
     }
     let origin = canonical_origin(&env_cfg.base_url);
+    let warn_insecure = env_cfg.allow_insecure_http && is_non_loopback_http(&env_cfg.base_url);
     secrets
         .into_iter()
         .map(|secret| {
-            let summary = format!(
+            let mut summary = format!(
                 "Allow secret://{secret} to be sent to HTTP tool group '{}' ({env_name}) at {origin}",
                 tool.group.group.name
             );
+            if warn_insecure {
+                summary.push(' ');
+                summary.push_str(INSECURE_HTTP_WARNING);
+            }
             (secret, target.clone(), summary)
         })
         .collect()

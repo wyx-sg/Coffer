@@ -33,6 +33,8 @@ pub struct UpsertProviderRequest {
     pub models: Option<Vec<String>>,
     #[serde(default)]
     pub model_windows: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub allow_insecure_http: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -57,12 +59,26 @@ pub async fn handle_upsert_provider(
     Json(req): Json<UpsertProviderRequest>,
 ) -> Response {
     let name = req.name.trim().to_owned();
-    if name.is_empty() || req.base_url.trim().is_empty() {
+    let base_url = req.base_url.trim().to_owned();
+    if name.is_empty() || base_url.is_empty() {
         return api_error(
             StatusCode::BAD_REQUEST,
             "invalid_provider",
             "Provider name and base_url are required".to_owned(),
             "Fill in a provider name and valid HTTPS base URL",
+        );
+    }
+    if let Err(err) = coffer_app::secret_policy::validate_outbound_url(
+        &base_url,
+        true,
+        req.allow_insecure_http,
+        Some(&state.proxy_listen_addr),
+    ) {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "outbound_url_blocked",
+            err.to_string(),
+            "Use an https:// base URL (or explicitly set allow_insecure_http = true for trusted intranet HTTP)",
         );
     }
     let secret_uri = coffer_app::secret_policy::normalize_secret_uri(&req.secret);
@@ -104,11 +120,12 @@ pub async fn handle_upsert_provider(
     let entry = ProviderEntry {
         name: name.clone(),
         kind: req.kind,
-        base_url: req.base_url.trim().to_owned(),
+        base_url,
         secret: parsed_ref.uri(),
         enabled: Some(req.enabled.unwrap_or(true)),
         models: req.models.unwrap_or_default(),
         model_windows: req.model_windows.unwrap_or_default(),
+        allow_insecure_http: req.allow_insecure_http,
     };
     if let Some(existing) = providers.iter_mut().find(|p| p.name == name) {
         *existing = entry.clone();
@@ -124,11 +141,11 @@ pub async fn handle_upsert_provider(
         );
     }
     let binding_target = coffer_app::secret_policy::provider_target(&name, &entry.base_url);
-    let binding_summary = format!(
-        "Allow secret://{} to be sent to provider '{}' at {}",
+    let binding_summary = coffer_app::secret_policy::provider_binding_summary(
+        &name,
         parsed_ref.name(),
-        name,
-        coffer_app::secret_policy::canonical_origin(&entry.base_url)
+        &entry.base_url,
+        entry.allow_insecure_http,
     );
     let _ = crate::secret_bindings::ensure_binding(
         &state,

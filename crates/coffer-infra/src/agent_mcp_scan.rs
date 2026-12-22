@@ -35,6 +35,7 @@ fn parse_json_entry(name: &str, entry: &Value) -> Option<McpServerConfig> {
             transport: McpTransportConfig::Http {
                 url: url.to_owned(),
                 headers: string_map(obj.get("headers")),
+                allow_insecure_http: false,
             },
         });
     }

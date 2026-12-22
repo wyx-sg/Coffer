@@ -36,6 +36,8 @@ pub enum HttpExecError {
     },
     #[error("secret binding required for secret://{secret} → {target}")]
     BindingRequired { secret: String, target: String },
+    #[error("outbound URL blocked: {0}")]
+    BlockedUrl(String),
 }
 
 /// Load all enabled `*.toml` HTTP tool groups from `http_tools_dir`.
@@ -159,6 +161,18 @@ pub async fn execute_http_tool(
     secrets: &SecretStore,
     bindings: &BindingsStore,
 ) -> Result<(String, u16, Value), HttpExecError> {
+    execute_http_tool_with_proxy(tool, override_env, args, secrets, bindings, None).await
+}
+
+/// Execute an HTTP tool call with optional self-proxy SSRF guard (`proxy_listen_addr`).
+pub async fn execute_http_tool_with_proxy(
+    tool: &LoadedHttpTool,
+    override_env: Option<&str>,
+    args: &Value,
+    secrets: &SecretStore,
+    bindings: &BindingsStore,
+    proxy_listen_addr: Option<&str>,
+) -> Result<(String, u16, Value), HttpExecError> {
     let (env_name, env_cfg) = tool
         .group
         .resolve_env(override_env.or(Some(tool.active_env.as_str())))?;
@@ -176,6 +190,15 @@ pub async fn execute_http_tool(
         let secret_ref = coffer_domain::SecretRef::parse(secret).map_err(HttpToolError::from)?;
         secret_names.push(secret_ref.name().to_owned());
     }
+    let has_secrets = !secret_names.is_empty();
+    let prepared = prepare_http_request(tool, &env_cfg, args)?;
+    coffer_app::secret_policy::validate_outbound_url(
+        &prepared.url,
+        has_secrets,
+        env_cfg.allow_insecure_http,
+        proxy_listen_addr,
+    )
+    .map_err(|e| HttpExecError::BlockedUrl(e.to_string()))?;
     for secret_name in secret_names {
         if !bindings.is_bound(&secret_name, &target) {
             return Err(HttpExecError::BindingRequired {
@@ -184,7 +207,6 @@ pub async fn execute_http_tool(
             });
         }
     }
-    let prepared = prepare_http_request(tool, &env_cfg, args)?;
     let mut headers = prepared.headers;
     let mut secret_values: Vec<Vec<u8>> = Vec::new();
     if let Some(auth) = &env_cfg.auth {
@@ -294,6 +316,7 @@ pub struct ToolOutputGuard<'a> {
     pub outputs_dir: &'a Path,
     pub trace_id: &'a str,
     pub max_bytes: usize,
+    pub proxy_listen_addr: Option<&'a str>,
 }
 
 /// Execute an HTTP tool call, mask secrets first, then apply output size protection.
@@ -305,8 +328,15 @@ pub async fn execute_http_tool_guarded(
     bindings: &BindingsStore,
     guard: ToolOutputGuard<'_>,
 ) -> Result<HttpToolOutcome, HttpExecError> {
-    let (env, status_code, masked_output) =
-        execute_http_tool(tool, override_env, args, secrets, bindings).await?;
+    let (env, status_code, masked_output) = execute_http_tool_with_proxy(
+        tool,
+        override_env,
+        args,
+        secrets,
+        bindings,
+        guard.proxy_listen_addr,
+    )
+    .await?;
     let guarded = crate::tool_output::guard_tool_output(
         masked_output,
         guard.outputs_dir,

@@ -232,6 +232,7 @@ pub async fn handle_call_tool(
                 outputs_dir: &outputs_dir,
                 trace_id,
                 max_bytes: configured_max_output_bytes(),
+                proxy_listen_addr: Some(state.proxy_listen_addr.as_str()),
             },
         )
         .await
@@ -289,6 +290,13 @@ pub async fn handle_call_tool(
                 format!("secret://{secret} is not bound to {target}"),
                 RequestState::NotSent,
                 "Approve the SecretDestinationBinding request in Coffer, then retry",
+            ),
+            Err(HttpExecError::BlockedUrl(msg)) => tool_error(
+                StatusCode::FORBIDDEN,
+                "outbound_url_blocked",
+                msg,
+                RequestState::NotSent,
+                "Use an https:// endpoint (or explicitly opt in with allow_insecure_http = true for trusted intranet HTTP)",
             ),
             Err(HttpExecError::Tool(err)) => tool_error(
                 StatusCode::BAD_REQUEST,

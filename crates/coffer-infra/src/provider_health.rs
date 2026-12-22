@@ -48,6 +48,18 @@ pub fn observe_proxy_request(
 /// Never logs or includes API key material in messages.
 pub async fn probe_provider(entry: &ProviderEntry, api_key: &str) -> ProbeOutcome {
     let started = Instant::now();
+    if let Err(err) = coffer_app::secret_policy::validate_outbound_url(
+        &entry.base_url,
+        true,
+        entry.allow_insecure_http,
+        None,
+    ) {
+        return ProbeOutcome {
+            status: ProviderHealthStatus::Unreachable,
+            latency_ms: None,
+            message: err.to_string(),
+        };
+    }
     let base = entry.base_url.trim_end_matches('/');
     let url = match entry.kind {
         ProviderKind::Anthropic => format!("{base}/v1/models"),
@@ -230,6 +242,7 @@ mod tests {
             enabled: None,
             models: Vec::new(),
             model_windows: std::collections::BTreeMap::new(),
+            allow_insecure_http: false,
         };
         let outcome = probe_provider(&entry, "sk-test").await;
         assert_eq!(outcome.status, ProviderHealthStatus::Unreachable);

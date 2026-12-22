@@ -173,9 +173,12 @@ impl DaemonState {
             .and_then(|v| v.parse::<u64>().ok())
             .unwrap_or(600);
         let idle = Duration::from_secs(idle_secs.max(1));
+        let proxy_listen_addr = default_listen_addr();
         let mcp_stdio_pool =
             Arc::new(McpSessionPool::new(idle).with_logs_root(paths.home().join("logs")));
-        let mcp_http_pool = Arc::new(HttpMcpSessionPool::new(idle));
+        let mcp_http_pool = Arc::new(
+            HttpMcpSessionPool::new(idle).with_proxy_listen_addr(proxy_listen_addr.clone()),
+        );
         let mcp_cache = Arc::new(McpCatalogCache::new(Duration::from_secs(300)));
         let kb_index = Arc::new(
             coffer_infra::kb_index::KbIndex::open(&paths.local_dir())
@@ -194,7 +197,7 @@ impl DaemonState {
             channels,
             supervisor,
             proxy_manager,
-            proxy_listen_addr: default_listen_addr(),
+            proxy_listen_addr,
             projector,
             mcp_stdio_pool,
             mcp_http_pool,

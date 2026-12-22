@@ -219,7 +219,7 @@ pub async fn handle_key_import(
             );
         }
     };
-    let Ok(new_key_vec): Result<[u8; 32], _> = plaintext.try_into() else {
+    let Ok(new_key_arr): Result<[u8; 32], _> = plaintext.as_slice().try_into() else {
         return api_error(
             StatusCode::BAD_REQUEST,
             "invalid_master_key",
@@ -227,8 +227,9 @@ pub async fn handle_key_import(
             "Use a backup exported by Coffer v2",
         );
     };
-    let old_key = state.master_key_copy();
-    let replaced = old_key != new_key_vec;
+    let new_key_vec = Zeroizing::new(new_key_arr);
+    let old_key = Zeroizing::new(state.master_key_copy());
+    let replaced = *old_key != *new_key_vec;
     if let Err(err) = store_master_key(&state.paths, &new_key_vec, Some(&old_key)) {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -238,7 +239,7 @@ pub async fn handle_key_import(
         );
     }
     if replaced {
-        if let Err(err) = state.policy.reseal_with_key(&new_key_vec) {
+        if let Err(err) = state.policy.reseal_with_key(new_key_vec.as_slice()) {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "policy_reseal_failed",
@@ -246,7 +247,7 @@ pub async fn handle_key_import(
                 "Restore local policy files from backup and retry the import",
             );
         }
-        if let Err(err) = state.bindings.reseal_with_key(&new_key_vec) {
+        if let Err(err) = state.bindings.reseal_with_key(new_key_vec.as_slice()) {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "bindings_reseal_failed",
@@ -272,7 +273,7 @@ pub async fn handle_key_import(
     .await;
     let (readable_count, locked_refs) = check.unwrap_or_default();
     refresh_proxy_config(&state);
-    let fingerprint = master_key_fingerprint(&new_key_vec);
+    let fingerprint = master_key_fingerprint(new_key_vec.as_slice());
     let _ = state.db.record_audit(AuditRecord {
         actor: "uds".to_owned(),
         action: "master_key.imported".to_owned(),
@@ -292,4 +293,53 @@ pub async fn handle_key_import(
         locked_refs,
     })
     .into_response()
+}
+
+pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> Response {
+    if let Err(resp) =
+        crate::presence::presence_gate("Recover interrupted vault master-key rotation").await
+    {
+        return resp;
+    }
+    let paths = state.paths.clone();
+    let current_key = Zeroizing::new(state.master_key_copy());
+    let recovered = tokio::task::spawn_blocking(move || {
+        coffer_infra::sync::rotate::recover_interrupted_rotation(&paths, &current_key)
+    })
+    .await;
+    let outcome = match recovered {
+        Ok(Ok(outcome)) => outcome,
+        Ok(Err(err)) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                err.code,
+                err.message,
+                &err.next_action,
+            );
+        }
+        Err(err) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "rotation_recovery_failed",
+                err.to_string(),
+                "Retry `coffer secret recover-rotation`",
+            );
+        }
+    };
+    if outcome.recovered {
+        let current = Zeroizing::new(state.master_key_copy());
+        let _ = state.reload_master_key(&current);
+        refresh_proxy_config(&state);
+        let _ = state.db.record_audit(AuditRecord {
+            actor: "uds".to_owned(),
+            action: "master_key.rotation_recovered".to_owned(),
+            target: outcome.new_fingerprint.clone(),
+            outcome: "ok".to_owned(),
+            detail: format!(
+                "reencrypted={} already_current={}",
+                outcome.reencrypted_count, outcome.already_current_count
+            ),
+        });
+    }
+    Json(outcome).into_response()
 }

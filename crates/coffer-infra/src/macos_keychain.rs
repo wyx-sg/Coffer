@@ -56,3 +56,12 @@ pub fn delete_all_master_keys() -> Result<usize, MasterKeyError> {
     crate::macos_native::keychain_delete(service, ACCOUNT_PRIMARY)
         .map_err(MasterKeyError::KeychainFailed)
 }
+
+/// Load a preserved previous master key backup (`master-ikm-v2.prev.<fp>`) for rotation recovery.
+pub fn load_backup_master_key(
+    fingerprint: &str,
+) -> Result<Option<Zeroizing<[u8; 32]>>, MasterKeyError> {
+    let service = keychain_service_name();
+    let account = format!("{ACCOUNT_PRIMARY}.prev.{fingerprint}");
+    crate::macos_native::keychain_load(service, &account).map_err(MasterKeyError::KeychainFailed)
+}

@@ -324,5 +324,37 @@ pub async fn cmd_secret(
         SecretCommand::Key { action } => {
             crate::secret_key_cmd::run_key_cmd(action, paths, json).await
         }
+        SecretCommand::RecoverRotation => {
+            let (code, body) = uds_client::send_json(
+                &sock,
+                "POST",
+                "/v1/secrets/recover-rotation",
+                Some("{}".to_owned()),
+            )
+            .await
+            .map_err(crate::daemon_offline_err)?;
+            crate::ensure_ok(code, &body)?;
+            if json {
+                println!("{body}");
+            } else if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+                if v.get("recovered").and_then(serde_json::Value::as_bool) == Some(true) {
+                    println!(
+                        "recovered rotation: reencrypted={} already_current={} active_key={}",
+                        v.get("reencrypted_count")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0),
+                        v.get("already_current_count")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0),
+                        v.get("new_fingerprint")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
+                    );
+                } else {
+                    println!("no interrupted master-key rotation detected");
+                }
+            }
+            Ok(())
+        }
     }
 }

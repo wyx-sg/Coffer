@@ -232,6 +232,39 @@ pub fn store_master_key(
     }
 }
 
+/// Load a preserved previous master key backup by fingerprint (`*.prev.<fp>`) for crash recovery.
+pub fn load_backup_master_key(
+    paths: &CofferPaths,
+    fingerprint: &str,
+) -> Result<Option<Zeroizing<[u8; 32]>>, MasterKeyError> {
+    #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+    {
+        let _ = paths;
+        crate::macos_keychain::load_backup_master_key(fingerprint)
+    }
+    #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+    {
+        #[cfg(any(debug_assertions, feature = "e2e"))]
+        {
+            let backup = paths
+                .local_dir()
+                .join(format!("master.key.prev.{fingerprint}"));
+            if !backup.exists() {
+                return Ok(None);
+            }
+            let raw = fs::read_to_string(&backup)?;
+            decode_hex_key(&raw).map(Some)
+        }
+        #[cfg(not(any(debug_assertions, feature = "e2e")))]
+        {
+            let _ = (paths, fingerprint);
+            Err(MasterKeyError::KeychainUnavailable(
+                "run `Coffer.app --daemon` for signed Keychain master key storage".to_owned(),
+            ))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

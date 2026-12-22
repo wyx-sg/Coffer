@@ -268,4 +268,6 @@ pub(crate) enum SecretCommand {
         #[command(subcommand)]
         action: crate::secret_key_cmd::SecretKeyCommand,
     },
+    /// Recover an interrupted master-key rotation using the preserved previous backup key
+    RecoverRotation,
 }

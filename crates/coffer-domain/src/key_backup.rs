@@ -10,6 +10,7 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 pub const BACKUP_VERSION: u32 = 2;
 pub const MIN_PASSPHRASE_LEN: usize = 8;
@@ -128,18 +129,26 @@ fn aad_for(fingerprint: &str) -> Vec<u8> {
     aad
 }
 
+fn aad_for_header(fingerprint: &str, kdf: &KdfSpec, cipher: &str) -> Vec<u8> {
+    format!(
+        "coffer-master-key-backup/v2-header\x00{fingerprint}\x00{}\x00{}\x00{}:{}:{}\x00{cipher}",
+        kdf.name, kdf.salt_b64, kdf.m_cost_kib, kdf.t_cost, kdf.p_cost
+    )
+    .into_bytes()
+}
+
 fn derive_key(
     passphrase: &str,
     salt: &[u8],
     params: &Argon2Params,
-) -> Result<[u8; 32], BackupError> {
+) -> Result<Zeroizing<[u8; 32]>, BackupError> {
     params.validate()?;
     let argon_params = Params::new(params.m_cost_kib, params.t_cost, params.p_cost, Some(32))
         .map_err(|e| BackupError::Kdf(e.to_string()))?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
-    let mut key = [0u8; 32];
+    let mut key = Zeroizing::new([0u8; 32]);
     argon
-        .hash_password_into(passphrase.as_bytes(), salt, &mut key)
+        .hash_password_into(passphrase.as_bytes(), salt, key.as_mut())
         .map_err(|e| BackupError::Kdf(e.to_string()))?;
     Ok(key)
 }
@@ -160,8 +169,16 @@ pub fn create_backup(
     let mut nonce = [0u8; NONCE_LEN];
     rand::rngs::OsRng.fill_bytes(&mut nonce);
     let key_bytes = derive_key(passphrase, &salt, params)?;
-    let cipher = XChaCha20Poly1305::new(&Key::from(key_bytes));
-    let aad = aad_for(&fingerprint);
+    let cipher = XChaCha20Poly1305::new(&Key::from(*key_bytes));
+    let kdf = KdfSpec {
+        name: "argon2id".to_owned(),
+        salt_b64: STANDARD.encode(salt),
+        m_cost_kib: params.m_cost_kib,
+        t_cost: params.t_cost,
+        p_cost: params.p_cost,
+    };
+    let cipher_name = "xchacha20-poly1305";
+    let aad = aad_for_header(&fingerprint, &kdf, cipher_name);
     let ciphertext = cipher
         .encrypt(
             &XNonce::from(nonce),
@@ -174,14 +191,8 @@ pub fn create_backup(
     let envelope = BackupEnvelope {
         coffer_master_key_backup: BACKUP_VERSION,
         fingerprint,
-        kdf: KdfSpec {
-            name: "argon2id".to_owned(),
-            salt_b64: STANDARD.encode(salt),
-            m_cost_kib: params.m_cost_kib,
-            t_cost: params.t_cost,
-            p_cost: params.p_cost,
-        },
-        cipher: "xchacha20-poly1305".to_owned(),
+        kdf,
+        cipher: cipher_name.to_owned(),
         nonce_b64: STANDARD.encode(nonce),
         ciphertext_b64: STANDARD.encode(ciphertext),
     };
@@ -232,11 +243,19 @@ pub fn preview_backup(backup_json: &str) -> Result<BackupPreview, BackupError> {
 }
 
 /// Decrypt a backup and verify the embedded fingerprint matches the recovered key.
-pub fn decrypt_backup(backup_json: &str, passphrase: &str) -> Result<Vec<u8>, BackupError> {
+pub fn decrypt_backup(
+    backup_json: &str,
+    passphrase: &str,
+) -> Result<Zeroizing<Vec<u8>>, BackupError> {
     let envelope = parse_envelope(backup_json)?;
     let salt = STANDARD
         .decode(envelope.kdf.salt_b64.as_bytes())
         .map_err(|e| BackupError::InvalidEnvelope(e.to_string()))?;
+    if salt.len() != SALT_LEN {
+        return Err(BackupError::InvalidEnvelope(
+            "salt must be 16 bytes".to_owned(),
+        ));
+    }
     let nonce_vec = STANDARD
         .decode(envelope.nonce_b64.as_bytes())
         .map_err(|e| BackupError::InvalidEnvelope(e.to_string()))?;
@@ -252,17 +271,28 @@ pub fn decrypt_backup(backup_json: &str, passphrase: &str) -> Result<Vec<u8>, Ba
         p_cost: envelope.kdf.p_cost,
     };
     let key_bytes = derive_key(passphrase, &salt, &params)?;
-    let cipher = XChaCha20Poly1305::new(&Key::from(key_bytes));
-    let aad = aad_for(&envelope.fingerprint);
+    let cipher = XChaCha20Poly1305::new(&Key::from(*key_bytes));
+    let header_aad = aad_for_header(&envelope.fingerprint, &envelope.kdf, &envelope.cipher);
+    let legacy_aad = aad_for(&envelope.fingerprint);
     let plaintext = cipher
         .decrypt(
             &XNonce::from(nonce),
             Payload {
                 msg: &ciphertext,
-                aad: &aad,
+                aad: &header_aad,
             },
         )
+        .or_else(|_| {
+            cipher.decrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: &ciphertext,
+                    aad: &legacy_aad,
+                },
+            )
+        })
         .map_err(|_| BackupError::DecryptFailed)?;
+    let plaintext = Zeroizing::new(plaintext);
     if master_key_fingerprint(&plaintext) != envelope.fingerprint {
         return Err(BackupError::FingerprintMismatch);
     }
@@ -308,5 +338,52 @@ mod tests {
             p_cost: 1,
         };
         assert!(create_backup(&key, "long-enough-pass", &params).is_err());
+    }
+
+    #[test]
+    fn rejects_tampered_kdf_params_and_preserves_legacy_aad_compat() {
+        let key = b"abcdef0123456789abcdef0123456789";
+        let params = Argon2Params::lightweight_for_tests();
+        let encoded = create_backup(key, "correct-horse", &params).unwrap();
+        let mut tampered: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+        tampered["kdf"]["t_cost"] = serde_json::json!(2);
+        assert!(decrypt_backup(&tampered.to_string(), "correct-horse").is_err());
+
+        let mut bad_salt: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+        bad_salt["kdf"]["salt_b64"] = serde_json::json!(STANDARD.encode([1u8; 8]));
+        assert!(decrypt_backup(&bad_salt.to_string(), "correct-horse").is_err());
+
+        // Legacy v2 backup encrypted with fingerprint-only AAD remains readable.
+        let salt = [9u8; SALT_LEN];
+        let nonce = [4u8; NONCE_LEN];
+        let fp = master_key_fingerprint(key);
+        let derived = derive_key("correct-horse", &salt, &params).unwrap();
+        let cipher = XChaCha20Poly1305::new(&Key::from(*derived));
+        let ct = cipher
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: key,
+                    aad: &aad_for(&fp),
+                },
+            )
+            .unwrap();
+        let legacy_env = BackupEnvelope {
+            coffer_master_key_backup: BACKUP_VERSION,
+            fingerprint: fp,
+            kdf: KdfSpec {
+                name: "argon2id".to_owned(),
+                salt_b64: STANDARD.encode(salt),
+                m_cost_kib: params.m_cost_kib,
+                t_cost: params.t_cost,
+                p_cost: params.p_cost,
+            },
+            cipher: "xchacha20-poly1305".to_owned(),
+            nonce_b64: STANDARD.encode(nonce),
+            ciphertext_b64: STANDARD.encode(ct),
+        };
+        let legacy_json = serde_json::to_string(&legacy_env).unwrap();
+        let recovered = decrypt_backup(&legacy_json, "correct-horse").unwrap();
+        assert_eq!(recovered.as_slice(), key.as_slice());
     }
 }

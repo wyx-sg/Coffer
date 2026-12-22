@@ -181,6 +181,7 @@ pub struct HttpMcpSessionPool {
     leases: Mutex<HttpLeaseMap>,
     spawn_locks: Mutex<SpawnLockMap>,
     idle_ttl: Duration,
+    proxy_listen_addr: Option<String>,
 }
 
 impl HttpMcpSessionPool {
@@ -190,7 +191,14 @@ impl HttpMcpSessionPool {
             leases: Mutex::new(HashMap::new()),
             spawn_locks: Mutex::new(HashMap::new()),
             idle_ttl,
+            proxy_listen_addr: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_proxy_listen_addr(mut self, addr: String) -> Self {
+        self.proxy_listen_addr = Some(addr);
+        self
     }
 
     pub async fn get_or_connect(
@@ -216,7 +224,12 @@ impl HttpMcpSessionPool {
                 return Ok(Arc::clone(existing));
             }
         }
-        let McpTransportConfig::Http { url, headers } = &cfg.transport else {
+        let McpTransportConfig::Http {
+            url,
+            headers,
+            allow_insecure_http,
+        } = &cfg.transport
+        else {
             return Err(transport(
                 RequestState::NotSent,
                 "stdio MCP servers do not use HTTP session pool",
@@ -224,7 +237,16 @@ impl HttpMcpSessionPool {
         };
         let target = mcp_target(&cfg.name, &cfg.transport);
         let session = Arc::new(Mutex::new(
-            HttpMcpSession::connect(url, headers, secrets, bindings, &target).await?,
+            HttpMcpSession::connect_with_policy(
+                url,
+                headers,
+                secrets,
+                bindings,
+                &target,
+                *allow_insecure_http,
+                self.proxy_listen_addr.as_deref(),
+            )
+            .await?,
         ));
         self.leases.lock().await.insert(key, Arc::clone(&session));
         Ok(session)

@@ -109,6 +109,7 @@ pub(crate) fn is_high_risk_admin_route(method: &Method, path: &str) -> bool {
     match segments.as_slice() {
         ["v1", "approvals", id, "resolve"] => !id.is_empty(),
         ["v1", "secrets"] => is_mutation,
+        ["v1", "secrets", "recover-rotation"] => true,
         ["v1", "secrets", name] => *method == Method::DELETE && !name.is_empty(),
         ["v1", "secrets", name, "reveal"] => !name.is_empty(),
         ["v1", "secrets", name, "bindings", id] => {

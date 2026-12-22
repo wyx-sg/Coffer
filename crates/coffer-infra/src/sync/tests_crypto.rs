@@ -311,3 +311,42 @@ fn reencrypt_secrets_aborts_before_staging_on_corrupt_secret() {
         .collect();
     assert!(leftovers.is_empty());
 }
+
+#[test]
+fn recover_interrupted_rotation_reencrypts_remaining_secrets_and_clears_marker() {
+    let temp = TempDir::new("rotate-recover");
+    let paths = CofferPaths::new(temp.path().to_path_buf());
+    let old_key = [11u8; 32];
+    let new_key = [22u8; 32];
+    fs::create_dir_all(paths.local_dir()).unwrap();
+    fs::create_dir_all(paths.policy_dir()).unwrap();
+
+    // Simulate crash mid-rotation: master key already rotated (old key preserved as .prev.<fp>),
+    // `alpha` already on new_key, `beta` still on old_key, rotation marker still present.
+    let old_store = SecretStore::new(paths.secrets_dir(), &old_key).unwrap();
+    let new_store = SecretStore::new(paths.secrets_dir(), &new_key).unwrap();
+    new_store.set("alpha", b"val-alpha").unwrap();
+    old_store.set("beta", b"val-beta").unwrap();
+    crate::master_key::store_master_key(&paths, &new_key, Some(&old_key)).unwrap();
+
+    let marker = rotate::RotationMarker {
+        old_fingerprint: coffer_domain::master_key_fingerprint(&old_key),
+        new_fingerprint: coffer_domain::master_key_fingerprint(&new_key),
+        started_at: 1_700_000_000,
+        secrets: vec!["alpha".to_owned(), "beta".to_owned()],
+    };
+    rotate::write_rotation_marker(&paths, &marker).unwrap();
+    assert!(rotate::read_rotation_marker(&paths).is_some());
+
+    let outcome = rotate::recover_interrupted_rotation(&paths, &new_key).unwrap();
+    assert!(outcome.recovered);
+    assert_eq!(outcome.reencrypted_count, 1);
+    assert_eq!(outcome.already_current_count, 1);
+    assert!(rotate::read_rotation_marker(&paths).is_none());
+    assert_eq!(new_store.get("alpha").unwrap().as_slice(), b"val-alpha");
+    assert_eq!(new_store.get("beta").unwrap().as_slice(), b"val-beta");
+
+    // Second recovery call is a safe no-op.
+    let again = rotate::recover_interrupted_rotation(&paths, &new_key).unwrap();
+    assert!(!again.recovered);
+}

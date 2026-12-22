@@ -12,6 +12,9 @@ use crate::paths::CofferPaths;
 pub const RELEASE_LABEL: &str = "dev.coffer.desktop.daemon";
 pub const DEBUG_LABEL: &str = "dev.coffer.v2.daemon";
 const FALLBACK_PATH: &str = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+const PATH_SENTINEL_BEGIN: &str = "__COFFER_PATH_BEGIN__";
+const PATH_SENTINEL_END: &str = "__COFFER_PATH_END__";
+const SYSTEM_APP_BINARY: &str = "/Applications/Coffer.app/Contents/MacOS/Coffer";
 
 #[derive(Debug, Clone)]
 pub struct LaunchAgentSpec {
@@ -20,6 +23,41 @@ pub struct LaunchAgentSpec {
     pub program_args: Vec<String>,
     pub log_path: PathBuf,
     pub launchd_log_path: PathBuf,
+}
+
+fn is_coffer_app_executable(exe: &Path) -> bool {
+    let is_app_bin = exe
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name == "Coffer");
+    is_app_bin && coffer_app::install_source::app_bundle_from_executable(exe).is_some()
+}
+
+/// Resolve the release `Coffer.app` daemon executable from `/Applications`,
+/// `$HOME/Applications`, or the running `Coffer.app` bundle. Refuses standalone
+/// zero-Keychain `coffer` CLI executables so LaunchAgent never runs without Keychain access.
+pub(crate) fn resolve_release_program(
+    user_home: &Path,
+    current_exe: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let system_app = PathBuf::from(SYSTEM_APP_BINARY);
+    if system_app.is_file() {
+        return Ok(system_app);
+    }
+    let user_app = user_home.join("Applications/Coffer.app/Contents/MacOS/Coffer");
+    if user_app.is_file() {
+        return Ok(user_app);
+    }
+    if let Some(exe) = current_exe
+        && is_coffer_app_executable(exe)
+    {
+        return Ok(exe.to_path_buf());
+    }
+    Err(
+        "Coffer.app was not found in /Applications or ~/Applications. Install Coffer.app before \
+         enabling the login service (the standalone `coffer` CLI has no Keychain entitlements)"
+            .to_owned(),
+    )
 }
 
 #[must_use]
@@ -48,16 +86,10 @@ pub fn spec(
             .unwrap_or_else(|| "coffer".to_owned());
         vec![program, "daemon".to_owned()]
     } else {
-        let app = PathBuf::from("/Applications/Coffer.app/Contents/MacOS/Coffer");
-        if app.exists() {
-            vec![app.display().to_string(), "--daemon".to_owned()]
-        } else {
-            let program = std::env::current_exe()
-                .ok()
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(|| "coffer".to_owned());
-            vec![program, "--daemon".to_owned()]
-        }
+        let exe = std::env::current_exe().ok();
+        let resolved = resolve_release_program(user_home, exe.as_deref())
+            .unwrap_or_else(|_| PathBuf::from(SYSTEM_APP_BINARY));
+        vec![resolved.display().to_string(), "--daemon".to_owned()]
     };
     LaunchAgentSpec {
         label,
@@ -68,6 +100,20 @@ pub fn spec(
     }
 }
 
+fn resolve_install_spec(
+    paths: &CofferPaths,
+    user_home: &Path,
+    program_override: Option<&str>,
+) -> Result<LaunchAgentSpec, String> {
+    let mut spec = spec(paths, user_home, program_override);
+    if !cfg!(debug_assertions) {
+        let exe = std::env::current_exe().ok();
+        let app_bin = resolve_release_program(user_home, exe.as_deref())?;
+        spec.program_args = vec![app_bin.display().to_string(), "--daemon".to_owned()];
+    }
+    Ok(spec)
+}
+
 fn xml_escape(raw: &str) -> String {
     raw.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -76,14 +122,29 @@ fn xml_escape(raw: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-/// Capture the user's login-shell PATH with a 3 second timeout.
+pub(crate) fn extract_sentinel_path(raw: &str) -> Option<String> {
+    let begin_idx = raw.rfind(PATH_SENTINEL_BEGIN)?;
+    let after = raw.get(begin_idx + PATH_SENTINEL_BEGIN.len()..)?;
+    let end_idx = after.find(PATH_SENTINEL_END)?;
+    let extracted = after.get(..end_idx)?.trim();
+    if extracted.is_empty() || extracted.contains(['\n', '\r', '\0']) {
+        return None;
+    }
+    Some(extracted.to_owned())
+}
+
+/// Capture the user's login-shell PATH with a 3 second timeout, isolating it from
+/// any banner/MOTD stdout emitted by shell startup scripts via unique sentinels.
 pub fn capture_login_path() -> String {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
     let mut cmd = Command::new(shell);
-    cmd.args(["-lc", "printf %s \"$PATH\""])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    cmd.args([
+        "-lc",
+        "printf '__COFFER_PATH_BEGIN__%s__COFFER_PATH_END__' \"$PATH\"",
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
     let Ok(mut child) = cmd.spawn() else {
         return FALLBACK_PATH.to_owned();
     };
@@ -122,12 +183,8 @@ pub fn capture_login_path() -> String {
     if timed_out {
         return FALLBACK_PATH.to_owned();
     }
-    let text = String::from_utf8_lossy(&bytes).trim().to_owned();
-    if text.is_empty() {
-        FALLBACK_PATH.to_owned()
-    } else {
-        text
-    }
+    let text = String::from_utf8_lossy(&bytes);
+    extract_sentinel_path(&text).unwrap_or_else(|| FALLBACK_PATH.to_owned())
 }
 
 #[must_use]
@@ -183,7 +240,7 @@ pub fn install(
     user_home: &Path,
     program_override: Option<&str>,
 ) -> Result<LaunchAgentSpec, String> {
-    let spec = spec(paths, user_home, program_override);
+    let spec = resolve_install_spec(paths, user_home, program_override)?;
     if let Some(parent) = spec.plist_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -223,20 +280,20 @@ pub fn uninstall(paths: &CofferPaths, user_home: &Path) -> Result<bool, String> 
 pub fn status(paths: &CofferPaths, user_home: &Path) -> ServiceStatusResponse {
     let spec = spec(paths, user_home, None);
     let installed = spec.plist_path.exists();
-    #[allow(unused_mut)]
-    let mut loaded = installed;
     #[cfg(all(target_os = "macos", not(debug_assertions)))]
-    {
+    let loaded = {
         let uid = crate::uds_auth::current_euid();
         let target = format!("gui/{uid}/{}", spec.label);
-        loaded = Command::new("launchctl")
+        Command::new("launchctl")
             .args(["print", &target])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok_and(|s| s.success());
-    }
+            .is_ok_and(|s| s.success())
+    };
+    #[cfg(not(all(target_os = "macos", not(debug_assertions))))]
+    let loaded = installed;
     ServiceStatusResponse {
         label: spec.label,
         plist_path: spec.plist_path.display().to_string(),
@@ -288,22 +345,5 @@ pub fn release_job_if_uninstalled(paths: &CofferPaths, user_home: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn renders_expected_plist_keys_and_debug_label() {
-        let base = std::env::temp_dir().join(format!("coffer-la-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
-        let paths = CofferPaths::new(base.join(".coffer-v2"));
-        let spec = spec(&paths, &base, Some("/tmp/fake coffer"));
-        let plist = render_plist(&spec, "/usr/bin:/bin");
-        assert!(plist.contains("<string>dev.coffer.v2.daemon</string>"));
-        assert!(plist.contains("<key>RunAtLoad</key>"));
-        assert!(plist.contains("<key>KeepAlive</key>"));
-        assert!(plist.contains("<key>SuccessfulExit</key>"));
-        assert!(plist.contains("<string>Aqua</string>"));
-        assert!(plist.contains("<string>/usr/bin:/bin</string>"));
-        let _ = fs::remove_dir_all(&base);
-    }
-}
+#[path = "launch_agent_tests.rs"]
+mod tests;

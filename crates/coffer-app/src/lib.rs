@@ -6,6 +6,7 @@ pub mod install_source;
 pub mod knowledge_governance;
 pub mod mcp_config;
 pub mod migration;
+pub mod outbound_url;
 pub mod preferences;
 pub mod provider_projector;
 pub mod secret_policy;

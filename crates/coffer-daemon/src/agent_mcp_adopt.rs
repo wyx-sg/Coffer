@@ -63,7 +63,7 @@ pub async fn handle_own_mcp(
                         }
                     ),
                 ),
-                coffer_infra::mcp_config::McpTransportConfig::Http { url, headers } => (
+                coffer_infra::mcp_config::McpTransportConfig::Http { url, headers, .. } => (
                     "http",
                     format!(
                         "{url}{}",

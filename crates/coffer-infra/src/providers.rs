@@ -21,6 +21,8 @@ pub enum ProviderConfigError {
     SecretRef(#[from] coffer_domain::SecretRefError),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("outbound provider URL blocked: {0}")]
+    BlockedUrl(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +45,8 @@ pub struct ProviderEntry {
     pub models: Vec<String>,
     #[serde(default)]
     pub model_windows: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_insecure_http: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -86,6 +90,13 @@ pub fn load_provider_routes(
         if !entry.enabled.unwrap_or(true) {
             continue;
         }
+        coffer_app::secret_policy::validate_outbound_url(
+            &entry.base_url,
+            true,
+            entry.allow_insecure_http,
+            None,
+        )
+        .map_err(|e| ProviderConfigError::BlockedUrl(e.to_string()))?;
         let secret_ref = SecretRef::parse(&entry.secret)?;
         let bytes = secrets.get(secret_ref.name())?;
         let api_key = zeroize::Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());

@@ -336,7 +336,9 @@ pub(crate) fn mcp_dry_run_preview(
             }
             command
         }
-        Some(McpTransportConfig::Http { url, headers: raw }) => {
+        Some(McpTransportConfig::Http {
+            url, headers: raw, ..
+        }) => {
             for (k, v) in raw {
                 headers.push((k, redact_header_value(&v)));
             }

@@ -51,6 +51,10 @@ pub(crate) fn build_admin_router(state: Arc<DaemonState>) -> Router {
             post(crate::secret_ext::handle_key_import),
         )
         .route(
+            "/v1/secrets/recover-rotation",
+            post(crate::secret_ext::handle_recover_rotation),
+        )
+        .route(
             "/v1/mcp",
             get(mcp_providers::handle_list_mcp).post(mcp_providers::handle_upsert_mcp),
         )

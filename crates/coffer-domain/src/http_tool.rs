@@ -86,6 +86,8 @@ pub struct HttpEnvConfig {
     pub auth: Option<HttpAuthConfig>,
     #[serde(default)]
     pub require_confirm: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_insecure_http: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -205,6 +207,7 @@ impl HttpToolGroup {
                 base_url,
                 auth: self.group.auth.clone(),
                 require_confirm: false,
+                allow_insecure_http: false,
                 headers: BTreeMap::new(),
                 secret_headers: BTreeMap::new(),
                 auth_prefixes: BTreeMap::new(),

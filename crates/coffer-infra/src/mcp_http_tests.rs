@@ -151,6 +151,7 @@ async fn http_pool_deduplicates_concurrent_connects() {
         transport: McpTransportConfig::Http {
             url: format!("http://{addr}/mcp"),
             headers: BTreeMap::new(),
+            allow_insecure_http: false,
         },
     };
     let pool = Arc::new(HttpMcpSessionPool::new(Duration::from_secs(60)));
@@ -164,5 +165,63 @@ async fn http_pool_deduplicates_concurrent_connects() {
     assert_eq!(initializes.load(Ordering::SeqCst), 1);
     pool.invalidate("sess", "remote").await;
     server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn http_mcp_blocks_insecure_remote_http_metadata_and_self_proxy() {
+    let dir = temp_dir("mcp-ssrf");
+    let (secrets, bindings) = stores(&dir);
+    secrets.set("mcp-tok", b"secret-mcp-token").unwrap();
+    let headers = BTreeMap::from([(
+        "Authorization".to_owned(),
+        "Bearer secret://mcp-tok".to_owned(),
+    )]);
+    let insecure_url = "http://mcp.example.com/mcp";
+    let target = coffer_app::secret_policy::mcp_http_target("remote", insecure_url);
+    bindings.grant("mcp-tok", &target).unwrap();
+
+    let err = HttpMcpSession::connect_with_policy(
+        insecure_url,
+        &headers,
+        &secrets,
+        &bindings,
+        &target,
+        false,
+        None,
+    )
+    .await
+    .err()
+    .expect("insecure remote http must fail");
+    assert!(err.to_string().contains("plaintext http://"), "{err}");
+
+    let err = HttpMcpSession::connect_with_policy(
+        "http://169.254.169.254/latest/meta-data/",
+        &BTreeMap::new(),
+        &secrets,
+        &bindings,
+        "mcp:meta:http:http://169.254.169.254:80",
+        true,
+        None,
+    )
+    .await
+    .err()
+    .expect("metadata IP must fail");
+    assert!(err.to_string().contains("metadata"), "{err}");
+
+    let err = HttpMcpSession::connect_with_policy(
+        "http://127.0.0.1:38471/anthropic/v1",
+        &BTreeMap::new(),
+        &secrets,
+        &bindings,
+        "mcp:loop:http:http://127.0.0.1:38471",
+        true,
+        Some("127.0.0.1:38471"),
+    )
+    .await
+    .err()
+    .expect("self proxy loop must fail");
+    assert!(err.to_string().contains("self-loop"), "{err}");
+
     let _ = std::fs::remove_dir_all(&dir);
 }

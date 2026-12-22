@@ -11,9 +11,16 @@ use serde_json::{Value, json};
 use crate::bindings_store::BindingsStore;
 use crate::mcp_client::{DiscoveredMcpTool, McpTransportError, parse_mcp_tool};
 use crate::secret_store::SecretStore;
-use coffer_app::secret_policy::secret_names_in;
+use coffer_app::secret_policy::{secret_names_in, validate_outbound_url};
 
 const PROTOCOL_VERSION: &str = "2025-03-26";
+
+fn transport_err(state: RequestState, message: impl Into<String>) -> McpTransportError {
+    McpTransportError::Transport {
+        state,
+        message: message.into(),
+    }
+}
 
 pub struct HttpMcpSession {
     url: String,
@@ -32,8 +39,22 @@ impl HttpMcpSession {
         bindings: &BindingsStore,
         target: &str,
     ) -> Result<Self, McpTransportError> {
+        Self::connect_with_policy(url, headers, secrets, bindings, target, false, None).await
+    }
+
+    pub async fn connect_with_policy(
+        url: &str,
+        headers: &std::collections::BTreeMap<String, String>,
+        secrets: &SecretStore,
+        bindings: &BindingsStore,
+        target: &str,
+        allow_insecure_http: bool,
+        proxy_listen_addr: Option<&str>,
+    ) -> Result<Self, McpTransportError> {
+        let mut has_secrets = false;
         for raw in headers.values() {
             for name in secret_names_in(raw) {
+                has_secrets = true;
                 if !bindings.is_bound(&name, target) {
                     return Err(McpTransportError::BindingRequired {
                         secret: name,
@@ -42,15 +63,14 @@ impl HttpMcpSession {
                 }
             }
         }
+        validate_outbound_url(url, has_secrets, allow_insecure_http, proxy_listen_addr)
+            .map_err(|e| transport_err(RequestState::NotSent, e.to_string()))?;
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(30))
             .build()
-            .map_err(|e| McpTransportError::Transport {
-                state: RequestState::NotSent,
-                message: e.to_string(),
-            })?;
+            .map_err(|e| transport_err(RequestState::NotSent, e.to_string()))?;
         let mut session = Self {
             url: url.to_owned(),
             raw_headers: headers.clone(),
@@ -113,15 +133,8 @@ impl HttpMcpSession {
         arguments: Value,
         secrets: &SecretStore,
     ) -> Result<Value, McpTransportError> {
-        let (result, _) = self
-            .send_rpc(
-                "tools/call",
-                json!({ "name": name, "arguments": arguments }),
-                secrets,
-                false,
-            )
-            .await?;
-        Ok(result)
+        let params = json!({ "name": name, "arguments": arguments });
+        Ok(self.send_rpc("tools/call", params, secrets, false).await?.0)
     }
 
     pub async fn json_rpc(
@@ -130,8 +143,7 @@ impl HttpMcpSession {
         params: Value,
         secrets: &SecretStore,
     ) -> Result<Value, McpTransportError> {
-        let (result, _) = self.send_rpc(method, params, secrets, false).await?;
-        Ok(result)
+        Ok(self.send_rpc(method, params, secrets, false).await?.0)
     }
 
     fn build_request(
@@ -172,15 +184,8 @@ impl HttpMcpSession {
             "method": method,
             "params": params,
         }))
-        .map_err(|e| McpTransportError::Transport {
-            state: RequestState::NotSent,
-            message: e.to_string(),
-        })?;
-        let timeout = if method == "tools/call" {
-            Duration::from_secs(120)
-        } else {
-            Duration::from_secs(30)
-        };
+        .map_err(|e| transport_err(RequestState::NotSent, e.to_string()))?;
+        let timeout = Duration::from_secs(if method == "tools/call" { 120 } else { 30 });
         let req = self.build_request(&payload, secrets)?;
         let resp = match req.timeout(timeout).send().await {
             Ok(r) => r,
@@ -190,10 +195,7 @@ impl HttpMcpSession {
                 } else {
                     RequestState::SentUnknown
                 };
-                return Err(McpTransportError::Transport {
-                    state,
-                    message: format!("mcp http error: {err}"),
-                });
+                return Err(transport_err(state, format!("mcp http error: {err}")));
             }
         };
         let status = resp.status();
@@ -218,14 +220,11 @@ impl HttpMcpSession {
         };
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
-            return Err(McpTransportError::Transport {
-                state: RequestState::SentUnknown,
-                message: format!(
-                    "mcp http HTTP {}: {}",
-                    status.as_u16(),
-                    text.chars().take(300).collect::<String>()
-                ),
-            });
+            let snippet: String = text.chars().take(300).collect();
+            return Err(transport_err(
+                RequestState::SentUnknown,
+                format!("mcp http HTTP {}: {snippet}", status.as_u16()),
+            ));
         }
         let content_type = resp
             .headers()
@@ -239,10 +238,7 @@ impl HttpMcpSession {
             let text = resp
                 .text()
                 .await
-                .map_err(|e| McpTransportError::Transport {
-                    state: RequestState::SentUnknown,
-                    message: e.to_string(),
-                })?;
+                .map_err(|e| transport_err(RequestState::SentUnknown, e.to_string()))?;
             parse_json_rpc(&text)?
         };
         Ok((result, session_id))

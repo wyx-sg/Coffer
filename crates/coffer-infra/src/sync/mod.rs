@@ -25,6 +25,7 @@ pub mod records;
 pub mod remote;
 pub mod restore;
 pub mod rotate;
+pub mod rotate_recovery;
 pub mod round;
 pub mod round_apply;
 mod round_apply_verify;

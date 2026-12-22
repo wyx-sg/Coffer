@@ -209,6 +209,7 @@ description = "Huge"
             outputs_dir: &outputs_dir,
             trace_id: "trace-spill-1",
             max_bytes: 512,
+            proxy_listen_addr: None,
         },
     )
     .await
@@ -221,5 +222,94 @@ description = "Huge"
     assert!(spilled.contains("***"));
     assert!(outcome.next_action.unwrap().contains(&full_path));
     server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn execute_http_tool_blocks_insecure_remote_http_metadata_and_self_proxy() {
+    let dir = temp_dir("outbound-guard");
+    let (secrets, bindings) = stores(&dir);
+    secrets.set("api-key", b"super-secret-token").unwrap();
+
+    let insecure_raw = r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "http://api.example.com"
+auth = { type = "bearer", secret = "secret://api-key" }
+
+[[tool]]
+name = "ping"
+method = "GET"
+path = "/ping"
+description = "Ping"
+"#;
+    let insecure_tool = loaded(insecure_raw);
+    let err = execute_http_tool(
+        &insecure_tool,
+        None,
+        &serde_json::json!({}),
+        &secrets,
+        &bindings,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, HttpExecError::BlockedUrl(_)), "{err:?}");
+
+    let metadata_raw = r#"
+[group]
+name = "meta"
+default_env = "test"
+
+[env.test]
+base_url = "http://169.254.169.254"
+
+[[tool]]
+name = "aws"
+method = "GET"
+path = "/latest/meta-data/"
+description = "Metadata"
+"#;
+    let metadata_tool = loaded(metadata_raw);
+    let err = execute_http_tool(
+        &metadata_tool,
+        None,
+        &serde_json::json!({}),
+        &secrets,
+        &bindings,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, HttpExecError::BlockedUrl(_)), "{err:?}");
+
+    let self_loop_raw = r#"
+[group]
+name = "loopback"
+default_env = "test"
+
+[env.test]
+base_url = "http://127.0.0.1:38471"
+
+[[tool]]
+name = "self"
+method = "GET"
+path = "/anthropic/v1/messages"
+description = "Self"
+"#;
+    let self_tool = loaded(self_loop_raw);
+    let err = execute_http_tool_with_proxy(
+        &self_tool,
+        None,
+        &serde_json::json!({}),
+        &secrets,
+        &bindings,
+        Some("127.0.0.1:38471"),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, HttpExecError::BlockedUrl(_)), "{err:?}");
+
     let _ = std::fs::remove_dir_all(&dir);
 }

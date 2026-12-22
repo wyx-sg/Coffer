@@ -182,6 +182,20 @@ pub async fn handle_doctor(State(state): State<Arc<DaemonState>>) -> Response {
     };
     let sync_checks = crate::sync_doctor::doctor_checks(&state).await;
     checks.extend(sync_checks);
+    if let Some(marker) = coffer_infra::sync::rotate::read_rotation_marker(&paths) {
+        checks.push(check(
+            "secrets.rotation_in_progress",
+            "secrets",
+            "error",
+            format!(
+                "Interrupted master-key rotation detected ({} -> {}, {} secret(s))",
+                marker.old_fingerprint,
+                marker.new_fingerprint,
+                marker.secrets.len()
+            ),
+            Some("Run `coffer secret recover-rotation` to finish re-encrypting remaining secrets"),
+        ));
+    }
     let agents = agents_status(&paths, &user_home_dir(), None).ok();
     let snapshot = coffer_app::collect_status(
         &coffer_infra::HostEnvironment::from_paths(paths.clone()),

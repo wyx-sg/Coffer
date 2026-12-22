@@ -18,6 +18,8 @@ pub enum McpTransportConfig {
         url: String,
         #[serde(default)]
         headers: BTreeMap<String, String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_insecure_http: bool,
     },
 }
 

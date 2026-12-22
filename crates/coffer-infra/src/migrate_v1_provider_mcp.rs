@@ -128,6 +128,7 @@ pub fn convert_providers(
             enabled: Some(enabled),
             models,
             model_windows,
+            allow_insecure_http: false,
         });
     }
     save_providers(target_vault, &entries).map_err(|e| e.to_string())?;
@@ -207,7 +208,11 @@ fn parse_transport_node(
                 headers.insert(header_key.clone(), rewritten);
             }
         }
-        Ok(Some(McpTransportConfig::Http { url, headers }))
+        Ok(Some(McpTransportConfig::Http {
+            url,
+            headers,
+            allow_insecure_http: false,
+        }))
     } else {
         Ok(None)
     }

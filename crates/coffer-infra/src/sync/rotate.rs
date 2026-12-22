@@ -16,6 +16,11 @@ use crate::sync::SyncError;
 use crate::sync::fs_util;
 use crate::sync::state;
 
+pub use crate::sync::rotate_recovery::{
+    RotationMarker, RotationRecoveryOutcome, clear_rotation_marker, read_rotation_marker,
+    recover_interrupted_rotation, rotation_marker_path, write_rotation_marker,
+};
+
 const POLICY_SEAL_PURPOSE: &str = "coffer-policy-seal/v1";
 const BINDINGS_SEAL_PURPOSE: &str = "coffer-secret-bindings-seal/v1";
 
@@ -90,7 +95,15 @@ pub fn reencrypt_secrets(
                 )
             })?;
         }
+        let marker = RotationMarker {
+            old_fingerprint: coffer_domain::master_key_fingerprint(old_key),
+            new_fingerprint: coffer_domain::master_key_fingerprint(new_key),
+            started_at: state::now_epoch(),
+            secrets: plaintexts.iter().map(|(name, _)| name.clone()).collect(),
+        };
+        write_rotation_marker(paths, &marker)?;
         crate::master_key::store_master_key(paths, new_key, Some(old_key)).map_err(|err| {
+            clear_rotation_marker(paths);
             SyncError::new(
                 "master_key_store_failed",
                 err.to_string(),
@@ -108,6 +121,7 @@ pub fn reencrypt_secrets(
                 )
             })?;
         }
+        clear_rotation_marker(paths);
         Ok(plaintexts.len())
     })();
     if result.is_err() && key_committed {
@@ -116,7 +130,9 @@ pub fn reencrypt_secrets(
                 let _ = restore.set(name, plaintext);
             }
         }
-        let _ = crate::master_key::store_master_key(paths, old_key, Some(new_key));
+        if crate::master_key::store_master_key(paths, old_key, Some(new_key)).is_ok() {
+            clear_rotation_marker(paths);
+        }
     }
     let _ = fs::remove_dir_all(&staging);
     result
@@ -199,6 +215,35 @@ pub fn reseal_local_stores(
         if path.exists() {
             reseal_file(&path, &old_keys, &new_keys, purpose)?;
         }
+    }
+    Ok(())
+}
+
+/// Idempotent variant used during crash recovery: files already validly sealed under
+/// `new_key` are kept; files still sealed under `old_key` are upgraded to `new_key`.
+pub(crate) fn reseal_local_stores_if_needed(
+    paths: &CofferPaths,
+    old_key: &[u8; 32],
+    new_key: &[u8; 32],
+) -> Result<(), SyncError> {
+    let policy_dir = paths.policy_dir();
+    let old_keys = KeySet::derive(old_key)
+        .map_err(|err| rotate_err(err.to_string(), "Retry rotation recovery"))?;
+    let new_keys = KeySet::derive(new_key)
+        .map_err(|err| rotate_err(err.to_string(), "Retry rotation recovery"))?;
+    for (name, purpose) in [
+        ("tools.sealed.json", POLICY_SEAL_PURPOSE),
+        ("policy.sealed.json", POLICY_SEAL_PURPOSE),
+        ("bindings.sealed.json", BINDINGS_SEAL_PURPOSE),
+    ] {
+        let path = policy_dir.join(name);
+        if !path.exists() {
+            continue;
+        }
+        if reseal_file(&path, &new_keys, &new_keys, purpose).is_ok() {
+            continue;
+        }
+        reseal_file(&path, &old_keys, &new_keys, purpose)?;
     }
     Ok(())
 }
