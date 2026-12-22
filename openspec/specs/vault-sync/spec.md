@@ -3,19 +3,31 @@
 ## Requirements
 
 ### Requirement: Round engine with explicit guards and history
-`coffer sync now` SHALL run a locked round: settle local changes into a commit with `Coffer-Machine`/`Coffer-Round`/`Coffer-Actor` trailers, scan staged blobs for plaintext/known secrets pre-commit, hold tripped deletions, fetch, refuse rewritten history and newer format/mismatched `vault_id`, merge via `merge-tree`, CAS-apply to the worktree, push without force (3 retries), and persist status.
+`coffer sync now` SHALL run a locked round: settle local changes into an SSH-signed commit with `Coffer-Machine`/`Coffer-Round`/`Coffer-Actor` trailers, scan staged blobs, hold tripped deletions, fetch, refuse rewritten history or mismatched `vault_id`/newer format, verify signatures, merge via `merge-tree`, CAS-apply, push without force (3 retries), and log rounds in `runs.db`.
 
 ### Requirement: Non-blocking newer-wins conflicts and resolution
-When both machines change a file, Coffer SHALL keep the newer side by author time (machine-id/commit tiebreak), keep syncing other files, and write a synced `.coffer/conflicts/<id>.toml` record. Detail SHALL show text previews only (never binary/encrypted bytes); resolution SHALL support keep, other, edited, delete-everywhere and export-other; secrets allow only keep/other.
-
-### Requirement: Plaintext and deletion breaker holds
-Plaintext hits SHALL be unstaged into holds whose reports omit values, supporting allow (blob-hash whitelist), TOML move-to-secret and open-editor, without agent-prompt actions. Breakers SHALL trip at 20 files or 5 files over 50% of an area, counting same-blob moves as moves; outbound holds allow restore/apply, inbound holds pause the round and allow apply-deletions or keep-local upload.
-
-### Requirement: Join, backups and machine descriptors
-Join SHALL require a Coffer vault remote (rejecting v1 `manifest.json` repos or different `vault_id`), preview download/upload/differ and skipped large files, save a local backup, and create a join commit; start requires an empty repo or same vault. Each machine SHALL own a random descriptor (platform, version, key fingerprint, last sync) with rename-self and truthful forget-other.
-
-### Requirement: Sync scheduling, remotes, CLI and doctor
-Auto sync SHALL default on after setup (30s debounce + 10m fetch), pausable with backoff; remotes SHALL reject credential URLs and sanitize output; files over 10 MB SHALL be skipped and listed. CLI SHALL offer `coffer sync status|now|pause|resume|history|show|conflicts|resolve|holds|hold|restore|machines|machine|remote|join|scan` (JSON); `/v1/doctor` SHALL expose sync issues to UI/Menu Bar.
+When both machines change a file, Coffer SHALL keep the newer side by author time (`machine_id`/commit tiebreak), continue syncing other files, and write a synced `.coffer/conflicts/<id>.toml` record. Detail previews text only (never binary or `.enc` bytes); resolution supports `keep`, `other`, `edited`, `delete`, `export-other`, and `--undo`; secrets allow only `keep`/`other`.
 
 ### Requirement: Structured TOML config merge
-Sync SHALL three-way merge non-conflicting changes in `vault/mcp.toml`, `providers.toml` and `skills.toml` with `toml_edit` keyed by entry name (`[[server]]`/`[[provider]]`/`[[skill]]`) and validate merged TOML; same-key, edit/delete or invalid-input clashes SHALL fall back to newer-wins whole-file with a conflict record.
+Sync SHALL three-way merge non-conflicting entry edits in `vault/mcp.toml`, `providers.toml`, and `skills.toml` with `toml_edit` keyed by entry name (`[[server]]`/`[[provider]]`/`[[skill]]`) and validate merged TOML. Same-key, edit/delete, or invalid-TOML clashes SHALL fall back to newer-wins whole-file resolution with a conflict record.
+
+### Requirement: Plaintext secret holds
+Pre-commit scans SHALL check staged blobs for plaintext secret patterns and known secret values. Hits SHALL be unstaged into local holds whose reports omit secret values, supporting `allow` (blob-hash whitelist), TOML `move-to-secret`, and open-editor actions without agent-prompt leakage.
+
+### Requirement: Outbound and inbound deletion circuit breakers
+Deletion breakers SHALL trip at `>= 20` files or `>= 5` files exceeding `50%` of a vault area, counting same-blob renames as moves. Outbound holds allow `restore` or `apply`; inbound holds pause the round and allow `apply` deletions or `keep-local` upload.
+
+### Requirement: Ed25519 commit signing and trusted-machine verification
+Each Mac SHALL generate `local/sync/device.seed` (`0600`) deriving an Ed25519 SSH signing key (`gpg.format=ssh`, `commit.gpgsign=true`) and publish its public key in `.coffer/machines/<id>.toml`. Before merging, Coffer SHALL verify incoming commits against `local/sync/trusted.toml`, halting with `unverified_changes` on unsigned, tampered, or unknown-machine commits.
+
+### Requirement: X25519/HPKE device pairing with 6-digit SAS
+New Macs SHALL pair via `.coffer/keyshares/<machine>.request.json` and a 6-digit SAS code binding `vault_id`, both machine IDs, and device/pairing keys. Approving Macs SHALL verify presence, trust the peer, and seal the master key via Auth-mode HPKE (`X25519HkdfSha256`/`HkdfSha256`/`ChaCha20Poly1305`) into `.coffer/keyshares/<machine>.bin`, deleted after consumption.
+
+### Requirement: Vault master-key rotation
+`coffer sync rotate-key` SHALL gate on human presence, generate a new 32-byte master key, re-encrypt all `vault/secrets/*.enc` files, update `vault.toml` and self machine fingerprints, clear stale keyshares, reseal local policy and bindings, and push a signed follow-up round.
+
+### Requirement: Join, backups, local-only excludes, and machine descriptors
+Join SHALL require a Coffer vault remote (rejecting v1 `manifest.json` repos or mismatched `vault_id`), preview diffs and `> 10 MB` skips, save a local backup, and create a join commit. Untracked paths MAY stay local via `.git/info/exclude` (tracked paths return `sync_path_tracked`); `backup/work.sql` is ignored by default. Machines support rename-self and forget-other.
+
+### Requirement: Sync scheduling, remotes, CLI parity, and doctor
+Auto sync SHALL default on after setup (30s debounce + 10m fetch), pausable with backoff; remotes SHALL reject credential URLs and sanitize output. CLI SHALL offer `coffer sync status|now|pause|resume|history|show|conflicts|resolve|holds|hold|restore|machines|machine|remote|join|scan|pair|approve|rotate-key` (`--json`), and `/v1/doctor` SHALL surface sync issues.

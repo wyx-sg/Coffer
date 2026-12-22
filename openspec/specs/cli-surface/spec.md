@@ -2,20 +2,29 @@
 
 ## Requirements
 
-### Requirement: Full capability parity with the desktop app
-Every non-Touch-ID action in Coffer.app SHALL exist in coffer CLI covering status, doctor, daemon status, tool/tools, secret, provider, proxy token, run, session, approval, skill, kb, agents, sync, usage, log, resume, channel, db, service, update check, uninstall, notify, config experiment, migrate from-v1; macOS Tier 1 CLI SHALL never expose approve or reject.
+### Requirement: Full non-Touch-ID capability parity
+Every non-Touch-ID action in `Coffer.app` SHALL exist in the zero-Keychain `coffer` CLI across `status`, `doctor`, `daemon`, `tool`/`tools`, `mcp`, `secret`, `provider`, `proxy`, `run`, `session`, `approval`, `skill`, `kb`, `agents`, `sync`, `usage`, `log`, `resume`, `channel`, `db`, `service`, `update`, `uninstall`, `notify`, `config`, and `migrate`.
+
+### Requirement: Zero-privilege approval boundary on CLI
+On macOS Tier 1, `coffer` CLI SHALL carry zero Keychain entitlements, never link `Security.framework`, and never expose `approve` or `reject` subcommands for hardware-presence approvals.
 
 ### Requirement: AI-Native machine-readable JSON contract
-Every `coffer` subcommand SHALL support `--json` output. Failure responses SHALL return structured fields (`error_code`, `message`, `request_state`, `next_action`) suitable for automated agent decision-making and recovery without scraping human prose.
+Every `coffer` subcommand SHALL support `--json` output. Failure responses SHALL return a structured `AgentErrorEnvelope` (`error_code`, `message`, `request_state`, `next_action`) suitable for automated agent recovery without scraping human prose.
 
 ### Requirement: Safe diagnostics and dry-run previews
 `coffer doctor --json` SHALL report daemon reachability, active security tier, proxy health, agent symlink status, and knowledge/sync checks. `coffer tool call --dry-run` SHALL render the resolved request with redacted secrets without transmitting bytes to the upstream service.
 
 ### Requirement: Correlated trace IDs and log CLI
-Every CLI, MCP-shim, daemon, and model-proxy request SHALL carry and echo a sanitized `X-Coffer-Trace` header (at most 64 safe chars). `coffer log` SHALL query audit logs by default and support `--daemon`, `--mcp`, `--trace`, `--limit`, `--since`, and `--json`.
+Every CLI, MCP-shim, daemon, and model-proxy request SHALL carry and echo a sanitized `X-Coffer-Trace` header (at most 64 safe chars). `coffer log` SHALL query audit logs by default and support `--daemon`, `--mcp` (`--stderr --server`), `--trace`, `--level`, `--limit`, `--since`, and `--json`.
 
-### Requirement: Task-tagged proxy usage and experiment flags
-The local model proxy SHALL record optional task attribution (`X-Coffer-Task-Id` or `/t/<task_id>/` prefix, both stripped before upstream forwarding) queryable via `coffer usage --by-task --json`. Experimental flags SHALL live in `local/experiments.toml`, be managed via `coffer config experiment`, and never weaken security boundaries.
+### Requirement: Task-tagged proxy usage telemetry
+The local model proxy SHALL record optional task attribution (`X-Coffer-Task-Id` header or `/t/<task_id>/` URL prefix, both stripped before upstream forwarding), queryable via `coffer usage --by-task [--task <id>] [--since <window>] --json`.
 
-### Requirement: Lifecycle ops, system notifications, and non-destructive v1 migration
-`coffer` SHALL provide `service install|uninstall|status`, `update check`, `uninstall [--dry-run] [--purge-vault]`, `db status|backup`, `notify --system --title --text [--key] [--resolved] [--json]`, and non-destructive `migrate from-v1 --source --target [--dry-run]`.
+### Requirement: Experiment flags registry
+Experimental feature flags SHALL live in `local/experiments.toml`, be managed via `coffer config experiment list|enable|disable|reset`, fail closed on unregistered keys (`unknown_experiment`), and never weaken security boundaries.
+
+### Requirement: Service lifecycle, backups, and notifications
+`coffer` SHALL provide `service install|uninstall|status|restart`, `update check`, `db status|backup`, and deduplicated `notify --system --title --text [--key] [--resolved] --json`.
+
+### Requirement: Non-destructive v1 migration and clean uninstall
+`coffer migrate from-v1 --source --target [--dry-run]` SHALL migrate legacy `v0.x` state into a distinct target directory without mutating the source. `coffer uninstall [--dry-run] [--purge-vault] [--yes]` SHALL preserve `vault/` unless explicitly purged.
