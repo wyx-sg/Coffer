@@ -164,6 +164,18 @@ pub fn decode_binding_id(raw: &str) -> Option<String> {
 }
 
 #[must_use]
+pub fn local_process_target(argv0: &str, cwd: &str) -> String {
+    let clean_argv = argv0.trim();
+    let clean_cwd = cwd.trim();
+    match (clean_argv.is_empty(), clean_cwd.is_empty()) {
+        (true, true) => "local_process".to_owned(),
+        (false, true) => format!("local_process:{clean_argv}"),
+        (true, false) => format!("local_process:@{clean_cwd}"),
+        (false, false) => format!("local_process:{clean_argv}@{clean_cwd}"),
+    }
+}
+
+#[must_use]
 pub fn binding_kind(target: &str) -> &'static str {
     if target.starts_with("provider:") {
         "provider"
@@ -171,7 +183,7 @@ pub fn binding_kind(target: &str) -> &'static str {
         "mcp"
     } else if target.starts_with("http:") {
         "http_tool"
-    } else if target == "local_process" {
+    } else if target == "local_process" || target.starts_with("local_process:") {
         "local_process"
     } else {
         "other"

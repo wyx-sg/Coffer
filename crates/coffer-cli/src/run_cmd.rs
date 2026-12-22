@@ -147,7 +147,7 @@ pub async fn run(options: RunOptions, paths: &CofferPaths) -> Result<i32, AgentE
         .unwrap_or_default();
     let payload = json!({ "names": names, "argv0": argv0, "cwd": cwd }).to_string();
     let (code, body) = uds_client::send_json(
-        &paths.daemon_sock(),
+        &paths.agent_sock(),
         "POST",
         "/v1/secrets/resolve",
         Some(payload),

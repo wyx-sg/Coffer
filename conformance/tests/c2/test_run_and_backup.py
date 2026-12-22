@@ -47,7 +47,8 @@ def test_run_binding_gate_stream_masking_and_exit_codes(driver, isolated_home: P
     listed = driver.cli("approval", "list", "--json")
     assert listed.exit_code == 0, listed.stderr
     pending_item = next(i for i in listed.json()["pending"] if i["id"] == approval_id)
-    assert "any local process" in pending_item["summary"]
+    assert "local process" in pending_item["summary"]
+    assert "coffer run" in pending_item["summary"]
     with _uds(driver) as http:
         resolved = http.post(
             f"/v1/approvals/{approval_id}/resolve",

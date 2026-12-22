@@ -111,11 +111,12 @@ pub async fn handle_get_secret(
         .get(&name)
         .cloned()
         .unwrap_or_else(SecretMetaEntry::default);
+    let now = crate::approvals::now_unix();
     let bindings = state
         .bindings
         .load()
         .ok()
-        .and_then(|doc| doc.bindings.get(&name).cloned())
+        .map(|doc| doc.active_targets(&name, now))
         .unwrap_or_default()
         .into_iter()
         .map(|target| SecretBindingView {

@@ -283,11 +283,10 @@ pub async fn handle_resolve_approval(
                     "destructive" => Some(coffer_domain::RiskLevel::Destructive),
                     _ => None,
                 };
-                if let Some(risk) = requested
-                    && let Ok(mut doc) = state.policy.load()
-                {
-                    doc.overrides.insert(row.tool.clone(), risk);
-                    let _ = state.policy.save(&doc);
+                if let Some(risk) = requested {
+                    let _ = state.policy.update(|doc| {
+                        doc.overrides.insert(row.tool.clone(), risk);
+                    });
                 }
             }
             let detail = ApprovalService::to_detail(&row);

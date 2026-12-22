@@ -116,7 +116,9 @@ function SecretsListPage() {
       {details.data ? (
         <EntityGrid>
           {items.map((item) => {
-            const local = item.bound_targets.includes("local_process");
+            const local = item.bound_targets.some(
+              (target) => target === "local_process" || target.startsWith("local_process:"),
+            );
             const pending = pendingSecrets.has(item.name);
             const tone = pending ? "pending" : item.bound_targets.length > 0 ? "ok" : "off";
             const statusLabel = pending ? tr("Pending approval") : item.bound_targets.length > 0 ? tr("In use") : tr("Unused");

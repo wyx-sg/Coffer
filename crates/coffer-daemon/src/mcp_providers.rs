@@ -266,12 +266,21 @@ pub async fn handle_secret_details(State(state): State<Arc<DaemonState>>) -> Res
         }
     };
     let bindings = collect_secret_bindings(&state.paths.vault_dir(), &state.paths.http_tools_dir());
+    let sealed_doc = state.bindings.load().ok();
+    let now = crate::approvals::now_unix();
     let items = names
         .into_iter()
         .map(|raw| {
             let name = raw.strip_prefix("secret://").unwrap_or(&raw).to_owned();
             let uri = format!("secret://{name}");
-            let bound_targets = bindings.get(&uri).cloned().unwrap_or_default();
+            let mut bound_targets = bindings.get(&uri).cloned().unwrap_or_default();
+            if let Some(doc) = &sealed_doc {
+                for target in doc.active_targets(&name, now) {
+                    if !bound_targets.contains(&target) {
+                        bound_targets.push(target);
+                    }
+                }
+            }
             SecretDetailItem {
                 name,
                 uri,

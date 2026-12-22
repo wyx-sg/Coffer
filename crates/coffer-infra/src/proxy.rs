@@ -3,6 +3,7 @@
 //! local token verification and sideband SSE token/cache/TTFT usage telemetry.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
@@ -18,16 +19,30 @@ use coffer_domain::trace::{sanitize_task_id, sanitize_trace_id, strip_task_path_
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
+use zeroize::Zeroizing;
 
 use crate::proxy_headers::{connection_header_names, is_hop_by_hop, is_loopback_host};
+use crate::proxy_protocol::zeroizing_string;
 use crate::sqlite::{ProxyUsageRecord, RunsDb};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ProviderRoute {
     pub name: String,
     pub upstream_base: String,
-    pub api_key: String,
+    #[serde(with = "zeroizing_string")]
+    pub api_key: Zeroizing<String>,
     pub auth_mode: ProviderAuthMode,
+}
+
+impl fmt::Debug for ProviderRoute {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ProviderRoute")
+            .field("name", &self.name)
+            .field("upstream_base", &self.upstream_base)
+            .field("api_key", &"[REDACTED]")
+            .field("auth_mode", &self.auth_mode)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -179,12 +194,9 @@ async fn handle_proxy(
     }
 
     let started = Instant::now();
-    let req_bytes = match axum::body::to_bytes(body, 32 * 1024 * 1024).await {
-        Ok(b) => b,
-        Err(_) => return (StatusCode::PAYLOAD_TOO_LARGE, "request too large").into_response(),
-    };
+    let req_body = reqwest::Body::wrap_stream(body.into_data_stream());
 
-    let mut out_req = state.client.request(method, &target_url).body(req_bytes);
+    let mut out_req = state.client.request(method, &target_url).body(req_body);
     let nominated = connection_header_names(&headers);
     for (name, val) in &headers {
         let lower = name.as_str().to_ascii_lowercase();
@@ -196,7 +208,6 @@ async fn handle_proxy(
                     | "authorization"
                     | "x-api-key"
                     | "x-goog-api-key"
-                    | "content-length"
                     | "x-coffer-task-id"
                     | "x-coffer-trace"
             )
@@ -206,9 +217,9 @@ async fn handle_proxy(
         out_req = out_req.header(name, val);
     }
     out_req = match route.auth_mode {
-        ProviderAuthMode::AnthropicApiKey => out_req.header("x-api-key", &route.api_key),
-        ProviderAuthMode::OpenAiBearer => out_req.bearer_auth(&route.api_key),
-        ProviderAuthMode::GeminiApiKey => out_req.header("x-goog-api-key", &route.api_key),
+        ProviderAuthMode::AnthropicApiKey => out_req.header("x-api-key", route.api_key.as_str()),
+        ProviderAuthMode::OpenAiBearer => out_req.bearer_auth(route.api_key.as_str()),
+        ProviderAuthMode::GeminiApiKey => out_req.header("x-goog-api-key", route.api_key.as_str()),
     };
 
     let upstream = match out_req.send().await {
@@ -376,14 +387,11 @@ fn extract_bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
+    a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .fold(0u8, |acc, (&x, &y)| acc | (x ^ y))
+            == 0
 }
 
 #[cfg(test)]

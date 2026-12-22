@@ -2,10 +2,10 @@
 //! All writes flow through one dedicated OS thread so async tasks never hold locks across `.await`.
 
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::mpsc as std_mpsc;
 use std::thread;
 
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 use coffer_ipc::{
     AuditLogEntry, McpInvocationEntry, RemoteSessionItem, TaskUsageSummary, UsageSummary,
@@ -31,6 +31,8 @@ pub enum DbError {
     Sqlite(#[from] rusqlite::Error),
     #[error("sqlite writer thread exited unexpectedly")]
     WriterClosed,
+    #[error("sqlite command queue is full")]
+    QueueFull,
     #[error("approval queue is full")]
     ApprovalQueueFull,
     #[error(
@@ -174,7 +176,7 @@ pub(crate) enum DbCommand {
 
 #[derive(Clone)]
 pub struct RunsDb {
-    pub(crate) tx: mpsc::SyncSender<DbCommand>,
+    pub(crate) tx: mpsc::Sender<DbCommand>,
 }
 
 pub use crate::sqlite_writer::DbShutdown;
@@ -182,8 +184,8 @@ pub use crate::sqlite_writer::DbShutdown;
 impl RunsDb {
     pub fn open(path: &Path) -> Result<Self, DbError> {
         let path_owned = path.to_path_buf();
-        let (init_tx, init_rx) = mpsc::channel::<Result<(), DbError>>();
-        let (tx, rx) = mpsc::sync_channel::<DbCommand>(DB_COMMAND_QUEUE_CAPACITY);
+        let (init_tx, init_rx) = std_mpsc::channel::<Result<(), DbError>>();
+        let (tx, rx) = mpsc::channel::<DbCommand>(DB_COMMAND_QUEUE_CAPACITY);
 
         thread::Builder::new()
             .name("coffer-sqlite-writer".to_owned())
@@ -213,11 +215,12 @@ impl RunsDb {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.tx
             .send(build(reply_tx))
+            .await
             .map_err(|_| DbError::WriterClosed)?;
         reply_rx.await.map_err(|_| DbError::WriterClosed)?
     }
 
-    /// Queue a write command without waiting for the writer thread reply.
+    /// Queue a write command without waiting for the writer thread reply or blocking async workers.
     /// FIFO ordering on the command channel still guarantees subsequent reads
     /// observe the write once queued.
     pub(crate) fn send_nowait<T>(
@@ -225,9 +228,11 @@ impl RunsDb {
         build: impl FnOnce(oneshot::Sender<Result<T, DbError>>) -> DbCommand,
     ) -> Result<(), DbError> {
         let (reply_tx, _reply_rx) = oneshot::channel();
-        self.tx
-            .send(build(reply_tx))
-            .map_err(|_| DbError::WriterClosed)
+        match self.tx.try_send(build(reply_tx)) {
+            Ok(()) => Ok(()),
+            Err(mpsc::error::TrySendError::Full(_)) => Err(DbError::QueueFull),
+            Err(mpsc::error::TrySendError::Closed(_)) => Err(DbError::WriterClosed),
+        }
     }
 
     pub fn record_audit(&self, record: AuditRecord) -> Result<(), DbError> {

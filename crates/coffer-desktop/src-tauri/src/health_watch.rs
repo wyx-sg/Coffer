@@ -182,7 +182,12 @@ fn feed_event_chunk(app: &tauri::AppHandle, parser: &mut SseParser, chunk: &[u8]
 
 async fn consume_system_events(app: tauri::AppHandle) {
     loop {
-        let sock = CofferPaths::default_for_build().daemon_sock();
+        let paths = CofferPaths::default_for_build();
+        let sock = if paths.admin_sock().exists() {
+            paths.admin_sock()
+        } else {
+            paths.daemon_sock()
+        };
         if let Ok(stream) = UnixStream::connect(&sock).await {
             let io = TokioIo::new(stream);
             if let Ok((mut sender, conn)) = hyper::client::conn::http1::handshake(io).await {
@@ -225,7 +230,12 @@ pub fn spawn(app: tauri::AppHandle) {
         let mut deduper = HealthDeduper::default();
         let mut seen_approvals: HashSet<String> = HashSet::new();
         loop {
-            let sock = CofferPaths::default_for_build().daemon_sock();
+            let paths = CofferPaths::default_for_build();
+            let sock = if paths.admin_sock().exists() {
+                paths.admin_sock()
+            } else {
+                paths.daemon_sock()
+            };
             let status =
                 crate::uds_bridge::request_on_socket(&sock, "GET", "/v1/status", None, None).await;
             let healthy = status.as_ref().is_ok_and(|r| r.status == 200);

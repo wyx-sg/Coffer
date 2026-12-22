@@ -1,19 +1,19 @@
-//! Control-plane Axum router (UDS + dev TCP) with signed-peer guard for sensitive endpoints.
+//! Full control-plane Axum router (`admin.sock` + dev/e2e TCP).
+//! Agent data-plane router and signed-peer guard live in `router_guard`.
 
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::middleware;
 use axum::routing::{delete, get, post};
-use coffer_infra::uds_auth::{PeerIdentity, signed_peer_verification_available};
 
 use crate::DaemonState;
-use crate::{api_error, channel_handlers, mcp_providers, ops_routes, provider_ext, trace_layer};
+use crate::{channel_handlers, mcp_providers, ops_routes, provider_ext, trace_layer};
 
-pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
+pub(crate) use crate::router_guard::build_agent_router;
+
+/// Full control-plane router mounted on `run/admin.sock` (and dev/e2e loopback TCP).
+pub(crate) fn build_admin_router(state: Arc<DaemonState>) -> Router {
     Router::new()
         .route("/v1/status", get(crate::handle_status))
         .route("/v1/doctor", get(crate::doctor::handle_doctor))
@@ -298,89 +298,15 @@ pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
             "/v1/approvals/{id}/verify",
             post(crate::approval_handlers::handle_verify_approval),
         )
-        .layer(middleware::from_fn(sensitive_peer_guard))
+        .layer(middleware::from_fn(crate::router_guard::admin_peer_guard))
         .layer(middleware::from_fn_with_state(
-            std::sync::Arc::clone(&state),
+            Arc::clone(&state),
             trace_layer::trace_middleware,
         ))
         .with_state(state)
 }
 
-fn signed_peer_required() -> bool {
-    let debug_or_e2e = cfg!(any(debug_assertions, feature = "e2e"));
-    if !debug_or_e2e {
-        return true;
-    }
-    std::env::var("COFFER_REQUIRE_SIGNED_PEER").ok().as_deref() == Some("1")
-}
-
-pub(crate) fn is_sensitive_path(path: &str) -> bool {
-    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
-    match segments.as_slice() {
-        ["v1", "approvals", id, "resolve"] => !id.is_empty(),
-        ["v1", "secrets", name, "reveal"] => !name.is_empty(),
-        ["v1", "secrets", "key", "export"] | ["v1", "secrets", "key", "import"] => true,
-        ["v1", "sync", "pair", id, "approve"] => !id.is_empty(),
-        ["v1", "sync", "rotate-key"] => true,
-        _ => false,
-    }
-}
-
-async fn sensitive_peer_guard(req: Request, next: Next) -> Response {
-    let path = req.uri().path().to_owned();
-    if is_sensitive_path(&path) && signed_peer_required() {
-        if !signed_peer_verification_available() {
-            return api_error(
-                StatusCode::FORBIDDEN,
-                "peer_not_authorized",
-                "signed peer verification is not available in this build".to_owned(),
-                "Use a signed Coffer.app build compiled with COFFER_TEAM_ID",
-            );
-        }
-        let peer = req
-            .extensions()
-            .get::<ConnectInfo<PeerIdentity>>()
-            .map(|info| info.0.clone());
-        if !peer.is_some_and(|p| p.is_signed_coffer_app) {
-            return api_error(
-                StatusCode::FORBIDDEN,
-                "peer_not_authorized",
-                "sensitive endpoint requires a signed Coffer.app peer".to_owned(),
-                "Use Coffer.app with Touch ID approval",
-            );
-        }
-    }
-    next.run(req).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_sensitive_path;
-
-    #[test]
-    fn sensitive_paths_cover_approval_secret_and_sync_key_routes() {
-        for path in [
-            "/v1/approvals/apr-1/resolve",
-            "/v1/secrets/key/export",
-            "/v1/secrets/key/import",
-            "/v1/secrets/api-token/reveal",
-            "/v1/sync/pair/req-1/approve",
-            "/v1/sync/rotate-key",
-        ] {
-            assert!(is_sensitive_path(path), "expected sensitive: {path}");
-        }
-        for path in [
-            "/v1/approvals",
-            "/v1/approvals/apr-1/wait",
-            "/v1/approvals/apr-1/verify",
-            "/v1/secrets",
-            "/v1/secrets/resolve",
-            "/v1/sync/status",
-            "/v1/sync/pair/request",
-            "/v1/sync/pair/consume",
-            "/v1/approvals//resolve",
-        ] {
-            assert!(!is_sensitive_path(path), "expected non-sensitive: {path}");
-        }
-    }
+#[cfg(any(debug_assertions, feature = "e2e"))]
+pub(crate) fn build_router(state: Arc<DaemonState>) -> Router {
+    build_admin_router(state)
 }

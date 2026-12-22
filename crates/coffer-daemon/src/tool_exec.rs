@@ -49,30 +49,40 @@ pub async fn handle_call_tool(
             "Run `coffer tool search <query>` to find available tools",
         );
     };
-    if let Ok(policy) = state.policy.load() {
-        if policy.disabled_tools.contains(&tool.uid) {
+    let policy = match state.policy.load() {
+        Ok(policy) => policy,
+        Err(err) => {
             return tool_error(
                 StatusCode::FORBIDDEN,
-                "tool_disabled",
-                format!("tool '{}' is disabled in Coffer", tool.uid),
+                "policy_tampered",
+                format!("risk policy store is tampered or unreadable: {err}"),
                 RequestState::NotSent,
-                "Enable the tool in Coffer Tools before calling it",
+                "Restore ~/.coffer/local/policy/tools.sealed.json from backup before calling tools",
             );
         }
-        let agent = crate::tool_reach::caller_agent(&headers);
-        if !crate::tool_reach::allowed(&policy, &tool.uid, agent.as_deref()) {
-            return tool_error(
-                StatusCode::FORBIDDEN,
-                "tool_not_allowed_for_agent",
-                format!(
-                    "tool '{}' is not allowed for agent '{}'",
-                    tool.uid,
-                    agent.unwrap_or_default()
-                ),
-                RequestState::NotSent,
-                "Update the tool's agent reach in Coffer Tools",
-            );
-        }
+    };
+    if policy.disabled_tools.contains(&tool.uid) {
+        return tool_error(
+            StatusCode::FORBIDDEN,
+            "tool_disabled",
+            format!("tool '{}' is disabled in Coffer", tool.uid),
+            RequestState::NotSent,
+            "Enable the tool in Coffer Tools before calling it",
+        );
+    }
+    let agent = crate::tool_reach::caller_agent(&headers);
+    if !crate::tool_reach::allowed(&policy, &tool.uid, agent.as_deref()) {
+        return tool_error(
+            StatusCode::FORBIDDEN,
+            "tool_not_allowed_for_agent",
+            format!(
+                "tool '{}' is not allowed for agent '{}'",
+                tool.uid,
+                agent.unwrap_or_default()
+            ),
+            RequestState::NotSent,
+            "Update the tool's agent reach in Coffer Tools",
+        );
     }
     if !matches!(tool.source, ToolSource::Http)
         && let Err(message) = validate_required_args(&tool, &req.args)
@@ -134,9 +144,8 @@ pub async fn handle_call_tool(
         }
     };
 
-    let policy_doc = state.policy.load().ok();
     let decision = evaluate_risk(
-        policy_doc.as_ref(),
+        Some(&policy),
         &tool.uid,
         declared_risk,
         &canonical_target,

@@ -45,7 +45,7 @@ pub fn refresh_proxy_config(state: &DaemonState) {
         let Ok(bytes) = state.secrets.get(secret_name) else {
             continue;
         };
-        let api_key = String::from_utf8_lossy(&bytes).into_owned();
+        let api_key = zeroize::Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());
         let auth_mode = match entry.kind {
             ProviderKind::Anthropic => ProviderAuthMode::AnthropicApiKey,
             ProviderKind::Openai => ProviderAuthMode::OpenAiBearer,
@@ -109,7 +109,7 @@ pub async fn probe_provider_by_name(
     } else {
         match state.secrets.get(secret_name) {
             Ok(bytes) => {
-                let api_key = String::from_utf8_lossy(&bytes).into_owned();
+                let api_key = zeroize::Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());
                 let outcome = probe_provider(&entry, &api_key).await;
                 merge_health(
                     name,

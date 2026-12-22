@@ -111,6 +111,16 @@ impl CofferPaths {
     }
 
     #[must_use]
+    pub fn agent_sock(&self) -> PathBuf {
+        self.run_dir().join("agent.sock")
+    }
+
+    #[must_use]
+    pub fn admin_sock(&self) -> PathBuf {
+        self.run_dir().join("admin.sock")
+    }
+
+    #[must_use]
     pub fn daemon_sock(&self) -> PathBuf {
         self.run_dir().join("daemon.sock")
     }

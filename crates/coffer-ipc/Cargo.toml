@@ -10,6 +10,7 @@ publish = false
 coffer-domain = { path = "../coffer-domain" }
 serde.workspace = true
 serde_json.workspace = true
+zeroize.workspace = true
 
 [lints]
 workspace = true

@@ -813,6 +813,7 @@ dependencies = [
 name = "coffer-domain"
 version = "1.0.0-alpha.1"
 dependencies = [
+ "aho-corasick",
  "argon2",
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
@@ -871,6 +872,7 @@ dependencies = [
  "coffer-domain",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

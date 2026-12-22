@@ -88,7 +88,7 @@ pub fn load_provider_routes(
         }
         let secret_ref = SecretRef::parse(&entry.secret)?;
         let bytes = secrets.get(secret_ref.name())?;
-        let api_key = String::from_utf8_lossy(&bytes).into_owned();
+        let api_key = zeroize::Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());
         let auth_mode = match entry.kind {
             ProviderKind::Anthropic => ProviderAuthMode::AnthropicApiKey,
             ProviderKind::Openai => ProviderAuthMode::OpenAiBearer,
@@ -132,7 +132,10 @@ secret = "secret://anthropic-key"
         .unwrap();
 
         let routes = load_provider_routes(&dir, &store).unwrap();
-        assert_eq!(routes.get("anthropic").unwrap().api_key, "sk-ant-real");
+        assert_eq!(
+            routes.get("anthropic").unwrap().api_key.as_str(),
+            "sk-ant-real"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

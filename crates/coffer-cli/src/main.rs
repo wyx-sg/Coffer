@@ -136,7 +136,7 @@ async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, A
             .await
             .map(|()| 0),
         Command::Mcp { action } => mcp_cmd::run_mcp_cmd(action, paths, json).await.map(|()| 0),
-        Command::McpShim { agent } => mcp_shim::run_mcp_shim(&paths.daemon_sock(), agent)
+        Command::McpShim { agent } => mcp_shim::run_mcp_shim(&paths.agent_sock(), agent)
             .await
             .map_err(|e| make_err("mcp_shim_failed", e.to_string(), "Ensure daemon is running"))
             .map(|()| 0),

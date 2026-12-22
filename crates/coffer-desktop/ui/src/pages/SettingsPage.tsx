@@ -204,7 +204,11 @@ function SecuritySettings() {
   const [backupText, setBackupText] = useState("");
   const [importPass, setImportPass] = useState("");
   const [busy, setBusy] = useState(false);
-  const localProcess = (details.data?.items ?? []).filter((item) => item.bound_targets.includes("local_process"));
+  const localProcess = (details.data?.items ?? []).filter((item) =>
+    item.bound_targets.some(
+      (target) => target === "local_process" || target.startsWith("local_process:"),
+    ),
+  );
 
   async function exportBackup(): Promise<boolean> {
     if (passphrase.length < 8 || passphrase !== passphrase2) {

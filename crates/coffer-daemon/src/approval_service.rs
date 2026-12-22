@@ -107,9 +107,20 @@ impl ApprovalService {
             && !updated.env.is_empty()
             && !updated.tool.is_empty()
         {
-            bindings
-                .grant(&updated.env, &updated.tool)
-                .map_err(|err| ApprovalError::Storage(err.to_string()))?;
+            if updated.tool.starts_with("local_process:") {
+                let ttl = std::env::var("COFFER_LOCAL_PROCESS_TTL_SECS")
+                    .ok()
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or(900)
+                    .max(1);
+                bindings
+                    .grant_with_ttl(&updated.env, &updated.tool, ttl)
+                    .map_err(|err| ApprovalError::Storage(err.to_string()))?;
+            } else {
+                bindings
+                    .grant(&updated.env, &updated.tool)
+                    .map_err(|err| ApprovalError::Storage(err.to_string()))?;
+            }
         }
         let _ = self.db.record_audit(AuditRecord {
             actor: resolved_by.to_owned(),

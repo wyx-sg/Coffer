@@ -18,6 +18,7 @@ pub mod channels;
 pub mod coffer_guide;
 pub mod env_hardening;
 pub mod experiments;
+pub mod fs_atomic;
 pub mod global_delivery;
 pub mod global_hosts;
 pub mod http_tools;
@@ -37,6 +38,7 @@ pub mod kb_trash;
 pub mod kb_watch;
 pub mod launch_agent;
 pub mod logging;
+mod logging_read;
 pub mod master_key;
 pub mod mcp_client;
 pub mod mcp_config;
@@ -167,6 +169,8 @@ impl EnvironmentPort for HostEnvironment {
     }
 
     fn daemon_reachable(&self) -> bool {
-        self.paths.daemon_sock().exists()
+        self.paths.agent_sock().exists()
+            || self.paths.admin_sock().exists()
+            || self.paths.daemon_sock().exists()
     }
 }

@@ -67,7 +67,7 @@ pub async fn run_tool_cmd(
     paths: &CofferPaths,
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
-    let sock = paths.daemon_sock();
+    let sock = paths.agent_sock();
     match action {
         ToolCommand::Search {
             query,

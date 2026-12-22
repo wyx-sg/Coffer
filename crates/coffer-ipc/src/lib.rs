@@ -1,8 +1,30 @@
 //! Wire contract types shared across daemon, CLI, and desktop shell.
 
+use std::fmt;
+
 use coffer_domain::{RequestState, RiskLevel, SecurityTier};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use zeroize::Zeroizing;
+
+pub mod zeroizing_serde {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use zeroize::Zeroizing;
+
+    pub fn serialize<S>(val: &Zeroizing<String>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(val.as_str())
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Zeroizing<String>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        String::deserialize(deserializer).map(Zeroizing::new)
+    }
+}
 
 pub mod channel;
 pub mod kb_types;
@@ -61,14 +83,26 @@ pub struct SecretListResponse {
     pub secrets: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecretSetRequest {
     pub name: String,
-    pub value: String,
+    #[serde(with = "zeroizing_serde")]
+    pub value: Zeroizing<String>,
     #[serde(default)]
     pub label: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+}
+
+impl fmt::Debug for SecretSetRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SecretSetRequest")
+            .field("name", &self.name)
+            .field("value", &"[REDACTED]")
+            .field("label", &self.label)
+            .field("description", &self.description)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

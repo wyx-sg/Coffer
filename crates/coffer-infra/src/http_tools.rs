@@ -78,7 +78,7 @@ pub fn save_active_env(
     fs::create_dir_all(local_dir)?;
     let encoded = serde_json::to_vec_pretty(&map)
         .map_err(|e| HttpExecError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
-    fs::write(local_dir.join("tool-envs.json"), encoded)?;
+    crate::fs_atomic::write_0600_atomic(&local_dir.join("tool-envs.json"), &encoded)?;
     Ok(())
 }
 

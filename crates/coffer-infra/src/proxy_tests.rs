@@ -30,7 +30,7 @@ async fn proxy_rejects_origin_and_forwards_with_injected_key() {
         ProviderRoute {
             name: "anthropic".to_owned(),
             upstream_base: format!("http://{upstream_addr}"),
-            api_key: "sk-real-upstream-key".to_owned(),
+            api_key: Zeroizing::new("sk-real-upstream-key".to_owned()),
             auth_mode: ProviderAuthMode::AnthropicApiKey,
         },
     );
@@ -130,7 +130,7 @@ async fn proxy_strips_connection_nominated_headers_and_does_not_follow_redirects
         ProviderRoute {
             name: "openai".to_owned(),
             upstream_base: format!("http://{upstream_addr}"),
-            api_key: "sk-real".to_owned(),
+            api_key: Zeroizing::new("sk-real".to_owned()),
             auth_mode: ProviderAuthMode::OpenAiBearer,
         },
     );
@@ -199,7 +199,7 @@ async fn hot_config_swap_routes_new_provider_without_restart() {
         ProviderRoute {
             name: "p".to_owned(),
             upstream_base: "http://127.0.0.1:1".to_owned(),
-            api_key: "k".to_owned(),
+            api_key: Zeroizing::new("k".to_owned()),
             auth_mode: ProviderAuthMode::OpenAiBearer,
         },
     );

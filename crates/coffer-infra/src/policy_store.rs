@@ -3,13 +3,15 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use coffer_domain::{CryptoError, KeySet, PolicyDocument, seal_bytes, verify_seal};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+use crate::fs_atomic::write_0600_atomic;
 
 const POLICY_SEAL_PURPOSE: &str = "coffer-policy-seal/v1";
 
@@ -32,6 +34,7 @@ struct SealedEnvelope {
 pub struct PolicyStore {
     file_path: PathBuf,
     keys: RwLock<KeySet>,
+    write_lock: Mutex<()>,
 }
 
 impl PolicyStore {
@@ -40,10 +43,15 @@ impl PolicyStore {
         Ok(Self {
             file_path: policy_dir.join("tools.sealed.json"),
             keys: RwLock::new(keys),
+            write_lock: Mutex::new(()),
         })
     }
 
     pub fn reload_master_key(&self, master_ikm: &[u8]) -> Result<(), PolicyStoreError> {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let keys = KeySet::derive(master_ikm)?;
         if let Ok(mut guard) = self.keys.write() {
             *guard = keys;
@@ -54,6 +62,10 @@ impl PolicyStore {
     /// Load and verify the sealed policy document.
     /// Returns default empty policy if the file does not yet exist; returns `Tampered` on any mismatch.
     pub fn load(&self) -> Result<PolicyDocument, PolicyStoreError> {
+        self.load_unlocked()
+    }
+
+    fn load_unlocked(&self) -> Result<PolicyDocument, PolicyStoreError> {
         if !self.file_path.exists() {
             return Ok(PolicyDocument::default());
         }
@@ -75,24 +87,45 @@ impl PolicyStore {
     }
 
     pub fn save(&self, doc: &PolicyDocument) -> Result<(), PolicyStoreError> {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let keys = self.keys.read().map_err(|_| PolicyStoreError::Tampered)?;
         self.save_sealed(doc, &keys)
     }
 
+    /// Atomically load, mutate, and re-seal the policy document under an exclusive write lock.
+    pub fn update<F>(&self, mutate: F) -> Result<PolicyDocument, PolicyStoreError>
+    where
+        F: FnOnce(&mut PolicyDocument),
+    {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut doc = self.load_unlocked()?;
+        mutate(&mut doc);
+        let keys = self.keys.read().map_err(|_| PolicyStoreError::Tampered)?;
+        self.save_sealed(&doc, &keys)?;
+        Ok(doc)
+    }
+
     /// Re-seal the existing policy file under a replacement master key.
     pub fn reseal_with_key(&self, new_master_ikm: &[u8]) -> Result<(), PolicyStoreError> {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if !self.file_path.exists() {
             return Ok(());
         }
-        let doc = self.load()?;
+        let doc = self.load_unlocked()?;
         let new_keys = KeySet::derive(new_master_ikm)?;
         self.save_sealed(&doc, &new_keys)
     }
 
     fn save_sealed(&self, doc: &PolicyDocument, keys: &KeySet) -> Result<(), PolicyStoreError> {
-        if let Some(parent) = self.file_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let payload = serde_json::to_vec(doc).map_err(|_| PolicyStoreError::Tampered)?;
         let tag = seal_bytes(keys, POLICY_SEAL_PURPOSE, &payload)?;
         let env = SealedEnvelope {
@@ -100,7 +133,7 @@ impl PolicyStore {
             hmac_b64: URL_SAFE_NO_PAD.encode(tag),
         };
         let encoded = serde_json::to_vec_pretty(&env).map_err(|_| PolicyStoreError::Tampered)?;
-        fs::write(&self.file_path, encoded)?;
+        write_0600_atomic(&self.file_path, &encoded)?;
         Ok(())
     }
 }
@@ -109,6 +142,7 @@ impl PolicyStore {
 mod tests {
     use super::*;
     use coffer_domain::RiskLevel;
+    use std::sync::Arc;
 
     #[test]
     fn sealed_policy_roundtrips_and_detects_tampering() {
@@ -148,6 +182,34 @@ mod tests {
         assert!(matches!(store.load(), Err(PolicyStoreError::Tampered)));
         let reloaded = PolicyStore::new(dir.clone(), new_key).unwrap();
         assert_eq!(reloaded.load().unwrap(), doc);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_updates_preserve_all_policy_entries_without_corruption() {
+        let dir = std::env::temp_dir().join(format!("coffer-pol-conc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store =
+            Arc::new(PolicyStore::new(dir.clone(), b"test-master-key-32-bytes-policy!").unwrap());
+        let mut handles = Vec::new();
+        for i in 0..16 {
+            let store = Arc::clone(&store);
+            handles.push(std::thread::spawn(move || {
+                store
+                    .update(|doc| {
+                        doc.disabled_tools.insert(format!("srv:tool_{i}"));
+                    })
+                    .unwrap();
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        let final_doc = store.load().unwrap();
+        assert_eq!(final_doc.disabled_tools.len(), 16);
+        for i in 0..16 {
+            assert!(final_doc.disabled_tools.contains(&format!("srv:tool_{i}")));
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

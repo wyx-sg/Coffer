@@ -47,7 +47,11 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             "check_updates" => show_window(app, "main"),
             "restart_daemon" => {
                 let paths = coffer_infra::CofferPaths::default_for_build();
-                let sock = paths.daemon_sock();
+                let sock = if paths.admin_sock().exists() {
+                    paths.admin_sock()
+                } else {
+                    paths.daemon_sock()
+                };
                 tauri::async_runtime::spawn(async move {
                     let _ = crate::uds_bridge::request_on_socket(
                         &sock,

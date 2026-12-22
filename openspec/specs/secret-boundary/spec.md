@@ -9,7 +9,7 @@ Secrets (`secret://<name>`) SHALL be stored under `~/.coffer/vault/secrets/*.enc
 On macOS signed builds, only the `Coffer.app` main executable (`--daemon` and GUI) SHALL hold `keychain-access-groups` and `LAContext` Touch ID access. `coffer` CLI, `coffer tool`, `coffer mcp-shim`, and `coffer-proxy` SHALL carry zero Keychain entitlements.
 
 ### Requirement: Bidirectional UDS attestation and hardened home
-The control plane SHALL listen on `~/.coffer/run/daemon.sock` inside a `0700` directory. On macOS signed builds, zero-privilege clients SHALL verify the daemon via `LOCAL_PEERTOKEN` + `SecCodeCheckValidity`; signed `Coffer.app --daemon` SHALL resolve home via `getpwuid_r(getuid())` (never `$HOME`) and strip proxy/CA environment variables at startup.
+The control plane SHALL split `run/agent.sock` (untrusted agent data plane) from `run/admin.sock` (privileged control plane) inside `0700` `run/`. On macOS signed builds, high-risk admin routes SHALL require `LOCAL_PEERTOKEN` + `SecCodeCheckValidity` (`dev.coffer.desktop`), and `Coffer.app --daemon` SHALL resolve home via `getpwuid_r` and strip proxy/CA env vars.
 
 ### Requirement: Presence-gated approvals and no kill-switch
 Signed builds SHALL never expose a global disable switch for approval checks. On macOS Tier 1, Touch ID approvals (new `secret://` bindings, secret reveal, `destructive` calls, policy downgrades) SHALL originate solely from `Coffer.app`, binding `(call_id, args_sha256, nonce)`; CLI SHALL not expose `approve` or `reject`.
@@ -18,7 +18,7 @@ Signed builds SHALL never expose a global disable switch for approval checks. On
 Coffer SHALL never silently fall back to an unencrypted `~/.coffer/master.key` file. `coffer status` SHALL report the active tier (`macos-hardened` for signed builds or `headless-passphrase` otherwise). Official builds target macOS on Apple Silicon; non-Touch-ID headless sessions SHALL fail closed.
 
 ### Requirement: Controlled child injection and stream masking
-`coffer run` SHALL resolve secrets over UDS only when every secret holds a sealed `local_process` binding (else enqueue `SecretDestinationBinding`), inject into one child (`--secret` > `--env-file` > ambient `secret://`), propagate exit codes/signals, and mask values `>= 8` bytes across chunks and lines on stdout/stderr.
+`coffer run` SHALL resolve secrets over UDS only when every secret holds a sealed scoped TTL `local_process:<argv0>@<cwd>` (or legacy `local_process`) binding, inject into one child (`--secret` > `--env-file` > ambient `secret://`), propagate exit codes/signals, and mask raw/URL/Base64 variants `>= 8` bytes on stdout/stderr and MCP outputs.
 
 ### Requirement: Encrypted cross-machine master key backup
 Coffer SHALL export/import a single `.cfk` v2 backup using `Argon2id` (bounded params) plus `XChaCha20-Poly1305` bound to the 12-hex master-key fingerprint and a `>= 8` character passphrase, with `0600` writes, overwrite refusal, header-only preview, human-presence gating, audit entries, prior-key preservation, hot key reload and locked-secret reporting.

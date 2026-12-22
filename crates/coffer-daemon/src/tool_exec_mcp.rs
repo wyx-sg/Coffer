@@ -1,11 +1,11 @@
-//! MCP tool execution pipeline (stdio + Streamable HTTP).
+//! MCP tool execution pipeline (stdio + Streamable HTTP) with output & error secret masking.
 
 use std::sync::Arc;
 
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use coffer_domain::{RequestState, RiskLevel};
+use coffer_domain::{RequestState, RiskLevel, StreamMasker};
 use coffer_infra::mcp_client::McpTransportError;
 use coffer_infra::sqlite::AuditRecord;
 use coffer_infra::tool_catalog::{ToolSource, UnifiedTool};
@@ -17,6 +17,39 @@ use crate::mcp_invocation::record_mcp;
 use crate::tool_catalog_handlers::mcp_server_config;
 use crate::tool_errors::mcp_error_response;
 use crate::tools::tool_error;
+
+fn collect_mcp_secret_masker(
+    state: &DaemonState,
+    cfg: &coffer_infra::mcp_config::McpServerConfig,
+) -> StreamMasker {
+    let mut values: Vec<Vec<u8>> = Vec::new();
+    for (secret_name, _, _) in coffer_app::secret_policy::mcp_binding_requests(cfg) {
+        if let Ok(plain) = state.secrets.get(&secret_name) {
+            values.push(plain.to_vec());
+        }
+    }
+    StreamMasker::new(&values)
+}
+
+fn mask_mcp_error(err: McpTransportError, masker: &StreamMasker) -> McpTransportError {
+    if !masker.has_patterns() {
+        return err;
+    }
+    match err {
+        McpTransportError::Transport { state, message } => McpTransportError::Transport {
+            state,
+            message: masker.mask_str(&message),
+        },
+        McpTransportError::RpcError(msg) => McpTransportError::RpcError(masker.mask_str(&msg)),
+        McpTransportError::AuthRejected(msg) => {
+            McpTransportError::AuthRejected(masker.mask_str(&msg))
+        }
+        McpTransportError::SessionExpired(msg) => {
+            McpTransportError::SessionExpired(masker.mask_str(&msg))
+        }
+        other @ McpTransportError::BindingRequired { .. } => other,
+    }
+}
 
 pub(crate) async fn execute_mcp_tool(
     state: &Arc<DaemonState>,
@@ -69,6 +102,7 @@ pub(crate) async fn execute_mcp_tool(
             "Approve the SecretDestinationBinding request in Coffer, then retry",
         );
     }
+    let masker = collect_mcp_secret_masker(state, &cfg);
     let mut result = None;
     for attempt in 0..2 {
         let outcome = match tool.source {
@@ -111,7 +145,8 @@ pub(crate) async fn execute_mcp_tool(
             }
         };
         match outcome {
-            Ok(value) => {
+            Ok(mut value) => {
+                masker.mask_json_value(&mut value);
                 result = Some(value);
                 break;
             }
@@ -141,7 +176,8 @@ pub(crate) async fn execute_mcp_tool(
                 {
                     state.mcp_stdio_pool.evict(&session_id, &server_name).await;
                 }
-                let (req_state, err_code) = match &err {
+                let masked_err = mask_mcp_error(err, &masker);
+                let (req_state, err_code) = match &masked_err {
                     McpTransportError::Transport { state, .. } => {
                         (state.as_str().to_owned(), "mcp_transport_error".to_owned())
                     }
@@ -172,9 +208,9 @@ pub(crate) async fn execute_mcp_tool(
                     action: "tool.call".to_owned(),
                     target: tool.uid.clone(),
                     outcome: "error".to_owned(),
-                    detail: err.to_string(),
+                    detail: masked_err.to_string(),
                 });
-                return mcp_error_response(err, effective_risk);
+                return mcp_error_response(masked_err, effective_risk);
             }
         }
     }

@@ -72,12 +72,9 @@ pub(crate) fn load_bindings_file(path: &Path) -> AgentProviderStore {
 }
 
 pub(crate) fn save_bindings_file(path: &Path, store: &AgentProviderStore) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let encoded = serde_json::to_vec_pretty(store)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    std::fs::write(path, encoded)
+    coffer_infra::fs_atomic::write_0600_atomic(path, &encoded)
 }
 
 pub async fn handle_list_health(State(state): State<Arc<DaemonState>>) -> Response {

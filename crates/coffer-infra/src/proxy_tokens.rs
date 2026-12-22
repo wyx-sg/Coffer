@@ -123,35 +123,9 @@ pub fn default_listen_addr() -> String {
     }
 }
 
-/// Atomically write a `0600` private file via `create_new` + random temp rename.
+/// Atomically write a `0600` private file via `create_new` + random temp rename + `sync_all`.
 pub fn write_private_atomic_file(path: &Path, content: &[u8]) -> io::Result<()> {
-    use std::io::Write as _;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("file");
-    let tmp = path.with_file_name(format!("{file_name}.{}.tmp", random_token_hex()));
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&tmp)?;
-    if let Err(err) = file.write_all(content) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    drop(file);
-    if let Err(err) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    Ok(())
+    crate::fs_atomic::write_0600_atomic(path, content)
 }
 
 #[cfg(test)]

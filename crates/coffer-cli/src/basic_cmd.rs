@@ -208,7 +208,7 @@ pub async fn cmd_secret(
             };
             let payload = serde_json::to_string(&SecretSetRequest {
                 name,
-                value: raw_value,
+                value: zeroize::Zeroizing::new(raw_value),
                 label: None,
                 description: None,
             })

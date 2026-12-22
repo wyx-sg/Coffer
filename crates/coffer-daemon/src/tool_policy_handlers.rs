@@ -81,7 +81,7 @@ pub async fn handle_update_tool_policy(
             "Refresh the tool list",
         );
     };
-    let mut doc = match state.policy.load() {
+    let doc = match state.policy.load() {
         Ok(doc) => doc,
         Err(err) => {
             return api_error(
@@ -104,15 +104,19 @@ pub async fn handle_update_tool_policy(
                 );
             }
         };
-        coffer_app::tool_policy::apply_reach(&mut doc, &tool.uid, &cleaned);
-        if let Err(err) = state.policy.save(&doc) {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "policy_save_failed",
-                err.to_string(),
-                "Check permissions on ~/.coffer/local/policy",
-            );
-        }
+        let doc = match state.policy.update(|doc| {
+            coffer_app::tool_policy::apply_reach(doc, &tool.uid, &cleaned);
+        }) {
+            Ok(doc) => doc,
+            Err(err) => {
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "policy_save_failed",
+                    err.to_string(),
+                    "Check permissions on ~/.coffer/local/policy",
+                );
+            }
+        };
         let _ = state.db.record_audit(AuditRecord {
             actor: "ui".to_owned(),
             action: "tool.reach".to_owned(),
@@ -127,15 +131,19 @@ pub async fn handle_update_tool_policy(
         return Json(json!({"ok": true, "policy": ToolPolicyResponse::from(&doc)})).into_response();
     }
     if let Some(enabled) = req.enabled {
-        coffer_app::tool_policy::apply_enabled(&mut doc, &tool.uid, enabled);
-        if let Err(err) = state.policy.save(&doc) {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "policy_save_failed",
-                err.to_string(),
-                "Check permissions on ~/.coffer/local/policy",
-            );
-        }
+        let doc = match state.policy.update(|doc| {
+            coffer_app::tool_policy::apply_enabled(doc, &tool.uid, enabled);
+        }) {
+            Ok(doc) => doc,
+            Err(err) => {
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "policy_save_failed",
+                    err.to_string(),
+                    "Check permissions on ~/.coffer/local/policy",
+                );
+            }
+        };
         let _ = state.db.record_audit(AuditRecord {
             actor: "ui".to_owned(),
             action: "tool.enabled".to_owned(),
@@ -204,20 +212,19 @@ pub async fn handle_update_tool_policy(
             ),
         };
     }
-    coffer_app::tool_policy::apply_risk_override(
-        &mut doc,
-        &tool.uid,
-        tool.declared_risk,
-        requested,
-    );
-    if let Err(err) = state.policy.save(&doc) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "policy_save_failed",
-            err.to_string(),
-            "Check permissions on ~/.coffer/local/policy",
-        );
-    }
+    let doc = match state.policy.update(|doc| {
+        coffer_app::tool_policy::apply_risk_override(doc, &tool.uid, tool.declared_risk, requested);
+    }) {
+        Ok(doc) => doc,
+        Err(err) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "policy_save_failed",
+                err.to_string(),
+                "Check permissions on ~/.coffer/local/policy",
+            );
+        }
+    };
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "tool.risk".to_owned(),

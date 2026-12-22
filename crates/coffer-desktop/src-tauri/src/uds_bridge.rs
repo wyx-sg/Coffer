@@ -86,7 +86,12 @@ pub async fn request(
     if !valid_daemon_path(path) {
         return Err("rejected path: only /v1/* paths are allowed".to_owned());
     }
-    let sock = CofferPaths::default_for_build().daemon_sock();
+    let paths = CofferPaths::default_for_build();
+    let sock = if paths.admin_sock().exists() {
+        paths.admin_sock()
+    } else {
+        paths.daemon_sock()
+    };
     request_on_socket(&sock, method, path, body, trace_id).await
 }
 

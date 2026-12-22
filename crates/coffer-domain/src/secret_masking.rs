@@ -1,11 +1,18 @@
-//! Streaming secret masking for `coffer run` child output (pure, zero I/O).
+//! Streaming secret masking for `coffer run` and MCP/HTTP tool outputs (pure, zero I/O).
+//! Uses Aho-Corasick linear-time multi-pattern matching and automatically expands raw
+//! secrets into multiline, URL-encoded, and Base64 variants.
+
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use serde_json::Value;
 
 /// Values shorter than this many bytes are not masked to avoid mangling normal output.
 pub const MIN_MASKED_LENGTH: usize = 8;
 
 #[derive(Debug, Clone)]
 pub struct StreamMasker {
-    patterns: Vec<Vec<u8>>,
+    automaton: Option<AhoCorasick>,
     max_len: usize,
     tail: Vec<u8>,
 }
@@ -15,8 +22,16 @@ impl StreamMasker {
     pub fn new(secrets: &[Vec<u8>]) -> Self {
         let patterns = collect_patterns(secrets);
         let max_len = patterns.iter().map(Vec::len).max().unwrap_or(0);
+        let automaton = if patterns.is_empty() {
+            None
+        } else {
+            AhoCorasickBuilder::new()
+                .match_kind(MatchKind::LeftmostLongest)
+                .build(&patterns)
+                .ok()
+        };
         Self {
-            patterns,
+            automaton,
             max_len,
             tail: Vec::new(),
         }
@@ -24,16 +39,16 @@ impl StreamMasker {
 
     #[must_use]
     pub fn has_patterns(&self) -> bool {
-        !self.patterns.is_empty()
+        self.automaton.is_some()
     }
 
     /// Feed a chunk and emit all bytes that can no longer be part of a secret.
     pub fn feed(&mut self, chunk: &[u8]) -> Vec<u8> {
-        if self.patterns.is_empty() {
+        let Some(ac) = &self.automaton else {
             return chunk.to_vec();
-        }
+        };
         self.tail.extend_from_slice(chunk);
-        let replaced = replace_all(&self.tail, &self.patterns);
+        let replaced = replace_with_ac(ac, &self.tail);
         let keep = self.max_len.saturating_sub(1);
         if replaced.len() > keep {
             let split_at = replaced.len() - keep;
@@ -54,33 +69,153 @@ impl StreamMasker {
 
     /// Flush the remaining buffered bytes after the stream ends.
     pub fn flush(&mut self) -> Vec<u8> {
-        if self.patterns.is_empty() {
+        let Some(ac) = &self.automaton else {
             return Vec::new();
-        }
-        let out = replace_all(&self.tail, &self.patterns);
+        };
+        let out = replace_with_ac(ac, &self.tail);
         self.tail.clear();
         out
     }
+
+    /// Mask a complete byte slice in one shot without mutating stream state.
+    #[must_use]
+    pub fn mask_bytes(&self, input: &[u8]) -> Vec<u8> {
+        let Some(ac) = &self.automaton else {
+            return input.to_vec();
+        };
+        replace_with_ac(ac, input)
+    }
+
+    /// Mask a complete UTF-8 string in one shot.
+    #[must_use]
+    pub fn mask_str(&self, input: &str) -> String {
+        if self.automaton.is_none() || input.is_empty() {
+            return input.to_owned();
+        }
+        String::from_utf8_lossy(&self.mask_bytes(input.as_bytes())).into_owned()
+    }
+
+    /// Recursively mask all string keys and values inside a JSON value in place.
+    pub fn mask_json_value(&self, value: &mut Value) {
+        if self.automaton.is_none() {
+            return;
+        }
+        match value {
+            Value::String(s) => {
+                *s = self.mask_str(s);
+            }
+            Value::Array(items) => {
+                for item in items {
+                    self.mask_json_value(item);
+                }
+            }
+            Value::Object(map) => {
+                let keys: Vec<String> = map.keys().cloned().collect();
+                for key in keys {
+                    if let Some(mut v) = map.remove(&key) {
+                        self.mask_json_value(&mut v);
+                        let masked_key = self.mask_str(&key);
+                        map.insert(masked_key, v);
+                    }
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+}
+
+fn replace_with_ac(ac: &AhoCorasick, input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut last = 0usize;
+    for mat in ac.find_iter(input) {
+        if let Some(prefix) = input.get(last..mat.start()) {
+            out.extend_from_slice(prefix);
+        }
+        out.extend_from_slice(b"***");
+        last = mat.end();
+    }
+    if let Some(rest) = input.get(last..) {
+        out.extend_from_slice(rest);
+    }
+    out
 }
 
 fn collect_patterns(secrets: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut raw: Vec<Vec<u8>> = Vec::new();
     for secret in secrets {
-        if secret.len() >= MIN_MASKED_LENGTH {
-            raw.push(secret.clone());
-        }
+        push_variants(&mut raw, secret);
         if secret.iter().any(|&b| b == b'\n' || b == b'\r') {
             for line in secret.split(|&b| b == b'\n') {
                 let trimmed = trim_bytes(line);
-                if trimmed.len() >= MIN_MASKED_LENGTH {
-                    raw.push(trimmed.to_vec());
-                }
+                push_variants(&mut raw, trimmed);
             }
         }
     }
     raw.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
     raw.dedup();
     raw
+}
+
+fn push_variants(out: &mut Vec<Vec<u8>>, bytes: &[u8]) {
+    if bytes.len() < MIN_MASKED_LENGTH {
+        return;
+    }
+    out.push(bytes.to_vec());
+
+    // URL-encoded variants (RFC 3986 uppercase + lowercase hex, plus '+' for space).
+    let upper = percent_encode(bytes, true, false);
+    if upper.len() >= MIN_MASKED_LENGTH && upper != bytes {
+        out.push(upper);
+    }
+    let lower = percent_encode(bytes, false, false);
+    if lower.len() >= MIN_MASKED_LENGTH && lower != bytes {
+        out.push(lower);
+    }
+    if bytes.contains(&b' ') {
+        let form_upper = percent_encode(bytes, true, true);
+        if form_upper.len() >= MIN_MASKED_LENGTH {
+            out.push(form_upper);
+        }
+        let form_lower = percent_encode(bytes, false, true);
+        if form_lower.len() >= MIN_MASKED_LENGTH {
+            out.push(form_lower);
+        }
+    }
+
+    // Base64 variants (standard, unpadded, URL-safe).
+    for encoded in [
+        STANDARD.encode(bytes),
+        STANDARD_NO_PAD.encode(bytes),
+        URL_SAFE_NO_PAD.encode(bytes),
+    ] {
+        let b = encoded.into_bytes();
+        if b.len() >= MIN_MASKED_LENGTH {
+            out.push(b);
+        }
+    }
+}
+
+fn percent_encode(bytes: &[u8], uppercase: bool, space_as_plus: bool) -> Vec<u8> {
+    const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+    const HEX_LOWER: &[u8; 16] = b"0123456789abcdef";
+    let table = if uppercase { HEX_UPPER } else { HEX_LOWER };
+    let mut out = Vec::with_capacity(bytes.len());
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b);
+        } else if space_as_plus && b == b' ' {
+            out.push(b'+');
+        } else {
+            out.push(b'%');
+            let hi = usize::from((b >> 4) & 0x0f);
+            let lo = usize::from(b & 0x0f);
+            if let (Some(&h), Some(&l)) = (table.get(hi), table.get(lo)) {
+                out.push(h);
+                out.push(l);
+            }
+        }
+    }
+    out
 }
 
 fn trim_bytes(bytes: &[u8]) -> &[u8] {
@@ -96,36 +231,10 @@ fn trim_bytes(bytes: &[u8]) -> &[u8] {
     bytes.get(start..end.max(start)).unwrap_or(&[])
 }
 
-fn replace_all(input: &[u8], patterns: &[Vec<u8>]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(input.len());
-    let mut i = 0usize;
-    while i < input.len() {
-        let mut matched = None;
-        for pat in patterns {
-            if !pat.is_empty()
-                && i + pat.len() <= input.len()
-                && input.get(i..i + pat.len()) == Some(pat.as_slice())
-            {
-                matched = Some(pat.len());
-                break;
-            }
-        }
-        if let Some(len) = matched {
-            out.extend_from_slice(b"***");
-            i += len;
-        } else {
-            if let Some(&byte) = input.get(i) {
-                out.push(byte);
-            }
-            i += 1;
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn masks_across_chunk_boundaries_and_flushes() {
@@ -155,5 +264,32 @@ mod tests {
         assert!(text.contains("***"));
         assert!(!text.contains("line-two-long"));
         assert!(text.contains("abc"));
+    }
+
+    #[test]
+    fn masks_url_encoded_and_base64_variants_in_strings_and_json() {
+        let secret = b"tok+en/with=chars&more".to_vec();
+        let url_upper = "tok%2Ben%2Fwith%3Dchars%26more";
+        let url_lower = "tok%2ben%2fwith%3dchars%26more";
+        let b64_std = STANDARD.encode(&secret);
+        let b64_url = URL_SAFE_NO_PAD.encode(&secret);
+        let masker = StreamMasker::new(std::slice::from_ref(&secret));
+
+        let mut payload = json!({
+            "raw": "leak tok+en/with=chars&more here",
+            "url_u": format!("https://x.test/?k={url_upper}"),
+            "url_l": format!("https://x.test/?k={url_lower}"),
+            "b64": format!("Basic {b64_std}"),
+            "b64u": b64_url,
+            "nested": [{"echo": b64_std}]
+        });
+        masker.mask_json_value(&mut payload);
+        let rendered = payload.to_string();
+        assert!(!rendered.contains("tok+en/with=chars&more"));
+        assert!(!rendered.contains(url_upper));
+        assert!(!rendered.contains(url_lower));
+        assert!(!rendered.contains(&STANDARD.encode(&secret)));
+        assert!(!rendered.contains(&URL_SAFE_NO_PAD.encode(&secret)));
+        assert!(rendered.contains("***"));
     }
 }

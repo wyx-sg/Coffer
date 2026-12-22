@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::RwLock;
 
 use base64::Engine as _;
@@ -13,6 +13,8 @@ use coffer_domain::{
 use rand::RngCore;
 use thiserror::Error;
 use zeroize::Zeroizing;
+
+use crate::fs_atomic::write_0600_atomic;
 
 #[derive(Debug, Error)]
 pub enum SecretStoreError {
@@ -65,7 +67,7 @@ impl SecretStore {
         };
         let encoded = format!("{}\n", URL_SAFE_NO_PAD.encode(&frame));
         let path = self.secret_path(&secret_ref);
-        atomic_write_0600(&path, encoded.as_bytes())?;
+        write_0600_atomic(&path, encoded.as_bytes())?;
         Ok(secret_ref)
     }
 
@@ -121,18 +123,6 @@ impl SecretStore {
     fn secret_path(&self, secret_ref: &SecretRef) -> PathBuf {
         self.secrets_dir.join(format!("{}.enc", secret_ref.name()))
     }
-}
-
-fn atomic_write_0600(target: &Path, content: &[u8]) -> io::Result<()> {
-    let tmp = target.with_extension("enc.tmp");
-    fs::write(&tmp, content)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-    }
-    fs::rename(&tmp, target)?;
-    Ok(())
 }
 
 #[cfg(test)]

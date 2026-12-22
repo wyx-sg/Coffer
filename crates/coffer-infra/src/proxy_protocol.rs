@@ -2,22 +2,55 @@
 //! daemon and zero-keychain `coffer-proxy` child process (max frame 4 MiB).
 
 use std::collections::HashMap;
+use std::fmt;
 use std::io;
 
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use zeroize::Zeroizing;
 
 use crate::proxy::ProviderAuthMode;
 use crate::sqlite::ProxyUsageRecord;
 
 pub const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) mod zeroizing_string {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use zeroize::Zeroizing;
+
+    pub fn serialize<S>(val: &Zeroizing<String>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(val.as_str())
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Zeroizing<String>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        String::deserialize(deserializer).map(Zeroizing::new)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RouteSpec {
     pub name: String,
     pub upstream_base: String,
-    pub api_key: String,
+    #[serde(with = "zeroizing_string")]
+    pub api_key: Zeroizing<String>,
     pub auth_mode: ProviderAuthMode,
+}
+
+impl fmt::Debug for RouteSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RouteSpec")
+            .field("name", &self.name)
+            .field("upstream_base", &self.upstream_base)
+            .field("api_key", &"[REDACTED]")
+            .field("auth_mode", &self.auth_mode)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

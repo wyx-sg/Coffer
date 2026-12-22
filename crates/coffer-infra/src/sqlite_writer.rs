@@ -2,13 +2,12 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::mpsc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use coffer_ipc::RemoteSessionItem;
 use rusqlite::{Connection, params};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::sqlite::{AuditRecord, DbCommand, DbError, McpInvocationRecord, ProxyUsageRecord};
 use crate::sqlite_channel_queries as ch;
@@ -21,7 +20,7 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Awaitable graceful shutdown handle returned by `RunsDb::shutdown`.
 pub struct DbShutdown {
-    tx: mpsc::SyncSender<DbCommand>,
+    tx: mpsc::Sender<DbCommand>,
     reply: Option<oneshot::Receiver<()>>,
     sleep: Option<Pin<Box<tokio::time::Sleep>>>,
     deadline: Instant,
@@ -29,7 +28,7 @@ pub struct DbShutdown {
 }
 
 impl DbShutdown {
-    pub(crate) fn new(tx: mpsc::SyncSender<DbCommand>) -> Self {
+    pub(crate) fn new(tx: mpsc::Sender<DbCommand>) -> Self {
         Self {
             tx,
             reply: None,
@@ -44,9 +43,22 @@ impl DbShutdown {
             return;
         }
         let (reply_tx, reply_rx) = oneshot::channel();
-        match self.tx.send(DbCommand::Shutdown(reply_tx)) {
+        match self.tx.try_send(DbCommand::Shutdown(reply_tx)) {
             Ok(()) => self.reply = Some(reply_rx),
-            Err(_) => self.complete = true,
+            Err(mpsc::error::TrySendError::Closed(_)) => self.complete = true,
+            Err(mpsc::error::TrySendError::Full(cmd)) => {
+                let tx = self.tx.clone();
+                if tokio::runtime::Handle::try_current().is_ok() {
+                    tokio::spawn(async move {
+                        let _ = tx.send(cmd).await;
+                    });
+                    self.reply = Some(reply_rx);
+                } else if tx.blocking_send(cmd).is_ok() {
+                    self.reply = Some(reply_rx);
+                } else {
+                    self.complete = true;
+                }
+            }
         }
     }
 }
@@ -64,14 +76,11 @@ impl Future for DbShutdown {
                 return Poll::Ready(());
             }
         }
-        if self.sleep.is_none() {
-            let deadline = tokio::time::Instant::from_std(self.deadline);
-            self.sleep = Some(Box::pin(tokio::time::sleep_until(deadline)));
-        }
-        let timed_out = self
+        let deadline = tokio::time::Instant::from_std(self.deadline);
+        let sleep = self
             .sleep
-            .as_mut()
-            .is_some_and(|sleep| sleep.as_mut().poll(cx).is_ready());
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep_until(deadline)));
+        let timed_out = sleep.as_mut().poll(cx).is_ready();
         let replied = self
             .reply
             .as_mut()
@@ -90,29 +99,23 @@ impl Drop for DbShutdown {
             return;
         }
         self.start();
-        if self.complete {
-            return;
-        }
-        let Some(mut reply) = self.reply.take() else {
+        let Some(mut reply) = (!self.complete).then(|| self.reply.take()).flatten() else {
             return;
         };
         while Instant::now() < self.deadline {
             match reply.try_recv() {
                 Ok(()) | Err(oneshot::error::TryRecvError::Closed) => return,
                 Err(oneshot::error::TryRecvError::Empty) => {
-                    std::thread::sleep(Duration::from_millis(1));
+                    std::thread::sleep(Duration::from_millis(1))
                 }
             }
         }
     }
 }
 
-pub(crate) fn run_writer_loop(conn: Connection, rx: mpsc::Receiver<DbCommand>) {
+pub(crate) fn run_writer_loop(conn: Connection, mut rx: mpsc::Receiver<DbCommand>) {
     let mut conn = Some(conn);
-    loop {
-        let Ok(cmd) = rx.recv() else {
-            break;
-        };
+    while let Some(cmd) = rx.blocking_recv() {
         if let DbCommand::Shutdown(reply) = cmd {
             drop(conn.take());
             let _ = reply.send(());
