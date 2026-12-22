@@ -1,27 +1,41 @@
-//! Native macOS Menu Bar tray icon and context menu.
+//! Native macOS Menu Bar tray icon (Retina @2x Template) and context menu.
 
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
+pub const TRAY_ID: &str = "coffer-tray";
+
+const TRAY_TEMPLATE_PNG: &[u8] = include_bytes!("../icons/tray-template@2x.png");
+const TRAY_ALERT_TEMPLATE_PNG: &[u8] = include_bytes!("../icons/tray-alert-template@2x.png");
+
+static ALERT_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+fn fallback_tray_image() -> Image<'static> {
+    Image::new_owned(vec![0u8; 4], 1, 1)
+}
+
 fn tray_image(alert: bool) -> Image<'static> {
-    let size = 18u32;
-    let mut rgba = vec![0u8; (size * size * 4) as usize];
-    for y in 0..size {
-        for x in 0..size {
-            let dx = x as i32 - 9;
-            let dy = y as i32 - 9;
-            let inside = dx * dx + dy * dy <= 42;
-            if inside || (alert && dx * dx + dy * dy <= 60 && y < 8) {
-                let idx = ((y * size + x) * 4) as usize;
-                if let Some(pixel) = rgba.get_mut(idx..idx + 4) {
-                    pixel.copy_from_slice(&[0, 0, 0, 255]);
-                }
-            }
-        }
+    let bytes = if alert {
+        TRAY_ALERT_TEMPLATE_PNG
+    } else {
+        TRAY_TEMPLATE_PNG
+    };
+    Image::from_bytes(bytes)
+        .map(|img| img.to_owned())
+        .unwrap_or_else(|_| fallback_tray_image())
+}
+
+/// Dynamically toggle the macOS Template tray icon between normal and alert/pending states.
+pub fn set_alert_state(app: &tauri::AppHandle, alert: bool) {
+    if ALERT_ACTIVE.swap(alert, Ordering::Relaxed) == alert {
+        return;
     }
-    Image::new_owned(rgba, size, size)
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_icon_templated(Some(tray_image(alert)));
+    }
 }
 
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
@@ -38,31 +52,16 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let restart = MenuItem::with_id(app, "restart_daemon", "Restart Daemon", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Coffer", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&status, &sep, &open, &updates, &restart, &quit])?;
-    TrayIconBuilder::with_id("coffer-tray")
+    TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(tray_image(false))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_window(app, "main"),
-            "check_updates" => show_window(app, "main"),
-            "restart_daemon" => {
-                let paths = coffer_infra::CofferPaths::default_for_build();
-                let sock = if paths.admin_sock().exists() {
-                    paths.admin_sock()
-                } else {
-                    paths.daemon_sock()
-                };
-                tauri::async_runtime::spawn(async move {
-                    let _ = crate::uds_bridge::request_on_socket(
-                        &sock,
-                        "POST",
-                        "/v1/admin/shutdown",
-                        Some("{}".to_owned()),
-                        None,
-                    )
-                    .await;
-                });
+            "open" => {
+                let _ = crate::window_mgr::ensure_main_window(app, None);
             }
+            "check_updates" => crate::window_mgr::open_check_updates(app),
+            "restart_daemon" => crate::daemon_control::spawn_restart(app.clone()),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -70,28 +69,30 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
+                rect,
+                position,
                 ..
             } = event
             {
-                let app = tray.app_handle();
-                if let Some(window) = app.get_webview_window("menubar") {
-                    let visible = window.is_visible().unwrap_or(false);
-                    if visible {
-                        let _ = window.hide();
-                    } else {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                }
+                crate::window_mgr::toggle_menubar_anchored(tray.app_handle(), &rect, position);
             }
         })
         .build(app)?;
     Ok(())
 }
 
-fn show_window(app: &tauri::AppHandle, label: &str) {
-    if let Some(window) = app.get_webview_window(label) {
-        let _ = window.show();
-        let _ = window.set_focus();
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_retina_template_icons_decode_at_36x36() {
+        let normal = tray_image(false);
+        assert_eq!(normal.width(), 36);
+        assert_eq!(normal.height(), 36);
+        let alert = tray_image(true);
+        assert_eq!(alert.width(), 36);
+        assert_eq!(alert.height(), 36);
+        assert_ne!(normal.rgba(), alert.rgba());
     }
 }

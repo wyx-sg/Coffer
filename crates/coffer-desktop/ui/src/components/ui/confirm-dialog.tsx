@@ -164,10 +164,7 @@ export function ConfirmDialog({
         </DialogHeader>
         {children}
         {failure ? (
-          <DialogErrorBanner
-            title={errorTitle ?? t("common.actionFailed")}
-            message={translateApiError(t, failure)}
-          />
+          <DialogErrorBanner title={errorTitle ?? t("common.actionFailed")} message={translateApiError(t, failure)} />
         ) : null}
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>

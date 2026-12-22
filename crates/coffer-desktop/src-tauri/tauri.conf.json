@@ -14,17 +14,6 @@
     },
     "windows": [
       {
-        "label": "main",
-        "title": "Coffer",
-        "width": 960,
-        "height": 640,
-        "minWidth": 780,
-        "minHeight": 520,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "visible": false
-      },
-      {
         "label": "menubar",
         "title": "Coffer Menu Bar",
         "url": "index.html#/menubar",

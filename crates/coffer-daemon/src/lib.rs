@@ -51,6 +51,7 @@ mod tools;
 mod tools_builtins;
 mod trace_layer;
 mod vault_content;
+mod wake_watch;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 

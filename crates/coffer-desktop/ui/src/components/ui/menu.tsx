@@ -57,10 +57,7 @@ export function ActionMenu({ label, actions, align = "end", className, trigger }
   const described = actions.some((a) => a.description);
 
   const items = () =>
-    Array.from(
-      listRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ??
-        [],
-    );
+    Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const all = items();
@@ -110,22 +107,13 @@ export function ActionMenu({ label, actions, align = "end", className, trigger }
         }}
         onClick={(event) => event.stopPropagation()}
       >
-        <div
-          ref={listRef}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onKeyDown}
-          className="flex flex-col"
-        >
+        <div ref={listRef} role="menu" aria-label={label} onKeyDown={onKeyDown} className="flex flex-col">
           {actions.map((action, index) => {
             const Icon = action.icon;
             return (
               <React.Fragment key={action.key}>
                 {action.separated && index > 0 ? (
-                  <div
-                    role="separator"
-                    className={cn("h-px bg-border-subtle", described ? "mx-1.5 my-1" : "my-1")}
-                  />
+                  <div role="separator" className={cn("h-px bg-border-subtle", described ? "mx-1.5 my-1" : "my-1")} />
                 ) : null}
                 <button
                   type="button"
@@ -144,8 +132,7 @@ export function ActionMenu({ label, actions, align = "end", className, trigger }
                     "hover:bg-surface-hover focus-visible:bg-surface-hover disabled:pointer-events-none disabled:opacity-disabled",
                     described
                       ? "gap-2.5 px-2.5 py-2 font-medium"
-                      : "items-center gap-[9px] px-2 font-normal " +
-                          (action.description ? "min-h-control-md py-1.5" : "h-control-md"),
+                      : `items-center gap-[9px] px-2 font-normal ${action.description ? "min-h-control-md py-1.5" : "h-control-md"}`,
                     action.destructive ? "text-danger" : "text-text",
                   )}
                 >
@@ -154,11 +141,7 @@ export function ActionMenu({ label, actions, align = "end", className, trigger }
                       className={cn(
                         "shrink-0",
                         described ? "mt-px size-[15px]" : "size-3.5",
-                        action.destructive
-                          ? "text-danger"
-                          : described
-                            ? "text-text-subtle"
-                            : "text-text-muted",
+                        action.destructive ? "text-danger" : described ? "text-text-subtle" : "text-text-muted",
                       )}
                       aria-hidden
                     />
@@ -166,9 +149,7 @@ export function ActionMenu({ label, actions, align = "end", className, trigger }
                   {action.description ? (
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate">{action.label}</span>
-                      <span className="text-xs font-normal leading-[1.4] text-text-muted">
-                        {action.description}
-                      </span>
+                      <span className="text-xs font-normal leading-[1.4] text-text-muted">{action.description}</span>
                     </span>
                   ) : (
                     <span className="min-w-0 flex-1 truncate">{action.label}</span>

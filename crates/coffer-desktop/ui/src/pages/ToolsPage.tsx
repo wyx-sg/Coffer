@@ -1,17 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  BookOpen,
-  Boxes,
-  Copy,
-  FileCode2,
-  KeyRound,
-  Play,
-  Plus,
-  Plug,
-  RefreshCw,
-  Trash2,
-  Wrench,
-} from "lucide-react";
+import { BookOpen, Boxes, Copy, FileCode2, KeyRound, Play, Plus, Plug, RefreshCw, Trash2, Wrench } from "lucide-react";
 import { tr } from "@/i18n";
 import { api } from "@/api";
 import { errorMessage } from "@/lib/api/errors";
@@ -24,7 +12,14 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   ConfirmDialog,
   DangerZone,
@@ -46,21 +41,8 @@ import {
   StatusPill,
   toneForStatus,
 } from "@/components/AppUi";
-import {
-  copyText,
-  formatRelative,
-  navigate,
-  useApi,
-  useQueryState,
-} from "@/lib/hooks";
-import type {
-  McpPrompt,
-  McpResource,
-  McpServerConfig,
-  RiskLevel,
-  ToolPolicy,
-  ToolSummary,
-} from "@/types";
+import { copyText, formatRelative, navigate, useApi, useQueryState } from "@/lib/hooks";
+import type { McpPrompt, McpResource, McpServerConfig, RiskLevel, ToolPolicy, ToolSummary } from "@/types";
 
 const AGENT_IDS = ["claude", "codex", "antigravity", "opencode"] as const;
 
@@ -159,7 +141,10 @@ function ToolsListPage() {
   }
 
   async function createGroup() {
-    const name = newGroupName.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    const name = newGroupName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "");
     if (!name) return;
     const skeleton =
       newGroupTemplate === "blank"
@@ -215,15 +200,20 @@ function ToolsListPage() {
             acc[tool.risk] = (acc[tool.risk] ?? 0) + 1;
             return acc;
           }, {});
-          const refs = server.transport === "stdio"
-            ? Object.values(server.env).filter((v) => v.startsWith("secret://"))
-            : Object.values(server.headers).flatMap((v) => v.match(/secret:\/\/[A-Za-z0-9_.-]+/g) ?? []);
+          const refs =
+            server.transport === "stdio"
+              ? Object.values(server.env).filter((v) => v.startsWith("secret://"))
+              : Object.values(server.headers).flatMap((v) => v.match(/secret:\/\/[A-Za-z0-9_.-]+/g) ?? []);
           return (
             <EntityCard
               key={server.name}
               icon={<Plug className="size-4" />}
               title={server.name}
-              subtitle={server.transport === "stdio" ? `stdio · ${server.command} ${server.args.join(" ")}` : `http · ${server.url}`}
+              subtitle={
+                server.transport === "stdio"
+                  ? `stdio · ${server.command} ${server.args.join(" ")}`
+                  : `http · ${server.url}`
+              }
               pill={<StatusPill tone={enabled ? "ok" : "off"} label={enabled ? tr("Ready") : tr("Disabled")} />}
               rows={[
                 {
@@ -231,11 +221,16 @@ function ToolsListPage() {
                   value: Object.keys(risks).length
                     ? tr("{count} · {risks}", {
                         count: related.length,
-                        risks: Object.entries(risks).map(([k, v]) => `${v} ${riskLabel(k)}`).join(", "),
+                        risks: Object.entries(risks)
+                          .map(([k, v]) => `${v} ${riskLabel(k)}`)
+                          .join(", "),
                       })
                     : String(related.length),
                 },
-                { label: tr("Secrets"), value: refs.length ? tr("{count} referenced", { count: refs.length }) : tr("None") },
+                {
+                  label: tr("Secrets"),
+                  value: refs.length ? tr("{count} referenced", { count: refs.length }) : tr("None"),
+                },
               ]}
               onClick={() => navigate(`/tools/mcp/${encodeURIComponent(server.name)}`)}
             />
@@ -246,8 +241,14 @@ function ToolsListPage() {
             className="entity-grid-span"
             icon={<Plug className="size-5" />}
             title={tr("Connect an MCP server")}
-            description={tr("Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically.")}
-            action={<Button size="sm" onClick={() => setAddOpen(true)}><Plus /> {tr("Add MCP server")}</Button>}
+            description={tr(
+              "Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically.",
+            )}
+            action={
+              <Button size="sm" onClick={() => setAddOpen(true)}>
+                <Plus /> {tr("Add MCP server")}
+              </Button>
+            }
           />
         ) : null}
       </EntityGrid>
@@ -291,7 +292,11 @@ function ToolsListPage() {
             icon={<FileCode2 className="size-5" />}
             title={tr("Define HTTP tools in TOML")}
             description={tr("Create a group from a small template, then refine its tool definitions in your editor.")}
-            action={<Button size="sm" onClick={() => setNewGroupOpen(true)}><Plus /> {tr("New HTTP tool group")}</Button>}
+            action={
+              <Button size="sm" onClick={() => setNewGroupOpen(true)}>
+                <Plus /> {tr("New HTTP tool group")}
+              </Button>
+            }
           />
         ) : null}
       </EntityGrid>
@@ -327,8 +332,13 @@ function ToolsListPage() {
             <Input value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} placeholder="jira" />
           </FormRow>
           <FormRow label={tr("Template")}>
-            <Select value={newGroupTemplate} onValueChange={(value) => setNewGroupTemplate(value as typeof newGroupTemplate)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+            <Select
+              value={newGroupTemplate}
+              onValueChange={(value) => setNewGroupTemplate(value as typeof newGroupTemplate)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="blank">{tr("Blank")}</SelectItem>
                 <SelectItem value="bearer">{tr("REST + Bearer secret")}</SelectItem>
@@ -420,7 +430,11 @@ function McpDetailPage({ name }: { name: string }) {
     return (
       <div>
         <DetailHeader title={tr("MCP server not found")} onBack={() => navigate("/tools")} />
-        <ErrorCallout error={servers.error ?? { error_code: "mcp_not_found", message: tr("MCP server not found: {name}", { name }) }} />
+        <ErrorCallout
+          error={
+            servers.error ?? { error_code: "mcp_not_found", message: tr("MCP server not found: {name}", { name }) }
+          }
+        />
       </div>
     );
   }
@@ -440,15 +454,20 @@ function McpDetailPage({ name }: { name: string }) {
             <Button size="sm" variant="outline" loading={busy} onClick={() => void refresh()}>
               <RefreshCw /> {tr("Refresh tools")}
             </Button>
-            <Button size="sm" onClick={() => setEditOpen(true)}>{tr("Edit")}</Button>
+            <Button size="sm" onClick={() => setEditOpen(true)}>
+              {tr("Edit")}
+            </Button>
           </>
         }
       />
-      <ErrorCallout error={servers.error ?? tools.error ?? prompts.error ?? resources.error} onRetry={() => void refresh()} />
+      <ErrorCallout
+        error={servers.error ?? tools.error ?? prompts.error ?? resources.error}
+        onRetry={() => void refresh()}
+      />
 
       <DetailSection title={tr("Connection")}>
         <Panel className="p-4">
-          <SettingRow title={tr("Enabled")} hint={tr("Transport") + ": " + server.transport.toUpperCase()}>
+          <SettingRow title={tr("Enabled")} hint={`${tr("Transport")}: ${server.transport.toUpperCase()}`}>
             <Switch checked={enabled} onCheckedChange={(checked) => void toggleServer(checked)} />
           </SettingRow>
           <div className="mt-3.5 border-t border-border-subtle pt-3.5 text-xs">
@@ -557,7 +576,10 @@ function McpDetailPage({ name }: { name: string }) {
             <div className="px-3.5 py-3.5 text-text-muted">{tr("No recent calls.")}</div>
           ) : (
             (logs.data?.entries ?? []).slice(0, 30).map((entry, index) => (
-              <div key={index} className="list-row flex items-center gap-3 border-b border-border-subtle px-3.5 py-1.5 font-mono text-[11px] last:border-0">
+              <div
+                key={index}
+                className="list-row flex items-center gap-3 border-b border-border-subtle px-3.5 py-1.5 font-mono text-[11px] last:border-0"
+              >
                 <span className="text-text-muted">{entry.created_at ? formatRelative(entry.created_at) : "—"}</span>
                 <span className="truncate">{entry.tool}</span>
                 <span className="ml-auto">{entry.outcome}</span>
@@ -568,8 +590,14 @@ function McpDetailPage({ name }: { name: string }) {
       </DetailSection>
 
       <DangerZone
-        description={tr("Agents using this server through Coffer lose its tools. Skills that require them may need setup.")}
-        action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>}
+        description={tr(
+          "Agents using this server through Coffer lose its tools. Skills that require them may need setup.",
+        )}
+        action={
+          <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}>
+            <Trash2 /> {tr("Delete")}
+          </Button>
+        }
       />
 
       <McpServerDialog
@@ -582,16 +610,29 @@ function McpDetailPage({ name }: { name: string }) {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={tr('Delete MCP server "{name}"?', { name })}
-        description={tr("Agents using this server through Coffer lose its tools. Skills that require them may need setup.")}
+        description={tr(
+          "Agents using this server through Coffer lose its tools. Skills that require them may need setup.",
+        )}
         confirmLabel={tr("Delete server")}
         onConfirm={() => void removeServer()}
       />
-      <Dialog open={!!resultOpen} onOpenChange={(open) => { if (!open) setResultOpen(null); }}>
+      <Dialog
+        open={!!resultOpen}
+        onOpenChange={(open) => {
+          if (!open) setResultOpen(null);
+        }}
+      >
         <DialogContent className="max-h-[82vh] max-w-[720px] overflow-y-auto">
-          <DialogHeader><DialogTitle>{tr("Server response")}</DialogTitle></DialogHeader>
-          <pre className="mono-wrap whitespace-pre-wrap rounded-lg border border-border-subtle bg-surface-sunken p-3 text-xs">{resultOpen}</pre>
+          <DialogHeader>
+            <DialogTitle>{tr("Server response")}</DialogTitle>
+          </DialogHeader>
+          <pre className="mono-wrap whitespace-pre-wrap rounded-lg border border-border-subtle bg-surface-sunken p-3 text-xs">
+            {resultOpen}
+          </pre>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setResultOpen(null)}>{tr("Close")}</Button>
+            <Button variant="outline" onClick={() => setResultOpen(null)}>
+              {tr("Close")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -658,7 +699,10 @@ function ToolPolicyRow({
             {AGENT_IDS.map((agent) => {
               const checked = reach.length === 0 || reach.includes(agent);
               return (
-                <label key={agent} className="flex items-center justify-between rounded px-1.5 py-1 text-xs hover:bg-surface-hover">
+                <label
+                  key={agent}
+                  className="flex items-center justify-between rounded px-1.5 py-1 text-xs hover:bg-surface-hover"
+                >
                   <span>{agent}</span>
                   <input
                     type="checkbox"
@@ -693,12 +737,10 @@ function ToolPolicyRow({
           </button>
         </PopoverContent>
       </Popover>
-      <Select
-        value={risk}
-        onValueChange={(value) => void update({ risk: value })}
-        disabled={busy}
-      >
-        <SelectTrigger className="h-control-sm w-[112px] text-xs"><SelectValue /></SelectTrigger>
+      <Select value={risk} onValueChange={(value) => void update({ risk: value })} disabled={busy}>
+        <SelectTrigger className="h-control-sm w-[112px] text-xs">
+          <SelectValue />
+        </SelectTrigger>
         <SelectContent>
           <SelectItem value="read">{tr("read")}</SelectItem>
           <SelectItem value="write">{tr("write")}</SelectItem>
@@ -769,7 +811,15 @@ function HttpGroupDetailPage({ group }: { group: string }) {
     return (
       <div>
         <DetailHeader title={tr("HTTP tool group not found")} onBack={() => navigate("/tools")} />
-        <ErrorCallout error={tools.error ?? groupToml.error ?? { error_code: "tool_group_not_found", message: tr("Group not found: {group}", { group }) }} />
+        <ErrorCallout
+          error={
+            tools.error ??
+            groupToml.error ?? {
+              error_code: "tool_group_not_found",
+              message: tr("Group not found: {group}", { group }),
+            }
+          }
+        />
       </div>
     );
   }
@@ -789,10 +839,18 @@ function HttpGroupDetailPage({ group }: { group: string }) {
         onBack={() => navigate("/tools")}
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={() => void groupToml.reload()} aria-label={tr("Reload")} title={tr("Reload")}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void groupToml.reload()}
+              aria-label={tr("Reload")}
+              title={tr("Reload")}
+            >
               <RefreshCw />
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void openToml()}>{tr("Open in editor")}</Button>
+            <Button size="sm" variant="outline" onClick={() => void openToml()}>
+              {tr("Open in editor")}
+            </Button>
             {first ? (
               <Segmented
                 label={tr("Environment")}
@@ -813,12 +871,16 @@ function HttpGroupDetailPage({ group }: { group: string }) {
               <ToolPolicyRow tool={tool} policy={policy.data} onChanged={() => void policy.reload()} />
               <div className="flex items-center justify-between gap-2 border-t border-border-subtle bg-surface-sunken/40 px-3.5 py-1.5 text-[11px] text-text-muted">
                 <span className="font-mono">{tool.input_schema ? tr("schema available") : tr("no schema")}</span>
-                <Button size="sm" variant="ghost" onClick={() => setTestTool(tool)}><Play /> {tr("Test")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => setTestTool(tool)}>
+                  <Play /> {tr("Test")}
+                </Button>
               </div>
             </div>
           ))}
           {related.length === 0 ? (
-            <div className="px-3.5 py-4 text-center text-xs text-text-muted">{tr("No tools loaded from this group.")}</div>
+            <div className="px-3.5 py-4 text-center text-xs text-text-muted">
+              {tr("No tools loaded from this group.")}
+            </div>
           ) : null}
         </div>
       </DetailSection>
@@ -843,21 +905,25 @@ function HttpGroupDetailPage({ group }: { group: string }) {
       </DetailSection>
 
       <DangerZone
-        description={tr("The group file is removed from vault/http-tools/. Skills that require its tools may need setup.")}
-        action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete")}</Button>}
+        description={tr(
+          "The group file is removed from vault/http-tools/. Skills that require its tools may need setup.",
+        )}
+        action={
+          <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}>
+            <Trash2 /> {tr("Delete")}
+          </Button>
+        }
       />
 
-      <TestToolDialog
-        tool={testTool}
-        activeEnv={testTool?.active_env ?? ""}
-        onClose={() => setTestTool(null)}
-      />
+      <TestToolDialog tool={testTool} activeEnv={testTool?.active_env ?? ""} onClose={() => setTestTool(null)} />
 
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={tr('Delete HTTP tool group "{group}"?', { group })}
-        description={tr("The group file is removed from vault/http-tools/. Skills that require its tools may need setup.")}
+        description={tr(
+          "The group file is removed from vault/http-tools/. Skills that require its tools may need setup.",
+        )}
         confirmLabel={tr("Delete group")}
         onConfirm={() => void removeGroup()}
       />
@@ -901,21 +967,34 @@ function TestToolDialog({
 
   if (!tool) return null;
   return (
-    <Dialog open={!!tool} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open={!!tool}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{tool.name}</DialogTitle>
-          <DialogDescription>{tr("Env {env} · {description}", { env: activeEnv, description: tool.description })}</DialogDescription>
+          <DialogDescription>
+            {tr("Env {env} · {description}", { env: activeEnv, description: tool.description })}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <FormRow label={tr("Arguments (JSON)")}>
-            <Textarea value={args} onChange={(e) => setArgs(e.target.value)} className="min-h-[110px] font-mono text-xs" />
+            <Textarea
+              value={args}
+              onChange={(e) => setArgs(e.target.value)}
+              className="min-h-[110px] font-mono text-xs"
+            />
           </FormRow>
           <div className="flex items-center justify-between gap-2">
             <label className="flex items-center gap-2 text-xs">
               <Switch checked={dryRun} onCheckedChange={setDryRun} /> {tr("Dry run (no network request)")}
             </label>
-            <Button size="sm" loading={busy} onClick={() => void run()}><Play /> {tr("Run")}</Button>
+            <Button size="sm" loading={busy} onClick={() => void run()}>
+              <Play /> {tr("Run")}
+            </Button>
           </div>
           {result ? (
             <pre className="mono-wrap max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg border border-border-subtle bg-surface-sunken p-3 text-[11.5px]">
@@ -924,7 +1003,9 @@ function TestToolDialog({
           ) : null}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>{tr("Close")}</Button>
+          <Button variant="ghost" onClick={onClose}>
+            {tr("Close")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -988,7 +1069,10 @@ function McpServerDialog({
             name: name.trim(),
             transport: "stdio",
             command: command.trim(),
-            args: argsText.split(/\r?\n/).map((v) => v.trim()).filter(Boolean),
+            args: argsText
+              .split(/\r?\n/)
+              .map((v) => v.trim())
+              .filter(Boolean),
             env: parseKeyValues(envText),
           }
         : { name: name.trim(), transport: "http", url: url.trim(), headers: parseKeyValues(headersText) };
@@ -1005,11 +1089,24 @@ function McpServerDialog({
   }
 
   return (
-    <DialogPrimitive open={open} onOpenChange={onOpenChange} title={initial ? tr("Edit {name}", { name: initial.name }) : tr("Add MCP server")} onSave={() => void save()} busy={busy}>
+    <DialogPrimitive
+      open={open}
+      onOpenChange={onOpenChange}
+      title={initial ? tr("Edit {name}", { name: initial.name }) : tr("Add MCP server")}
+      onSave={() => void save()}
+      busy={busy}
+    >
       <div className="grid gap-3">
         <FormRow label={tr("Paste MCP JSON config (optional)")}>
-          <Textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"mcpServers":{"github":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]}}}' className="min-h-[72px] font-mono text-xs" />
-          <Button size="sm" variant="outline" type="button" onClick={loadPaste}>{tr("Fill form")}</Button>
+          <Textarea
+            value={paste}
+            onChange={(e) => setPaste(e.target.value)}
+            placeholder='{"mcpServers":{"github":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]}}}'
+            className="min-h-[72px] font-mono text-xs"
+          />
+          <Button size="sm" variant="outline" type="button" onClick={loadPaste}>
+            {tr("Fill form")}
+          </Button>
         </FormRow>
         <FormRow label={tr("Name")}>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="github" />
@@ -1018,7 +1115,10 @@ function McpServerDialog({
           <Segmented
             label={tr("Transport")}
             value={transport}
-            options={[{ value: "stdio", label: "stdio" }, { value: "http", label: "Streamable HTTP" }]}
+            options={[
+              { value: "stdio", label: "stdio" },
+              { value: "http", label: "Streamable HTTP" },
+            ]}
             onChange={(value) => setTransport(value as "stdio" | "http")}
           />
         </FormRow>
@@ -1028,10 +1128,19 @@ function McpServerDialog({
               <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" />
             </FormRow>
             <FormRow label={tr("Args (one per line)")}>
-              <Textarea value={argsText} onChange={(e) => setArgsText(e.target.value)} className="min-h-[70px] font-mono text-xs" />
+              <Textarea
+                value={argsText}
+                onChange={(e) => setArgsText(e.target.value)}
+                className="min-h-[70px] font-mono text-xs"
+              />
             </FormRow>
             <FormRow label={tr("Environment (KEY=VALUE per line)")}>
-              <Textarea value={envText} onChange={(e) => setEnvText(e.target.value)} placeholder="GITHUB_TOKEN=secret://GITHUB_TOKEN" className="min-h-[70px] font-mono text-xs" />
+              <Textarea
+                value={envText}
+                onChange={(e) => setEnvText(e.target.value)}
+                placeholder="GITHUB_TOKEN=secret://GITHUB_TOKEN"
+                className="min-h-[70px] font-mono text-xs"
+              />
             </FormRow>
           </>
         ) : (
@@ -1040,7 +1149,12 @@ function McpServerDialog({
               <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
             </FormRow>
             <FormRow label={tr("Headers (KEY=VALUE per line)")}>
-              <Textarea value={headersText} onChange={(e) => setHeadersText(e.target.value)} placeholder="Authorization=Bearer secret://TOKEN" className="min-h-[70px] font-mono text-xs" />
+              <Textarea
+                value={headersText}
+                onChange={(e) => setHeadersText(e.target.value)}
+                placeholder="Authorization=Bearer secret://TOKEN"
+                className="min-h-[70px] font-mono text-xs"
+              />
             </FormRow>
           </>
         )}
@@ -1048,7 +1162,6 @@ function McpServerDialog({
     </DialogPrimitive>
   );
 }
-
 
 function DialogPrimitive({
   open,
@@ -1073,8 +1186,12 @@ function DialogPrimitive({
         </DialogHeader>
         {children}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
-          <Button loading={busy} onClick={onSave}>{tr("Save")}</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            {tr("Cancel")}
+          </Button>
+          <Button loading={busy} onClick={onSave}>
+            {tr("Save")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

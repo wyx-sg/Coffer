@@ -1,12 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import {
-  AlertTriangle,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  Search,
-  X,
-} from "lucide-react";
+import { AlertTriangle, ChevronRight, Copy, ExternalLink, Search, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,12 +22,42 @@ export type StatusTone = "ok" | "info" | "pending" | "warn" | "error" | "off" | 
 
 export function toneForStatus(status: string | undefined | null): StatusTone {
   const value = (status ?? "").toLowerCase();
-  if (["connected", "healthy", "reachable", "synced", "enabled", "ready", "ok", "linked", "inline", "valid", "running", "active", "completed"].some((s) => value.includes(s))) return "ok";
+  if (
+    [
+      "connected",
+      "healthy",
+      "reachable",
+      "synced",
+      "enabled",
+      "ready",
+      "ok",
+      "linked",
+      "inline",
+      "valid",
+      "running",
+      "active",
+      "completed",
+    ].some((s) => value.includes(s))
+  )
+    return "ok";
   if (["connecting", "checking", "starting", "syncing", "loading"].some((s) => value.includes(s))) return "info";
   if (["pending", "approval"].some((s) => value.includes(s))) return "pending";
-  if (["warn", "attention", "stale", "drift", "malformed", "unreachable", "degraded", "missing", "needs"].some((s) => value.includes(s))) return "warn";
-  if (["error", "failed", "invalid", "rejected", "offline", "refused", "kicked", "stopped"].some((s) => value.includes(s))) return "error";
-  if (["disabled", "off", "paused", "unused", "detected", "stopped", "unknown", "unsupported"].some((s) => value.includes(s))) return "off";
+  if (
+    ["warn", "attention", "stale", "drift", "malformed", "unreachable", "degraded", "missing", "needs"].some((s) =>
+      value.includes(s),
+    )
+  )
+    return "warn";
+  if (
+    ["error", "failed", "invalid", "rejected", "offline", "refused", "kicked", "stopped"].some((s) => value.includes(s))
+  )
+    return "error";
+  if (
+    ["disabled", "off", "paused", "unused", "detected", "stopped", "unknown", "unsupported"].some((s) =>
+      value.includes(s),
+    )
+  )
+    return "off";
   if (!value) return "off";
   return "info";
 }
@@ -85,13 +108,7 @@ export function riskDisplayLabel(risk: string): string {
 
 export function RiskPill({ risk }: { risk: string }) {
   const tone: StatusTone = risk === "destructive" ? "error" : risk === "write" ? "warn" : "off";
-  return (
-    <StatusPill
-      tone={tone}
-      label={riskDisplayLabel(risk)}
-      title={tr("Declared risk: {risk}", { risk })}
-    />
-  );
+  return <StatusPill tone={tone} label={riskDisplayLabel(risk)} title={tr("Declared risk: {risk}", { risk })} />;
 }
 
 export function EntityGrid({ children, className }: { children: ReactNode; className?: string }) {
@@ -362,7 +379,9 @@ export function EmptyState({
         </div>
       ) : null}
       <div className="text-[13px] font-label text-text">{title}</div>
-      {description ? <div className="max-w-[440px] text-[12px] leading-[17px] text-text-muted">{description}</div> : null}
+      {description ? (
+        <div className="max-w-[440px] text-[12px] leading-[17px] text-text-muted">{description}</div>
+      ) : null}
       {action ? <div className="mt-1.5 flex items-center gap-2">{action}</div> : null}
     </div>
   );
@@ -414,12 +433,7 @@ export function ErrorCallout({
             </Button>
           ) : null}
           {extra}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void copyText(diagnostics)}
-            title={tr("Copy diagnostics")}
-          >
+          <Button size="sm" variant="ghost" onClick={() => void copyText(diagnostics)} title={tr("Copy diagnostics")}>
             <Copy /> {tr("Diagnostics")}
           </Button>
         </div>
@@ -537,7 +551,9 @@ export function SectionCard({
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
             {title ? <div className="text-[13px] font-label text-text">{title}</div> : null}
-            {description ? <div className="mt-0.5 text-[11.5px] leading-[16px] text-text-muted">{description}</div> : null}
+            {description ? (
+              <div className="mt-0.5 text-[11.5px] leading-[16px] text-text-muted">{description}</div>
+            ) : null}
           </div>
           {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
         </div>
@@ -718,12 +734,7 @@ export function FormRow({
 
 export function OpenFolderButton({ path, label }: { path: string; label?: string }) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={() => void copyText(path)}
-      title={tr("Copy path: {path}", { path })}
-    >
+    <Button variant="ghost" size="sm" onClick={() => void copyText(path)} title={tr("Copy path: {path}", { path })}>
       <ExternalLink /> {label ?? tr("Reveal")}
     </Button>
   );

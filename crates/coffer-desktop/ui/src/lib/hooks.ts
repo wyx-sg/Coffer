@@ -127,7 +127,10 @@ export function formatRelative(epoch?: number | null): string {
 }
 
 export function humanizeSecretName(name: string): string {
-  const words = name.replace(/[._-]+/g, " ").trim().split(/\s+/);
+  const words = name
+    .replace(/[._-]+/g, " ")
+    .trim()
+    .split(/\s+/);
   if (words.length === 0) return name;
   return words
     .map((word) =>

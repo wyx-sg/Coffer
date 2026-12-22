@@ -33,13 +33,7 @@ import {
 } from "@/components/AppUi";
 import { copyText, formatRelative, navigate, useApi, useFilter, useQueryState } from "@/lib/hooks";
 import { errorMessage } from "@/lib/api/errors";
-import type {
-  ChannelConfig,
-  ChannelStatus,
-  ChannelSummary,
-  ProviderEntry,
-  RemoteSessionItem,
-} from "@/types";
+import type { ChannelConfig, ChannelStatus, ChannelSummary, ProviderEntry, RemoteSessionItem } from "@/types";
 
 export function ChannelsPage({ channelUid }: { channelUid?: string }) {
   if (channelUid) return <ChannelDetailPage uid={channelUid} />;
@@ -95,9 +89,13 @@ function ChannelsListPage() {
         directories: [],
         direct_reply_style: "",
         group_reply_style: "",
-        bot_token_secret: type === "telegram" && tokenSecret.trim() ? `secret://${tokenSecret.replace(/^secret:\/\//, "").trim()}` : null,
+        bot_token_secret:
+          type === "telegram" && tokenSecret.trim()
+            ? `secret://${tokenSecret.replace(/^secret:\/\//, "").trim()}`
+            : null,
         app_id: type === "seatalk" ? appId.trim() : null,
-        app_secret_ref: type === "seatalk" && appSecret.trim() ? `secret://${appSecret.replace(/^secret:\/\//, "").trim()}` : null,
+        app_secret_ref:
+          type === "seatalk" && appSecret.trim() ? `secret://${appSecret.replace(/^secret:\/\//, "").trim()}` : null,
         bridge_command: type === "external_bridge" ? bridgeCommand.trim() : null,
         bridge_args: type === "external_bridge" ? bridgeArgs.split(/\s+/).filter(Boolean) : [],
       };
@@ -130,7 +128,11 @@ function ChannelsListPage() {
       <PageHeader
         title={tr("Channels")}
         subtitle={tr("Chat channels bridging conversations to your local coding agents.")}
-        actions={<Button size="sm" onClick={() => setAddOpen(true)}><Plus /> {tr("Add channel")}</Button>}
+        actions={
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Plus /> {tr("Add channel")}
+          </Button>
+        }
         toolbar={<SearchField value={q} onChange={setQ} placeholder={tr("Search channels…")} />}
       />
       <ErrorCallout error={channels.error} onRetry={() => void channels.reload()} />
@@ -143,7 +145,13 @@ function ChannelsListPage() {
               icon={<MessageSquare className="size-4" />}
               title={channel.name}
               subtitle={`${channel.channel_type} · ${channel.uid}`}
-              pill={<StatusPill tone={toneForStatus(channel.health_state)} label={tr(channel.health_state.replace(/_/g, " "))} title={channel.health_detail} />}
+              pill={
+                <StatusPill
+                  tone={toneForStatus(channel.health_state)}
+                  label={tr(channel.health_state.replace(/_/g, " "))}
+                  title={channel.health_detail}
+                />
+              }
               rows={[
                 { label: tr("Owners"), value: String(channel.paired_owners) },
                 { label: tr("Enabled"), value: channel.enabled ? tr("On") : tr("Off") },
@@ -152,15 +160,29 @@ function ChannelsListPage() {
             />
           ))}
           {list.length === 0 && q ? (
-            <EmptyState className="entity-grid-span" title={tr('No channels match "{q}"', { q })} action={<Button size="sm" onClick={() => setQ("")}>{tr("Clear search")}</Button>} />
+            <EmptyState
+              className="entity-grid-span"
+              title={tr('No channels match "{q}"', { q })}
+              action={
+                <Button size="sm" onClick={() => setQ("")}>
+                  {tr("Clear search")}
+                </Button>
+              }
+            />
           ) : null}
           {list.length === 0 && !q ? (
             <EmptyState
               className="entity-grid-span"
               icon={<MessageSquare className="size-5" />}
               title={tr("No channels yet")}
-              description={tr("Connect Telegram, SeaTalk or a local external bridge plugin to chat with your agents from any device.")}
-              action={<Button size="sm" onClick={() => setAddOpen(true)}><Plus /> {tr("Add channel")}</Button>}
+              description={tr(
+                "Connect Telegram, SeaTalk or a local external bridge plugin to chat with your agents from any device.",
+              )}
+              action={
+                <Button size="sm" onClick={() => setAddOpen(true)}>
+                  <Plus /> {tr("Add channel")}
+                </Button>
+              }
             />
           ) : null}
         </EntityGrid>
@@ -168,43 +190,89 @@ function ChannelsListPage() {
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-[520px] max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{tr("Add channel")}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{tr("Add channel")}</DialogTitle>
+          </DialogHeader>
           <div className="grid gap-3">
-            <FormRow label={tr("Name")}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ops-bot" /></FormRow>
+            <FormRow label={tr("Name")}>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ops-bot" />
+            </FormRow>
             <FormRow label={tr("Type")}>
               <Segmented
                 label={tr("Channel type")}
                 value={type}
-                options={[{ value: "telegram", label: "Telegram" }, { value: "seatalk", label: "SeaTalk" }, { value: "external_bridge", label: tr("External bridge") }]}
+                options={[
+                  { value: "telegram", label: "Telegram" },
+                  { value: "seatalk", label: "SeaTalk" },
+                  { value: "external_bridge", label: tr("External bridge") },
+                ]}
                 onChange={setType}
               />
             </FormRow>
             {type === "telegram" ? (
               <>
-                <FormRow label={tr("Bot token secret name")}><Input value={tokenSecret} onChange={(e) => setTokenSecret(e.target.value)} placeholder="TG_OPS_BOT" className="font-mono" /></FormRow>
-                <FormRow label={tr("Bot token value")}><PasswordInput value={tokenValue} onChange={(e) => setTokenValue(e.target.value)} placeholder="123456:ABC…" /></FormRow>
+                <FormRow label={tr("Bot token secret name")}>
+                  <Input
+                    value={tokenSecret}
+                    onChange={(e) => setTokenSecret(e.target.value)}
+                    placeholder="TG_OPS_BOT"
+                    className="font-mono"
+                  />
+                </FormRow>
+                <FormRow label={tr("Bot token value")}>
+                  <PasswordInput
+                    value={tokenValue}
+                    onChange={(e) => setTokenValue(e.target.value)}
+                    placeholder="123456:ABC…"
+                  />
+                </FormRow>
               </>
             ) : null}
             {type === "seatalk" ? (
               <>
-                <FormRow label={tr("App ID")}><Input value={appId} onChange={(e) => setAppId(e.target.value)} /></FormRow>
+                <FormRow label={tr("App ID")}>
+                  <Input value={appId} onChange={(e) => setAppId(e.target.value)} />
+                </FormRow>
                 <div className="grid grid-cols-2 gap-3">
-                  <FormRow label={tr("App secret name")}><Input value={appSecret} onChange={(e) => setAppSecret(e.target.value)} placeholder="SEATALK_SECRET" className="font-mono" /></FormRow>
-                  <FormRow label={tr("App secret value")}><PasswordInput value={appSecretValue} onChange={(e) => setAppSecretValue(e.target.value)} /></FormRow>
+                  <FormRow label={tr("App secret name")}>
+                    <Input
+                      value={appSecret}
+                      onChange={(e) => setAppSecret(e.target.value)}
+                      placeholder="SEATALK_SECRET"
+                      className="font-mono"
+                    />
+                  </FormRow>
+                  <FormRow label={tr("App secret value")}>
+                    <PasswordInput value={appSecretValue} onChange={(e) => setAppSecretValue(e.target.value)} />
+                  </FormRow>
                 </div>
               </>
             ) : null}
             {type === "external_bridge" ? (
               <>
-                <FormRow label={tr("Bridge command")}><Input value={bridgeCommand} onChange={(e) => setBridgeCommand(e.target.value)} placeholder="/usr/local/bin/my-bridge" /></FormRow>
-                <FormRow label={tr("Bridge args")} hint={tr("Space separated")}><Input value={bridgeArgs} onChange={(e) => setBridgeArgs(e.target.value)} /></FormRow>
-                <div className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">{tr("Runs a local program with Coffer's environment allowlist and zero Keychain access.")}</div>
+                <FormRow label={tr("Bridge command")}>
+                  <Input
+                    value={bridgeCommand}
+                    onChange={(e) => setBridgeCommand(e.target.value)}
+                    placeholder="/usr/local/bin/my-bridge"
+                  />
+                </FormRow>
+                <FormRow label={tr("Bridge args")} hint={tr("Space separated")}>
+                  <Input value={bridgeArgs} onChange={(e) => setBridgeArgs(e.target.value)} />
+                </FormRow>
+                <div className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
+                  {tr("Runs a local program with Coffer's environment allowlist and zero Keychain access.")}
+                </div>
               </>
             ) : null}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>{tr("Cancel")}</Button>
-            <Button loading={busy} onClick={() => void createChannel()}>{tr("Add channel")}</Button>
+            <Button variant="ghost" onClick={() => setAddOpen(false)}>
+              {tr("Cancel")}
+            </Button>
+            <Button loading={busy} onClick={() => void createChannel()}>
+              {tr("Add channel")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -217,7 +285,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
   const channels = useApi<{ channels: ChannelSummary[] }>("/v1/channels");
   const status = useApi<ChannelStatus>(`/v1/channels/${encodeURIComponent(uid)}/status`);
   const config = useApi<{ config: ChannelConfig; revision: string }>(`/v1/channels/${encodeURIComponent(uid)}/config`);
-  const sessions = useApi<{ sessions: RemoteSessionItem[] }>(`/v1/sessions?limit=200&channel_uid=${encodeURIComponent(uid)}`);
+  const sessions = useApi<{ sessions: RemoteSessionItem[] }>(
+    `/v1/sessions?limit=200&channel_uid=${encodeURIComponent(uid)}`,
+  );
   const providers = useApi<{ providers: ProviderEntry[] }>("/v1/providers");
   const [pairOpen, setPairOpen] = useState(false);
   const [pairCode, setPairCode] = useState<string | null>(null);
@@ -263,7 +333,10 @@ function ChannelDetailPage({ uid }: { uid: string }) {
   ]);
 
   async function issuePairing() {
-    const res = await api<{ code: string }>(`/v1/channels/${encodeURIComponent(uid)}/pair`, { method: "POST", body: "{}" });
+    const res = await api<{ code: string }>(`/v1/channels/${encodeURIComponent(uid)}/pair`, {
+      method: "POST",
+      body: "{}",
+    });
     if (res.ok && res.data) {
       setPairCode(res.data.code);
       setPairOpen(true);
@@ -271,7 +344,10 @@ function ChannelDetailPage({ uid }: { uid: string }) {
   }
 
   async function unpair(senderId: string) {
-    const res = await api(`/v1/channels/${encodeURIComponent(uid)}/unpair`, { method: "POST", body: JSON.stringify({ sender_id: senderId }) });
+    const res = await api(`/v1/channels/${encodeURIComponent(uid)}/unpair`, {
+      method: "POST",
+      body: JSON.stringify({ sender_id: senderId }),
+    });
     if (res.ok) {
       toast.success(tr("Owner removed"));
       await status.reload();
@@ -279,7 +355,10 @@ function ChannelDetailPage({ uid }: { uid: string }) {
   }
 
   async function sendTest() {
-    const res = await api("/v1/channels/notify", { method: "POST", body: JSON.stringify({ text: tr("Coffer test message"), channel: uid }) });
+    const res = await api("/v1/channels/notify", {
+      method: "POST",
+      body: JSON.stringify({ text: tr("Coffer test message"), channel: uid }),
+    });
     if (res.ok) toast.success(tr("Test message sent"));
     else toast.error(res.error?.message ?? tr("Send failed"), { description: res.error?.next_action });
   }
@@ -328,12 +407,18 @@ function ChannelDetailPage({ uid }: { uid: string }) {
     return (
       <div>
         <DetailHeader title={tr("Channel not found")} onBack={() => navigate("/channels")} />
-        <ErrorCallout error={channels.error ?? config.error ?? { error_code: "channel_not_found", message: tr("Channel not found: {uid}", { uid }) }} />
+        <ErrorCallout
+          error={
+            channels.error ??
+            config.error ?? { error_code: "channel_not_found", message: tr("Channel not found: {uid}", { uid }) }
+          }
+        />
       </div>
     );
   }
 
-  const update = <K extends keyof ChannelConfig>(key: K, value: ChannelConfig[K]) => setDraft({ ...draft, [key]: value });
+  const update = <K extends keyof ChannelConfig>(key: K, value: ChannelConfig[K]) =>
+    setDraft({ ...draft, [key]: value });
   const healthState = channel?.health_state ?? summary.health_state;
 
   return (
@@ -342,13 +427,25 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         icon={<MessageSquare className="size-4" />}
         title={summary.name}
         subtitle={`${summary.channel_type} · ${summary.uid}`}
-        pill={<StatusPill tone={toneForStatus(healthState)} label={tr(healthState.replace(/_/g, " "))} title={channel?.health_detail} />}
+        pill={
+          <StatusPill
+            tone={toneForStatus(healthState)}
+            label={tr(healthState.replace(/_/g, " "))}
+            title={channel?.health_detail}
+          />
+        }
         onBack={() => navigate("/channels")}
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={() => void restart()}><RefreshCw /> {tr("Restart")}</Button>
-            <Button size="sm" variant="outline" onClick={() => void issuePairing()}><UserPlus /> {tr("Pair owner")}</Button>
-            <Button size="sm" onClick={() => void sendTest()}><Send /> {tr("Send test")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => void restart()}>
+              <RefreshCw /> {tr("Restart")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void issuePairing()}>
+              <UserPlus /> {tr("Pair owner")}
+            </Button>
+            <Button size="sm" onClick={() => void sendTest()}>
+              <Send /> {tr("Send test")}
+            </Button>
           </>
         }
       />
@@ -371,15 +468,29 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         <TabsContent value="overview">
           <DetailSection title={tr("Owners")}>
             {(channel?.people ?? []).length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">{tr("No paired owners yet.")}</div>
+              <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
+                {tr("No paired owners yet.")}
+              </div>
             ) : (
               <div className="list-panel">
                 {(channel?.people ?? []).map((person) => (
-                  <div key={`${person.chat_id}:${person.sender_id}`} className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 text-xs last:border-0">
+                  <div
+                    key={`${person.chat_id}:${person.sender_id}`}
+                    className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 text-xs last:border-0"
+                  >
                     <span className="font-label">{person.display_name}</span>
-                    <span className="mono-wrap truncate text-text-muted">{tr("chat {chatId} · sender {senderId}", { chatId: person.chat_id, senderId: person.sender_id })}</span>
+                    <span className="mono-wrap truncate text-text-muted">
+                      {tr("chat {chatId} · sender {senderId}", { chatId: person.chat_id, senderId: person.sender_id })}
+                    </span>
                     <span className="ml-auto shrink-0 text-text-subtle">{formatRelative(person.paired_at)}</span>
-                    <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft/60" onClick={() => void unpair(person.sender_id)}>{tr("Remove")}</Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-danger hover:bg-danger-soft/60"
+                      onClick={() => void unpair(person.sender_id)}
+                    >
+                      {tr("Remove")}
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -388,7 +499,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
 
           <DetailSection
             title={tr("Conversations · {count}", { count: visibleSessions.length })}
-            action={<SearchField value={sessionQuery} onChange={setSessionQuery} placeholder={tr("Search sessions…")} />}
+            action={
+              <SearchField value={sessionQuery} onChange={setSessionQuery} placeholder={tr("Search sessions…")} />
+            }
           >
             {visibleSessions.length === 0 ? (
               <EmptyState
@@ -406,18 +519,26 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                         ? `codex resume ${session.native_session_id}`
                         : `gemini --resume ${session.native_session_id}`;
                   return (
-                    <div key={session.id} className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 last:border-0">
+                    <div
+                      key={session.id}
+                      className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 last:border-0"
+                    >
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-label">{session.title || session.native_session_id}</div>
                         <div className="truncate text-2xs text-text-muted">
-                          {session.agent} · {session.place?.chat_kind} · {session.place?.chat_id} · {formatRelative(session.updated_at)}
+                          {session.agent} · {session.place?.chat_kind} · {session.place?.chat_id} ·{" "}
+                          {formatRelative(session.updated_at)}
                         </div>
                       </div>
                       <Button
                         size="sm"
                         variant="ghost"
                         title={tr("Copy resume command")}
-                        onClick={() => void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) => toast.success(ok ? tr("Resume command copied") : tr("Copy failed")))}
+                        onClick={() =>
+                          void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) =>
+                            toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
+                          )
+                        }
                       >
                         <Copy /> {tr("Resume")}
                       </Button>
@@ -432,35 +553,81 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         <TabsContent value="settings">
           {conflict ? (
             <ErrorCallout
-              error={{ error_code: "config_file_stale", message: conflict, next_action: tr("Reload the channel configuration and re-apply changes") }}
+              error={{
+                error_code: "config_file_stale",
+                message: conflict,
+                next_action: tr("Reload the channel configuration and re-apply changes"),
+              }}
               title={tr("channels.toml changed outside Coffer")}
-              extra={<Button size="sm" variant="outline" onClick={() => void config.reload()}>{tr("Reload")}</Button>}
+              extra={
+                <Button size="sm" variant="outline" onClick={() => void config.reload()}>
+                  {tr("Reload")}
+                </Button>
+              }
             />
           ) : null}
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11.5px] text-text-muted">{tr("Stored on this Mac only (local/channels.toml · not synced)")}</div>
-              <Button size="sm" loading={saveBusy} onClick={() => void saveConfig(true)}>{tr("Save")}</Button>
+              <div className="text-[11.5px] text-text-muted">
+                {tr("Stored on this Mac only (local/channels.toml · not synced)")}
+              </div>
+              <Button size="sm" loading={saveBusy} onClick={() => void saveConfig(true)}>
+                {tr("Save")}
+              </Button>
             </div>
             <SectionCard title={tr("Connection")}>
-              <FormRow label={tr("Name")}><Input value={draft.name} onChange={(e) => update("name", e.target.value)} /></FormRow>
+              <FormRow label={tr("Name")}>
+                <Input value={draft.name} onChange={(e) => update("name", e.target.value)} />
+              </FormRow>
               {draft.channel_type === "telegram" ? (
                 <>
-                  <FormRow label={tr("Bot token (secret:// reference)")}><Input value={draft.bot_token_secret ?? ""} onChange={(e) => update("bot_token_secret", e.target.value || null)} className="font-mono" /></FormRow>
-                  <FormRow label={tr("API base URL")}><Input value={draft.api_base_url ?? ""} onChange={(e) => update("api_base_url", e.target.value || null)} placeholder="https://api.telegram.org" /></FormRow>
+                  <FormRow label={tr("Bot token (secret:// reference)")}>
+                    <Input
+                      value={draft.bot_token_secret ?? ""}
+                      onChange={(e) => update("bot_token_secret", e.target.value || null)}
+                      className="font-mono"
+                    />
+                  </FormRow>
+                  <FormRow label={tr("API base URL")}>
+                    <Input
+                      value={draft.api_base_url ?? ""}
+                      onChange={(e) => update("api_base_url", e.target.value || null)}
+                      placeholder="https://api.telegram.org"
+                    />
+                  </FormRow>
                 </>
               ) : null}
               {draft.channel_type === "seatalk" ? (
                 <>
-                  <FormRow label={tr("App ID")}><Input value={draft.app_id ?? ""} onChange={(e) => update("app_id", e.target.value || null)} /></FormRow>
-                  <FormRow label={tr("App secret (secret:// reference)")}><Input value={draft.app_secret_ref ?? ""} onChange={(e) => update("app_secret_ref", e.target.value || null)} className="font-mono" /></FormRow>
-                  <FormRow label={tr("SDK folder")}><Input value={draft.sdk_dir ?? ""} onChange={(e) => update("sdk_dir", e.target.value || null)} /></FormRow>
+                  <FormRow label={tr("App ID")}>
+                    <Input value={draft.app_id ?? ""} onChange={(e) => update("app_id", e.target.value || null)} />
+                  </FormRow>
+                  <FormRow label={tr("App secret (secret:// reference)")}>
+                    <Input
+                      value={draft.app_secret_ref ?? ""}
+                      onChange={(e) => update("app_secret_ref", e.target.value || null)}
+                      className="font-mono"
+                    />
+                  </FormRow>
+                  <FormRow label={tr("SDK folder")}>
+                    <Input value={draft.sdk_dir ?? ""} onChange={(e) => update("sdk_dir", e.target.value || null)} />
+                  </FormRow>
                 </>
               ) : null}
               {draft.channel_type === "external_bridge" ? (
                 <>
-                  <FormRow label={tr("Bridge command")}><Input value={draft.bridge_command ?? ""} onChange={(e) => update("bridge_command", e.target.value || null)} /></FormRow>
-                  <FormRow label={tr("Bridge args")}><Input value={draft.bridge_args.join(" ")} onChange={(e) => update("bridge_args", e.target.value.split(/\s+/).filter(Boolean))} /></FormRow>
+                  <FormRow label={tr("Bridge command")}>
+                    <Input
+                      value={draft.bridge_command ?? ""}
+                      onChange={(e) => update("bridge_command", e.target.value || null)}
+                    />
+                  </FormRow>
+                  <FormRow label={tr("Bridge args")}>
+                    <Input
+                      value={draft.bridge_args.join(" ")}
+                      onChange={(e) => update("bridge_args", e.target.value.split(/\s+/).filter(Boolean))}
+                    />
+                  </FormRow>
                 </>
               ) : null}
               <SettingRow title={tr("Enabled")}>
@@ -471,26 +638,75 @@ function ChannelDetailPage({ uid }: { uid: string }) {
             <SectionCard title={tr("Receiving messages")}>
               <div className="grid gap-x-6 sm:grid-cols-2">
                 <SettingRow title={tr("Require @mention in groups")}>
-                  <Switch checked={draft.require_mention} onCheckedChange={(checked) => update("require_mention", checked)} />
+                  <Switch
+                    checked={draft.require_mention}
+                    onCheckedChange={(checked) => update("require_mention", checked)}
+                  />
                 </SettingRow>
                 <SettingRow title={tr("Let non-owners ask in groups")}>
-                  <Switch checked={draft.others_can_ask} onCheckedChange={(checked) => update("others_can_ask", checked)} />
+                  <Switch
+                    checked={draft.others_can_ask}
+                    onCheckedChange={(checked) => update("others_can_ask", checked)}
+                  />
                 </SettingRow>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <FormRow label={tr("Wait after text message (s)")}><Input type="number" min={0} max={60} step={0.1} value={draft.wait_after_text_seconds} onChange={(e) => update("wait_after_text_seconds", Number(e.target.value))} /></FormRow>
-                <FormRow label={tr("Wait after forwarded batch (s)")}><Input type="number" min={0} max={60} step={0.1} value={draft.wait_after_forward_seconds} onChange={(e) => update("wait_after_forward_seconds", Number(e.target.value))} /></FormRow>
+                <FormRow label={tr("Wait after text message (s)")}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={60}
+                    step={0.1}
+                    value={draft.wait_after_text_seconds}
+                    onChange={(e) => update("wait_after_text_seconds", Number(e.target.value))}
+                  />
+                </FormRow>
+                <FormRow label={tr("Wait after forwarded batch (s)")}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={60}
+                    step={0.1}
+                    value={draft.wait_after_forward_seconds}
+                    onChange={(e) => update("wait_after_forward_seconds", Number(e.target.value))}
+                  />
+                </FormRow>
               </div>
             </SectionCard>
 
             <SectionCard title={tr("Replies & conversations")}>
-              <FormRow label={tr("Direct reply style")}><Textarea value={draft.direct_reply_style} maxLength={6000} onChange={(e) => update("direct_reply_style", e.target.value)} className="min-h-[90px]" /></FormRow>
-              <FormRow label={tr("Group reply style")}><Textarea value={draft.group_reply_style} maxLength={6000} onChange={(e) => update("group_reply_style", e.target.value)} className="min-h-[90px]" /></FormRow>
+              <FormRow label={tr("Direct reply style")}>
+                <Textarea
+                  value={draft.direct_reply_style}
+                  maxLength={6000}
+                  onChange={(e) => update("direct_reply_style", e.target.value)}
+                  className="min-h-[90px]"
+                />
+              </FormRow>
+              <FormRow label={tr("Group reply style")}>
+                <Textarea
+                  value={draft.group_reply_style}
+                  maxLength={6000}
+                  onChange={(e) => update("group_reply_style", e.target.value)}
+                  className="min-h-[90px]"
+                />
+              </FormRow>
               <div className="grid grid-cols-2 gap-3">
-                <FormRow label={tr("Start new conversation after idle (hours; 0 = never)")}><Input type="number" min={0} max={8760} step={0.5} value={draft.new_conversation_after_idle_hours} onChange={(e) => update("new_conversation_after_idle_hours", Number(e.target.value))} /></FormRow>
+                <FormRow label={tr("Start new conversation after idle (hours; 0 = never)")}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={8760}
+                    step={0.5}
+                    value={draft.new_conversation_after_idle_hours}
+                    onChange={(e) => update("new_conversation_after_idle_hours", Number(e.target.value))}
+                  />
+                </FormRow>
                 <FormRow label={tr("Default agent")}>
                   <Select value={draft.default_agent} onValueChange={(value) => update("default_agent", value)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="claude">Claude Code</SelectItem>
                       <SelectItem value="codex">Codex</SelectItem>
@@ -504,26 +720,71 @@ function ChannelDetailPage({ uid }: { uid: string }) {
               <div className="grid gap-2">
                 {draft.directories.map((dir, index) => (
                   <div key={`${dir}:${index}`} className="flex items-center gap-2">
-                    <Input value={dir} onChange={(e) => { const next = [...draft.directories]; next[index] = e.target.value; update("directories", next); }} className="font-mono text-xs" />
-                    <Button size="icon-sm" variant="ghost" aria-label={tr("Remove directory")} onClick={() => update("directories", draft.directories.filter((_, i) => i !== index))}><Trash2 /></Button>
+                    <Input
+                      value={dir}
+                      onChange={(e) => {
+                        const next = [...draft.directories];
+                        next[index] = e.target.value;
+                        update("directories", next);
+                      }}
+                      className="font-mono text-xs"
+                    />
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={tr("Remove directory")}
+                      onClick={() =>
+                        update(
+                          "directories",
+                          draft.directories.filter((_, i) => i !== index),
+                        )
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
                   </div>
                 ))}
-                <Button size="sm" variant="outline" className="w-fit" onClick={() => update("directories", [...draft.directories, "/"])} disabled={draft.directories.length >= 32}><Plus /> {tr("Add folder")}</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-fit"
+                  onClick={() => update("directories", [...draft.directories, "/"])}
+                  disabled={draft.directories.length >= 32}
+                >
+                  <Plus /> {tr("Add folder")}
+                </Button>
               </div>
             </SectionCard>
 
             <SectionCard title={tr("Voice transcription")}>
               <div className="grid grid-cols-2 gap-3">
                 <FormRow label={tr("Provider")}>
-                  <Select value={draft.transcribe_provider ?? "off"} onValueChange={(value) => update("transcribe_provider", value === "off" ? null : value)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                  <Select
+                    value={draft.transcribe_provider ?? "off"}
+                    onValueChange={(value) => update("transcribe_provider", value === "off" ? null : value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="off">{tr("Off")}</SelectItem>
-                      {(providers.data?.providers ?? []).filter((p) => p.enabled !== false).map((p) => <SelectItem key={p.name} value={p.name}>{p.name}</SelectItem>)}
+                      {(providers.data?.providers ?? [])
+                        .filter((p) => p.enabled !== false)
+                        .map((p) => (
+                          <SelectItem key={p.name} value={p.name}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </FormRow>
-                <FormRow label={tr("Model")}><Input value={draft.transcribe_model ?? ""} onChange={(e) => update("transcribe_model", e.target.value || null)} placeholder="gpt-4o-mini-transcribe" /></FormRow>
+                <FormRow label={tr("Model")}>
+                  <Input
+                    value={draft.transcribe_model ?? ""}
+                    onChange={(e) => update("transcribe_model", e.target.value || null)}
+                    placeholder="gpt-4o-mini-transcribe"
+                  />
+                </FormRow>
               </div>
             </SectionCard>
 
@@ -533,8 +794,14 @@ function ChannelDetailPage({ uid }: { uid: string }) {
             </div>
 
             <DangerZone
-              description={tr("Stops channel tasks and removes this machine's config and pairing. Channel history stays in runs.db.")}
-              action={<Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 /> {tr("Delete channel…")}</Button>}
+              description={tr(
+                "Stops channel tasks and removes this machine's config and pairing. Channel history stays in runs.db.",
+              )}
+              action={
+                <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}>
+                  <Trash2 /> {tr("Delete channel…")}
+                </Button>
+              }
             />
           </div>
         </TabsContent>
@@ -542,15 +809,27 @@ function ChannelDetailPage({ uid }: { uid: string }) {
 
       <Dialog open={pairOpen} onOpenChange={setPairOpen}>
         <DialogContent className="max-w-[400px]">
-          <DialogHeader><DialogTitle>{tr("Pair an owner")}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{tr("Pair an owner")}</DialogTitle>
+          </DialogHeader>
           <div className="grid gap-3 text-center">
-            <div className="rounded-xl border border-border bg-surface-sunken px-4 py-5 font-mono text-2xl font-bold tracking-[0.2em]">{pairCode}</div>
+            <div className="rounded-xl border border-border bg-surface-sunken px-4 py-5 font-mono text-2xl font-bold tracking-[0.2em]">
+              {pairCode}
+            </div>
             <p className="text-xs text-text-muted">
-              {tr("Send this code to the bot in a private chat (or")} <span className="font-mono">/start {pairCode}</span>{tr("). This dialog closes when a new owner pairs.")}
+              {tr("Send this code to the bot in a private chat (or")}{" "}
+              <span className="font-mono">/start {pairCode}</span>
+              {tr("). This dialog closes when a new owner pairs.")}
             </p>
-            <Button variant="outline" onClick={() => void issuePairing()}>{tr("Generate new code")}</Button>
+            <Button variant="outline" onClick={() => void issuePairing()}>
+              {tr("Generate new code")}
+            </Button>
           </div>
-          <DialogFooter><Button variant="ghost" onClick={() => setPairOpen(false)}>{tr("Close")}</Button></DialogFooter>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPairOpen(false)}>
+              {tr("Close")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -558,7 +837,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={tr('Delete channel "{name}"?', { name: summary.name })}
-        description={tr("Stops its runtime, removes local config and pairing. Historical conversations stay resumable from runs.db.")}
+        description={tr(
+          "Stops its runtime, removes local config and pairing. Historical conversations stay resumable from runs.db.",
+        )}
         confirmLabel={tr("Delete channel")}
         onConfirm={() => void removeChannel()}
       />

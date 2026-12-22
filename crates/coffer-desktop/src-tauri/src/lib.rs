@@ -1,13 +1,16 @@
 //! Tauri 2 desktop shell assembly for `Coffer.app`.
 
+mod daemon_control;
+mod health_sse;
 mod health_watch;
 mod presence;
 mod tray;
 mod uds_bridge;
 mod uninstall;
 mod updater;
+mod window_mgr;
 
-use tauri::{Manager, RunEvent};
+use tauri::RunEvent;
 
 pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = tauri::Builder::default()
@@ -21,25 +24,28 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             presence::approve_pair_with_presence,
             updater::update_check,
             updater::update_install,
-            uninstall::uninstall_coffer
+            uninstall::uninstall_coffer,
+            window_mgr::hide_menubar
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             tray::setup(app)?;
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
             health_watch::spawn(app.handle().clone());
             updater::spawn_post_upgrade_selfcheck(app.handle().clone());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match (window.label(), event) {
+            (window_mgr::MENUBAR_LABEL, tauri::WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            (window_mgr::MENUBAR_LABEL, tauri::WindowEvent::Focused(false)) => {
+                window_mgr::record_menubar_blur();
+                let _ = window.hide();
+            }
+            // Main window intentionally closes & destroys its WKWebView to keep RSS minimal.
+            _ => {}
         });
     if updater::updater_configured()
         && let Some(pubkey) = option_env!("COFFER_UPDATER_PUBKEY")
@@ -49,16 +55,17 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
     let app = builder
         .build(tauri::generate_context!())
         .map_err(|err| Box::new(err) as Box<dyn std::error::Error>)?;
-    app.run(|app_handle, event| {
-        #[cfg(target_os = "macos")]
-        if let RunEvent::Reopen { .. } = event
-            && let Some(window) = app_handle.get_webview_window("main")
-        {
-            let _ = window.show();
-            let _ = window.set_focus();
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, code, .. } => {
+            if code.is_none() {
+                api.prevent_exit();
+            }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (app_handle, event);
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            let _ = window_mgr::ensure_main_window(app_handle, None);
+        }
+        _ => {}
     });
     Ok(())
 }

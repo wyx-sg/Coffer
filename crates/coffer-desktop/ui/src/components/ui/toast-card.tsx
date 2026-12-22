@@ -122,20 +122,13 @@ function ToastCard({ toast, onDismiss, onPause, onResume }: CardProps) {
       )}
     >
       <div className={cn("flex gap-2.5 px-3.5 py-2.5", expanded ? "items-start" : "items-center")}>
-        <Icon
-          aria-hidden
-          className={cn("size-[15px] shrink-0 stroke-[1.75]", VARIANT_ICON_CLS[toast.variant])}
-        />
+        <Icon aria-hidden className={cn("size-[15px] shrink-0 stroke-[1.75]", VARIANT_ICON_CLS[toast.variant])} />
         <div className="min-w-0 flex-1">
-          <p
-            className={cn(expanded ? "break-words" : "truncate", toast.description && "font-[550]")}
-          >
+          <p className={cn(expanded ? "break-words" : "truncate", toast.description && "font-[550]")}>
             {toast.message}
           </p>
           {toast.description ? (
-            <p className="mt-0.5 break-words text-xs leading-[1.45] text-text-muted">
-              {toast.description}
-            </p>
+            <p className="mt-0.5 break-words text-xs leading-[1.45] text-text-muted">{toast.description}</p>
           ) : null}
           {expanded && toast.details ? (
             <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-[1.45] text-text-muted">

@@ -17,13 +17,7 @@ function TooltipProvider({
   skipDelayDuration = WARM_MS,
   ...props
 }: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Provider>) {
-  return (
-    <TooltipPrimitive.Provider
-      delayDuration={delayDuration}
-      skipDelayDuration={skipDelayDuration}
-      {...props}
-    />
-  );
+  return <TooltipPrimitive.Provider delayDuration={delayDuration} skipDelayDuration={skipDelayDuration} {...props} />;
 }
 const Tooltip = TooltipPrimitive.Root;
 /** Whether focus arrived from the keyboard; a browser without `:focus-visible` counts as yes. */

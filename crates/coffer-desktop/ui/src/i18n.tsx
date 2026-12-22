@@ -66,7 +66,9 @@ export function setLanguage(language: Language): void {
   } catch {
     // ignore storage failure
   }
-  window.dispatchEvent(new CustomEvent("coffer-language-change", { detail: language }));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("coffer-language-change", { detail: language }));
+  }
 }
 
 interface I18nValue {

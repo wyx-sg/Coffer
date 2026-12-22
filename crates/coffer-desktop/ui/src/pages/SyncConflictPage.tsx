@@ -4,7 +4,14 @@ import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ConfirmDialog, DetailHeader, ErrorCallout, PathLine, StatusPill } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, navigate, useApi } from "@/lib/hooks";
 import { openVaultRel } from "@/lib/sync";
@@ -236,7 +243,7 @@ export function SyncConflictPage({ id }: { id: string }) {
                   <pre className="mono-wrap max-h-[55vh] overflow-auto whitespace-pre-wrap p-3 text-2xs text-text">
                     {conflict.other.deleted
                       ? tr("(this side deleted the file)")
-                      : data.other_text ?? tr("(preview unavailable)")}
+                      : (data.other_text ?? tr("(preview unavailable)"))}
                   </pre>
                 </div>
               </div>
@@ -308,7 +315,9 @@ export function SyncConflictPage({ id }: { id: string }) {
                 ? tr(
                     "Replaces the current binary/encrypted file with the other side's version. This can be recovered from Git history.",
                   )
-                : tr("Replaces the current file with the other side's version. The current version remains in Git history.")
+                : tr(
+                    "Replaces the current file with the other side's version. The current version remains in Git history.",
+                  )
             }
             confirmLabel={tr("Use other version")}
             destructive={false}

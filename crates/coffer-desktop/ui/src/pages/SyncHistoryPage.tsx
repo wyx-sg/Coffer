@@ -4,23 +4,18 @@ import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  ConfirmDialog,
-  DetailHeader,
-  ErrorCallout,
-  PageHeader,
-  SearchField,
-  StatusPill,
-} from "@/components/AppUi";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ConfirmDialog, DetailHeader, ErrorCallout, PageHeader, SearchField, StatusPill } from "@/components/AppUi";
 import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useQueryState } from "@/lib/hooks";
 import { localizeSyncDetail } from "@/lib/sync";
-import type {
-  SyncDiffResponse,
-  SyncHistoryDetailResponse,
-  SyncHistoryResponse,
-  SyncRestoreResponse,
-} from "@/types";
+import type { SyncDiffResponse, SyncHistoryDetailResponse, SyncHistoryResponse, SyncRestoreResponse } from "@/types";
 
 export function SyncHistoryPage() {
   const [q, setQ] = useQueryState("q");
@@ -46,7 +41,9 @@ export function SyncHistoryPage() {
             onClick={() => navigate(`/sync/history/${entry.sha}`)}
             className="list-row flex w-full items-center gap-3 border-b border-border-subtle px-3.5 py-2.5 text-left text-xs last:border-0"
           >
-            <span className="w-[86px] shrink-0 font-mono text-2xs text-text-subtle">{formatRelative(entry.timestamp)}</span>
+            <span className="w-[86px] shrink-0 font-mono text-2xs text-text-subtle">
+              {formatRelative(entry.timestamp)}
+            </span>
             <span className="w-[130px] shrink-0 truncate text-2xs text-text-muted">
               {entry.machine ? entry.machine.slice(0, 14) : entry.actor || entry.author}
             </span>
@@ -91,7 +88,11 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
   );
   const [restoreTarget, setRestoreTarget] = useState<RestoreTarget | null>(null);
   const [preview, setPreview] = useState<SyncRestoreResponse | null>(null);
-  const [previewError, setPreviewError] = useState<{ error_code: string; message: string; next_action?: string } | null>(null);
+  const [previewError, setPreviewError] = useState<{
+    error_code: string;
+    message: string;
+    next_action?: string;
+  } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
@@ -174,7 +175,9 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
               size="sm"
               variant="outline"
               onClick={() =>
-                void copyText(entry?.sha ?? sha).then((ok) => toast.success(ok ? tr("Commit copied") : tr("Copy failed")))
+                void copyText(entry?.sha ?? sha).then((ok) =>
+                  toast.success(ok ? tr("Commit copied") : tr("Copy failed")),
+                )
               }
             >
               <Copy /> {tr("Copy SHA")}
@@ -274,7 +277,12 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
         </>
       ) : null}
 
-      <Dialog open={!!diffPath} onOpenChange={(open) => { if (!open) setDiffPath(null); }}>
+      <Dialog
+        open={!!diffPath}
+        onOpenChange={(open) => {
+          if (!open) setDiffPath(null);
+        }}
+      >
         <DialogContent className="max-h-[82vh] max-w-[760px] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{diffPath ?? tr("Diff")}</DialogTitle>

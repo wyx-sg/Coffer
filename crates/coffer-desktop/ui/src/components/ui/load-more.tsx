@@ -25,12 +25,7 @@ interface SentinelProps {
 }
 
 /** Calls `onVisible` when it scrolls into view (or is in view when it turns active). */
-export function LoadMoreSentinel({
-  active,
-  onVisible,
-  version = 0,
-  rootMargin = "240px",
-}: SentinelProps) {
+export function LoadMoreSentinel({ active, onVisible, version = 0, rootMargin = "240px" }: SentinelProps) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(onVisible);
   latest.current = onVisible;
@@ -86,9 +81,7 @@ export function LoadMoreFooter({
   if (!hasMore && loaded === 0) return null;
   return (
     <>
-      {autoLoad ? (
-        <LoadMoreSentinel active={hasMore && !loading} onVisible={onMore} version={loaded} />
-      ) : null}
+      {autoLoad ? <LoadMoreSentinel active={hasMore && !loading} onVisible={onMore} version={loaded} /> : null}
       <div className={cn("flex flex-wrap items-center gap-3 text-xs text-text-muted", className)}>
         <span>
           {countLabel

@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Check,
-  Copy,
-  Fingerprint,
-  RefreshCw,
-  ShieldCheck,
-  Terminal,
-  X,
-} from "lucide-react";
+import { Check, Copy, Fingerprint, RefreshCw, ShieldCheck, Terminal, X } from "lucide-react";
 import { api, resolveApprovalWithPresence } from "../api";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -64,10 +56,7 @@ export function ApprovalInbox({
   return (
     <div className="flex flex-col gap-2">
       {shown.map((item) => (
-        <div
-          key={item.id}
-          className="panel p-3"
-        >
+        <div key={item.id} className="panel p-3">
           <div className="flex items-start gap-2.5">
             <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
               <Fingerprint className="size-3.5" />
@@ -111,19 +100,10 @@ export function ApprovalInbox({
             </div>
           </div>
           <div className="mt-2.5 flex justify-end gap-2">
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={busy === item.id}
-              onClick={() => void resolve(item, false)}
-            >
+            <Button size="sm" variant="danger" disabled={busy === item.id} onClick={() => void resolve(item, false)}>
               {tr("Deny")}
             </Button>
-            <Button
-              size="sm"
-              disabled={busy === item.id}
-              onClick={() => void resolve(item, true)}
-            >
+            <Button size="sm" disabled={busy === item.id} onClick={() => void resolve(item, true)}>
               <Check /> {tr("Approve")}
             </Button>
           </div>
@@ -252,9 +232,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
             <span className="flex items-center gap-2 text-text-muted">
               {tr("Sync")}
               {syncStatus.needs_you.length > 0 ? (
-                <span className="text-warning">
-                  {tr("{count} need you", { count: syncStatus.needs_you.length })}
-                </span>
+                <span className="text-warning">{tr("{count} need you", { count: syncStatus.needs_you.length })}</span>
               ) : null}
             </span>
             <span className="flex items-center gap-2">
@@ -282,9 +260,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
 
       {sessions.length > 0 ? (
         <div>
-          <div className="mb-2 text-[11.5px] font-label text-text-muted">
-            {tr("Recent conversations")}
-          </div>
+          <div className="mb-2 text-[11.5px] font-label text-text-muted">{tr("Recent conversations")}</div>
           <div className="list-panel">
             {sessions.map((session) => (
               <div
@@ -315,9 +291,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
             size="sm"
             className="mt-2 w-full justify-center text-text-muted"
             onClick={() => {
-              const text = sessions
-                .map((s) => `${s.id}  ${s.title}  (${s.cwd})`)
-                .join("\n");
+              const text = sessions.map((s) => `${s.id}  ${s.title}  (${s.cwd})`).join("\n");
               void copyText(text).then((ok) => toast.success(ok ? tr("Sessions copied") : tr("Copy failed")));
             }}
           >

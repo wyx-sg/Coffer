@@ -94,11 +94,7 @@ export function TruncatedPath({ text, className }: Omit<BaseProps, "mono">) {
         return Array.from(box.children).some((c) => c.scrollWidth > c.clientWidth);
       }}
     >
-      <span
-        ref={ref}
-        data-truncated-path=""
-        className={cn("flex min-w-0 max-w-full font-mono", className)}
-      >
+      <span ref={ref} data-truncated-path="" className={cn("flex min-w-0 max-w-full font-mono", className)}>
         {head ? <span className="min-w-0 shrink truncate">{head}</span> : null}
         <span className={cn("truncate", head ? "max-w-[75%] shrink-0" : "min-w-0")}>{tail}</span>
       </span>

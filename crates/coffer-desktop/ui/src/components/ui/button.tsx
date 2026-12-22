@@ -65,7 +65,8 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+    VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   /** Waiting on the action it started: spinner in place of the icon, disabled,
    *  `aria-busy`. Ignored with `asChild` (the child owns its content). */
@@ -78,9 +79,7 @@ const LOADING = "disabled:opacity-80 [&>svg:not([data-spinner])]:hidden";
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, loading = false, ...props }, ref) => {
     if (asChild) {
-      return (
-        <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
-      );
+      return <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
     }
     const { children, disabled, ...rest } = props;
     return (

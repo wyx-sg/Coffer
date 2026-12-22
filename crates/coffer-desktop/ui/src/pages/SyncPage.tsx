@@ -18,7 +18,14 @@ import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   ConfirmDialog,
@@ -93,7 +100,9 @@ export function SyncPage() {
     if (res.ok && res.data) {
       const round = res.data.round;
       if (round.status === "error") {
-        toast.error(localizeSyncDetail(round.detail) || tr("Sync failed"), { description: round.error_code ?? undefined });
+        toast.error(localizeSyncDetail(round.detail) || tr("Sync failed"), {
+          description: round.error_code ?? undefined,
+        });
       } else if (round.status === "held") {
         toast.info(tr("Sync held for review"), { description: localizeSyncDetail(round.detail) });
       } else {
@@ -157,7 +166,9 @@ export function SyncPage() {
     const res = await api("/v1/sync/remote", { method: "DELETE" });
     setBusy(null);
     if (res.ok) {
-      toast.success(tr("Stopped syncing on this Mac"), { description: tr("Vault files and Git history are preserved.") });
+      toast.success(tr("Stopped syncing on this Mac"), {
+        description: tr("Vault files and Git history are preserved."),
+      });
       await reloadAll();
     } else {
       toast.error(res.error?.message ?? tr("Stop syncing failed"), { description: res.error?.next_action });
@@ -214,15 +225,12 @@ export function SyncPage() {
     );
     setBusy(null);
     if (res.ok) {
-      toast.success(
-        action === "allow_large" ? tr("Added to the sync allow list") : tr("Kept on this Mac only"),
-        {
-          description:
-            action === "allow_large"
-              ? tr("Coffer will include this large file in sync rounds.")
-              : tr("Excluded locally via .git/info/exclude; other Macs will not receive it."),
-        },
-      );
+      toast.success(action === "allow_large" ? tr("Added to the sync allow list") : tr("Kept on this Mac only"), {
+        description:
+          action === "allow_large"
+            ? tr("Coffer will include this large file in sync rounds.")
+            : tr("Excluded locally via .git/info/exclude; other Macs will not receive it."),
+      });
       await reloadAll();
     } else {
       toast.error(res.error?.message ?? tr("Could not update this file"), {
@@ -300,7 +308,12 @@ export function SyncPage() {
             <p className="flex-1 text-[12px] leading-[17px] text-text-muted">
               {tr("Bring this Mac in sync with your other Macs. Nothing here is lost; a backup is saved first.")}
             </p>
-            <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={() => navigate("/sync/setup?mode=join")}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-4 w-fit"
+              onClick={() => navigate("/sync/setup?mode=join")}
+            >
               {tr("Join…")}
             </Button>
           </div>
@@ -314,7 +327,15 @@ export function SyncPage() {
           </div>
         </div>
         <div className="mt-6 flex items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => void copyText("coffer sync --help").then((ok) => toast.success(ok ? tr("CLI hint copied") : tr("Copy failed")))}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void copyText("coffer sync --help").then((ok) =>
+                toast.success(ok ? tr("CLI hint copied") : tr("Copy failed")),
+              )
+            }
+          >
             <Copy /> {tr("Copy CLI")}
           </Button>
         </div>
@@ -446,7 +467,11 @@ export function SyncPage() {
                             : "bg-accent-soft text-accent-text"
                       }`}
                     >
-                      {item.severity === "error" ? <AlertTriangle className="size-3.5" /> : <Info className="size-3.5" />}
+                      {item.severity === "error" ? (
+                        <AlertTriangle className="size-3.5" />
+                      ) : (
+                        <Info className="size-3.5" />
+                      )}
                     </span>
                     <div className="min-w-0">
                       <div className="text-xs font-label text-text">{item.title}</div>
@@ -468,9 +493,11 @@ export function SyncPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => void openVaultRel(`/${item.path}`, { line: item.line }).then((res) => {
-                            if (!res.ok) toast.error(res.error?.message ?? tr("Could not open file"));
-                          })}
+                          onClick={() =>
+                            void openVaultRel(`/${item.path}`, { line: item.line }).then((res) => {
+                              if (!res.ok) toast.error(res.error?.message ?? tr("Could not open file"));
+                            })
+                          }
                         >
                           {tr("Open in editor")}
                         </Button>
@@ -545,11 +572,7 @@ export function SyncPage() {
                       </>
                     ) : null}
                     {item.kind === "key_differs" ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigate("/settings/security?import=1")}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => navigate("/settings/security?import=1")}>
                         {tr("Import key backup…")}
                       </Button>
                     ) : null}
@@ -657,7 +680,9 @@ export function SyncPage() {
             onClick={() => navigate(`/sync/history/${entry.sha}`)}
             className="list-row flex w-full items-center gap-3 border-b border-border-subtle px-3.5 py-2.5 text-left text-xs last:border-0"
           >
-            <span className="w-[72px] shrink-0 font-mono text-2xs text-text-subtle">{formatRelative(entry.timestamp)}</span>
+            <span className="w-[72px] shrink-0 font-mono text-2xs text-text-subtle">
+              {formatRelative(entry.timestamp)}
+            </span>
             <span className="w-[110px] shrink-0 truncate text-2xs text-text-muted">
               {entry.machine ? entry.machine.slice(0, 12) : entry.actor || entry.author}
             </span>
@@ -683,7 +708,9 @@ export function SyncPage() {
 
       <div className="mt-8">
         <DangerZone
-          description={tr("Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.")}
+          description={tr(
+            "Stop syncing on this Mac: files, history and the vault stay here; other machines are unaffected.",
+          )}
           action={
             <Button size="sm" variant="danger" onClick={() => setStopOpen(true)}>
               <Trash2 /> {tr("Stop syncing on this Mac…")}
@@ -808,7 +835,11 @@ export function SyncPage() {
             <DialogTitle>{tr("Rename this Mac")}</DialogTitle>
           </DialogHeader>
           <FormRow label={tr("Machine name")}>
-            <Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} placeholder="MacBook Pro" />
+            <Input
+              value={renameValue}
+              onChange={(event) => setRenameValue(event.target.value)}
+              placeholder="MacBook Pro"
+            />
           </FormRow>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRenameOpen(false)}>
@@ -834,7 +865,12 @@ export function SyncPage() {
         onConfirm={() => void forgetMachine()}
       />
 
-      <Dialog open={!!moveSecretHold} onOpenChange={(open) => { if (!open) setMoveSecretHold(null); }}>
+      <Dialog
+        open={!!moveSecretHold}
+        onOpenChange={(open) => {
+          if (!open) setMoveSecretHold(null);
+        }}
+      >
         <DialogContent className="max-w-[440px]">
           <DialogHeader>
             <DialogTitle>{tr("Move literal to secret")}</DialogTitle>
@@ -843,7 +879,11 @@ export function SyncPage() {
             </DialogDescription>
           </DialogHeader>
           <FormRow label={tr("Secret name")}>
-            <Input value={secretName} onChange={(event) => setSecretName(event.target.value)} placeholder="JIRA_TOKEN" />
+            <Input
+              value={secretName}
+              onChange={(event) => setSecretName(event.target.value)}
+              placeholder="JIRA_TOKEN"
+            />
           </FormRow>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setMoveSecretHold(null)}>
@@ -907,17 +947,24 @@ function RemoteSettingsDialog({
   async function applyRemote() {
     setBusy("save");
     setError(null);
-    const res = await api<{ ok: boolean; round?: { detail?: string } | null; status?: SyncStatusResponse }>("/v1/sync/remote", {
-      method: "PUT",
-      body: JSON.stringify({ url: url.trim() }),
-    });
+    const res = await api<{ ok: boolean; round?: { detail?: string } | null; status?: SyncStatusResponse }>(
+      "/v1/sync/remote",
+      {
+        method: "PUT",
+        body: JSON.stringify({ url: url.trim() }),
+      },
+    );
     setBusy(null);
     if (res.ok && res.data) {
       toast.success(tr("Remote updated"), { description: res.data.round?.detail });
       onOpenChange(false);
       onSaved();
     } else {
-      setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : tr("Remote update failed"));
+      setError(
+        res.error
+          ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}`
+          : tr("Remote update failed"),
+      );
     }
   }
 
@@ -961,7 +1008,9 @@ function RemoteSettingsDialog({
             </div>
           ) : null}
           {error ? (
-            <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div>
+            <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {error}
+            </div>
           ) : null}
         </div>
         <DialogFooter>

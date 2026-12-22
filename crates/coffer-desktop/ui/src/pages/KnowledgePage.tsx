@@ -213,13 +213,7 @@ function KnowledgeHome() {
   const matchingDocs = useMemo(() => {
     if (terms.length === 0) return [];
     return allDocs.filter((doc) => {
-      const haystack = [
-        doc.title,
-        doc.path,
-        doc.description ?? "",
-        doc.aliases.join(" "),
-        doc.type ?? "",
-      ]
+      const haystack = [doc.title, doc.path, doc.description ?? "", doc.aliases.join(" "), doc.type ?? ""]
         .join(" ")
         .toLowerCase();
       return terms.every((term) => haystack.includes(term));
@@ -284,7 +278,8 @@ function KnowledgeHome() {
     }
   }
 
-  const tidyPrompt = `Tidy my Coffer knowledge collections under ~/.coffer/vault/knowledge: summarize stale docs, fix broken internal links, migrate frontmatter to verified_at (YYYY-MM-DD), and keep each collection README frontmatter accurate. Finish by running \`coffer kb lint --json\`.`;
+  const tidyPrompt =
+    "Tidy my Coffer knowledge collections under ~/.coffer/vault/knowledge: summarize stale docs, fix broken internal links, migrate frontmatter to verified_at (YYYY-MM-DD), and keep each collection README frontmatter accurate. Finish by running `coffer kb lint --json`.";
 
   return (
     <div>
@@ -318,10 +313,7 @@ function KnowledgeHome() {
           </>
         }
       />
-      <ErrorCallout
-        error={collections.error ?? docs.error ?? global.error}
-        onRetry={() => void reloadAll()}
-      />
+      <ErrorCallout error={collections.error ?? docs.error ?? global.error} onRetry={() => void reloadAll()} />
 
       <Panel className="mb-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -331,9 +323,7 @@ function KnowledgeHome() {
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12.5px] font-label text-text">
-                  {tr("Global instructions · Always loaded")}
-                </span>
+                <span className="text-[12.5px] font-label text-text">{tr("Global instructions · Always loaded")}</span>
                 {globalData?.too_long ? (
                   <StatusPill
                     tone="warn"
@@ -404,7 +394,9 @@ function KnowledgeHome() {
       {lintResult ? (
         <div
           className={`mb-4 rounded-xl border p-3 text-xs ${
-            lintResult.error_count > 0 ? "border-danger/30 bg-danger-soft text-danger" : "border-border bg-surface-raised text-text-muted"
+            lintResult.error_count > 0
+              ? "border-danger/30 bg-danger-soft text-danger"
+              : "border-border bg-surface-raised text-text-muted"
           }`}
         >
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -571,7 +563,9 @@ function KnowledgeHome() {
                     className="flex w-full items-center justify-between px-3 py-1.5 text-left text-2xs text-accent-text hover:bg-surface-hover"
                     onClick={() => navigate(`/knowledge/c/${encodeURIComponent(collectionName)}`)}
                   >
-                    <span>{tr("Show all {count} in {collection}", { count: list.length, collection: collectionName })}</span>
+                    <span>
+                      {tr("Show all {count} in {collection}", { count: list.length, collection: collectionName })}
+                    </span>
                     <ChevronRight className="size-3" />
                   </button>
                 ) : null}
@@ -866,10 +860,7 @@ function NewCollectionDialog({
           <DialogTitle>{tr("New collection")}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3">
-          <FormRow
-            label={tr("Name")}
-            hint={tr("Directory name under vault/knowledge/ (letters, digits, - or _).")}
-          >
+          <FormRow label={tr("Name")} hint={tr("Directory name under vault/knowledge/ (letters, digits, - or _).")}>
             <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="runbooks" />
           </FormRow>
           <FormRow label={tr("Title")}>
@@ -889,7 +880,9 @@ function NewCollectionDialog({
             />
           </div>
           {error ? (
-            <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div>
+            <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {error}
+            </div>
           ) : null}
         </div>
         <DialogFooter>
@@ -953,7 +946,12 @@ function TestSearchDialog({
     });
     setBusy(false);
     if (res.ok && res.data) setResult(res.data);
-    else setError(res.error ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}` : tr("Search failed"));
+    else
+      setError(
+        res.error
+          ? `${res.error.message}${res.error.next_action ? ` — ${res.error.next_action}` : ""}`
+          : tr("Search failed"),
+      );
   }
 
   const cliCommand = `coffer kb search ${JSON.stringify(query.trim())}${collection ? ` --collection ${collection}` : ""}${includeSources ? " --include-sources" : ""}${simulateGroup ? " --simulate-group-turn" : ""} --json`;
@@ -1014,7 +1012,11 @@ function TestSearchDialog({
               {tr("As group chat")}
             </label>
           </div>
-          {error ? <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div> : null}
+          {error ? (
+            <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {error}
+            </div>
+          ) : null}
           {result ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-text-muted">
@@ -1029,7 +1031,9 @@ function TestSearchDialog({
                   size="sm"
                   variant="ghost"
                   onClick={() =>
-                    void copyText(cliCommand).then((ok) => toast.success(ok ? tr("CLI command copied") : tr("Copy failed")))
+                    void copyText(cliCommand).then((ok) =>
+                      toast.success(ok ? tr("CLI command copied") : tr("Copy failed")),
+                    )
                   }
                 >
                   <Copy /> {tr("Copy CLI")}
@@ -1065,12 +1069,12 @@ function TestSearchDialog({
                       ))}
                       {hit.stale ? <StatusPill tone="warn" label={tr("stale")} /> : null}
                     </div>
-                    {hit.summary ? <div className="mt-1 line-clamp-2 text-2xs text-text-muted">{hit.summary}</div> : null}
+                    {hit.summary ? (
+                      <div className="mt-1 line-clamp-2 text-2xs text-text-muted">{hit.summary}</div>
+                    ) : null}
                   </button>
                 ))}
-                {result.hits.length === 0 ? (
-                  <div className="text-xs text-text-muted">{tr("No hits.")}</div>
-                ) : null}
+                {result.hits.length === 0 ? <div className="text-xs text-text-muted">{tr("No hits.")}</div> : null}
               </div>
               {result.excluded_collections?.length ? (
                 <div className="text-2xs text-text-muted">
@@ -1109,7 +1113,9 @@ function CollectionPage({ collection }: { collection: string }) {
   const [newDocOpen, setNewDocOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [lintData, setLintData] = useState<KbLintResponse | null>(null);
-  const [lintError, setLintError] = useState<{ error_code: string; message: string; next_action?: string } | null>(null);
+  const [lintError, setLintError] = useState<{ error_code: string; message: string; next_action?: string } | null>(
+    null,
+  );
   const [lintLoading, setLintLoading] = useState(false);
 
   const runLint = useCallback(async () => {
@@ -1160,13 +1166,7 @@ function CollectionPage({ collection }: { collection: string }) {
   const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   function matchesQuery(doc: KnowledgeDocItem): boolean {
     if (terms.length === 0) return true;
-    const haystack = [
-      doc.title,
-      doc.path,
-      doc.description ?? "",
-      doc.aliases.join(" "),
-      doc.type ?? "",
-    ]
+    const haystack = [doc.title, doc.path, doc.description ?? "", doc.aliases.join(" "), doc.type ?? ""]
       .join(" ")
       .toLowerCase();
     return terms.every((term) => haystack.includes(term));
@@ -1185,8 +1185,7 @@ function CollectionPage({ collection }: { collection: string }) {
     });
   }, [docItems]);
   const allTypes = useMemo(
-    () =>
-      Array.from(new Set(docItems.map((doc) => doc.type).filter((value): value is string => !!value))).sort(),
+    () => Array.from(new Set(docItems.map((doc) => doc.type).filter((value): value is string => !!value))).sort(),
     [docItems],
   );
 
@@ -1234,10 +1233,9 @@ function CollectionPage({ collection }: { collection: string }) {
   async function deleteDoc() {
     if (!deletePath) return;
     const target = deletePath;
-    const res = await api<{ ok: boolean; trash_id: string }>(
-      `/v1/knowledge?path=${encodeURIComponent(target)}`,
-      { method: "DELETE" },
-    );
+    const res = await api<{ ok: boolean; trash_id: string }>(`/v1/knowledge?path=${encodeURIComponent(target)}`, {
+      method: "DELETE",
+    });
     setDeletePath(null);
     if (res.ok && res.data) {
       const trashId = res.data.trash_id;
@@ -1255,7 +1253,9 @@ function CollectionPage({ collection }: { collection: string }) {
               await collections.reload();
               await runLint();
             } else {
-              toast.error(restored.error?.message ?? tr("Restore failed"), { description: restored.error?.next_action });
+              toast.error(restored.error?.message ?? tr("Restore failed"), {
+                description: restored.error?.next_action,
+              });
             }
           })();
         },
@@ -1295,7 +1295,9 @@ function CollectionPage({ collection }: { collection: string }) {
               size="sm"
               variant="outline"
               onClick={() => {
-                void copyText(tidyPrompt).then((ok) => toast.success(ok ? tr("Tidy prompt copied") : tr("Copy failed")));
+                void copyText(tidyPrompt).then((ok) =>
+                  toast.success(ok ? tr("Tidy prompt copied") : tr("Copy failed")),
+                );
               }}
             >
               <Copy /> {tr("Copy tidy prompt")}
@@ -1333,7 +1335,9 @@ function CollectionPage({ collection }: { collection: string }) {
 
       {info ? (
         <Panel className="mb-4 p-4">
-          {info.description ? <p className="line-clamp-2 text-[12px] leading-[17px] text-text-muted">{info.description}</p> : null}
+          {info.description ? (
+            <p className="line-clamp-2 text-[12px] leading-[17px] text-text-muted">{info.description}</p>
+          ) : null}
           <div className={info.description ? "mt-3 border-t border-border-subtle pt-3" : ""}>
             <InfoGrid
               items={[
@@ -1363,7 +1367,11 @@ function CollectionPage({ collection }: { collection: string }) {
                 {
                   label: tr("Group chat"),
                   value: (
-                    <span title={tr("visibility: private or allow_group_chat: false hides this collection from group-chat turns")}>
+                    <span
+                      title={tr(
+                        "visibility: private or allow_group_chat: false hides this collection from group-chat turns",
+                      )}
+                    >
                       {groupChatLabel(info)}
                     </span>
                   ),
@@ -1375,7 +1383,11 @@ function CollectionPage({ collection }: { collection: string }) {
             <Button size="sm" variant="ghost" onClick={() => void openVault(`knowledge/${collection}/README.md`)}>
               {tr("Open README")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void openVault(`knowledge/${collection}/README.md`, { reveal: true })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void openVault(`knowledge/${collection}/README.md`, { reveal: true })}
+            >
               {tr("Reveal in Finder")}
             </Button>
           </div>
@@ -1520,7 +1532,9 @@ function CollectionPage({ collection }: { collection: string }) {
                       <span className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-label text-text">{doc.title}</span>
                         {doc.type ? (
-                          <span className="shrink-0 rounded bg-surface-sunken px-1 text-2xs text-text-muted">{doc.type}</span>
+                          <span className="shrink-0 rounded bg-surface-sunken px-1 text-2xs text-text-muted">
+                            {doc.type}
+                          </span>
                         ) : null}
                         {doc.role ? (
                           <span className="shrink-0 rounded bg-surface-sunken px-1 text-2xs uppercase text-text-subtle">
@@ -1529,9 +1543,7 @@ function CollectionPage({ collection }: { collection: string }) {
                         ) : null}
                       </span>
                       <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-text-muted">
-                        {doc.description ? (
-                          <span className="max-w-[420px] truncate">{doc.description}</span>
-                        ) : null}
+                        {doc.description ? <span className="max-w-[420px] truncate">{doc.description}</span> : null}
                         <span className="mono-wrap truncate text-text-subtle">{doc.path}</span>
                       </span>
                     </span>
@@ -1539,11 +1551,7 @@ function CollectionPage({ collection }: { collection: string }) {
                       {doc.errors > 0 ? (
                         <StatusPill
                           tone="error"
-                          label={
-                            doc.errors === 1
-                              ? tr("1 error")
-                              : tr("{count} errors", { count: doc.errors })
-                          }
+                          label={doc.errors === 1 ? tr("1 error") : tr("{count} errors", { count: doc.errors })}
                         />
                       ) : null}
                       {doc.errors === 0 && doc.warnings > 0 ? (
@@ -1553,9 +1561,7 @@ function CollectionPage({ collection }: { collection: string }) {
                         />
                       ) : null}
                       {verificationPill(doc)}
-                      <span className="w-[58px] text-right text-2xs text-text-subtle">
-                        {formatRelative(doc.mtime)}
-                      </span>
+                      <span className="w-[58px] text-right text-2xs text-text-subtle">{formatRelative(doc.mtime)}</span>
                     </span>
                   </button>
                   <Button
@@ -1614,11 +1620,7 @@ function CollectionPage({ collection }: { collection: string }) {
               })}
             </span>
             <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={uncitedOnly}
-                onChange={(event) => setUncitedOnly(event.target.checked)}
-              />
+              <input type="checkbox" checked={uncitedOnly} onChange={(event) => setUncitedOnly(event.target.checked)} />
               {tr("Uncited only")}
             </label>
           </div>
@@ -1692,7 +1694,9 @@ function CollectionPage({ collection }: { collection: string }) {
             ) : null}
           </div>
           {lintLoading && !lintData ? (
-            <div className="rounded-xl border border-border bg-surface-raised p-4 text-xs text-text-muted">{tr("Checking collection…")}</div>
+            <div className="rounded-xl border border-border bg-surface-raised p-4 text-xs text-text-muted">
+              {tr("Checking collection…")}
+            </div>
           ) : null}
           {!lintLoading && lintData && groups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-text-muted">
@@ -1714,19 +1718,24 @@ function CollectionPage({ collection }: { collection: string }) {
                     <ProblemGroup
                       key={`${group.kind}-${group.severity}`}
                       group={group}
-                      findings={findings.filter((finding) => finding.kind === group.kind && finding.severity === group.severity)}
+                      findings={findings.filter(
+                        (finding) => finding.kind === group.kind && finding.severity === group.severity,
+                      )}
                       defaultOpen={severity === "error"}
                       open={expandedGroups[`${group.kind}-${group.severity}`] ?? severity === "error"}
                       onToggle={() =>
                         setExpandedGroups((prev) => ({
                           ...prev,
-                          [`${group.kind}-${group.severity}`]:
-                            !(prev[`${group.kind}-${group.severity}`] ?? severity === "error"),
+                          [`${group.kind}-${group.severity}`]: !(
+                            prev[`${group.kind}-${group.severity}`] ?? severity === "error"
+                          ),
                         }))
                       }
                       onOpenDoc={(path, line) => void openVault(`knowledge/${path}`, { line })}
                       onCopyPrompt={(prompt) =>
-                        void copyText(prompt).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
+                        void copyText(prompt).then((ok) =>
+                          toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")),
+                        )
                       }
                     />
                   ))}
@@ -1743,7 +1752,9 @@ function CollectionPage({ collection }: { collection: string }) {
           if (!open) setDeletePath(null);
         }}
         title={tr("Move {path} to trash?", { path: deletePath ?? tr("document") })}
-        description={tr("The file moves to vault/.trash and can be restored within 30 days from the Undo toast or `vault/.trash`.")}
+        description={tr(
+          "The file moves to vault/.trash and can be restored within 30 days from the Undo toast or `vault/.trash`.",
+        )}
         confirmLabel={tr("Move to trash")}
         onConfirm={() => void deleteDoc()}
       />
@@ -1800,7 +1811,11 @@ function ProblemGroup({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
           aria-expanded={expanded}
         >
-          {expanded ? <ChevronDown className="size-3.5 text-text-subtle" /> : <ChevronRight className="size-3.5 text-text-subtle" />}
+          {expanded ? (
+            <ChevronDown className="size-3.5 text-text-subtle" />
+          ) : (
+            <ChevronRight className="size-3.5 text-text-subtle" />
+          )}
           <span className="mono-wrap font-mono text-2xs text-text">{group.kind}</span>
           <span className="shrink-0 text-2xs text-text-subtle">{group.count}</span>
           <span className="truncate text-2xs text-text-muted">{group.message || defaultOpen}</span>
@@ -1821,7 +1836,10 @@ function ProblemGroup({
               className="flex w-full items-start gap-2 border-b border-border-subtle px-5 py-1.5 text-left text-2xs last:border-0 hover:bg-surface-hover"
             >
               <AlertTriangle className="mt-0.5 size-3 shrink-0 text-text-subtle" />
-              <span className="mono-wrap min-w-0 flex-1 text-text">{finding.path ?? finding.collection ?? tr("collection")}{finding.line ? `:${finding.line}` : ""}</span>
+              <span className="mono-wrap min-w-0 flex-1 text-text">
+                {finding.path ?? finding.collection ?? tr("collection")}
+                {finding.line ? `:${finding.line}` : ""}
+              </span>
               <span className="min-w-0 flex-[2] text-text-muted">{finding.message}</span>
             </button>
           ))}

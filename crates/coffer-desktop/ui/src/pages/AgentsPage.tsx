@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Bot,
-  Copy,
-  Plug,
-  RefreshCw,
-  Sparkles,
-  Terminal,
-} from "lucide-react";
+import { Bot, Copy, Plug, RefreshCw, Sparkles, Terminal } from "lucide-react";
 import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
@@ -165,11 +158,13 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
   const providers = useApi<{ providers: ProviderEntry[] }>("/v1/providers");
   const bindings = useApi<Record<string, unknown>>("/v1/providers/bindings");
   const skills = useApi<{ skills: SkillSummary[] }>("/v1/skills");
-  const unmanaged = useApi<{ skills: SkillUnmanagedEntry[] }>(`/v1/skills/unmanaged?agent=${encodeURIComponent(agentId)}`);
-  const mcp = useApi<{ servers: McpServerConfig[] }>("/v1/mcp");
-  const ownMcp = useApi<{ candidates: { name: string; transport: string; summary: string; already_managed: boolean }[] }>(
-    `/v1/agents/${encodeURIComponent(agentId)}/mcp/own`,
+  const unmanaged = useApi<{ skills: SkillUnmanagedEntry[] }>(
+    `/v1/skills/unmanaged?agent=${encodeURIComponent(agentId)}`,
   );
+  const mcp = useApi<{ servers: McpServerConfig[] }>("/v1/mcp");
+  const ownMcp = useApi<{
+    candidates: { name: string; transport: string; summary: string; already_managed: boolean }[];
+  }>(`/v1/agents/${encodeURIComponent(agentId)}/mcp/own`);
   const sessions = useApi<{ sessions: RemoteSessionItem[] }>("/v1/sessions?limit=200");
   const [busy, setBusy] = useState(false);
   const [provider, setProvider] = useState("");
@@ -359,7 +354,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     {
                       label: tr("Skills dir"),
                       value: (
-                        <span className="mono-wrap block truncate text-[11px] font-normal text-text-muted" title={agent.skills_dir}>
+                        <span
+                          className="mono-wrap block truncate text-[11px] font-normal text-text-muted"
+                          title={agent.skills_dir}
+                        >
                           {agent.skills_dir}
                         </span>
                       ),
@@ -367,7 +365,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     {
                       label: tr("MCP config"),
                       value: (
-                        <span className="mono-wrap block truncate text-[11px] font-normal text-text-muted" title={agent.mcp_path ?? ""}>
+                        <span
+                          className="mono-wrap block truncate text-[11px] font-normal text-text-muted"
+                          title={agent.mcp_path ?? ""}
+                        >
                           {agent.mcp_path ?? "—"}
                         </span>
                       ),
@@ -375,7 +376,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     {
                       label: tr("Provider config"),
                       value: (
-                        <span className="mono-wrap block truncate text-[11px] font-normal text-text-muted" title={agent.provider_file ?? ""}>
+                        <span
+                          className="mono-wrap block truncate text-[11px] font-normal text-text-muted"
+                          title={agent.provider_file ?? ""}
+                        >
                           {agent.provider_file ?? "—"}
                         </span>
                       ),
@@ -423,7 +427,11 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => void useHostDefault()}>
                     {tr("Use host default")}
                   </Button>
-                  <Button size="sm" disabled={busy || !provider || agent.provider_status === "unsupported"} onClick={() => void projectModel()}>
+                  <Button
+                    size="sm"
+                    disabled={busy || !provider || agent.provider_status === "unsupported"}
+                    onClick={() => void projectModel()}
+                  >
                     {tr("Change model")}
                   </Button>
                 </div>
@@ -467,11 +475,17 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                     >
                       <Sparkles className="size-3.5 shrink-0 text-text-subtle" />
                       <span className="truncate text-xs font-medium">{skill.name}</span>
-                      <StatusPill tone={skill.valid ? "ok" : "error"} label={skill.valid ? tr("Valid") : tr("Invalid")} className="ml-auto" />
+                      <StatusPill
+                        tone={skill.valid ? "ok" : "error"}
+                        label={skill.valid ? tr("Valid") : tr("Invalid")}
+                        className="ml-auto"
+                      />
                     </button>
                   ))}
                   {deliveredSkills.length === 0 ? (
-                    <div className="col-span-full py-3 text-center text-xs text-text-muted">{tr("No vault skills yet.")}</div>
+                    <div className="col-span-full py-3 text-center text-xs text-text-muted">
+                      {tr("No vault skills yet.")}
+                    </div>
                   ) : null}
                 </div>
               </DetailSection>
@@ -483,7 +497,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
                     {ownSkills.map((entry) => (
-                      <div key={`${entry.agent}:${entry.path}`} className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0">
+                      <div
+                        key={`${entry.agent}:${entry.path}`}
+                        className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0"
+                      >
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-xs font-label">{entry.name ?? entry.dir_name}</div>
                           <div className="mono-wrap truncate text-2xs text-text-muted">{entry.path}</div>
@@ -535,10 +552,16 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                       {tr("Agent-owned MCP servers · {count}", { count: ownMcp.data?.candidates.length ?? 0 })}
                     </div>
                     {(ownMcp.data?.candidates ?? []).map((candidate) => (
-                      <div key={candidate.name} className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0">
+                      <div
+                        key={candidate.name}
+                        className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0"
+                      >
                         <Plug className="size-3.5 shrink-0 text-text-subtle" />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs font-label">{candidate.name} <span className="ml-1 text-2xs text-text-muted">· {candidate.transport}</span></div>
+                          <div className="truncate text-xs font-label">
+                            {candidate.name}{" "}
+                            <span className="ml-1 text-2xs text-text-muted">· {candidate.transport}</span>
+                          </div>
                           <div className="mono-wrap truncate text-2xs text-text-muted">{candidate.summary}</div>
                         </div>
                         {candidate.already_managed ? (
@@ -550,10 +573,16 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                             disabled={busy}
                             onClick={async () => {
                               setBusy(true);
-                              const res = await api(`/v1/agents/${agentId}/mcp/adopt`, { method: "POST", body: JSON.stringify({ names: [candidate.name] }) });
+                              const res = await api(`/v1/agents/${agentId}/mcp/adopt`, {
+                                method: "POST",
+                                body: JSON.stringify({ names: [candidate.name] }),
+                              });
                               setBusy(false);
-                              if (res.ok) { toast.success(tr("Adopted {name}", { name: candidate.name })); await ownMcp.reload(); await mcp.reload(); }
-                              else toast.error(res.error?.message ?? tr("Adopt failed"));
+                              if (res.ok) {
+                                toast.success(tr("Adopted {name}", { name: candidate.name }));
+                                await ownMcp.reload();
+                                await mcp.reload();
+                              } else toast.error(res.error?.message ?? tr("Adopt failed"));
                             }}
                           >
                             {tr("Adopt")}
@@ -610,18 +639,28 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                             ? `codex resume ${session.native_session_id}`
                             : `gemini --resume ${session.native_session_id}`;
                       return (
-                        <div key={session.id} className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0">
+                        <div
+                          key={session.id}
+                          className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0"
+                        >
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-label">{session.title || session.native_session_id}</div>
+                            <div className="truncate text-xs font-label">
+                              {session.title || session.native_session_id}
+                            </div>
                             <div className="truncate text-2xs text-text-muted">
-                              {session.place?.channel_name} · {session.place?.chat_kind} · {formatRelative(session.updated_at)}
+                              {session.place?.channel_name} · {session.place?.chat_kind} ·{" "}
+                              {formatRelative(session.updated_at)}
                             </div>
                           </div>
                           <Button
                             size="sm"
                             variant="ghost"
                             title={tr("Copy resume command")}
-                            onClick={() => void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) => toast.success(ok ? tr("Resume command copied") : tr("Copy failed")))}
+                            onClick={() =>
+                              void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) =>
+                                toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
+                              )
+                            }
                           >
                             <Copy /> {tr("Resume")}
                           </Button>
@@ -638,7 +677,9 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
             open={confirmDisable}
             onOpenChange={setConfirmDisable}
             title={tr("Disable {name}?", { name: agent.display_name })}
-            description={tr("Coffer will remove its skill links, MCP entry, instructions block and model projection. Your own files stay untouched.")}
+            description={tr(
+              "Coffer will remove its skill links, MCP entry, instructions block and model projection. Your own files stay untouched.",
+            )}
             confirmLabel={tr("Disable agent")}
             onConfirm={() => toggleEnabled(false)}
           />

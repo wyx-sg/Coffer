@@ -28,16 +28,7 @@ export function ProviderBrandIcon({
           ? openaiWhite
           : openaiBlack
         : geminiSvg;
-  return (
-    <img
-      src={src}
-      alt={kind}
-      width={size}
-      height={size}
-      className="brand-svg"
-      draggable={false}
-    />
-  );
+  return <img src={src} alt={kind} width={size} height={size} className="brand-svg" draggable={false} />;
 }
 
 export function AgentBrandIcon({
@@ -75,16 +66,7 @@ export function AgentBrandIcon({
 }
 
 export function TelegramBrandIcon({ size = 24 }: { size?: number }) {
-  return (
-    <img
-      src={telegramSvg}
-      alt="Telegram"
-      width={size}
-      height={size}
-      className="brand-svg"
-      draggable={false}
-    />
-  );
+  return <img src={telegramSvg} alt="Telegram" width={size} height={size} className="brand-svg" draggable={false} />;
 }
 
 export function CofferEmblem({ size = 24 }: { size?: number }) {

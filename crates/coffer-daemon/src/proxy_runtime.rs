@@ -208,4 +208,5 @@ pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
             }
         });
     }
+    crate::wake_watch::spawn(state);
 }

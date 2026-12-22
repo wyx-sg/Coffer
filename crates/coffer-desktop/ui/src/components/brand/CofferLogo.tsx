@@ -16,15 +16,10 @@ interface CofferLogoProps {
 
 export function CofferLogo({ size = 22, markOnly = false, className }: CofferLogoProps) {
   return (
-    <span
-      className={cn("inline-flex items-center text-text", className)}
-      style={{ gap: Math.round(size * 0.4) }}
-    >
+    <span className={cn("inline-flex items-center text-text", className)} style={{ gap: Math.round(size * 0.4) }}>
       <CofferMark size={size} />
       {markOnly ? null : (
-        <span className="font-sans text-[14px] font-bold leading-none tracking-[-0.02em]">
-          Coffer
-        </span>
+        <span className="font-sans text-[14px] font-bold leading-none tracking-[-0.02em]">Coffer</span>
       )}
     </span>
   );

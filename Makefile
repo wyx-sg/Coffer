@@ -33,6 +33,11 @@ verify: verify-fast deny
 verify-desktop:
 	cargo build -p coffer-proxy --bin coffer-proxy
 	cargo build -p coffer-cli --bin coffer
+	python3 scripts/check_ui_hygiene.py
+	python3 scripts/check_i18n.py
+	npm --prefix crates/coffer-desktop/ui run lint
+	npm --prefix crates/coffer-desktop/ui run format:check
+	npm --prefix crates/coffer-desktop/ui run test
 	npm --prefix crates/coffer-desktop/ui run build
 	cargo clippy -p coffer-desktop --all-targets -- -D warnings
 	cargo test -p coffer-desktop

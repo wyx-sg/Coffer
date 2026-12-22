@@ -49,7 +49,7 @@ function currentPreference(): ThemePreference {
 
 const listeners = new Set<() => void>();
 function notify(): void {
-  listeners.forEach((cb) => cb());
+  for (const cb of listeners) cb();
 }
 function subscribe(cb: () => void): () => void {
   listeners.add(cb);

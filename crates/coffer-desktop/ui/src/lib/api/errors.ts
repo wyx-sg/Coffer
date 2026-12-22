@@ -85,12 +85,14 @@ const ZH_TEXT: Record<string, string> = {
   "Check ~/.coffer/local/sync permissions": "请检查 ~/.coffer/local/sync 权限",
   "Check vault permissions": "请检查保管库权限",
   "Check ~/.coffer/vault/.coffer permissions": "请检查 ~/.coffer/vault/.coffer 权限",
-  "Check git is installed (2.40+) and ~/.coffer/vault is a valid Git repository": "请检查已安装 Git（2.40+）且 ~/.coffer/vault 是有效的 Git 仓库",
+  "Check git is installed (2.40+) and ~/.coffer/vault is a valid Git repository":
+    "请检查已安装 Git（2.40+）且 ~/.coffer/vault 是有效的 Git 仓库",
   "Retry sync": "请重试同步",
   "Retry sync in a moment": "请稍后重试同步",
   "Inspect ~/.coffer/vault with Git": "请使用 Git 检查 ~/.coffer/vault",
   "Check the remote URL and credentials, then retry from Sync": "请检查远端 URL 和凭据，然后从同步页面重试",
-  "Check your SSH key or git credential helper; Coffer does not store remote tokens": "请检查 SSH 密钥或 git 凭据助手；Coffer 不保存远端 token",
+  "Check your SSH key or git credential helper; Coffer does not store remote tokens":
+    "请检查 SSH 密钥或 git 凭据助手；Coffer 不保存远端 token",
   "Changes stay saved locally and sync when you are back online": "改动会保存在本地，恢复联网后继续同步",
   "Inspect the remote URL and retry": "请检查远端 URL 后重试",
   "Update Coffer on this Mac, then retry sync": "请在此 Mac 上更新 Coffer 后重试同步",
@@ -99,7 +101,8 @@ const ZH_TEXT: Record<string, string> = {
   "Set an SSH or HTTPS remote without embedded credentials": "请设置不含内嵌凭据的 SSH 或 HTTPS 远端",
   "Point origin at the vault repository created for this vault": "请将 origin 指向为此保管库创建的仓库",
   "Import the key backup (.cfk) from another Mac": "请从另一台 Mac 导入密钥备份（.cfk）",
-  "Import the matching key backup (.cfk) in Settings › Security, then retry": "请在 设置 › 安全 中导入匹配的密钥备份（.cfk）后重试",
+  "Import the matching key backup (.cfk) in Settings › Security, then retry":
+    "请在 设置 › 安全 中导入匹配的密钥备份（.cfk）后重试",
   "Open Sync → Not synced for details": "请打开 同步 → 未同步 查看详情",
   "Open Sync → Needs you": "请打开 同步 → 需要你处理",
   "Run Sync now": "请点击立即同步",
@@ -124,7 +127,8 @@ const ZH_TEXT: Record<string, string> = {
   "Check the remote repository.": "请检查远端仓库。",
   "Refresh the Sync page; the file may have moved": "请刷新同步页面；文件可能已移动",
   "Choose a file listed under Not synced": "请选择“未同步”列表中的文件",
-  "Removing a tracked file everywhere needs a deletion review; keep this Mac's file outside the vault instead": "要从所有机器移除已跟踪文件，需要先经过删除审查；请将此文件保留在保管库之外",
+  "Removing a tracked file everywhere needs a deletion review; keep this Mac's file outside the vault instead":
+    "要从所有机器移除已跟踪文件，需要先经过删除审查；请将此文件保留在保管库之外",
 };
 
 const ZH_PATTERNS: Array<[RegExp, string]> = [
@@ -177,8 +181,7 @@ export function localizeApiError<T extends { message: string; next_action?: stri
   error: T,
 ): T {
   if (getLanguage() !== "zh") return error;
-  const codeMessage =
-    typeof error.error_code === "string" ? ZH_ERROR_CODE_MESSAGES[error.error_code] : undefined;
+  const codeMessage = typeof error.error_code === "string" ? ZH_ERROR_CODE_MESSAGES[error.error_code] : undefined;
   const message = codeMessage ?? localizeDaemonText(error.message) ?? error.message;
   const nextAction = error.next_action ? localizeDaemonText(error.next_action) : error.next_action;
   return { ...error, message, ...(nextAction !== undefined ? { next_action: nextAction } : {}) };

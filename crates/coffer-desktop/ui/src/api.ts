@@ -46,9 +46,7 @@ function nonJsonError(status: number, raw: string): { error_code: string; messag
       ? tr("Unexpected non-JSON response (HTTP {status}): {snippet}", { status, snippet })
       : tr("Empty response (HTTP {status})", { status }),
     next_action:
-      status >= 500 || status === 0
-        ? tr("Check the Coffer daemon log and retry")
-        : tr("Review the request and retry"),
+      status >= 500 || status === 0 ? tr("Check the Coffer daemon log and retry") : tr("Review the request and retry"),
   };
 }
 
@@ -201,7 +199,6 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
   }
 }
 
-
 export async function revealSecretWithPresence<T = { name: string; value: string; expires_in_seconds: number }>(
   name: string,
 ): Promise<ApiResult<T>> {
@@ -251,7 +248,6 @@ export async function revealSecretWithPresence<T = { name: string; value: string
   }
 }
 
-
 export async function invokeTauri<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const invoke = tauriInvoke();
   if (!invoke) {
@@ -266,9 +262,7 @@ export function listenAppEvent(event: string, handler: (payload: unknown) => voi
   const invoke = internals?.invoke;
   if (!invoke || typeof internals?.transformCallback !== "function") return () => {};
   const callbackId = internals.transformCallback((message) => {
-    const payload = message && typeof message === "object"
-      ? (message as { payload?: unknown }).payload
-      : undefined;
+    const payload = message && typeof message === "object" ? (message as { payload?: unknown }).payload : undefined;
     handler(payload);
   });
   let disposed = false;

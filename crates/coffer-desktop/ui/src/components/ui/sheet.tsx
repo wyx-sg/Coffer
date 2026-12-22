@@ -55,10 +55,7 @@ SheetContent.displayName = "SheetContent";
 
 function SheetHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      className={cn("flex flex-col gap-1 border-b border-border-subtle px-5 py-4 pr-12", className)}
-      {...props}
-    />
+    <div className={cn("flex flex-col gap-1 border-b border-border-subtle px-5 py-4 pr-12", className)} {...props} />
   );
 }
 
@@ -69,10 +66,7 @@ function SheetBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>
 function SheetFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "flex items-center gap-2 border-t border-border-subtle bg-surface-footer px-5 py-3",
-        className,
-      )}
+      className={cn("flex items-center gap-2 border-t border-border-subtle bg-surface-footer px-5 py-3", className)}
       {...props}
     />
   );
@@ -82,11 +76,7 @@ const SheetTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn("font-mono text-md font-bold text-text", className)}
-    {...props}
-  />
+  <DialogPrimitive.Title ref={ref} className={cn("font-mono text-md font-bold text-text", className)} {...props} />
 ));
 SheetTitle.displayName = "SheetTitle";
 
@@ -94,11 +84,7 @@ const SheetDescription = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Description>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn("text-xs text-text-muted", className)}
-    {...props}
-  />
+  <DialogPrimitive.Description ref={ref} className={cn("text-xs text-text-muted", className)} {...props} />
 ));
 SheetDescription.displayName = "SheetDescription";
 

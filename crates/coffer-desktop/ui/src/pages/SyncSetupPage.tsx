@@ -185,10 +185,7 @@ export function SyncSetupPage() {
           step === "choose"
             ? tr("Choose how this Mac joins your private Git repository.")
             : tr("{mode} · step {step} of 4", {
-                mode:
-                  intent === "start"
-                    ? tr("Start syncing from this Mac")
-                    : tr("Join a vault you already sync"),
+                mode: intent === "start" ? tr("Start syncing from this Mac") : tr("Join a vault you already sync"),
                 step: Math.min(stepIndex, 4),
               })
         }
@@ -306,7 +303,9 @@ export function SyncSetupPage() {
               ) : null}
               {intent === "start" && checkResult?.ok && (kind === "coffer_vault" || kind === "other_vault") ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-soft p-3 text-xs text-warning">
-                  <span>{tr("This repository already contains a Coffer vault. Join it instead of starting a new one.")}</span>
+                  <span>
+                    {tr("This repository already contains a Coffer vault. Join it instead of starting a new one.")}
+                  </span>
                   <Button size="sm" variant="outline" onClick={() => chooseIntent("join")}>
                     {tr("Join this vault instead")}
                   </Button>
@@ -355,7 +354,9 @@ export function SyncSetupPage() {
           <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-lifted">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="mono-wrap break-all text-sm font-label">{preview.display_url}</span>
-              <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-2xs text-text-muted">{preview.branch}</span>
+              <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-2xs text-text-muted">
+                {preview.branch}
+              </span>
               <StatusPill tone="info" label={tr("{count} machine(s)", { count: preview.machine_count })} />
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
@@ -444,9 +445,7 @@ export function SyncSetupPage() {
                     kept: joinResult.differed_kept_local,
                   })}
                 </div>
-                <div className="mono-wrap break-all">
-                  {tr("Backup: {path}", { path: joinResult.backup_path })}
-                </div>
+                <div className="mono-wrap break-all">{tr("Backup: {path}", { path: joinResult.backup_path })}</div>
               </div>
             ) : null}
             <div className="mt-3 rounded-lg bg-surface-sunken p-3 text-2xs text-text-muted">

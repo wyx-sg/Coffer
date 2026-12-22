@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Copy,
   Database,
@@ -41,7 +41,15 @@ import { errorMessage } from "@/lib/api/errors";
 import { syncStateLabel, syncStateTone } from "@/lib/sync";
 import { setLanguage, tr, useTranslation, type Language } from "@/i18n";
 import { useSetThemePreference, useThemePreference, type ThemePreference } from "@/theme";
-import type { DbStatus, ProviderEntry, SecretSummaryItem, ServiceStatus, StatusSnapshot, SyncStatusResponse, UsageSummary } from "@/types";
+import type {
+  DbStatus,
+  ProviderEntry,
+  SecretSummaryItem,
+  ServiceStatus,
+  StatusSnapshot,
+  SyncStatusResponse,
+  UsageSummary,
+} from "@/types";
 
 const SECTIONS = [
   { id: "general", label: "General", icon: Monitor },
@@ -134,7 +142,11 @@ function GeneralSettings() {
             <Segmented
               label={tr("Theme")}
               value={theme}
-              options={[{ value: "system", label: tr("System") }, { value: "light", label: tr("Light") }, { value: "dark", label: tr("Dark") }]}
+              options={[
+                { value: "system", label: tr("System") },
+                { value: "light", label: tr("Light") },
+                { value: "dark", label: tr("Dark") },
+              ]}
               onChange={(value) => setTheme(value as ThemePreference)}
             />
           </SettingRow>
@@ -142,7 +154,10 @@ function GeneralSettings() {
             <Segmented
               label={tr("Language")}
               value={language}
-              options={[{ value: "en", label: "English" }, { value: "zh", label: "简体中文" }]}
+              options={[
+                { value: "en", label: "English" },
+                { value: "zh", label: "简体中文" },
+              ]}
               onChange={(value) => setLanguage(value as Language)}
             />
           </SettingRow>
@@ -152,17 +167,29 @@ function GeneralSettings() {
         <div className="grid gap-3 sm:grid-cols-2">
           <FormRow label={tr("Editor")}>
             <Select value={editor} onValueChange={(value) => void savePreferences({ editor: value })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
-                {["system", "VS Code", "Zed", "Sublime Text"].map((item) => <SelectItem key={item} value={item}>{item === "system" ? tr("System default") : item}</SelectItem>)}
+                {["system", "VS Code", "Zed", "Sublime Text"].map((item) => (
+                  <SelectItem key={item} value={item}>
+                    {item === "system" ? tr("System default") : item}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FormRow>
           <FormRow label={tr("Terminal")} hint={tr("Used by Resume in terminal.")}>
             <Select value={terminal} onValueChange={(value) => void savePreferences({ terminal: value })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
-                {["Terminal", "iTerm2", "Ghostty", "Warp", "WezTerm", "kitty"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                {["Terminal", "iTerm2", "Ghostty", "Warp", "WezTerm", "kitty"].map((item) => (
+                  <SelectItem key={item} value={item}>
+                    {item}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FormRow>
@@ -170,7 +197,11 @@ function GeneralSettings() {
       </Card>
       <Card title={tr("Notifications")}>
         <div className="grid gap-0 divide-y divide-border-subtle">
-          <SettingRow title={tr("Approvals")} hint={tr("Always on — required for Touch ID approval prompts.")} className="pb-3">
+          <SettingRow
+            title={tr("Approvals")}
+            hint={tr("Always on — required for Touch ID approval prompts.")}
+            className="pb-3"
+          >
             <StatusPill tone="pending" label={tr("Always on")} />
           </SettingRow>
           {[tr("Channel disconnects"), tr("Daemon stopped"), tr("External alerts")].map((label) => (
@@ -184,7 +215,9 @@ function GeneralSettings() {
             </SettingRow>
           ))}
         </div>
-        <div className="text-[11.5px] leading-[16px] text-text-muted">{tr("Settings · macOS notification permissions are managed by the system.")}</div>
+        <div className="text-[11.5px] leading-[16px] text-text-muted">
+          {tr("Settings · macOS notification permissions are managed by the system.")}
+        </div>
       </Card>
     </div>
   );
@@ -205,9 +238,7 @@ function SecuritySettings() {
   const [importPass, setImportPass] = useState("");
   const [busy, setBusy] = useState(false);
   const localProcess = (details.data?.items ?? []).filter((item) =>
-    item.bound_targets.some(
-      (target) => target === "local_process" || target.startsWith("local_process:"),
-    ),
+    item.bound_targets.some((target) => target === "local_process" || target.startsWith("local_process:")),
   );
 
   async function exportBackup(): Promise<boolean> {
@@ -217,11 +248,14 @@ function SecuritySettings() {
     }
     setBusy(true);
     try {
-      const res = await invokeTauri<{ ok?: boolean; backup?: string; fingerprint?: string; written_path?: string }>("export_key_with_presence", {
-        passphrase,
-        out: outPath.trim() || null,
-        force: false,
-      });
+      const res = await invokeTauri<{ ok?: boolean; backup?: string; fingerprint?: string; written_path?: string }>(
+        "export_key_with_presence",
+        {
+          passphrase,
+          out: outPath.trim() || null,
+          force: false,
+        },
+      );
       if (res?.written_path) toast.success(tr("Backup written to {path}", { path: res.written_path }));
       else if (res?.backup) {
         await copyText(res.backup);
@@ -245,17 +279,21 @@ function SecuritySettings() {
     }
     setBusy(true);
     try {
-      const res = await invokeTauri<{ fingerprint?: string; replaced?: boolean; readable_count?: number; locked_refs?: string[] }>("import_key_with_presence", {
+      const res = await invokeTauri<{
+        fingerprint?: string;
+        replaced?: boolean;
+        readable_count?: number;
+        locked_refs?: string[];
+      }>("import_key_with_presence", {
         passphrase: importPass,
         backup: backupText.trim(),
       });
       toast.success(tr("Master key imported"), {
-        description: tr("fingerprint {fingerprint} · {count} secrets readable", {
-          fingerprint: res?.fingerprint ?? "",
-          count: res?.readable_count ?? 0,
-        }) + (res?.locked_refs?.length
-          ? tr(" · {count} locked", { count: res.locked_refs.length })
-          : ""),
+        description:
+          tr("fingerprint {fingerprint} · {count} secrets readable", {
+            fingerprint: res?.fingerprint ?? "",
+            count: res?.readable_count ?? 0,
+          }) + (res?.locked_refs?.length ? tr(" · {count} locked", { count: res.locked_refs.length }) : ""),
       });
       setBackupText("");
       setImportPass("");
@@ -275,34 +313,67 @@ function SecuritySettings() {
         <div className="flex items-center justify-between gap-3 text-xs">
           <div>
             <div className="font-label">{status.data?.security_tier ?? "—"}</div>
-            <div className="text-2xs text-text-muted">{tr("macos-hardened uses signed Coffer.app Keychain + Touch ID; headless tiers never fall back to plaintext keys.")}</div>
+            <div className="text-2xs text-text-muted">
+              {tr(
+                "macos-hardened uses signed Coffer.app Keychain + Touch ID; headless tiers never fall back to plaintext keys.",
+              )}
+            </div>
           </div>
-          <StatusPill tone={status.data?.security_tier === "macos-hardened" ? "ok" : "warn"} label={status.data?.security_tier === "macos-hardened" ? tr("Hardened") : tr("Limited")} />
+          <StatusPill
+            tone={status.data?.security_tier === "macos-hardened" ? "ok" : "warn"}
+            label={status.data?.security_tier === "macos-hardened" ? tr("Hardened") : tr("Limited")}
+          />
         </div>
         <div className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-text-muted">
-          {tr("Approvals: Touch ID is required for destructive calls, new secret destinations, reveals and risk downgrades. This can't be turned off in signed builds.")}
+          {tr(
+            "Approvals: Touch ID is required for destructive calls, new secret destinations, reveals and risk downgrades. This can't be turned off in signed builds.",
+          )}
         </div>
       </Card>
       <Card title={tr("Master key")}>
         <Panel className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
           <div className="min-w-0">
             <div className="text-[11px] text-text-subtle">{tr("Fingerprint")}</div>
-            <div className="mt-0.5 truncate font-mono text-[13px] font-label">{fingerprint.data?.fingerprint ?? "—"}</div>
+            <div className="mt-0.5 truncate font-mono text-[13px] font-label">
+              {fingerprint.data?.fingerprint ?? "—"}
+            </div>
           </div>
-          <Button size="sm" variant="outline" onClick={() => void copyText(fingerprint.data?.fingerprint ?? "").then((ok) => toast.success(ok ? tr("Fingerprint copied") : tr("Copy failed")))}><Copy /> {tr("Copy")}</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void copyText(fingerprint.data?.fingerprint ?? "").then((ok) =>
+                toast.success(ok ? tr("Fingerprint copied") : tr("Copy failed")),
+              )
+            }
+          >
+            <Copy /> {tr("Copy")}
+          </Button>
         </Panel>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}><Download /> {tr("Export backup… (.cfk)")}</Button>
-          <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><Upload /> {tr("Import backup…")}</Button>
+          <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
+            <Download /> {tr("Export backup… (.cfk)")}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+            <Upload /> {tr("Import backup…")}
+          </Button>
         </div>
-        <div className="text-[11.5px] leading-[16px] text-text-muted">{tr("Exports are bound to the 12-hex fingerprint and protected by an Argon2id-derived passphrase. Store the file and passphrase separately.")}</div>
+        <div className="text-[11.5px] leading-[16px] text-text-muted">
+          {tr(
+            "Exports are bound to the 12-hex fingerprint and protected by an Argon2id-derived passphrase. Store the file and passphrase separately.",
+          )}
+        </div>
       </Card>
       <Card title={tr("Local process access")}>
         <SettingRow
           title={tr("{count} secret(s) readable by any local process via `coffer run`", { count: localProcess.length })}
-          hint={tr("Approving a local_process binding lets any process on this Mac resolve that secret with `coffer run`.")}
+          hint={tr(
+            "Approving a local_process binding lets any process on this Mac resolve that secret with `coffer run`.",
+          )}
         >
-          <Button size="sm" variant="outline" onClick={() => navigate("/secrets")}>{tr("Open Secrets")}</Button>
+          <Button size="sm" variant="outline" onClick={() => navigate("/secrets")}>
+            {tr("Open Secrets")}
+          </Button>
         </SettingRow>
       </Card>
 
@@ -317,9 +388,20 @@ function SecuritySettings() {
         onConfirm={exportBackup}
       >
         <div className="grid gap-3">
-          <FormRow label={tr("Passphrase (≥ 8 chars)")}><PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} /></FormRow>
-          <FormRow label={tr("Confirm passphrase")}><PasswordInput value={passphrase2} onChange={(e) => setPassphrase2(e.target.value)} /></FormRow>
-          <FormRow label={tr("Output file path (optional)")}><Input value={outPath} onChange={(e) => setOutPath(e.target.value)} placeholder="/Users/me/coffer-master-key.cfk" className="font-mono text-xs" /></FormRow>
+          <FormRow label={tr("Passphrase (≥ 8 chars)")}>
+            <PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
+          </FormRow>
+          <FormRow label={tr("Confirm passphrase")}>
+            <PasswordInput value={passphrase2} onChange={(e) => setPassphrase2(e.target.value)} />
+          </FormRow>
+          <FormRow label={tr("Output file path (optional)")}>
+            <Input
+              value={outPath}
+              onChange={(e) => setOutPath(e.target.value)}
+              placeholder="/Users/me/coffer-master-key.cfk"
+              className="font-mono text-xs"
+            />
+          </FormRow>
         </div>
       </ConfirmDialog>
       <ConfirmDialog
@@ -332,7 +414,10 @@ function SecuritySettings() {
         onConfirm={importBackup}
       >
         <div className="grid gap-3">
-          <FormRow label={tr("Choose a .cfk file (optional)")} hint={tr("The file is read into the form below; nothing is uploaded.")}>
+          <FormRow
+            label={tr("Choose a .cfk file (optional)")}
+            hint={tr("The file is read into the form below; nothing is uploaded.")}
+          >
             <input
               type="file"
               accept=".cfk,application/json"
@@ -345,7 +430,12 @@ function SecuritySettings() {
             />
           </FormRow>
           <FormRow label={tr("Backup JSON (.cfk contents)")}>
-            <Input value={backupText} onChange={(e) => setBackupText(e.target.value)} placeholder={tr("Paste .cfk JSON or choose a file above")} className="font-mono text-xs" />
+            <Input
+              value={backupText}
+              onChange={(e) => setBackupText(e.target.value)}
+              placeholder={tr("Paste .cfk JSON or choose a file above")}
+              className="font-mono text-xs"
+            />
           </FormRow>
           <FormRow label={tr("Passphrase")} hint={tr("CLI alternative: coffer secret key import /path/to/backup.cfk")}>
             <PasswordInput value={importPass} onChange={(e) => setImportPass(e.target.value)} />
@@ -375,18 +465,27 @@ function BackupSettings() {
                 tone={sync.data?.configured ? syncStateTone(sync.data?.state ?? "") : "off"}
                 label={sync.data?.configured ? syncStateLabel(sync.data?.state ?? "") : tr("Not set up")}
               />
-              {sync.data?.last_synced_at ? <span>{tr("Last synced {when}", { when: formatRelative(sync.data.last_synced_at) })}</span> : null}
-              {sync.data?.configured ? null : <span>{tr("Set up sync to keep this vault the same on all your Macs.")}</span>}
+              {sync.data?.last_synced_at ? (
+                <span>{tr("Last synced {when}", { when: formatRelative(sync.data.last_synced_at) })}</span>
+              ) : null}
+              {sync.data?.configured ? null : (
+                <span>{tr("Set up sync to keep this vault the same on all your Macs.")}</span>
+              )}
             </div>
           </div>
-          <Button size="sm" variant="outline" onClick={() => navigate("/sync")}>{tr("Open Sync")}</Button>
+          <Button size="sm" variant="outline" onClick={() => navigate("/sync")}>
+            {tr("Open Sync")}
+          </Button>
         </div>
       </Card>
       <Card title={tr("Local database")}>
         <InfoGrid
           items={[
             { label: "runs.db", value: formatBytes(db.data?.size_bytes ?? 0) },
-            { label: tr("Schema"), value: `v${db.data?.schema_version ?? "—"} / v${db.data?.supported_version ?? "—"}` },
+            {
+              label: tr("Schema"),
+              value: `v${db.data?.schema_version ?? "—"} / v${db.data?.supported_version ?? "—"}`,
+            },
             {
               label: tr("Backups"),
               value: tr("{count} kept · latest {when}", {
@@ -406,8 +505,10 @@ function BackupSettings() {
             setBusy(true);
             const res = await api<{ path: string }>("/v1/db/backup", { method: "POST", body: "{}" });
             setBusy(false);
-            if (res.ok) { toast.success(tr("Backup created"), { description: res.data?.path }); await db.reload(); }
-            else toast.error(res.error?.message ?? tr("Backup failed"));
+            if (res.ok) {
+              toast.success(tr("Backup created"), { description: res.data?.path });
+              await db.reload();
+            } else toast.error(res.error?.message ?? tr("Backup failed"));
           }}
         >
           <Database /> {tr("Back up now")}
@@ -415,7 +516,9 @@ function BackupSettings() {
       </Card>
       <Card title={tr("Vault folder")}>
         <PathLine value={`${status.data?.home_dir ?? "~/.coffer"}/vault`} />
-        <div className="text-2xs text-text-muted">{tr("Open the vault in Finder or your editor to inspect Markdown, TOML and encrypted secret files.")}</div>
+        <div className="text-2xs text-text-muted">
+          {tr("Open the vault in Finder or your editor to inspect Markdown, TOML and encrypted secret files.")}
+        </div>
       </Card>
     </div>
   );
@@ -444,7 +547,10 @@ function ServiceSettings() {
             <div className="font-label">{tr("Running · v{version}", { version: status.data?.version ?? "—" })}</div>
             <div className="mono-wrap text-text-muted">socket ~/.coffer/run/daemon.sock</div>
           </div>
-          <StatusPill tone={status.data?.daemon_running ? "ok" : "error"} label={status.data?.daemon_running ? tr("Running") : tr("Stopped")} />
+          <StatusPill
+            tone={status.data?.daemon_running ? "ok" : "error"}
+            label={status.data?.daemon_running ? tr("Running") : tr("Stopped")}
+          />
         </div>
       </Card>
       <Card title={tr("Start at login")}>
@@ -460,7 +566,11 @@ function ServiceSettings() {
             </>
           }
         >
-          <Switch checked={service.data?.installed ?? false} disabled={busy} onCheckedChange={(checked) => void toggleLogin(checked)} />
+          <Switch
+            checked={service.data?.installed ?? false}
+            disabled={busy}
+            onCheckedChange={(checked) => void toggleLogin(checked)}
+          />
         </SettingRow>
       </Card>
       <Card title={tr("Proxy")}>
@@ -468,13 +578,35 @@ function ServiceSettings() {
           title={<span className="font-mono text-[12px]">{status.data?.proxy?.bound_addr ?? "127.0.0.1"}</span>}
           hint={tr("Managed proxy routes provider keys without exposing them to agents.")}
         >
-          <Button size="sm" variant="outline" onClick={() => navigate("/providers")}>{tr("Providers")}</Button>
+          <Button size="sm" variant="outline" onClick={() => navigate("/providers")}>
+            {tr("Providers")}
+          </Button>
         </SettingRow>
       </Card>
       <Card title={tr("Logs")}>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => void copyText(service.data?.log_path ?? "~/.coffer/logs/daemon.log").then((ok) => toast.success(ok ? tr("Log path copied") : tr("Copy failed")))}><FileText /> {tr("Copy daemon log path")}</Button>
-          <Button size="sm" variant="outline" onClick={() => void copyText("coffer log --daemon --since 1h --json").then((ok) => toast.success(ok ? tr("Command copied") : tr("Copy failed")))}><Copy /> {tr("Copy log command")}</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void copyText(service.data?.log_path ?? "~/.coffer/logs/daemon.log").then((ok) =>
+                toast.success(ok ? tr("Log path copied") : tr("Copy failed")),
+              )
+            }
+          >
+            <FileText /> {tr("Copy daemon log path")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void copyText("coffer log --daemon --since 1h --json").then((ok) =>
+                toast.success(ok ? tr("Command copied") : tr("Copy failed")),
+              )
+            }
+          >
+            <Copy /> {tr("Copy log command")}
+          </Button>
         </div>
       </Card>
     </div>
@@ -485,17 +617,26 @@ const PURGE_CONFIRM_PHRASE = "DELETE VAULT";
 
 function AboutSettings() {
   const { toast } = useToast();
+  const { search } = useHashLocation();
   const status = useApi<StatusSnapshot>("/v1/status");
   const fingerprint = useApi<{ fingerprint: string }>("/v1/secrets/key/fingerprint");
-  const [update, setUpdate] = useState<{ configured: boolean; current_version: string; latest_version?: string | null; available: boolean; status: string; install_source?: string } | null>(null);
+  const [update, setUpdate] = useState<{
+    configured: boolean;
+    current_version: string;
+    latest_version?: string | null;
+    available: boolean;
+    status: string;
+    install_source?: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
   const [purgeVault, setPurgeVault] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [uninstallReport, setUninstallReport] = useState<unknown>(null);
+  const autoCheckedRef = useRef(false);
 
-  async function checkUpdates() {
+  const checkUpdates = useCallback(async () => {
     setBusy(true);
     try {
       const res = await invokeTauri<typeof update>("update_check", {});
@@ -511,7 +652,23 @@ function AboutSettings() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [toast]);
+
+  useEffect(() => {
+    if (search.get("check") === "1" && !autoCheckedRef.current) {
+      autoCheckedRef.current = true;
+      navigate("/settings/about", true);
+      void checkUpdates();
+    }
+  }, [search, checkUpdates]);
+
+  useEffect(() => {
+    const onCheck = () => {
+      void checkUpdates();
+    };
+    window.addEventListener("coffer:check-updates", onCheck);
+    return () => window.removeEventListener("coffer:check-updates", onCheck);
+  }, [checkUpdates]);
 
   async function installUpdate(): Promise<boolean> {
     setBusy(true);
@@ -557,15 +714,19 @@ function AboutSettings() {
   }
 
   function copyDiagnostics() {
-    const payload = JSON.stringify({
-      version: status.data?.version,
-      home_dir: status.data?.home_dir,
-      security_tier: status.data?.security_tier,
-      daemon_running: status.data?.daemon_running,
-      proxy: status.data?.proxy,
-      master_key_fingerprint: fingerprint.data?.fingerprint,
-      ts: new Date().toISOString(),
-    }, null, 2);
+    const payload = JSON.stringify(
+      {
+        version: status.data?.version,
+        home_dir: status.data?.home_dir,
+        security_tier: status.data?.security_tier,
+        daemon_running: status.data?.daemon_running,
+        proxy: status.data?.proxy,
+        master_key_fingerprint: fingerprint.data?.fingerprint,
+        ts: new Date().toISOString(),
+      },
+      null,
+      2,
+    );
     void copyText(payload).then((ok) => toast.success(ok ? tr("Diagnostics copied") : tr("Copy failed")));
   }
 
@@ -580,20 +741,37 @@ function AboutSettings() {
           <StatusPill tone="ok" label="MIT" />
         </div>
         <div className="flex flex-wrap gap-2">
-          <a className="inline-flex h-control-sm items-center gap-1.5 rounded-md border border-border bg-surface-raised px-2 text-xs font-label hover:bg-surface-hover" href="https://github.com/wyx-sg/Coffer" target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> {tr("Source code")}</a>
-          <Button size="sm" variant="outline" onClick={copyDiagnostics}><Copy /> {tr("Copy diagnostics")}</Button>
+          <a
+            className="inline-flex h-control-sm items-center gap-1.5 rounded-md border border-border bg-surface-raised px-2 text-xs font-label hover:bg-surface-hover"
+            href="https://github.com/wyx-sg/Coffer"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink className="size-3.5" /> {tr("Source code")}
+          </a>
+          <Button size="sm" variant="outline" onClick={copyDiagnostics}>
+            <Copy /> {tr("Copy diagnostics")}
+          </Button>
         </div>
       </Card>
       <Card title={tr("Updates")}>
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <div>
             <div className="font-label">{update ? update.status : tr("Not checked")}</div>
-            <div className="text-2xs text-text-muted">{update?.available ? tr("{version} is available", { version: update.latest_version ?? "" }) : tr("Signed in-app updates verify archives with the compile-time public key.")}</div>
+            <div className="text-2xs text-text-muted">
+              {update?.available
+                ? tr("{version} is available", { version: update.latest_version ?? "" })
+                : tr("Signed in-app updates verify archives with the compile-time public key.")}
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" loading={busy} onClick={() => void checkUpdates()}><RefreshCw /> {tr("Check now")}</Button>
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void checkUpdates()}>
+              <RefreshCw /> {tr("Check now")}
+            </Button>
             {update?.available && update.install_source !== "homebrew_cask" ? (
-              <Button size="sm" loading={busy} onClick={() => setUpdateConfirmOpen(true)}><Download /> {tr("Download & restart")}</Button>
+              <Button size="sm" loading={busy} onClick={() => setUpdateConfirmOpen(true)}>
+                <Download /> {tr("Download & restart")}
+              </Button>
             ) : null}
           </div>
         </div>
@@ -604,7 +782,11 @@ function AboutSettings() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void copyText("brew upgrade --cask coffer").then((ok) => toast.success(ok ? tr("Command copied") : tr("Copy failed")))}
+              onClick={() =>
+                void copyText("brew upgrade --cask coffer").then((ok) =>
+                  toast.success(ok ? tr("Command copied") : tr("Copy failed")),
+                )
+              }
             >
               <Copy /> {tr("Copy command")}
             </Button>
@@ -613,15 +795,33 @@ function AboutSettings() {
       </Card>
       <DangerZone
         title={tr("Danger zone")}
-        description={tr("Remove LaunchAgent, host links/entries and machine residue; vault is preserved unless explicitly purged.")}
-        action={<Button size="sm" variant="danger" onClick={() => { setUninstallReport(null); setPurgeVault(false); setConfirmText(""); setUninstallOpen(true); }}><Trash2 /> {tr("Uninstall Coffer…")}</Button>}
+        description={tr(
+          "Remove LaunchAgent, host links/entries and machine residue; vault is preserved unless explicitly purged.",
+        )}
+        action={
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => {
+              setUninstallReport(null);
+              setPurgeVault(false);
+              setConfirmText("");
+              setUninstallOpen(true);
+            }}
+          >
+            <Trash2 /> {tr("Uninstall Coffer…")}
+          </Button>
+        }
       />
 
       <ConfirmDialog
         open={updateConfirmOpen}
         onOpenChange={setUpdateConfirmOpen}
         title={tr("Install update")}
-        description={tr("Download {version}, verify its signature, replace Coffer.app and restart. Vault and secrets stay on this Mac.", { version: update?.latest_version ?? "" })}
+        description={tr(
+          "Download {version}, verify its signature, replace Coffer.app and restart. Vault and secrets stay on this Mac.",
+          { version: update?.latest_version ?? "" },
+        )}
         confirmLabel={tr("Download & restart")}
         destructive={false}
         confirmDisabled={busy}
@@ -637,12 +837,12 @@ function AboutSettings() {
           }
         }}
         title={tr("Uninstall Coffer")}
-        description={tr("Dry-run first lists everything that will be removed and preserved, including unsyncing all agent hosts.")}
+        description={tr(
+          "Dry-run first lists everything that will be removed and preserved, including unsyncing all agent hosts.",
+        )}
         confirmLabel={uninstallReport ? tr("Run uninstall") : tr("Dry-run preview")}
         destructive={!!uninstallReport}
-        confirmDisabled={
-          busy || (!!uninstallReport && purgeVault && confirmText.trim() !== PURGE_CONFIRM_PHRASE)
-        }
+        confirmDisabled={busy || (!!uninstallReport && purgeVault && confirmText.trim() !== PURGE_CONFIRM_PHRASE)}
         onConfirm={async () => {
           if (uninstallReport) return runUninstall(false);
           return runUninstall(true);
@@ -672,7 +872,9 @@ function AboutSettings() {
             </FormRow>
           ) : null}
           {uninstallReport ? (
-            <pre className="mono-wrap max-h-[220px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 text-2xs">{JSON.stringify(uninstallReport, null, 2)}</pre>
+            <pre className="mono-wrap max-h-[220px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 text-2xs">
+              {JSON.stringify(uninstallReport, null, 2)}
+            </pre>
           ) : null}
         </div>
       </ConfirmDialog>

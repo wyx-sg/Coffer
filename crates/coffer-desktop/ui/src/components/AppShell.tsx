@@ -13,7 +13,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import { api } from "@/api";
+import { api, invokeTauri, isTauriRuntime, listenAppEvent } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -144,6 +144,22 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
+    const unlistenNav = listenAppEvent("coffer://navigate", (payload) => {
+      if (typeof payload === "string" && payload.trim()) {
+        navigate(payload);
+      }
+    });
+    const unlistenUpdate = listenAppEvent("coffer://check-updates", () => {
+      navigate("/settings/about?check=1");
+      window.dispatchEvent(new CustomEvent("coffer:check-updates"));
+    });
+    return () => {
+      unlistenNav();
+      unlistenUpdate();
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -166,12 +182,30 @@ export function AppShell() {
         api<{ collections: { name: string; title?: string | null }[] }>("/v1/knowledge/collections"),
       ]);
       const objects: { label: string; sub: string; to: string }[] = [];
-      for (const tool of tools.data?.tools ?? []) objects.push({ label: tool.name, sub: tr("Tool · {group}", { group: tool.group }), to: `/tools/http/${encodeURIComponent(tool.group)}` });
-      for (const secret of secrets.data?.items ?? []) objects.push({ label: secret.name, sub: tr("Secret"), to: `/secrets/${encodeURIComponent(secret.name)}` });
-      for (const skill of skills.data?.skills ?? []) objects.push({ label: skill.name, sub: tr("Skill"), to: `/skills/${encodeURIComponent(skill.name)}` });
-      for (const provider of providers.data?.providers ?? []) objects.push({ label: provider.name, sub: tr("Provider · {kind}", { kind: provider.kind }), to: `/providers/${encodeURIComponent(provider.name)}` });
-      for (const channel of channels.data?.channels ?? []) objects.push({ label: channel.name, sub: tr("Channel"), to: `/channels/${encodeURIComponent(channel.uid)}` });
-      for (const col of collections.data?.collections ?? []) objects.push({ label: col.title || col.name, sub: tr("Knowledge"), to: `/knowledge/c/${encodeURIComponent(col.name)}` });
+      for (const tool of tools.data?.tools ?? [])
+        objects.push({
+          label: tool.name,
+          sub: tr("Tool · {group}", { group: tool.group }),
+          to: `/tools/http/${encodeURIComponent(tool.group)}`,
+        });
+      for (const secret of secrets.data?.items ?? [])
+        objects.push({ label: secret.name, sub: tr("Secret"), to: `/secrets/${encodeURIComponent(secret.name)}` });
+      for (const skill of skills.data?.skills ?? [])
+        objects.push({ label: skill.name, sub: tr("Skill"), to: `/skills/${encodeURIComponent(skill.name)}` });
+      for (const provider of providers.data?.providers ?? [])
+        objects.push({
+          label: provider.name,
+          sub: tr("Provider · {kind}", { kind: provider.kind }),
+          to: `/providers/${encodeURIComponent(provider.name)}`,
+        });
+      for (const channel of channels.data?.channels ?? [])
+        objects.push({ label: channel.name, sub: tr("Channel"), to: `/channels/${encodeURIComponent(channel.uid)}` });
+      for (const col of collections.data?.collections ?? [])
+        objects.push({
+          label: col.title || col.name,
+          sub: tr("Knowledge"),
+          to: `/knowledge/c/${encodeURIComponent(col.name)}`,
+        });
       setPaletteObjects(objects);
     })();
   }, [paletteOpen, language]);
@@ -203,18 +237,57 @@ export function AppShell() {
   };
 
   const paletteActions = [
-    { label: tr("Sync all agents"), sub: tr("Action"), run: async () => { await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) }); navigate("/agents"); } },
-    { label: tr("Sync now"), sub: tr("Action"), run: async () => { await api("/v1/sync/run", { method: "POST", body: JSON.stringify({ dry_run: false, actor: "ui", trigger: "palette" }) }); navigate("/sync"); } },
-    { label: tr("Copy proxy URL"), sub: tr("Action"), run: async () => { await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`); } },
-    { label: tr("Copy diagnostics"), sub: tr("Action"), run: async () => { await copyText(JSON.stringify(status ?? {}, null, 2)); } },
-    { label: tr("Toggle theme"), sub: tr("Action"), run: async () => { setTheme(theme === "dark" ? "light" : "dark"); } },
+    {
+      label: tr("Sync all agents"),
+      sub: tr("Action"),
+      run: async () => {
+        await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) });
+        navigate("/agents");
+      },
+    },
+    {
+      label: tr("Sync now"),
+      sub: tr("Action"),
+      run: async () => {
+        await api("/v1/sync/run", {
+          method: "POST",
+          body: JSON.stringify({ dry_run: false, actor: "ui", trigger: "palette" }),
+        });
+        navigate("/sync");
+      },
+    },
+    {
+      label: tr("Copy proxy URL"),
+      sub: tr("Action"),
+      run: async () => {
+        await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`);
+      },
+    },
+    {
+      label: tr("Copy diagnostics"),
+      sub: tr("Action"),
+      run: async () => {
+        await copyText(JSON.stringify(status ?? {}, null, 2));
+      },
+    },
+    {
+      label: tr("Toggle theme"),
+      sub: tr("Action"),
+      run: async () => {
+        setTheme(theme === "dark" ? "light" : "dark");
+      },
+    },
     ...NAV.map((item) => ({ label: tr(`nav.${item.key}`), sub: tr("Page"), run: async () => navigate(item.to) })),
     { label: tr("Open Sync"), sub: tr("Page"), run: async () => navigate("/sync") },
     { label: tr("Settings"), sub: tr("Page"), run: async () => navigate("/settings/general") },
   ];
   const q = paletteQuery.trim().toLowerCase();
-  const filteredActions = paletteActions.filter((action) => !q || `${action.label} ${action.sub}`.toLowerCase().includes(q)).slice(0, 8);
-  const filteredObjects = paletteObjects.filter((object) => !q || `${object.label} ${object.sub}`.toLowerCase().includes(q)).slice(0, 10);
+  const filteredActions = paletteActions
+    .filter((action) => !q || `${action.label} ${action.sub}`.toLowerCase().includes(q))
+    .slice(0, 8);
+  const filteredObjects = paletteObjects
+    .filter((object) => !q || `${object.label} ${object.sub}`.toLowerCase().includes(q))
+    .slice(0, 10);
 
   return (
     <TooltipProvider>
@@ -225,7 +298,10 @@ export function AppShell() {
             <CofferEmblem size={22} />
             <span className="text-[15px] font-bold tracking-[-0.02em]">Coffer</span>
           </div>
-          <nav className="scroll-overlay flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5" aria-label={tr("Primary")}>
+          <nav
+            className="scroll-overlay flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5"
+            aria-label={tr("Primary")}
+          >
             {NAV.map((item) => {
               const active = activeKey === item.key;
               return (
@@ -234,10 +310,13 @@ export function AppShell() {
                   type="button"
                   onClick={() => navigate(item.to)}
                   aria-current={active ? "page" : undefined}
-                  title={item.key === "sync" ? summary.phrase ?? undefined : undefined}
+                  title={item.key === "sync" ? (summary.phrase ?? undefined) : undefined}
                   className="nav-item"
                 >
-                  <item.icon className={`size-[15px] shrink-0 transition-colors ${active ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+                  <item.icon
+                    className={`size-[15px] shrink-0 transition-colors ${active ? "text-accent" : "text-text-subtle"}`}
+                    strokeWidth={1.75}
+                  />
                   <span className="flex-1 truncate">{tr(`nav.${item.key}`)}</span>
                   {dotFor(item.key) ? (
                     <span
@@ -256,7 +335,10 @@ export function AppShell() {
               aria-current={activeKey === "settings" ? "page" : undefined}
               className="nav-item"
             >
-              <Settings className={`size-[15px] shrink-0 transition-colors ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`} strokeWidth={1.75} />
+              <Settings
+                className={`size-[15px] shrink-0 transition-colors ${activeKey === "settings" ? "text-accent" : "text-text-subtle"}`}
+                strokeWidth={1.75}
+              />
               <span className="flex-1 truncate">{tr("nav.settings")}</span>
             </button>
           </div>
@@ -310,14 +392,18 @@ export function AppShell() {
 
         <Dialog open={approvalsOpen} onOpenChange={setApprovalsOpen}>
           <DialogContent className="max-w-[520px] max-h-[82vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>{tr("Approval inbox")}</DialogTitle></DialogHeader>
+            <DialogHeader>
+              <DialogTitle>{tr("Approval inbox")}</DialogTitle>
+            </DialogHeader>
             <ApprovalInbox approvals={approvals} onResolved={() => void refreshHeader()} />
           </DialogContent>
         </Dialog>
 
         <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
           <DialogContent className="max-w-[560px] p-0">
-            <DialogHeader className="sr-only"><DialogTitle>{tr("Command palette")}</DialogTitle></DialogHeader>
+            <DialogHeader className="sr-only">
+              <DialogTitle>{tr("Command palette")}</DialogTitle>
+            </DialogHeader>
             <div className="p-3">
               <Input
                 autoFocus
@@ -347,7 +433,10 @@ export function AppShell() {
                       <button
                         key={`${object.to}:${object.label}`}
                         type="button"
-                        onClick={() => { navigate(object.to); setPaletteOpen(false); }}
+                        onClick={() => {
+                          navigate(object.to);
+                          setPaletteOpen(false);
+                        }}
                         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-hover"
                       >
                         <span className="truncate font-label">{object.label}</span>
@@ -362,7 +451,9 @@ export function AppShell() {
                     <button
                       key={action.label}
                       type="button"
-                      onClick={() => { void action.run().finally(() => setPaletteOpen(false)); }}
+                      onClick={() => {
+                        void action.run().finally(() => setPaletteOpen(false));
+                      }}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-hover"
                     >
                       <span className="font-label">{action.label}</span>
@@ -382,6 +473,16 @@ export function AppShell() {
 function MenuBarWindow() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && isTauriRuntime()) {
+        event.preventDefault();
+        void invokeTauri("hide_menubar").catch(() => {});
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   if (!ready) return null;
   return (
     <div className="h-[100vh] w-[100vw] overflow-hidden bg-surface text-text">

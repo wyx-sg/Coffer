@@ -16,16 +16,7 @@
 // `toast.x(message)` is the whole API for most call sites; the optional second
 // argument adds the one action a toast may carry and an optional second line. Each call returns the
 // toast's id so a caller can `dismiss` it early.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n";
 
 import { Toaster } from "./toast-card";

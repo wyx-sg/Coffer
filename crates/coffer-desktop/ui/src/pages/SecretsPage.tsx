@@ -24,14 +24,17 @@ import {
   SkeletonCards,
   StatusPill,
 } from "@/components/AppUi";
-import { copyText, formatEpoch, formatRelative, humanizeSecretName, navigate, useApi, useFilter, useQueryState } from "@/lib/hooks";
-import type {
-  PendingApproval,
-  SecretBindingView,
-  SecretDetail,
-  SecretSummaryItem,
-  SecretUsageItem,
-} from "@/types";
+import {
+  copyText,
+  formatEpoch,
+  formatRelative,
+  humanizeSecretName,
+  navigate,
+  useApi,
+  useFilter,
+  useQueryState,
+} from "@/lib/hooks";
+import type { PendingApproval, SecretBindingView, SecretDetail, SecretSummaryItem, SecretUsageItem } from "@/types";
 
 export function SecretsPage({ secretName }: { secretName?: string }) {
   if (secretName) return <SecretDetailPage name={secretName} />;
@@ -102,13 +105,21 @@ function SecretsListPage() {
       <PageHeader
         title={tr("Secrets")}
         subtitle={tr("Encrypted secret:// references injected only at execution time.")}
-        actions={<Button size="sm" onClick={() => setAddOpen(true)}><KeyRound /> {tr("Add secret")}</Button>}
+        actions={
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <KeyRound /> {tr("Add secret")}
+          </Button>
+        }
         toolbar={<SearchField value={q} onChange={setQ} placeholder={tr("Search secrets…")} />}
       />
       {pendingSecrets.size > 0 ? (
         <div className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
-          <span>{tr("{count} destination(s) waiting for approval in the menu bar", { count: pendingSecrets.size })}</span>
-          <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>{tr("Open approvals info")}</Button>
+          <span>
+            {tr("{count} destination(s) waiting for approval in the menu bar", { count: pendingSecrets.size })}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>
+            {tr("Open approvals info")}
+          </Button>
         </div>
       ) : null}
       <ErrorCallout error={details.error} onRetry={() => void details.reload()} />
@@ -121,7 +132,11 @@ function SecretsListPage() {
             );
             const pending = pendingSecrets.has(item.name);
             const tone = pending ? "pending" : item.bound_targets.length > 0 ? "ok" : "off";
-            const statusLabel = pending ? tr("Pending approval") : item.bound_targets.length > 0 ? tr("In use") : tr("Unused");
+            const statusLabel = pending
+              ? tr("Pending approval")
+              : item.bound_targets.length > 0
+                ? tr("In use")
+                : tr("Unused");
             return (
               <EntityCard
                 key={item.name}
@@ -138,15 +153,29 @@ function SecretsListPage() {
             );
           })}
           {items.length === 0 && q ? (
-            <EmptyState className="entity-grid-span" title={tr("No secrets match \"{query}\"", { query: q })} action={<Button size="sm" onClick={() => setQ("")}>{tr("Clear search")}</Button>} />
+            <EmptyState
+              className="entity-grid-span"
+              title={tr('No secrets match "{query}"', { query: q })}
+              action={
+                <Button size="sm" onClick={() => setQ("")}>
+                  {tr("Clear search")}
+                </Button>
+              }
+            />
           ) : null}
           {items.length === 0 && !q ? (
             <EmptyState
               className="entity-grid-span"
               icon={<KeyRound className="size-5" />}
               title={tr("No secrets yet")}
-              description={tr("Store credentials once, then reference them as secret://<name> in providers, channels, MCP servers and HTTP tools.")}
-              action={<Button size="sm" onClick={() => setAddOpen(true)}><KeyRound /> {tr("Add secret")}</Button>}
+              description={tr(
+                "Store credentials once, then reference them as secret://<name> in providers, channels, MCP servers and HTTP tools.",
+              )}
+              action={
+                <Button size="sm" onClick={() => setAddOpen(true)}>
+                  <KeyRound /> {tr("Add secret")}
+                </Button>
+              }
             />
           ) : null}
         </EntityGrid>
@@ -154,24 +183,39 @@ function SecretsListPage() {
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-[440px]">
-          <DialogHeader><DialogTitle>{tr("Add secret")}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{tr("Add secret")}</DialogTitle>
+          </DialogHeader>
           <div className="grid gap-3">
             <FormRow label={tr("Name")} hint={tr("Stored as secret://<NAME>")}>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs text-text-muted">secret://</span>
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="JIRA_TOKEN" className="flex-1 font-mono" />
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="JIRA_TOKEN"
+                  className="flex-1 font-mono"
+                />
               </div>
             </FormRow>
             <FormRow label={tr("Readable label (optional)")}>
               <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr("Jira API token")} />
             </FormRow>
             <FormRow label={tr("Value")}>
-              <PasswordInput value={value} onChange={(e) => setValue(e.target.value)} placeholder={tr("Paste secret value")} />
+              <PasswordInput
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder={tr("Paste secret value")}
+              />
             </FormRow>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>{tr("Cancel")}</Button>
-            <Button loading={busy} onClick={() => void addSecret()}>{tr("Save secret")}</Button>
+            <Button variant="ghost" onClick={() => setAddOpen(false)}>
+              {tr("Cancel")}
+            </Button>
+            <Button loading={busy} onClick={() => void addSecret()}>
+              {tr("Save secret")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -241,7 +285,9 @@ function SecretDetailPage({ name }: { name: string }) {
 
   async function revoke() {
     if (!revokeTarget) return;
-    const res = await api(`/v1/secrets/${encodeURIComponent(name)}/bindings/${encodeURIComponent(revokeTarget.id)}`, { method: "DELETE" });
+    const res = await api(`/v1/secrets/${encodeURIComponent(name)}/bindings/${encodeURIComponent(revokeTarget.id)}`, {
+      method: "DELETE",
+    });
     if (res.ok) {
       toast.success(tr("Binding revoked"));
       setRevokeTarget(null);
@@ -263,7 +309,14 @@ function SecretDetailPage({ name }: { name: string }) {
     return (
       <div>
         <DetailHeader title={tr("Secret not found")} onBack={() => navigate("/secrets")} />
-        <ErrorCallout error={detail.error ?? { error_code: "secret_not_found", message: tr("Secret not found: secret://{name}", { name }) }} />
+        <ErrorCallout
+          error={
+            detail.error ?? {
+              error_code: "secret_not_found",
+              message: tr("Secret not found: secret://{name}", { name }),
+            }
+          }
+        />
       </div>
     );
   }
@@ -280,9 +333,21 @@ function SecretDetailPage({ name }: { name: string }) {
         onBack={() => navigate("/secrets")}
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={() => void copyText(data.uri).then((ok) => toast.success(ok ? tr("Reference copied") : tr("Copy failed")))}><Copy /> {tr("Copy reference")}</Button>
-            <Button size="sm" variant="outline" onClick={() => setReplaceOpen(true)}>{tr("Replace value…")}</Button>
-            <Button size="sm" onClick={() => void reveal()}><Eye /> {tr("Reveal…")}</Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void copyText(data.uri).then((ok) => toast.success(ok ? tr("Reference copied") : tr("Copy failed")))
+              }
+            >
+              <Copy /> {tr("Copy reference")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setReplaceOpen(true)}>
+              {tr("Replace value…")}
+            </Button>
+            <Button size="sm" onClick={() => void reveal()}>
+              <Eye /> {tr("Reveal…")}
+            </Button>
           </>
         }
       />
@@ -291,15 +356,32 @@ function SecretDetailPage({ name }: { name: string }) {
       <DetailSection title={tr("Destinations · {count}", { count: data.bindings.length })}>
         {data.bindings.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
-            {tr("No approved destinations. Approvals appear in the menu bar when a provider, channel, MCP server or HTTP tool first uses this secret.")}
+            {tr(
+              "No approved destinations. Approvals appear in the menu bar when a provider, channel, MCP server or HTTP tool first uses this secret.",
+            )}
           </div>
         ) : (
           <div className="list-panel">
             {data.bindings.map((binding) => (
-              <div key={binding.id} className="list-row flex items-center gap-2 border-b border-border-subtle px-3 py-2.5 last:border-0">
-                <StatusPill tone={binding.kind === "local_process" ? "warn" : "ok"} label={secretKindLabel(binding.kind)} />
-                <span className="mono-wrap min-w-0 flex-1 truncate text-xs">{binding.target === "local_process" ? tr("Any process on this Mac (coffer run)") : binding.target}</span>
-                <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft/60" onClick={() => setRevokeTarget(binding)}>{tr("Revoke")}</Button>
+              <div
+                key={binding.id}
+                className="list-row flex items-center gap-2 border-b border-border-subtle px-3 py-2.5 last:border-0"
+              >
+                <StatusPill
+                  tone={binding.kind === "local_process" ? "warn" : "ok"}
+                  label={secretKindLabel(binding.kind)}
+                />
+                <span className="mono-wrap min-w-0 flex-1 truncate text-xs">
+                  {binding.target === "local_process" ? tr("Any process on this Mac (coffer run)") : binding.target}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger hover:bg-danger-soft/60"
+                  onClick={() => setRevokeTarget(binding)}
+                >
+                  {tr("Revoke")}
+                </Button>
               </div>
             ))}
           </div>
@@ -308,7 +390,9 @@ function SecretDetailPage({ name }: { name: string }) {
 
       <DetailSection title={tr("Used by · {count}", { count: usage.data?.used_by?.length ?? 0 })}>
         {(usage.data?.used_by ?? []).length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">{tr("Not referenced by any configured object.")}</div>
+          <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
+            {tr("Not referenced by any configured object.")}
+          </div>
         ) : (
           <div className="list-panel">
             {(usage.data?.used_by ?? []).map((item, index) => (
@@ -335,50 +419,94 @@ function SecretDetailPage({ name }: { name: string }) {
               { label: tr("Cipher"), value: <span className="font-mono text-[11.5px]">{data.cipher}</span> },
               { label: tr("Created"), value: formatEpoch(data.created_at) },
               { label: tr("Updated"), value: formatEpoch(data.updated_at) },
-              ...(data.description
-                ? [{ label: tr("Description"), value: data.description, wide: true }]
-                : []),
+              ...(data.description ? [{ label: tr("Description"), value: data.description, wide: true }] : []),
             ]}
           />
         </Panel>
       </DetailSection>
 
       <DangerZone
-        description={inUse ? tr("This secret is in use. Deleting it breaks every reference until replaced.") : tr("Permanently remove this encrypted secret.")}
-        action={<Button size="sm" variant="danger" onClick={() => { setConfirmName(""); setDeleteOpen(true); }}><Trash2 /> {tr("Delete secret…")}</Button>}
+        description={
+          inUse
+            ? tr("This secret is in use. Deleting it breaks every reference until replaced.")
+            : tr("Permanently remove this encrypted secret.")
+        }
+        action={
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => {
+              setConfirmName("");
+              setDeleteOpen(true);
+            }}
+          >
+            <Trash2 /> {tr("Delete secret…")}
+          </Button>
+        }
       />
 
       <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
         <DialogContent className="max-w-[440px]">
-          <DialogHeader><DialogTitle>{tr("Replace secret value")}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{tr("Replace secret value")}</DialogTitle>
+          </DialogHeader>
           <div className="grid gap-3">
-            <p className="text-xs text-text-muted">{tr("Existing destinations stay approved; the next call uses the new value.")}</p>
-            <FormRow label={tr("New value")}><PasswordInput value={newValue} onChange={(e) => setNewValue(e.target.value)} /></FormRow>
+            <p className="text-xs text-text-muted">
+              {tr("Existing destinations stay approved; the next call uses the new value.")}
+            </p>
+            <FormRow label={tr("New value")}>
+              <PasswordInput value={newValue} onChange={(e) => setNewValue(e.target.value)} />
+            </FormRow>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setReplaceOpen(false)}>{tr("Cancel")}</Button>
-            <Button loading={busy} disabled={!newValue.trim()} onClick={() => void replaceValue()}>{tr("Save")}</Button>
+            <Button variant="ghost" onClick={() => setReplaceOpen(false)}>
+              {tr("Cancel")}
+            </Button>
+            <Button loading={busy} disabled={!newValue.trim()} onClick={() => void replaceValue()}>
+              {tr("Save")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={revealOpen} onOpenChange={setRevealOpen}>
         <DialogContent className="max-w-[460px]">
-          <DialogHeader><DialogTitle>secret://{name}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>secret://{name}</DialogTitle>
+          </DialogHeader>
           <div className="rounded-lg border border-warning/30 bg-warning-soft p-3">
-            <div className="flex items-center justify-between text-2xs text-warning"><span>{tr("Visible for {countdown}s", { countdown })}</span><Clock className="size-3.5" /></div>
+            <div className="flex items-center justify-between text-2xs text-warning">
+              <span>{tr("Visible for {countdown}s", { countdown })}</span>
+              <Clock className="size-3.5" />
+            </div>
             <pre className="mono-wrap mt-2 whitespace-pre-wrap break-all text-xs font-medium">{revealed}</pre>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => void copyText(revealed ?? "").then((ok) => toast.success(ok ? tr("Copied") : tr("Copy failed")))}><Copy /> {tr("Copy")}</Button>
-            <Button onClick={() => { setRevealOpen(false); setRevealed(null); }}>{tr("Close")}</Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                void copyText(revealed ?? "").then((ok) => toast.success(ok ? tr("Copied") : tr("Copy failed")))
+              }
+            >
+              <Copy /> {tr("Copy")}
+            </Button>
+            <Button
+              onClick={() => {
+                setRevealOpen(false);
+                setRevealed(null);
+              }}
+            >
+              {tr("Close")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <ConfirmDialog
         open={!!revokeTarget}
-        onOpenChange={(open) => { if (!open) setRevokeTarget(null); }}
+        onOpenChange={(open) => {
+          if (!open) setRevokeTarget(null);
+        }}
         title={tr("Revoke destination binding?")}
         description={tr("{target} will need approval again next time.", { target: revokeTarget?.target ?? "" })}
         confirmLabel={tr("Revoke binding")}
@@ -387,14 +515,23 @@ function SecretDetailPage({ name }: { name: string }) {
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="max-w-[440px]">
-          <DialogHeader><DialogTitle>{tr("Delete secret://{name}?", { name })}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{tr("Delete secret://{name}?", { name })}</DialogTitle>
+          </DialogHeader>
           <div className="grid gap-3 text-xs text-text-muted">
-            <p>{tr("This is irreversible. Type")} <span className="font-mono font-label text-text">{name}</span> {tr("to confirm.")}</p>
+            <p>
+              {tr("This is irreversible. Type")} <span className="font-mono font-label text-text">{name}</span>{" "}
+              {tr("to confirm.")}
+            </p>
             <Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={name} />
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>{tr("Cancel")}</Button>
-            <Button variant="danger-solid" disabled={confirmName !== name} onClick={() => void deleteSecret()}>{tr("Delete secret")}</Button>
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
+              {tr("Cancel")}
+            </Button>
+            <Button variant="danger-solid" disabled={confirmName !== name} onClick={() => void deleteSecret()}>
+              {tr("Delete secret")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

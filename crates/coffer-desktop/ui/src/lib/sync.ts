@@ -8,10 +8,7 @@ export function preferredEditor(): string {
   return "preferred";
 }
 
-export async function openVaultRel(
-  vaultRel: string,
-  options?: { line?: number | null; reveal?: boolean },
-) {
+export async function openVaultRel(vaultRel: string, options?: { line?: number | null; reveal?: boolean }) {
   return api("/v1/os/open-file", {
     method: "POST",
     body: JSON.stringify({
@@ -198,9 +195,10 @@ export function localizeNeedsYouItem(item: SyncNeedsYouItem): SyncNeedsYouItem {
     detail = tr("Secrets from your other Macs can't be read here. Other files keep syncing.");
   } else if (item.kind === "remote_rewritten") {
     title = tr("The remote's history was rewritten");
-    detail = item.detail === "Coffer stopped syncing so nothing is lost."
-      ? tr("Coffer stopped syncing so nothing is lost.")
-      : localizeDaemonText(item.detail);
+    detail =
+      item.detail === "Coffer stopped syncing so nothing is lost."
+        ? tr("Coffer stopped syncing so nothing is lost.")
+        : localizeDaemonText(item.detail);
   } else if (item.kind === "unverified") {
     title = tr("Unverified changes");
     detail = localizeDaemonText(item.detail);
