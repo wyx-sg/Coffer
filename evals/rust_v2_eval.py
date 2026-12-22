@@ -192,6 +192,13 @@ def main() -> int:
         },
     }
     print(json.dumps(report, indent=2))
+    min_recall = 85.0
+    if recall3 < min_recall:
+        print(
+            f"EVAL GATE FAILED: Recall@3 {recall3:.1f}% < {min_recall:.1f}%",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

@@ -11,7 +11,7 @@ env:
 
 jobs:
   verify:
-    name: Fast verify (macos-latest)
+    name: Fast verify & feature matrix (macos-latest)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +21,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run fast verification suite
         run: make verify-fast
-      - name: Check UI i18n coverage
-        run: python3 scripts/check_i18n.py
+      - name: Check Cargo feature matrix (macos-privileged & no-default-features)
+        run: |
+          cargo clippy -p coffer-infra --features macos-privileged -- -D warnings
+          cargo check -p coffer-infra --no-default-features
+      - name: Check UI i18n and hygiene
+        run: |
+          python3 scripts/check_i18n.py
+          python3 scripts/check_ui_hygiene.py
       - name: Verify release scripts dry-run
         run: scripts/check-release-ops.sh
 
@@ -39,7 +45,7 @@ jobs:
         run: cargo deny check
 
   conformance:
-    name: Conformance (macos-latest)
+    name: Conformance & Evals (macos-latest)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +54,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install Python 3.12
         run: uv python install 3.12
-      - name: Build binaries for conformance
+      - name: Build binaries for conformance and evals
         run: cargo build --bin coffer --bin coffer-proxy
       - name: Verify CLI binaries do not link Security.framework
         run: |
@@ -59,8 +65,10 @@ jobs:
               exit 1
             fi
           done
-      - name: Run full conformance suite
-        run: uv run --project conformance pytest conformance -q --impl v2
+      - name: Run ToolSearch black-box evals (Recall@3 >= 85%)
+        run: python3 evals/rust_v2_eval.py
+      - name: Run strict conformance suite
+        run: uv run --project conformance pytest conformance -q --impl v2 --strict-capabilities
 
   desktop:
     name: Desktop verify + Playwright E2E (macos-latest)
@@ -76,7 +84,9 @@ jobs:
           node-version: "22"
       - name: Install desktop UI dependencies
         run: npm --prefix crates/coffer-desktop/ui ci --no-audit --no-fund
-      - name: Verify desktop shell and UI
+      - name: Audit production UI dependencies
+        run: npm --prefix crates/coffer-desktop/ui audit --omit=dev --audit-level=high
+      - name: Verify desktop shell, Biome, Vitest, UI hygiene and bundle
         run: make verify-desktop
       - name: Install E2E dependencies
         run: npm --prefix crates/coffer-desktop/ui/e2e ci --no-audit --no-fund

@@ -5,7 +5,7 @@ mod health_sse;
 mod health_watch;
 mod presence;
 mod tray;
-mod uds_bridge;
+pub mod uds_bridge;
 mod uninstall;
 mod updater;
 mod window_mgr;
