@@ -279,6 +279,50 @@ pub async fn execute_http_tool(
     Ok((env_name, status, parsed))
 }
 
+#[derive(Debug, Clone)]
+pub struct HttpToolOutcome {
+    pub env: String,
+    pub status_code: u16,
+    pub output: Value,
+    pub truncated: bool,
+    pub full_output_path: Option<String>,
+    pub next_action: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ToolOutputGuard<'a> {
+    pub outputs_dir: &'a Path,
+    pub trace_id: &'a str,
+    pub max_bytes: usize,
+}
+
+/// Execute an HTTP tool call, mask secrets first, then apply output size protection.
+pub async fn execute_http_tool_guarded(
+    tool: &LoadedHttpTool,
+    override_env: Option<&str>,
+    args: &Value,
+    secrets: &SecretStore,
+    bindings: &BindingsStore,
+    guard: ToolOutputGuard<'_>,
+) -> Result<HttpToolOutcome, HttpExecError> {
+    let (env, status_code, masked_output) =
+        execute_http_tool(tool, override_env, args, secrets, bindings).await?;
+    let guarded = crate::tool_output::guard_tool_output(
+        masked_output,
+        guard.outputs_dir,
+        guard.trace_id,
+        guard.max_bytes,
+    );
+    Ok(HttpToolOutcome {
+        env,
+        status_code,
+        output: guarded.output,
+        truncated: guarded.truncated,
+        full_output_path: guarded.full_output_path,
+        next_action: guarded.next_action,
+    })
+}
+
 fn mask_secrets(text: &str, secret_values: &[Vec<u8>]) -> String {
     let mut masker = StreamMasker::new(secret_values);
     let mut out = masker.feed(text.as_bytes());

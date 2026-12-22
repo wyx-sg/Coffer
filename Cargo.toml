@@ -39,6 +39,7 @@ base64 = "0.22"
 bytes = "1"
 chacha20poly1305 = "0.10"
 clap = { version = "4.5", features = ["derive"] }
+clap_complete = "4.5"
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 hkdf = "0.12"
 hpke = { version = "0.15.3", default-features = false, features = ["alloc", "x25519", "getrandom", "chacha"] }

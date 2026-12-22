@@ -149,6 +149,15 @@ pub async fn run_tool_cmd(
                     if let Some(out) = resp.output {
                         println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
                     }
+                    if resp.truncated {
+                        let color = crate::term_style::stdout_color_enabled(false);
+                        let label = crate::term_style::warn_text("truncated:", color);
+                        if let Some(path) = resp.full_output_path {
+                            println!("{label} full redacted output saved to {path}");
+                        } else if let Some(next) = resp.next_action {
+                            println!("{label} {next}");
+                        }
+                    }
                 }
             }
             Ok(())

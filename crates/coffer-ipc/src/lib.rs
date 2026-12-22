@@ -182,6 +182,12 @@ pub struct ToolCallResponse {
     pub output: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dry_run_preview: Option<DryRunPreview>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_output_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_action: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

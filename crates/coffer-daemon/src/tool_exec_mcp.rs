@@ -232,6 +232,16 @@ pub(crate) async fn execute_mcp_tool(
             "Do NOT auto-retry writes",
         );
     };
+    let trace_id = headers
+        .get("x-coffer-trace")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let guarded = coffer_infra::tool_output::guard_tool_output(
+        output,
+        &state.paths.tool_outputs_dir(),
+        trace_id,
+        coffer_infra::tool_output::configured_max_output_bytes(),
+    );
     record_mcp(state, tool, effective_risk, "completed", "ok", "", started);
     let _ = state.db.record_audit(AuditRecord {
         actor: "uds".to_owned(),
@@ -247,8 +257,11 @@ pub(crate) async fn execute_mcp_tool(
         risk: effective_risk,
         request_state: RequestState::Completed,
         status_code: None,
-        output: Some(output),
+        output: Some(guarded.output),
         dry_run_preview: None,
+        truncated: guarded.truncated,
+        full_output_path: guarded.full_output_path,
+        next_action: guarded.next_action,
     })
     .into_response()
 }

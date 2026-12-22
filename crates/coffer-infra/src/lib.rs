@@ -96,6 +96,7 @@ pub mod sqlite_sync_rounds;
 mod sqlite_writer;
 pub mod sync;
 pub mod tool_catalog;
+pub mod tool_output;
 pub mod trace_context;
 pub mod uds_auth;
 pub mod uninstall;

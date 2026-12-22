@@ -9,10 +9,12 @@ use axum::response::{IntoResponse, Response};
 use coffer_app::http_tool_policy::LoadedHttpTool;
 use coffer_domain::{PolicyDecision, RequestState, RiskLevel, evaluate_risk};
 use coffer_infra::http_tools::{
-    HttpExecError, build_dry_run_preview, execute_http_tool, resolve_catalog,
+    HttpExecError, ToolOutputGuard, build_dry_run_preview, execute_http_tool_guarded,
+    resolve_catalog,
 };
 use coffer_infra::sqlite::AuditRecord;
 use coffer_infra::tool_catalog::{ToolSource, UnifiedTool, resolve_tool, validate_required_args};
+use coffer_infra::tool_output::configured_max_output_bytes;
 use coffer_ipc::{ToolCallRequest, ToolCallResponse};
 
 use crate::DaemonState;
@@ -165,6 +167,9 @@ pub async fn handle_call_tool(
             status_code: None,
             output: None,
             dry_run_preview: Some(preview),
+            truncated: false,
+            full_output_path: None,
+            next_action: None,
         })
         .into_response();
     }
@@ -212,32 +217,45 @@ pub async fn handle_call_tool(
     }
 
     if let Some(http) = http_tool {
-        return match execute_http_tool(
+        let trace_id = headers
+            .get("x-coffer-trace")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        let outputs_dir = state.paths.tool_outputs_dir();
+        return match execute_http_tool_guarded(
             &http,
             req.env.as_deref(),
             &req.args,
             &state.secrets,
             &state.bindings,
+            ToolOutputGuard {
+                outputs_dir: &outputs_dir,
+                trace_id,
+                max_bytes: configured_max_output_bytes(),
+            },
         )
         .await
         {
-            Ok((used_env, status_code, output)) => {
+            Ok(outcome) => {
                 let _ = state.db.record_audit(AuditRecord {
                     actor: "uds".to_owned(),
                     action: "tool.call".to_owned(),
                     target: tool.uid.clone(),
-                    outcome: format!("http_{status_code}"),
-                    detail: used_env.clone(),
+                    outcome: format!("http_{}", outcome.status_code),
+                    detail: outcome.env.clone(),
                 });
                 Json(ToolCallResponse {
-                    ok: (200..300).contains(&status_code),
+                    ok: (200..300).contains(&outcome.status_code),
                     name: tool.uid.clone(),
-                    env: used_env,
+                    env: outcome.env,
                     risk: effective_risk,
                     request_state: RequestState::Completed,
-                    status_code: Some(status_code),
-                    output: Some(output),
+                    status_code: Some(outcome.status_code),
+                    output: Some(outcome.output),
                     dry_run_preview: None,
+                    truncated: outcome.truncated,
+                    full_output_path: outcome.full_output_path,
+                    next_action: outcome.next_action,
                 })
                 .into_response()
             }

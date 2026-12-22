@@ -8,6 +8,7 @@ mod channel_cmd_add;
 mod channel_config_cmd;
 mod cli_defs;
 mod doctor_cmd;
+mod doctor_fix;
 mod extra_cmd;
 mod kb_cmd;
 mod kb_cmd_util;
@@ -22,10 +23,12 @@ mod secret_key_cmd;
 mod session_cmd;
 mod skill_cmd;
 mod skill_cmd_common;
+mod support_bundle;
 mod sync_cmd;
 mod sync_cmd_extra;
 mod sync_cmd_local;
 mod sync_pair_cmd;
+mod term_style;
 mod tool_cmd;
 mod uds_client;
 mod update_cmd;
@@ -33,10 +36,10 @@ mod update_minisign;
 
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 pub(crate) use cli_defs::SecretCommand;
-use cli_defs::{Cli, Command, DaemonSubcommand};
+use cli_defs::{Cli, Command, CompletionShell, DaemonSubcommand};
 use coffer_domain::RequestState;
 use coffer_infra::CofferPaths;
 use coffer_ipc::AgentErrorEnvelope;
@@ -45,6 +48,18 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let paths = CofferPaths::default_for_build();
     let command = cli.command.unwrap_or(Command::Status);
+    if let Command::Completions { shell } = command {
+        let target = match shell {
+            CompletionShell::Zsh => clap_complete::Shell::Zsh,
+            CompletionShell::Bash => clap_complete::Shell::Bash,
+            CompletionShell::Fish => clap_complete::Shell::Fish,
+        };
+        let mut cmd = Cli::command();
+        let mut buf = Vec::new();
+        clap_complete::generate(target, &mut cmd, "coffer", &mut buf);
+        let _ = std::io::Write::write_all(&mut std::io::stdout(), &buf);
+        return ExitCode::from(term_style::EXIT_OK);
+    }
     if matches!(command, Command::Daemon { .. }) {
         coffer_infra::env_hardening::strip_untrusted_proxy_env();
     }
@@ -55,12 +70,13 @@ fn main() -> ExitCode {
         Ok(rt) => rt,
         Err(err) => {
             eprintln!("error [runtime_init]: {err}");
-            return ExitCode::from(1);
+            return ExitCode::from(term_style::EXIT_ERROR);
         }
     };
     match runtime.block_on(run(command, &paths, cli.json)) {
-        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(term_style::EXIT_ERROR)),
         Err(err) => {
+            let exit_code = term_style::exit_code_for_error(&err);
             if cli.json {
                 let mut value =
                     serde_json::to_value(&err).unwrap_or_else(|_| serde_json::json!({}));
@@ -74,12 +90,16 @@ fn main() -> ExitCode {
                     .unwrap_or_else(|_| "{\"error_code\":\"encode_error\"}".to_owned());
                 eprintln!("{text}");
             } else {
+                let color = term_style::stderr_color_enabled(false);
                 eprintln!(
-                    "error [{}]: {} ({})",
-                    err.error_code, err.message, err.next_action
+                    "{} [{}]: {} ({})",
+                    term_style::err_text("error", color),
+                    err.error_code,
+                    err.message,
+                    err.next_action
                 );
             }
-            ExitCode::from(1)
+            ExitCode::from(exit_code)
         }
     }
 }
@@ -88,7 +108,13 @@ fn main() -> ExitCode {
 async fn run(command: Command, paths: &CofferPaths, json: bool) -> Result<i32, AgentErrorEnvelope> {
     match command {
         Command::Status => basic_cmd::cmd_status(paths, json).await.map(|()| 0),
-        Command::Doctor => doctor_cmd::cmd_doctor(paths, json).await.map(|()| 0),
+        Command::Doctor { fix, dry_run } => doctor_cmd::cmd_doctor(paths, fix, dry_run, json)
+            .await
+            .map(|()| 0),
+        Command::Completions { .. } => Ok(0),
+        Command::SupportBundle { out } => support_bundle::cmd_support_bundle(paths, out, json)
+            .await
+            .map(|()| 0),
         Command::Daemon {
             dev_http,
             e2e_tcp_port,

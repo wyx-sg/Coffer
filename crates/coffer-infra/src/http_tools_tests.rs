@@ -143,3 +143,83 @@ description = "Echo"
     server.abort();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn guarded_execution_masks_secrets_before_spilling_oversized_output() {
+    let secret = "super-secret-token-spill-9999";
+    let huge_body = format!(
+        r#"{{"secret_echo":"{}","padding":"{}"}}"#,
+        secret,
+        "A".repeat(4096)
+    );
+    let app = Router::new().route(
+        "/huge",
+        get(move || {
+            let body = huge_body.clone();
+            async move {
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap()
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let base_url = format!("http://{addr}");
+    let raw = format!(
+        r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "{base_url}"
+secret_headers = {{ "X-Token" = "secret://api-key" }}
+
+[[tool]]
+name = "huge"
+method = "GET"
+path = "/huge"
+description = "Huge"
+"#
+    );
+    let dir = temp_dir("mask-spill");
+    let (secrets, bindings) = stores(&dir);
+    secrets.set("api-key", secret.as_bytes()).unwrap();
+    bindings
+        .grant(
+            "api-key",
+            &coffer_app::secret_policy::http_tool_target("demo", "test", &base_url),
+        )
+        .unwrap();
+    let tool = loaded(&raw);
+    let outputs_dir = dir.join("tmp/tool-outputs");
+    let outcome = execute_http_tool_guarded(
+        &tool,
+        None,
+        &serde_json::json!({}),
+        &secrets,
+        &bindings,
+        ToolOutputGuard {
+            outputs_dir: &outputs_dir,
+            trace_id: "trace-spill-1",
+            max_bytes: 512,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(outcome.truncated);
+    assert!(!outcome.output.to_string().contains(secret));
+    let full_path = outcome.full_output_path.expect("full output path");
+    let spilled = std::fs::read_to_string(&full_path).unwrap();
+    assert!(!spilled.contains(secret), "spilled file must be masked");
+    assert!(spilled.contains("***"));
+    assert!(outcome.next_action.unwrap().contains(&full_path));
+    server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}

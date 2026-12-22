@@ -3,7 +3,16 @@
 ## Requirements
 
 ### Requirement: Full non-Touch-ID capability parity
-Every non-Touch-ID action in `Coffer.app` SHALL exist in the zero-Keychain `coffer` CLI across `status`, `doctor`, `daemon`, `tool`/`tools`, `mcp`, `secret`, `provider`, `proxy`, `run`, `session`, `approval`, `skill`, `kb`, `agents`, `sync`, `usage`, `log`, `resume`, `channel`, `db`, `service`, `update`, `uninstall`, `notify`, `config`, and `migrate`.
+Every non-Touch-ID action in `Coffer.app` SHALL exist in the zero-Keychain `coffer` CLI across `status`, `doctor`, `daemon`, `tool`/`tools`, `mcp`, `secret`, `provider`, `proxy`, `run`, `session`, `approval`, `skill`, `kb`, `agents`, `sync`, `usage`, `log`, `resume`, `channel`, `db`, `service`, `update`, `uninstall`, `notify`, `config`, `migrate`, `completions`, and `support-bundle`.
+
+### Requirement: Semantic exit codes, completions, and NO_COLOR
+`coffer` SHALL exit `0` on success, `1` on generic failure, `2` on argument/usage errors, `3` on `approval_required`, and `4` on `daemon_unreachable`. `coffer completions <zsh|bash|fish>` SHALL emit shell completions; human output SHALL honor `NO_COLOR` and TTY detection while `--json` stays ANSI-free.
+
+### Requirement: Self-healing doctor and redacted support bundle
+`coffer doctor --fix [--dry-run] [--json]` SHALL safely repair `0700`/`0600` permissions, unowned stale sockets, and broken agent symlinks. `coffer support-bundle [--out <path>]` SHALL export a `0600` `.tar.gz` with all secrets/tokens redacted and `$HOME` anonymized to `~`.
+
+### Requirement: Bounded tool output with redacted spill-to-disk
+HTTP and MCP tool outputs SHALL apply `StreamMasker` redaction before enforcing a size cap (default 64 KiB, overridable via `COFFER_TOOL_MAX_OUTPUT_BYTES`). Oversized outputs SHALL spill atomically (`0600`) under `local/tmp/tool-outputs/<trace_id>.json` with TTL cleanup and return a preview with `truncated: true`, `full_output_path`, and `next_action`.
 
 ### Requirement: Zero-privilege approval boundary on CLI
 On macOS Tier 1, `coffer` CLI SHALL carry zero Keychain entitlements, never link `Security.framework`, and never expose `approve` or `reject` subcommands for hardware-presence approvals.

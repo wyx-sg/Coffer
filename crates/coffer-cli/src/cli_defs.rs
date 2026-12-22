@@ -1,6 +1,8 @@
 //! Clap command and argument definitions for `coffer`.
 
-use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(
@@ -22,8 +24,26 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Show daemon status and active security tier
     Status,
-    /// Run environment and security boundary diagnostics
-    Doctor,
+    /// Run environment and security boundary diagnostics (`--fix` repairs safe issues)
+    Doctor {
+        /// Safely repair permissions, stale sockets, and broken agent symlinks
+        #[arg(long)]
+        fix: bool,
+        /// Preview `--fix` actions without modifying the filesystem
+        #[arg(long, requires = "fix")]
+        dry_run: bool,
+    },
+    /// Generate shell completion scripts (`zsh`, `bash`, `fish`)
+    Completions {
+        #[arg(value_enum)]
+        shell: CompletionShell,
+    },
+    /// Export a redacted diagnostic `.tar.gz` bundle (strips secrets & anonymizes `$HOME`)
+    SupportBundle {
+        /// Destination `.tar.gz` archive path
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Run the local UDS daemon (`coffer daemon status` maps to `coffer status`)
     Daemon {
         #[arg(long)]
@@ -208,6 +228,13 @@ pub(crate) enum Command {
         #[arg(long)]
         resolved: bool,
     },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(crate) enum CompletionShell {
+    Zsh,
+    Bash,
+    Fish,
 }
 
 #[derive(Subcommand)]

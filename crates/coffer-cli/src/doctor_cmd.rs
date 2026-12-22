@@ -4,7 +4,17 @@ use coffer_infra::CofferPaths;
 use coffer_infra::env_hardening::detect_untrusted_proxy_env;
 use coffer_ipc::{AgentErrorEnvelope, StatusSnapshot};
 
-pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
+use crate::term_style;
+
+pub async fn cmd_doctor(
+    paths: &CofferPaths,
+    fix: bool,
+    dry_run: bool,
+    json: bool,
+) -> Result<(), AgentErrorEnvelope> {
+    if fix {
+        return crate::doctor_fix::cmd_doctor_fix(paths, dry_run, json);
+    }
     let daemon_ok = matches!(
         crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await,
         Ok((200, _))
@@ -42,8 +52,14 @@ pub async fn cmd_doctor(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
                     .and_then(|v| v.as_str())
                     .unwrap_or("ok");
                 if severity != "ok" {
+                    let color = term_style::stdout_color_enabled(false);
+                    let badge = if severity == "error" {
+                        term_style::err_text(&format!("[{severity}]"), color)
+                    } else {
+                        term_style::warn_text(&format!("[{severity}]"), color)
+                    };
                     println!(
-                        "[{severity}] {}: {}",
+                        "{badge} {}: {}",
                         check.get("id").and_then(|v| v.as_str()).unwrap_or(""),
                         check.get("message").and_then(|v| v.as_str()).unwrap_or("")
                     );

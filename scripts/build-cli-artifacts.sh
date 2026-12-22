@@ -68,7 +68,10 @@ print(json.dumps({"version": version, "artifacts": artifacts}, indent=2))
 PY
   for target in "${TARGETS[@]}"; do
     echo "+ cargo build --release --locked --target $target -p coffer-cli -p coffer-proxy"
-    echo "+ tar -czf dist/coffer_${VERSION}_${target}.tar.gz -C target/${target}/release coffer coffer-proxy"
+    echo "+ target/${target}/release/coffer completions zsh > <stage>/completions/_coffer"
+    echo "+ target/${target}/release/coffer completions bash > <stage>/completions/coffer.bash"
+    echo "+ target/${target}/release/coffer completions fish > <stage>/completions/coffer.fish"
+    echo "+ tar -czf dist/coffer_${VERSION}_${target}.tar.gz -C <stage> coffer coffer-proxy completions"
   done
   exit 0
 fi
@@ -106,7 +109,14 @@ for target in "${TARGETS[@]}"; do
     fi
   done
   archive="$DIST/coffer_${VERSION}_${target}.tar.gz"
-  run tar -czf "$archive" -C "$bin_dir" coffer coffer-proxy
+  stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/coffer-cli-stage.XXXXXX")"
+  mkdir -p "$stage_dir/completions"
+  cp "$bin_dir/coffer" "$bin_dir/coffer-proxy" "$stage_dir/"
+  "$bin_dir/coffer" completions zsh >"$stage_dir/completions/_coffer"
+  "$bin_dir/coffer" completions bash >"$stage_dir/completions/coffer.bash"
+  "$bin_dir/coffer" completions fish >"$stage_dir/completions/coffer.fish"
+  run tar -czf "$archive" -C "$stage_dir" coffer coffer-proxy completions
+  rm -rf "$stage_dir"
   hash="$(sha256_file "$archive")"
   python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["coffer", "coffer-proxy"]}))' \
     "$target" "coffer_${VERSION}_${target}.tar.gz" "$hash" "$VERSION" >>"$entries_file"

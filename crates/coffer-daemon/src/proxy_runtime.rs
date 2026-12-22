@@ -205,6 +205,12 @@ pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
                 interval.tick().await;
                 let _ = state_clone.mcp_stdio_pool.reclaim_idle().await;
                 let _ = state_clone.mcp_http_pool.reclaim_idle().await;
+                let outputs_dir = state_clone.paths.tool_outputs_dir();
+                let ttl = coffer_infra::tool_output::configured_output_ttl();
+                let _ = tokio::task::spawn_blocking(move || {
+                    coffer_infra::tool_output::cleanup_expired_tool_outputs(&outputs_dir, ttl)
+                })
+                .await;
             }
         });
     }

@@ -81,6 +81,11 @@ impl CofferPaths {
     }
 
     #[must_use]
+    pub fn tool_outputs_dir(&self) -> PathBuf {
+        self.local_dir().join("tmp").join("tool-outputs")
+    }
+
+    #[must_use]
     pub fn channels_config_path(&self) -> PathBuf {
         self.local_dir().join("channels.toml")
     }

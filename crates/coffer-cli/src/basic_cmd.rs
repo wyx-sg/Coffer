@@ -28,21 +28,24 @@ pub async fn cmd_status(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
             serde_json::to_string(&snapshot).unwrap_or_else(|_| "{}".to_owned())
         );
     } else {
+        let color = crate::term_style::stdout_color_enabled(false);
+        let daemon_label = if snapshot.daemon_running {
+            crate::term_style::ok_text("running", color)
+        } else {
+            crate::term_style::warn_text("stopped", color)
+        };
         println!(
             "coffer {}  tier={}  daemon={}  secrets={}  home={}",
             snapshot.version,
             snapshot.security_tier.as_str(),
-            if snapshot.daemon_running {
-                "running"
-            } else {
-                "stopped"
-            },
+            daemon_label,
             snapshot.secret_count,
             snapshot.home_dir,
         );
         for item in &snapshot.channel_attention {
             println!(
-                "warning: channel {} is {}: {} ({})",
+                "{} channel {} is {}: {} ({})",
+                crate::term_style::warn_text("warning:", color),
                 item.channel_name,
                 item.state.as_str(),
                 item.detail,
@@ -53,7 +56,8 @@ pub async fn cmd_status(paths: &CofferPaths, json: bool) -> Result<(), AgentErro
             && proxy.status == "degraded"
         {
             println!(
-                "warning: proxy is degraded: {}",
+                "{} proxy is degraded: {}",
+                crate::term_style::warn_text("warning:", color),
                 proxy.degraded_reason.as_deref().unwrap_or("unknown")
             );
         }

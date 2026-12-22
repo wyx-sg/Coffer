@@ -93,6 +93,9 @@ pub(super) async fn handle_builtin_call(
             status_code: None,
             output: None,
             dry_run_preview: None,
+            truncated: false,
+            full_output_path: None,
+            next_action: None,
         })
         .into_response();
     }
@@ -297,6 +300,9 @@ fn builtin_ok(name: &str, output: serde_json::Value) -> Response {
         status_code: Some(200),
         output: Some(output),
         dry_run_preview: None,
+        truncated: false,
+        full_output_path: None,
+        next_action: None,
     })
     .into_response()
 }
