@@ -1,0 +1,106 @@
+# External Channel Bridge Protocol (NDJSON)
+
+> Source of truth: `crates/coffer-infra/src/channel_bridge.rs`, `crates/coffer-domain/src/channel/envelopes.rs`.
+
+Coffer's `ExternalChannelBridge` lets you connect any local chat or IM system to the Coffer channel engine using a lightweight subprocess speaking newline-delimited JSON (**NDJSON**) over `stdin` and `stdout` — with zero Keychain entitlements and zero proprietary dependencies in Coffer core.
+
+## 1. Process Spawn & Sandbox Contract
+
+When a channel with `platform = "external"` (configured with `bridge_command` and optional `bridge_args`) starts, Coffer spawns the subprocess with:
+
+- **Standard streams**: `stdin = piped`, `stdout = piped`, `stderr = null` (do not rely on `stderr` for protocol messages).
+- **Termination**: `kill_on_drop(true)` — when the channel stops or the daemon exits, Coffer kills and reaps the subprocess.
+- **Whitelisted environment (`env_clear()`)**: Only two environment variables are passed:
+  - `PATH=/usr/bin:/bin:/usr/sbin:/sbin`
+  - `LANG=en_US.UTF-8`
+- **Privilege boundary**: The bridge subprocess carries zero Keychain entitlements and never receives Coffer's master key or `PresenceGrant` authority.
+
+If `bridge_command` is missing, the channel enters `Rejected` health state immediately and does not retry.
+
+## 2. Wire Protocol (NDJSON)
+
+Each message is a single UTF-8 JSON object terminated by `\n` (flush after every write).
+
+### 2.1 Inbound Events (Bridge `stdout` → Coffer)
+
+Write one JSON object per line to `stdout`:
+
+```json
+{"sender_id":"u_alice","text":"Check the latest build","chat_id":"dm_alice","thread_id":"thr_1"}
+```
+
+| Field | Type | Required | Behavior |
+|---|---|---|---|
+| `text` | `string` | Yes | Message body; lines without a string `text` are ignored |
+| `sender_id` | `string` | Yes | Non-empty sender identifier; whitespace-only or missing `sender_id` is dropped |
+| `chat_id` | `string` | No | Conversation container ID; defaults to `thread_id` if non-empty, otherwise `sender_id` |
+| `thread_id` | `string` | No | Optional thread identifier (defaults to `""`) |
+
+Notes:
+- Malformed JSON lines are silently skipped.
+- Every inbound event is normalized into `InboundMessage` with `chat_kind = "direct"` and `addressed = true`.
+- Standard Coffer owner pairing applies: an unpaired `sender_id` must claim an 8-character single-use pairing code before executing commands or turns.
+
+### 2.2 Outbound Replies (Coffer → Bridge `stdin`)
+
+Coffer writes one JSON object per line to the bridge's `stdin` and flushes immediately:
+
+```json
+{"channel":"my-bridge","thread_id":"thr_1","text":"Build #42 passed."}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `channel` | `string` | Configured channel `name` from `ChannelConfig` |
+| `thread_id` | `string` | Target `thread_id` if non-empty, otherwise `chat_id` |
+| `text` | `string` | Markdown reply text to deliver to the target conversation |
+
+## 3. Capabilities & Unsupported Operations
+
+`ExternalBridgeAdapter` exposes basic text messaging (`AdapterCapabilities::default()`):
+
+- **Supported**: Inbound text messages, outbound Markdown replies (`send_text`), paired-owner session management, `/new`, `/stop`, `/status`, `/help`, `/dir`, `/resume`, etc.
+- **No-op**: `send_typing` and `set_reaction` succeed without emitting frames.
+- **Unsupported (return adapter error)**: `update_card`, `delete_message`, `create_topic`, `send_media`, and `fetch_thread`.
+- **Approvals**: Never resolved over external bridges; destructive tool calls and new secret bindings always require Touch ID in `Coffer.app`.
+
+## 4. Lifecycle & Restart Backoff
+
+1. Before spawning, channel health transitions to `Connecting`.
+2. Once spawned with `stdin`/`stdout` attached, health transitions to `Connected`.
+3. When `stdout` reaches EOF or the child exits, Coffer kills/waits the process, sets health to `NetworkError`, and restarts using exponential backoff (`coffer_domain::channel::backoff_seconds`).
+4. If the bridge remained connected past the stability threshold (`stable_resets_backoff`), the backoff counter resets to `0`.
+
+## 5. Minimal Example Bridge (Python 3)
+
+```python
+#!/usr/bin/env python3
+"""Minimal ExternalChannelBridge echo/test plugin (zero external deps)."""
+import json
+import sys
+import threading
+
+
+def read_outbound() -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        msg = json.loads(line)
+        # Deliver msg["text"] to msg["thread_id"] on your IM platform here.
+        _ = msg
+
+
+threading.Thread(target=read_outbound, daemon=True).start()
+
+# Example: emit one inbound event and keep stdout open.
+event = {
+    "sender_id": "owner-1",
+    "chat_id": "chat-1",
+    "thread_id": "",
+    "text": "/status",
+}
+sys.stdout.write(json.dumps(event) + "\n")
+sys.stdout.flush()
+threading.Event().wait()
+```
