@@ -87,5 +87,5 @@ SeaTalk `/status`. Target: under 5 minutes.
    `work doctor`, host sync and SeaTalk `/status`.
 5. Keep the failed v2 directory and logs for root-cause analysis.
 
-See also `docs/decisions/sync-encrypted-remote.md`,
-`docs/decisions/sync-local-boundary.md`, and `RELEASING.md`.
+See also [ADR-0007: End-to-End Encrypted Sync Remote Deferred](../decisions/0007-sync-e2e-encrypted-remote-deferred.md),
+[ADR-0006: Sync Local-Only Boundaries](../decisions/0006-sync-local-only-boundaries.md), and [RELEASING.md](../../RELEASING.md).
