@@ -1,0 +1,44 @@
+# Copy into ~/.coffer/vault/http-tools/cloudflare.toml
+# Store secrets first:
+#   coffer secret set cloudflare_test_token --stdin
+#   coffer secret set cloudflare_live_token --stdin
+
+[group]
+name = "cloudflare"
+default_env = "test"
+timeout_seconds = 30
+
+[env.test]
+base_url = "https://api.cloudflare.com/client/v4"
+auth = { type = "bearer", secret = "secret://cloudflare_test_token" }
+
+[env.live]
+base_url = "https://api.cloudflare.com/client/v4"
+auth = { type = "bearer", secret = "secret://cloudflare_live_token" }
+require_confirm = true
+
+[[tool]]
+name = "list_dns_records"
+method = "GET"
+path = "/zones/{zone_id}/dns_records"
+description = "List DNS records in a Cloudflare zone"
+risk = "read"
+input_schema = { type = "object", required = ["zone_id"], properties = { zone_id = { type = "string" } } }
+
+[[tool]]
+name = "create_dns_record"
+method = "POST"
+path = "/zones/{zone_id}/dns_records"
+description = "Create a DNS record in a Cloudflare zone"
+risk = "write"
+input_schema = { type = "object", required = ["zone_id", "record_type", "name", "content"], properties = { zone_id = { type = "string" }, record_type = { type = "string" }, name = { type = "string" }, content = { type = "string" } } }
+body_template = '{"type": {{record_type}}, "name": {{name}}, "content": {{content}}, "ttl": 1}'
+
+[[tool]]
+name = "purge_everything"
+method = "POST"
+path = "/zones/{zone_id}/purge_cache"
+description = "Purge all cached assets for a Cloudflare zone (requires approval)"
+risk = "destructive"
+input_schema = { type = "object", required = ["zone_id"], properties = { zone_id = { type = "string" } } }
+body_template = '{"purge_everything": true}'

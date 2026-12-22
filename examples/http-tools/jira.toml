@@ -1,0 +1,45 @@
+# Copy into ~/.coffer/vault/http-tools/jira.toml
+# Store secrets first (base64 email:api_token for Jira Cloud Basic auth, or PAT):
+#   coffer secret set jira_test_token --stdin
+#   coffer secret set jira_live_token --stdin
+
+[group]
+name = "jira"
+default_env = "test"
+timeout_seconds = 30
+
+[env.test]
+base_url = "https://sandbox.atlassian.net"
+auth = { type = "bearer", secret = "secret://jira_test_token" }
+headers = { "Accept" = "application/json" }
+
+[env.live]
+base_url = "https://your-org.atlassian.net"
+auth = { type = "bearer", secret = "secret://jira_live_token" }
+require_confirm = true
+headers = { "Accept" = "application/json" }
+
+[[tool]]
+name = "get_issue"
+method = "GET"
+path = "/rest/api/3/issue/{issue_key}"
+description = "Get details of a Jira issue by key (e.g. ENG-123)"
+risk = "read"
+input_schema = { type = "object", required = ["issue_key"], properties = { issue_key = { type = "string" } } }
+
+[[tool]]
+name = "add_comment"
+method = "POST"
+path = "/rest/api/3/issue/{issue_key}/comment"
+description = "Post a comment on a Jira issue"
+risk = "write"
+input_schema = { type = "object", required = ["issue_key", "text"], properties = { issue_key = { type = "string" }, text = { type = "string" } } }
+body_template = '{"body": {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": {{text}}}]}]}}'
+
+[[tool]]
+name = "delete_issue"
+method = "DELETE"
+path = "/rest/api/3/issue/{issue_key}"
+description = "Permanently delete a Jira issue (requires Touch ID approval)"
+risk = "destructive"
+input_schema = { type = "object", required = ["issue_key"], properties = { issue_key = { type = "string" } } }

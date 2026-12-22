@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/wyx-sg/Coffer/security/advisories/new
+    about: Privately report security issues (Keychain, Touch ID, crypto, UDS, secret boundary, sync) via GitHub Security Advisories — never via public issues.
+  - name: Documentation & Architecture
+    url: https://github.com/wyx-sg/Coffer/tree/v2/docs
+    about: Browse Coffer principles, threat model, protocol schemas, and user guides.

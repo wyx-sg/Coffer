@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a focused improvement aligned with Coffer's core principles
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing a feature, please review [`docs/architecture/principles.md`](../../docs/architecture/principles.md) (Local-First · Capabilities Never Keys · AI-Native · Non-Invasive · Small & Pure).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What real workflow friction are you hitting today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the CLI/UI contract or declarative file change you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any simpler workarounds or non-goals you considered.

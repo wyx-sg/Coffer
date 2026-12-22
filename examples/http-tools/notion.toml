@@ -1,0 +1,46 @@
+# Copy into ~/.coffer/vault/http-tools/notion.toml
+# Store secrets first:
+#   coffer secret set notion_test_token --stdin
+#   coffer secret set notion_live_token --stdin
+
+[group]
+name = "notion"
+default_env = "test"
+timeout_seconds = 30
+
+[env.test]
+base_url = "https://api.notion.com/v1"
+auth = { type = "bearer", secret = "secret://notion_test_token" }
+headers = { "Notion-Version" = "2022-06-28" }
+
+[env.live]
+base_url = "https://api.notion.com/v1"
+auth = { type = "bearer", secret = "secret://notion_live_token" }
+require_confirm = true
+headers = { "Notion-Version" = "2022-06-28" }
+
+[[tool]]
+name = "search_pages"
+method = "POST"
+path = "/search"
+description = "Search Notion pages and databases accessible to the integration"
+risk = "read"
+input_schema = { type = "object", required = ["query"], properties = { query = { type = "string" } } }
+body_template = '{"query": {{query}}, "page_size": 10}'
+
+[[tool]]
+name = "get_page"
+method = "GET"
+path = "/pages/{page_id}"
+description = "Fetch metadata and properties of a Notion page"
+risk = "read"
+input_schema = { type = "object", required = ["page_id"], properties = { page_id = { type = "string" } } }
+
+[[tool]]
+name = "archive_page"
+method = "PATCH"
+path = "/pages/{page_id}"
+description = "Archive a Notion page (destructive action requiring Touch ID approval)"
+risk = "destructive"
+input_schema = { type = "object", required = ["page_id"], properties = { page_id = { type = "string" } } }
+body_template = '{"archived": true}'

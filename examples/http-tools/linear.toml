@@ -1,0 +1,47 @@
+# Copy into ~/.coffer/vault/http-tools/linear.toml
+# Store secrets first:
+#   coffer secret set linear_test_key --stdin
+#   coffer secret set linear_live_key --stdin
+
+[group]
+name = "linear"
+default_env = "test"
+timeout_seconds = 30
+
+[env.test]
+base_url = "https://api.linear.app"
+auth = { type = "header", header = "Authorization", secret = "secret://linear_test_key" }
+headers = { "Content-Type" = "application/json" }
+
+[env.live]
+base_url = "https://api.linear.app"
+auth = { type = "header", header = "Authorization", secret = "secret://linear_live_key" }
+require_confirm = true
+headers = { "Content-Type" = "application/json" }
+
+[[tool]]
+name = "search_issues"
+method = "POST"
+path = "/graphql"
+description = "Query Linear issues via GraphQL search"
+risk = "read"
+input_schema = { type = "object", required = ["term"], properties = { term = { type = "string" } } }
+body_template = '{"query": "query($term: String!) { issueSearch(query: $term, first: 10) { nodes { id identifier title state { name } } } }", "variables": {"term": {{term}}}}'
+
+[[tool]]
+name = "create_issue"
+method = "POST"
+path = "/graphql"
+description = "Create a Linear issue in a team"
+risk = "write"
+input_schema = { type = "object", required = ["team_id", "title"], properties = { team_id = { type = "string" }, title = { type = "string" }, description = { type = "string" } } }
+body_template = '{"query": "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }", "variables": {"input": {"teamId": {{team_id}}, "title": {{title}}, "description": {{description}}}}}'
+
+[[tool]]
+name = "archive_issue"
+method = "POST"
+path = "/graphql"
+description = "Archive a Linear issue (destructive mutation requiring approval)"
+risk = "destructive"
+input_schema = { type = "object", required = ["issue_id"], properties = { issue_id = { type = "string" } } }
+body_template = '{"query": "mutation($id: String!) { issueArchive(id: $id) { success } }", "variables": {"id": {{issue_id}}}}'

@@ -1,0 +1,42 @@
+# Copy into ~/.coffer/vault/http-tools/stripe.toml
+# Store secrets first (never put sk_test_ / sk_live_ literals in TOML):
+#   coffer secret set stripe_test_key --stdin
+#   coffer secret set stripe_live_key --stdin
+
+[group]
+name = "stripe"
+default_env = "test"
+timeout_seconds = 30
+
+[env.test]
+base_url = "https://api.stripe.com/v1"
+auth = { type = "bearer", secret = "secret://stripe_test_key" }
+
+[env.live]
+base_url = "https://api.stripe.com/v1"
+auth = { type = "bearer", secret = "secret://stripe_live_key" }
+require_confirm = true
+
+[[tool]]
+name = "get_customer"
+method = "GET"
+path = "/customers/{customer_id}"
+description = "Retrieve a Stripe customer record by ID"
+risk = "read"
+input_schema = { type = "object", required = ["customer_id"], properties = { customer_id = { type = "string" } } }
+
+[[tool]]
+name = "list_invoices"
+method = "GET"
+path = "/invoices"
+description = "List recent Stripe invoices"
+risk = "read"
+input_schema = { type = "object", properties = { customer = { type = "string" }, limit = { type = "integer" } } }
+
+[[tool]]
+name = "cancel_subscription"
+method = "DELETE"
+path = "/subscriptions/{subscription_id}"
+description = "Cancel an active Stripe subscription (requires Touch ID approval)"
+risk = "destructive"
+input_schema = { type = "object", required = ["subscription_id"], properties = { subscription_id = { type = "string" } } }
