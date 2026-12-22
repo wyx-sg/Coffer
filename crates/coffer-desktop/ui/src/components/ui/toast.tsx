@@ -142,7 +142,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // changed ref at cleanup time is satisfied.
   useEffect(() => {
     const pending = clocks.current;
-    return () => pending.forEach((c) => c.timer && clearTimeout(c.timer));
+    return () => {
+      for (const c of pending.values()) {
+        if (c.timer) clearTimeout(c.timer);
+      }
+    };
   }, []);
 
   const value = useMemo<ToastContextValue>(

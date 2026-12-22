@@ -22,7 +22,7 @@ ZH_DIR = LOCALE_DIR / "zh"
 # Strictly non-increasing ratchets for pre-existing orphan keys and hardcoded JSX English text.
 MAX_ORPHAN_ZH = 53
 MAX_ORPHAN_EN = 26
-MAX_UNLOCALIZED_JSX = 40
+MAX_UNLOCALIZED_JSX = 0
 
 KEY_RE = re.compile(
     r"""^\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([A-Za-z_$][A-Za-z0-9_$]*))\s*:""",
