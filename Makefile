@@ -6,6 +6,7 @@ fmt:
 lint:
 	cargo clippy --all-targets -- -D warnings
 	python3 scripts/check_specs.py
+	python3 scripts/check_docs.py
 	python3 scripts/check_platform_cfg.py
 	python3 scripts/check_file_sizes.py
 

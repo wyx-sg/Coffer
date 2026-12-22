@@ -4,22 +4,44 @@ Thank you for contributing to Coffer! Coffer is MIT-licensed, local-first, and b
 
 ## Prerequisites
 
-- **Rust** (stable, `rustup`) — required for all core crates and CLI
-- **Python 3.12+** — stdlib only, used for lightweight repo lint scripts
+- **Rust** (`rust-version = 1.92`, stable via `rustup`, with `rustfmt` and `clippy`) — required for all core crates and CLI
+- **Python 3.12+** — stdlib only for repo lint scripts (`uv` for black-box conformance tests)
 - **Node 22 LTS** — only needed when working on the desktop UI (`crates/coffer-desktop`)
+- **Git 2.40+** — required for SSH commit signing and `merge-tree` sync tests
 
-Official builds target macOS on Apple Silicon. `coffer-desktop` is excluded from Cargo `default-members` so core verification stays fast and does not pull WebKit/Tauri into the default loop.
+Official builds target **macOS on Apple Silicon (`arm64`)**. `coffer-desktop` is excluded from Cargo `default-members` so `make verify-fast` stays under 30 seconds without pulling WebKit/Tauri into the core loop.
 
-## Quick Start
+## Crate Map & Boundaries
 
-```bash
-make verify-fast   # clippy + tests + spec/size/cfg checks (< 30s)
-```
+See [docs/architecture/overview.md](./docs/architecture/overview.md) for the full dependency graph. In short:
+
+- `coffer-domain` — pure types, crypto, BM25F, policy, sync rules (`#![forbid(unsafe_code)]`; zero I/O, env, network, or clock).
+- `coffer-ipc` — shared wire contracts (pure `serde`, zero WebKit/Tauri deps).
+- `coffer-app` — pure use-cases, ports, `supervisor` (no bare `tokio::spawn`/`std::thread::spawn`, no `#[cfg(target_os)]`).
+- `coffer-channel-seatalk` — optional isolated SeaTalk adapter (feature `seatalk`).
+- `coffer-infra` — OS/platform adapters (SQLite WAL, UDS, Git, Keychain/`LAContext`, MCP, proxy, launchd, channel loops).
+- `coffer-proxy` — standalone zero-Keychain proxy binary (never links `Security.framework`).
+- `coffer-daemon` — WebKit-free Axum UDS server library.
+- `coffer-cli` — zero-Keychain `coffer` CLI + `coffer mcp-shim` (never links `Security.framework`).
+- `coffer-desktop` — Tauri 2 `Coffer.app` + React UI (sole Keychain/Touch ID holder).
+
+## Local Verification Matrix
+
+| Command | Scope | When to Run |
+|---|---|---|
+| `make verify-fast` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `check_specs.py`, `check_docs.py`, `check_platform_cfg.py`, `check_file_sizes.py`, unit tests (`default-members`) | **Before every commit** (`< 30s`) |
+| `make verify` | `verify-fast` + `cargo deny check` (MIT license & advisory gate) | When adding/updating Cargo dependencies |
+| `python3 scripts/check_i18n.py` | English / 简体中文 UI localization coverage | When changing desktop UI strings |
+| `scripts/check-release-ops.sh` | Offline release-script syntax & dry-run smoke check | When editing `scripts/` or `packaging/` |
+| `make conformance-v2` | Black-box pytest conformance suite (`conformance/`) | When changing CLI, UDS API, sync, KB, or security flows |
+| `make verify-desktop` | Build sidecars, UI bundle, desktop clippy/tests/build | When changing `crates/coffer-desktop/` |
+| `make verify-e2e` | Playwright desktop E2E across routes, themes, and locales | Before merging major desktop UI changes |
 
 ## Making Changes
 
-1. Open a feature or fix branch off `v2` (or `main` after `v1.0.0` lands).
-2. Keep changes focused and small (source files `<= 400` lines; zero `.unwrap()`/`.expect()`/`panic!()` in non-test Rust code).
-3. If you change an external contract (CLI flags, UDS API, vault format, or security boundary), update the matching file in `openspec/specs/`.
-4. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(tools): ...`, `fix(proxy): ...`).
-5. Run `make verify-fast` and open a Pull Request.
+1. Open a feature or fix branch off `v2` (never push directly to `main`).
+2. Keep changes focused and small: Rust source files `<= 400` lines (`scripts/check_file_sizes.py`); zero `.unwrap()`, `.expect()`, `panic!()`, `indexing_slicing`, or `await_holding_lock` in non-test Rust code.
+3. **When to update OpenSpec (`openspec/specs/`)**: Update the relevant spec whenever you change an external contract (CLI flags/output, UDS HTTP API, vault/config file format, or security boundary). Keep every Requirement `<= 400` characters (`python3 scripts/check_specs.py`).
+4. **When to add an ADR (`docs/decisions/`)**: Add a numbered ADR and update [`docs/decisions/README.md`](./docs/decisions/README.md) whenever you change a security trust boundary, cryptographic primitive, sync/storage contract, or major product/platform scope decision.
+5. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(tools): ...`, `fix(proxy): ...`, `docs(adr): ...`).
+6. Run `make verify-fast` (plus any relevant checks from the matrix above) and open a Pull Request.
