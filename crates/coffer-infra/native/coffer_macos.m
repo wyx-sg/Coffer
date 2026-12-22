@@ -114,6 +114,119 @@ int coffer_keychain_store(const char* service_c, const char* account_c, const un
     }
 }
 
+static OSStatus coffer_delete_matching_in_keychain(
+    NSString* service,
+    NSString* account_prefix,
+    BOOL data_protection,
+    int* deleted_count
+) {
+    NSMutableDictionary* list_query = [@{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: service,
+        (__bridge id)kSecReturnAttributes: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitAll,
+    } mutableCopy];
+    if (data_protection) {
+        [list_query setObject:@YES forKey:(__bridge id)kSecUseDataProtectionKeychain];
+    }
+    CFTypeRef results = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)list_query, &results);
+    if (status == errSecItemNotFound) {
+        return errSecSuccess;
+    }
+    if (status != errSecSuccess) {
+        return status;
+    }
+    if (results == NULL) {
+        return errSecSuccess;
+    }
+    id results_obj = (__bridge_transfer id)results;
+    if (![results_obj isKindOfClass:[NSArray class]]) {
+        return errSecSuccess;
+    }
+    NSArray* items = (NSArray*)results_obj;
+    NSString* prev_prefix = [account_prefix stringByAppendingString:@".prev."];
+    OSStatus last_err = errSecSuccess;
+    for (id entry in items) {
+        if (![entry isKindOfClass:[NSDictionary class]]) {
+            continue;
+        }
+        NSDictionary* dict = (NSDictionary*)entry;
+        id acct_obj = dict[(__bridge id)kSecAttrAccount];
+        if (![acct_obj isKindOfClass:[NSString class]]) {
+            continue;
+        }
+        NSString* acct = (NSString*)acct_obj;
+        BOOL matches = [acct isEqualToString:account_prefix]
+            || [acct hasPrefix:prev_prefix]
+            || ([account_prefix hasSuffix:@"."] && [acct hasPrefix:account_prefix]);
+        if (!matches) {
+            continue;
+        }
+        NSMutableDictionary* del_query = [@{
+            (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+            (__bridge id)kSecAttrService: service,
+            (__bridge id)kSecAttrAccount: acct,
+        } mutableCopy];
+        if (data_protection) {
+            [del_query setObject:@YES forKey:(__bridge id)kSecUseDataProtectionKeychain];
+        }
+        OSStatus del_status = SecItemDelete((__bridge CFDictionaryRef)del_query);
+        if (del_status == errSecSuccess) {
+            if (deleted_count != NULL) {
+                (*deleted_count)++;
+            }
+        } else if (del_status != errSecItemNotFound) {
+            last_err = del_status;
+        }
+    }
+    return last_err;
+}
+
+int coffer_keychain_delete(const char* service_c, const char* account_prefix_or_exact) {
+    @autoreleasepool {
+        if (service_c == NULL || account_prefix_or_exact == NULL) {
+            return -2;
+        }
+        NSString* service = [NSString stringWithUTF8String:service_c];
+        NSString* prefix = [NSString stringWithUTF8String:account_prefix_or_exact];
+        if (service == nil || prefix == nil || prefix.length == 0) {
+            return -2;
+        }
+        int deleted = 0;
+        if (@available(macOS 10.15, *)) {
+            OSStatus dp_status =
+                coffer_delete_matching_in_keychain(service, prefix, YES, &deleted);
+#ifdef COFFER_RELEASE_BUILD
+            if (dp_status != errSecSuccess) {
+                return -1;
+            }
+            // Best-effort cleanup of any pre-existing legacy keychain items if present.
+            (void)coffer_delete_matching_in_keychain(service, prefix, NO, &deleted);
+            return deleted;
+#else
+            if (dp_status == errSecSuccess) {
+                OSStatus legacy_status =
+                    coffer_delete_matching_in_keychain(service, prefix, NO, &deleted);
+                if (legacy_status != errSecSuccess && !coffer_dp_unavailable(legacy_status)) {
+                    return -1;
+                }
+                return deleted;
+            }
+            if (coffer_dp_unavailable(dp_status)) {
+                OSStatus legacy_status =
+                    coffer_delete_matching_in_keychain(service, prefix, NO, &deleted);
+                return legacy_status == errSecSuccess ? deleted : -1;
+            }
+            return -1;
+#endif
+        } else {
+            OSStatus status = coffer_delete_matching_in_keychain(service, prefix, NO, &deleted);
+            return status == errSecSuccess ? deleted : -1;
+        }
+    }
+}
+
 int coffer_touchid_evaluate(const char* reason_c, double timeout_secs) {
     @autoreleasepool {
         if (reason_c == NULL) {

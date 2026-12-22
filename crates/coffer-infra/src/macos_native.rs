@@ -20,6 +20,10 @@ unsafe extern "C" {
         data: *const u8,
         data_len: c_long,
     ) -> c_int;
+    fn coffer_keychain_delete(
+        service: *const c_char,
+        account_prefix_or_exact: *const c_char,
+    ) -> c_int;
     fn coffer_touchid_evaluate(reason: *const c_char, timeout_secs: c_double) -> c_int;
     fn coffer_uds_verify_peer(fd: c_int, team_id: *const c_char, bundle_id: *const c_char)
     -> c_int;
@@ -55,6 +59,19 @@ pub fn keychain_store(service: &str, account: &str, data: &[u8; 32]) -> Result<(
     }
 }
 
+// SAFETY: `service_c`/`prefix_c` are valid NUL-terminated C strings passed to ObjC `SecItemDelete`.
+#[allow(unsafe_code)]
+pub fn keychain_delete(service: &str, account_prefix_or_exact: &str) -> Result<usize, String> {
+    let service_c = CString::new(service).map_err(|e| e.to_string())?;
+    let prefix_c = CString::new(account_prefix_or_exact).map_err(|e| e.to_string())?;
+    let rc = unsafe { coffer_keychain_delete(service_c.as_ptr(), prefix_c.as_ptr()) };
+    if rc >= 0 {
+        Ok(usize::try_from(rc).unwrap_or(0))
+    } else {
+        Err(format!("keychain delete failed (code {rc})"))
+    }
+}
+
 // SAFETY: `reason_c` is a valid NUL-terminated C string; `timeout_secs` is bounded in `[1.0, 3600.0]`.
 #[allow(unsafe_code)]
 pub fn touchid_evaluate(reason: &str, timeout_secs: f64) -> i32 {
@@ -79,4 +96,16 @@ pub fn uds_verify_peer(fd: i32, team_id: &str, bundle_id: &str) -> bool {
         return false;
     };
     unsafe { coffer_uds_verify_peer(fd, team_c.as_ptr(), bundle_c.as_ptr()) == 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keychain_delete_rejects_empty_or_nul_inputs() {
+        assert!(keychain_delete("dev.coffer.test", "bad\0acct").is_err());
+        assert!(keychain_delete("bad\0service", "master-ikm-v2").is_err());
+        assert!(keychain_delete("dev.coffer.test", "").is_err());
+    }
 }

@@ -259,29 +259,21 @@ fn clean_local_preserving_key(local_dir: &Path) -> Vec<String> {
     removed
 }
 
-/// Delete the macOS Keychain master key entry. `macos_keychain`/`coffer_macos.m`
-/// exposes no native delete binding, so this invokes `/usr/bin/security` and reports
-/// failures honestly instead of claiming success.
+/// Delete the macOS Data Protection Keychain primary master key and all rotation
+/// backup items natively via `SecItemDelete`.
 #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
 fn purge_keychain_master_key(actions: &mut Vec<String>) -> Result<(), String> {
-    use std::process::Command;
     let service = crate::platform_security::keychain_service_name();
-    let output = Command::new("/usr/bin/security")
-        .arg("delete-generic-password")
-        .args(["-s", service, "-a", "master-ikm-v2"])
-        .output()
+    let deleted = crate::macos_keychain::delete_all_master_keys()
         .map_err(|e| format!("keychain master key cleanup failed: {e}"))?;
-    if output.status.success() {
-        actions.push(format!("delete Keychain master key ({service})"));
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if output.status.code() == Some(44) || stderr.contains("could not be found") {
+    if deleted > 0 {
+        actions.push(format!(
+            "delete {deleted} Keychain master key item(s) ({service})"
+        ));
+    } else {
         actions.push("Keychain master key already absent".to_owned());
-        return Ok(());
     }
-    let message = format!("keychain master key cleanup failed: {}", stderr.trim());
-    Err(message)
+    Ok(())
 }
 
 #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]

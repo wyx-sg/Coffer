@@ -48,3 +48,11 @@ pub fn replace_master_key(
     crate::macos_native::keychain_store(service, ACCOUNT_PRIMARY, new_key)
         .map_err(MasterKeyError::KeychainFailed)
 }
+
+/// Delete the primary master key and any fingerprint-suffixed rotation backups from
+/// macOS Keychain via native `SecItemDelete` (Data Protection Keychain + legacy cleanup).
+pub fn delete_all_master_keys() -> Result<usize, MasterKeyError> {
+    let service = keychain_service_name();
+    crate::macos_native::keychain_delete(service, ACCOUNT_PRIMARY)
+        .map_err(MasterKeyError::KeychainFailed)
+}
