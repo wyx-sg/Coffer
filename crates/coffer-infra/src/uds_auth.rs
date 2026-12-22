@@ -40,6 +40,7 @@ pub fn signed_peer_verification_available() -> bool {
         && option_env!("COFFER_TEAM_ID").is_some()
 }
 
+// SAFETY: Delegates to `peer_uid_pid` on a live connected UDS file descriptor.
 #[allow(unsafe_code)]
 pub fn peer_identity_from_fd(fd: i32) -> Result<PeerIdentity, UdsAuthError> {
     #[cfg(unix)]
@@ -64,6 +65,7 @@ pub fn peer_identity_from_fd(fd: i32) -> Result<PeerIdentity, UdsAuthError> {
     }
 }
 
+// SAFETY: `getpeereid` and `getsockopt(LOCAL_PEERPID)` read stack-allocated out-params on a valid UDS fd.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 fn peer_uid_pid(fd: i32) -> Result<(u32, Option<i32>), UdsAuthError> {
@@ -125,6 +127,7 @@ fn verify_signed_peer(fd: i32, bundle_id: &str) -> bool {
 pub fn current_euid() -> u32 {
     #[cfg(unix)]
     {
+        // SAFETY: `libc::geteuid()` is a pure syscall with no pointer arguments or preconditions.
         #[allow(unsafe_code)]
         unsafe {
             libc::geteuid() as u32

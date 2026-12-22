@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Enforce Rust coding harness hygiene:
+1. Ratchet forbidden `#[allow(...)]` escape hatches (`cognitive_complexity`, `too_many_arguments`, `dead_code`).
+2. Require a `// SAFETY:` justification within 3 lines above every `#[allow(unsafe_code)]`.
+3. Forbid new bare `tokio::spawn` in non-test production code outside explicit allowlisted drivers.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CRATES_DIR = ROOT / "crates"
+
+# Per-file ratchet budgets for tracked #[allow(...)] escape hatches (strictly non-increasing).
+ALLOW_RATCHET: dict[str, dict[str, int]] = {
+    "crates/coffer-app/src/channel/ports.rs": {"too_many_arguments": 1},
+    "crates/coffer-cli/src/basic_cmd.rs": {"cognitive_complexity": 1},
+    "crates/coffer-cli/src/channel_cmd.rs": {"cognitive_complexity": 1},
+    "crates/coffer-cli/src/kb_cmd.rs": {"cognitive_complexity": 1},
+    "crates/coffer-cli/src/main.rs": {"cognitive_complexity": 1},
+    "crates/coffer-cli/src/ops_view_cmd.rs": {"too_many_arguments": 1},
+    "crates/coffer-cli/src/skill_cmd.rs": {"cognitive_complexity": 1},
+    "crates/coffer-cli/src/sync_cmd.rs": {"cognitive_complexity": 1},
+    "crates/coffer-cli/src/sync_cmd_extra.rs": {"cognitive_complexity": 6},
+    "crates/coffer-cli/src/sync_cmd_local.rs": {
+        "cognitive_complexity": 10,
+        "too_many_arguments": 1,
+    },
+    "crates/coffer-daemon/src/approval_service.rs": {"dead_code": 1},
+    "crates/coffer-daemon/src/approvals.rs": {"dead_code": 1},
+    "crates/coffer-desktop/src-tauri/src/window_mgr.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/channel_engine/engine.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/channel_engine/state.rs": {"dead_code": 1},
+    "crates/coffer-infra/src/mcp_client.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/migrate_v1_write.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/proxy_supervisor.rs": {
+        "too_many_arguments": 1,
+        "cognitive_complexity": 1,
+    },
+    "crates/coffer-infra/src/skill_drift.rs": {
+        "too_many_arguments": 1,
+        "cognitive_complexity": 1,
+    },
+    "crates/coffer-infra/src/sqlite_approvals.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/sqlite_approvals_api.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/sync/git_objects.rs": {"too_many_arguments": 1},
+    "crates/coffer-infra/src/sync/round_merge.rs": {"too_many_arguments": 3},
+    "crates/coffer-infra/src/sync/round_merge_support.rs": {"too_many_arguments": 1},
+}
+
+# Explicit production allowlist/ratchet for bare `tokio::spawn` (max count, justification).
+ALLOWED_TOKIO_SPAWN: dict[str, tuple[int, str]] = {
+    "crates/coffer-cli/src/uds_client.rs": (1, "hyper HTTP/1.1 connection driver"),
+    "crates/coffer-desktop/src-tauri/src/uds_bridge.rs": (1, "hyper HTTP/1.1 connection driver"),
+    "crates/coffer-cli/src/run_cmd.rs": (2, "child stdout/stderr masked stream pumps awaited before return"),
+    "crates/coffer-proxy/src/main.rs": (1, "control-socket writer task joined on proxy shutdown"),
+    "crates/coffer-infra/src/sqlite_writer.rs": (1, "queue-full graceful shutdown fallback"),
+    "crates/coffer-infra/src/mcp_client.rs": (1, "stdio MCP stderr pump task (ratchet)"),
+    "crates/coffer-channel-seatalk/src/ws_supervisor.rs": (1, "seatalk ws supervisor loop (ratchet)"),
+    "crates/coffer-infra/src/channel_engine/engine.rs": (1, "channel burst timer task (ratchet)"),
+    "crates/coffer-infra/src/channel_engine/mod.rs": (2, "channel adapter/engine runtime loops (ratchet)"),
+    "crates/coffer-infra/src/channel_engine/turn.rs": (1, "channel agent turn task (ratchet)"),
+    "crates/coffer-infra/src/channel_telegram/parse.rs": (1, "telegram album debounce task (ratchet)"),
+}
+
+TRACKED_ALLOWS = {
+    "cognitive_complexity": re.compile(r"#\[allow\([^)]*cognitive_complexity"),
+    "too_many_arguments": re.compile(r"#\[allow\([^)]*too_many_arguments"),
+    "dead_code": re.compile(r"#\[allow\([^)]*\bdead_code\b"),
+}
+UNSAFE_ALLOW_RE = re.compile(r"#\[allow\([^)]*\bunsafe_code\b")
+SAFETY_COMMENT_RE = re.compile(r"//\s*safety:", re.IGNORECASE)
+TOKIO_SPAWN_RE = re.compile(r"\btokio::spawn\s*\(")
+CFG_TEST_RE = re.compile(r"^\s*#\[cfg\(test\)\]")
+
+
+def is_test_file(rel: str) -> bool:
+    return "/tests/" in rel or rel.endswith("_tests.rs") or rel.endswith("/tests.rs")
+
+
+def non_test_lines(lines: list[str]) -> list[tuple[int, str]]:
+    """Yield (1-based lineno, line) excluding `#[cfg(test)] mod ... { ... }` blocks."""
+    out: list[tuple[int, str]] = []
+    in_cfg_test = False
+    awaiting_brace = False
+    depth = 0
+    for idx, line in enumerate(lines, 1):
+        if not in_cfg_test and CFG_TEST_RE.match(line):
+            in_cfg_test = True
+            awaiting_brace = True
+            depth = 0
+            continue
+        if in_cfg_test:
+            opens = line.count("{")
+            closes = line.count("}")
+            if awaiting_brace and opens > 0:
+                awaiting_brace = False
+            depth += opens - closes
+            if not awaiting_brace and depth <= 0:
+                in_cfg_test = False
+            elif awaiting_brace and ";" in line:
+                # e.g. `#[cfg(test)] #[path = "..."] mod tests;`
+                in_cfg_test = False
+                awaiting_brace = False
+            continue
+        out.append((idx, line))
+    return out
+
+
+def main() -> int:
+    errors: list[str] = []
+    checked = 0
+    allow_total = 0
+    spawn_total = 0
+    unsafe_total = 0
+
+    for rs_file in sorted(CRATES_DIR.rglob("*.rs")):
+        checked += 1
+        rel = rs_file.relative_to(ROOT).as_posix()
+        lines = rs_file.read_text(encoding="utf-8").splitlines()
+
+        # 1. Every #[allow(unsafe_code)] must have a // SAFETY: comment within 3 lines above.
+        for idx, line in enumerate(lines):
+            if UNSAFE_ALLOW_RE.search(line):
+                unsafe_total += 1
+                window = lines[max(0, idx - 3) : idx]
+                if not any(SAFETY_COMMENT_RE.search(prev) for prev in window):
+                    errors.append(
+                        f"{rel}:{idx + 1}: #[allow(unsafe_code)] requires a `// SAFETY:` comment within 3 lines above"
+                    )
+
+        if is_test_file(rel):
+            continue
+
+        prod_lines = non_test_lines(lines)
+
+        # 2. Ratchet forbidden #[allow(...)] escape hatches in production code.
+        counts: dict[str, int] = {}
+        for _, line in prod_lines:
+            for name, pattern in TRACKED_ALLOWS.items():
+                if pattern.search(line):
+                    counts[name] = counts.get(name, 0) + 1
+                    allow_total += 1
+        budget = ALLOW_RATCHET.get(rel, {})
+        for name, count in counts.items():
+            allowed = budget.get(name, 0)
+            if count > allowed:
+                errors.append(
+                    f"{rel}: #[allow({name})] count {count} exceeds ratchet budget {allowed}"
+                )
+
+        # 3. Bare tokio::spawn gate in production code.
+        spawns = [lineno for lineno, line in prod_lines if TOKIO_SPAWN_RE.search(line)]
+        spawn_total += len(spawns)
+        max_spawns = ALLOWED_TOKIO_SPAWN.get(rel, (0, ""))[0]
+        if len(spawns) > max_spawns:
+            errors.append(
+                f"{rel}: bare tokio::spawn count {len(spawns)} (lines {spawns}) exceeds allowlist budget {max_spawns}; use TaskSupervisor"
+            )
+
+    if errors:
+        for err in errors:
+            print(f"HARNESS HYGIENE ERROR: {err}", file=sys.stderr)
+        return 1
+
+    print(
+        f"check_harness_hygiene: OK ({checked} files; {unsafe_total} unsafe_code documented; "
+        f"{allow_total} ratcheted allows; {spawn_total} allowlisted tokio::spawn)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

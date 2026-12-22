@@ -28,6 +28,7 @@ pub fn detect_untrusted_proxy_env() -> Vec<&'static str> {
 
 /// Strip untrusted proxy/CA environment variables at the earliest single-threaded
 /// entrypoint (daemon/proxy process startup, before spawning threads or runtimes).
+// SAFETY: Invoked once at process startup before spawning threads or Tokio runtimes.
 #[allow(unsafe_code)]
 pub fn strip_untrusted_proxy_env() {
     for key in STRIPPED_PROXY_ENV_VARS {

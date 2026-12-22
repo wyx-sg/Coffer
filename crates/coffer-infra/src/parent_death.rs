@@ -7,6 +7,7 @@ use tokio::sync::watch;
 
 /// Spawn a watcher that flips the channel to `true` as soon as the parent process
 /// (`expected_ppid`) exits or the process gets reparented.
+// SAFETY: Calls `libc::getppid()` on non-macOS Unix targets to detect parent exit.
 #[allow(unsafe_code)]
 #[must_use]
 pub fn spawn_parent_death_watch(expected_ppid: i32) -> watch::Receiver<bool> {
@@ -33,6 +34,7 @@ pub fn spawn_parent_death_watch(expected_ppid: i32) -> watch::Receiver<bool> {
     rx
 }
 
+// SAFETY: Uses `kqueue`/`kevent` (`EVFILT_PROC`/`NOTE_EXIT`) on the parent PID and closes `kq` before returning.
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 fn macos_watch_loop(expected_ppid: i32, tx: &watch::Sender<bool>) {
@@ -91,6 +93,7 @@ fn macos_watch_loop(expected_ppid: i32, tx: &watch::Sender<bool>) {
 }
 
 /// Convert an inherited raw fd into a `std::os::unix::net::UnixStream` (proxy side).
+// SAFETY: Caller transfers exclusive ownership of an inherited valid Unix stream fd (`fd >= 0`).
 #[cfg(unix)]
 #[allow(unsafe_code)]
 pub fn unix_stream_from_raw_fd(fd: i32) -> std::io::Result<std::os::unix::net::UnixStream> {
@@ -106,6 +109,7 @@ pub fn unix_stream_from_raw_fd(fd: i32) -> std::io::Result<std::os::unix::net::U
 
 /// Create an anonymous full-duplex `socketpair(AF_UNIX, SOCK_STREAM, 0)` returning
 /// `(parent_fd, child_fd)` with `FD_CLOEXEC` set on both ends.
+// SAFETY: `socketpair` writes 2 valid fds into `fds`; both are closed on any `fcntl` failure.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 pub fn create_socketpair() -> std::io::Result<(i32, i32)> {
@@ -136,6 +140,7 @@ pub fn create_socketpair() -> std::io::Result<(i32, i32)> {
 }
 
 /// Clear `FD_CLOEXEC` on `fd` (called from `pre_exec` in the child process).
+// SAFETY: Async-signal-safe `fcntl(F_GETFD/F_SETFD)` on the inherited socketpair fd in `pre_exec`.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 pub fn clear_cloexec(fd: i32) {

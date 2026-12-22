@@ -9,6 +9,7 @@ lint:
 	python3 scripts/check_docs.py
 	python3 scripts/check_platform_cfg.py
 	python3 scripts/check_file_sizes.py
+	python3 scripts/check_harness_hygiene.py
 
 test:
 	@if cargo nextest --version >/dev/null 2>&1; then \

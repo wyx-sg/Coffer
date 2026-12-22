@@ -214,6 +214,7 @@ async fn run_child_session(
     #[cfg(unix)]
     let child_guard = {
         use std::os::fd::FromRawFd;
+        // SAFETY: `child_fd` was just created by `create_socketpair` and is exclusively owned here until drop.
         #[allow(unsafe_code)]
         unsafe {
             std::os::fd::OwnedFd::from_raw_fd(child_fd)

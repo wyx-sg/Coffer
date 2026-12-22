@@ -308,6 +308,7 @@ async fn terminate_signal() {
 fn forward_signal(pid: Option<u32>, signal: i32) {
     #[cfg(unix)]
     if let Some(pid) = pid {
+        // SAFETY: `pid` is the live direct child PID owned by `coffer run`; sending SIGINT/SIGTERM is safe.
         #[allow(unsafe_code)]
         unsafe {
             libc::kill(pid as libc::pid_t, signal);

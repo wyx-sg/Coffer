@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Forbid platform-specific #[cfg(target_os = ...)] outside coffer-infra and coffer-desktop."""
+"""Enforce platform-specific #[cfg(target_os = ...)] whitelist (coffer-infra and coffer-desktop only)."""
 
 from __future__ import annotations
 
@@ -8,25 +8,29 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FORBIDDEN_CRATES = ("coffer-domain", "coffer-ipc", "coffer-app", "coffer-daemon", "coffer-cli")
+CRATES_DIR = ROOT / "crates"
+ALLOWED_CRATES = frozenset({"coffer-infra", "coffer-desktop"})
 PATTERN = re.compile(r"cfg\s*\([^)]*target_os")
 
 
 def main() -> int:
     errors: list[str] = []
     checked = 0
-    for crate in FORBIDDEN_CRATES:
-        src_dir = ROOT / "crates" / crate / "src"
-        if not src_dir.is_dir():
+    if not CRATES_DIR.is_dir():
+        print("check_platform_cfg: OK (no crates/)")
+        return 0
+
+    for crate_dir in sorted(p for p in CRATES_DIR.iterdir() if p.is_dir()):
+        if crate_dir.name in ALLOWED_CRATES:
             continue
-        for rs_file in sorted(src_dir.rglob("*.rs")):
+        for rs_file in sorted(crate_dir.rglob("*.rs")):
             checked += 1
             text = rs_file.read_text(encoding="utf-8")
             for lineno, line in enumerate(text.splitlines(), 1):
                 if PATTERN.search(line):
                     rel = rs_file.relative_to(ROOT)
                     errors.append(
-                        f"{rel}:{lineno}: platform cfg(target_os) is only allowed in coffer-infra or coffer-desktop"
+                        f"{rel}:{lineno}: platform cfg(target_os) is only allowed in {sorted(ALLOWED_CRATES)}"
                     )
 
     if errors:
@@ -34,7 +38,7 @@ def main() -> int:
             print(f"PLATFORM CFG ERROR: {err}", file=sys.stderr)
         return 1
 
-    print(f"check_platform_cfg: OK ({checked} Rust files checked)")
+    print(f"check_platform_cfg: OK ({checked} Rust files checked across non-platform crates)")
     return 0
 
 

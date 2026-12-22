@@ -28,6 +28,7 @@ pub enum PresenceOutcome {
 
 /// Resolve the true OS user home directory via `getpwuid_r(getuid())` on Unix,
 /// ignoring untrusted `$HOME` environment overrides in hardened builds.
+// SAFETY: Calls re-entrant `getpwuid_r` with a valid 4 KiB buffer and checks `rc == 0` and non-null pointers.
 #[allow(unsafe_code)]
 pub fn hardened_user_home() -> Result<PathBuf, PlatformSecurityError> {
     #[cfg(unix)]

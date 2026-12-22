@@ -35,6 +35,7 @@ pub fn acquire_daemon_lock(paths: &CofferPaths) -> Result<File, LockError> {
     Ok(file)
 }
 
+// SAFETY: `libc::flock` operates only on the valid open file descriptor `file.as_raw_fd()`.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 fn lock_exclusive_nonblocking(file: &File) -> Result<(), LockError> {

@@ -2,9 +2,17 @@
 
 use crate::platform_security::PresenceOutcome;
 
+fn presence_timeout_secs() -> f64 {
+    std::env::var("COFFER_PRESENCE_TIMEOUT_SECS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map(|secs| secs.clamp(1, 3600) as f64)
+        .unwrap_or(60.0)
+}
+
 #[must_use]
 pub fn evaluate_presence(reason: &str) -> PresenceOutcome {
-    match crate::macos_native::touchid_evaluate(reason) {
+    match crate::macos_native::touchid_evaluate(reason, presence_timeout_secs()) {
         0 => PresenceOutcome::Approved,
         1 => PresenceOutcome::Denied,
         _ => PresenceOutcome::Unavailable(

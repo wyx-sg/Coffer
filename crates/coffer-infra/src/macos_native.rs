@@ -2,9 +2,10 @@
 //! the feature is enabled on macOS; zero-entitlement targets never link these).
 
 use std::ffi::CString;
-use std::os::raw::{c_char, c_int, c_long};
+use std::os::raw::{c_char, c_double, c_int, c_long};
 use zeroize::Zeroizing;
 
+// SAFETY: Declares the C ABI symbols compiled from `native/coffer_macos.m` via `build.rs`.
 #[allow(unsafe_code)]
 unsafe extern "C" {
     fn coffer_keychain_load(
@@ -19,11 +20,12 @@ unsafe extern "C" {
         data: *const u8,
         data_len: c_long,
     ) -> c_int;
-    fn coffer_touchid_evaluate(reason: *const c_char) -> c_int;
+    fn coffer_touchid_evaluate(reason: *const c_char, timeout_secs: c_double) -> c_int;
     fn coffer_uds_verify_peer(fd: c_int, team_id: *const c_char, bundle_id: *const c_char)
     -> c_int;
 }
 
+// SAFETY: `service_c`/`account_c` are valid NUL-terminated C strings and `out` has capacity 32 bytes.
 #[allow(unsafe_code)]
 pub fn keychain_load(service: &str, account: &str) -> Result<Option<Zeroizing<[u8; 32]>>, String> {
     let service_c = CString::new(service).map_err(|e| e.to_string())?;
@@ -39,6 +41,7 @@ pub fn keychain_load(service: &str, account: &str) -> Result<Option<Zeroizing<[u
     }
 }
 
+// SAFETY: `service_c`/`account_c` are valid NUL-terminated C strings and `data` points to 32 readable bytes.
 #[allow(unsafe_code)]
 pub fn keychain_store(service: &str, account: &str, data: &[u8; 32]) -> Result<(), String> {
     let service_c = CString::new(service).map_err(|e| e.to_string())?;
@@ -52,14 +55,21 @@ pub fn keychain_store(service: &str, account: &str, data: &[u8; 32]) -> Result<(
     }
 }
 
+// SAFETY: `reason_c` is a valid NUL-terminated C string; `timeout_secs` is bounded in `[1.0, 3600.0]`.
 #[allow(unsafe_code)]
-pub fn touchid_evaluate(reason: &str) -> i32 {
+pub fn touchid_evaluate(reason: &str, timeout_secs: f64) -> i32 {
     let Ok(reason_c) = CString::new(reason) else {
         return 2;
     };
-    unsafe { coffer_touchid_evaluate(reason_c.as_ptr()) }
+    let clamped = if timeout_secs.is_finite() {
+        timeout_secs.clamp(1.0, 3600.0)
+    } else {
+        60.0
+    };
+    unsafe { coffer_touchid_evaluate(reason_c.as_ptr(), clamped) }
 }
 
+// SAFETY: `team_c`/`bundle_c` are valid NUL-terminated C strings and `fd` is validated non-negative in C.
 #[allow(unsafe_code)]
 pub fn uds_verify_peer(fd: i32, team_id: &str, bundle_id: &str) -> bool {
     let Ok(team_c) = CString::new(team_id) else {

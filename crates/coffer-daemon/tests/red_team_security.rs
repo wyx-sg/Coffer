@@ -239,6 +239,7 @@ risk = "read"
     assert_eq!(code, 403, "{body}");
 
     // 4. Enabling COFFER_REQUIRE_SIGNED_PEER=1 rejects unsigned peers on high-risk admin routes.
+    // SAFETY: Red-team test toggles a test-only env flag around a single-request assertion.
     #[allow(unsafe_code)]
     unsafe {
         std::env::set_var("COFFER_REQUIRE_SIGNED_PEER", "1");
@@ -250,6 +251,7 @@ risk = "read"
         Some(json!({"name": "blocked", "value": "val"}).to_string()),
     )
     .await;
+    // SAFETY: Restores the test-only env flag immediately after the red-team assertion completes.
     #[allow(unsafe_code)]
     unsafe {
         std::env::remove_var("COFFER_REQUIRE_SIGNED_PEER");

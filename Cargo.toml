@@ -80,3 +80,8 @@ await_holding_lock = "deny"
 await_holding_refcell_ref = "deny"
 clone_on_ref_ptr = "deny"
 cognitive_complexity = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

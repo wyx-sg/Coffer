@@ -8,12 +8,13 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <bsm/audit.h>
-#include <stdlib.h>
 #include <string.h>
 
+#ifndef COFFER_RELEASE_BUILD
 static BOOL coffer_dp_unavailable(OSStatus status) {
     return status == (OSStatus)-34018 || status == errSecNotAvailable;
 }
+#endif
 
 static OSStatus coffer_store_once(NSDictionary* query, NSDictionary* attrs) {
     OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attrs);
@@ -48,10 +49,14 @@ long coffer_keychain_load(const char* service_c, const char* account_c, unsigned
             NSMutableDictionary* dp_query = [query mutableCopy];
             [dp_query setObject:@YES forKey:(__bridge id)kSecUseDataProtectionKeychain];
             status = SecItemCopyMatching((__bridge CFDictionaryRef)dp_query, &result);
+#ifndef COFFER_RELEASE_BUILD
+            // Debug-only fallback for unsigned local binaries lacking a provisioning profile.
+            // Release builds fail closed when the Data Protection Keychain is unavailable.
             if (coffer_dp_unavailable(status)) {
                 result = NULL;
                 status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
             }
+#endif
         } else {
             status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
         }
@@ -95,9 +100,13 @@ int coffer_keychain_store(const char* service_c, const char* account_c, const un
             NSMutableDictionary* dp_query = [query mutableCopy];
             [dp_query setObject:@YES forKey:(__bridge id)kSecUseDataProtectionKeychain];
             status = coffer_store_once(dp_query, attrs);
+#ifndef COFFER_RELEASE_BUILD
+            // Debug-only fallback for unsigned local binaries lacking a provisioning profile.
+            // Release builds fail closed when the Data Protection Keychain is unavailable.
             if (coffer_dp_unavailable(status)) {
                 status = coffer_store_once(query, attrs);
             }
+#endif
         } else {
             status = coffer_store_once(query, attrs);
         }
@@ -105,10 +114,13 @@ int coffer_keychain_store(const char* service_c, const char* account_c, const un
     }
 }
 
-int coffer_touchid_evaluate(const char* reason_c) {
+int coffer_touchid_evaluate(const char* reason_c, double timeout_secs) {
     @autoreleasepool {
         if (reason_c == NULL) {
             return 2;
+        }
+        if (timeout_secs < 1.0 || timeout_secs > 3600.0) {
+            timeout_secs = 60.0;
         }
         LAContext* context = [[LAContext alloc] init];
         NSError* error = nil;
@@ -118,14 +130,6 @@ int coffer_touchid_evaluate(const char* reason_c) {
                 policy = LAPolicyDeviceOwnerAuthentication;
             } else {
                 return 2;
-            }
-        }
-        double timeout_secs = 60.0;
-        const char* env_timeout = getenv("COFFER_PRESENCE_TIMEOUT_SECS");
-        if (env_timeout != NULL) {
-            long parsed = strtol(env_timeout, NULL, 10);
-            if (parsed >= 1 && parsed <= 3600) {
-                timeout_secs = (double)parsed;
             }
         }
         dispatch_semaphore_t sem = dispatch_semaphore_create(0);
