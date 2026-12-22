@@ -16,7 +16,11 @@ fn check(id: &str, severity: &str, message: impl Into<String>, next_action: Opti
 
 /// Build sync doctor checks from the computed status snapshot.
 #[must_use]
-pub fn sync_checks(st: &SyncStatusResponse, now_epoch: i64, work_sql_tracked: bool) -> Vec<Value> {
+pub fn sync_checks(
+    st: &SyncStatusResponse,
+    now_epoch: i64,
+    sql_backups_tracked: bool,
+) -> Vec<Value> {
     let mut checks = Vec::new();
     if !st.configured {
         checks.push(check(
@@ -119,14 +123,12 @@ pub fn sync_checks(st: &SyncStatusResponse, now_epoch: i64, work_sql_tracked: bo
             Some("Open Sync → Not synced for details"),
         ));
     }
-    if work_sql_tracked {
+    if sql_backups_tracked {
         checks.push(check(
-            "sync_work_sql_tracked",
+            "sync_sql_backups_tracked",
             "warn",
-            "vault/backup/work.sql is tracked and would sync across Macs",
-            Some(
-                "Move it outside the vault (for example ~/.local/state/work/backup/) and commit the removal",
-            ),
+            "SQL backup file(s) under vault/backup/ are tracked and would sync across Macs",
+            Some("Move SQL dumps outside the vault and commit the removal"),
         ));
     }
     if checks.is_empty() {
@@ -154,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_unverified_conflicts_holds_and_work_sql() {
+    fn reports_unverified_conflicts_holds_and_sql_backups() {
         let mut st = SyncStatusResponse {
             configured: true,
             git_ok: true,
@@ -178,6 +180,6 @@ mod tests {
         assert!(ids.contains(&"sync_conflicts"));
         assert!(ids.contains(&"sync_hold"));
         assert!(ids.contains(&"sync_stale"));
-        assert!(ids.contains(&"sync_work_sql_tracked"));
+        assert!(ids.contains(&"sync_sql_backups_tracked"));
     }
 }

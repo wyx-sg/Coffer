@@ -26,19 +26,22 @@ pub(crate) async fn doctor_checks(state: &Arc<DaemonState>) -> Vec<Value> {
         })];
     };
     let paths = state.paths.clone();
-    let work_sql_tracked = tokio::task::spawn_blocking(move || {
+    let sql_backups_tracked = tokio::task::spawn_blocking(move || {
         let vault = paths.vault_dir();
-        sync_git::is_repo(&vault)
-            && sync_git::run_allow_fail(
-                &vault,
-                &["ls-files", "--error-unmatch", "--", "backup/work.sql"],
-            )
-            .map(|out| out.success)
+        if !sync_git::is_repo(&vault) {
+            return false;
+        }
+        sync_git::run_allow_fail(&vault, &["ls-files", "--", "backup"])
+            .map(|out| out.success && out.stdout.lines().any(|line| line.trim().ends_with(".sql")))
             .unwrap_or(false)
     })
     .await
     .unwrap_or(false);
-    coffer_app::sync_doctor::sync_checks(&st, crate::notifications::now_epoch(), work_sql_tracked)
+    coffer_app::sync_doctor::sync_checks(
+        &st,
+        crate::notifications::now_epoch(),
+        sql_backups_tracked,
+    )
 }
 
 /// True when this Mac's local master key differs from the synced vault key.

@@ -120,7 +120,7 @@ pub async fn handle_create_approval(
     let input = NewApproval {
         kind: ApprovalKind::ExternalR3,
         business_key: req.business_key,
-        actor: req.actor.unwrap_or_else(|| "work".to_owned()),
+        actor: req.actor.unwrap_or_else(|| "external".to_owned()),
         tool: req.tool,
         env: req.env.unwrap_or_else(|| "default".to_owned()),
         summary: req.summary,

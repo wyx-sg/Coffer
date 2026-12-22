@@ -98,7 +98,7 @@ coffer sync hold <hold_id> --apply     # explicitly confirm intended deletions
 
 ### Local-Only Files & Large Assets
 
-Files over `10 MB` (configurable in `.coffer/sync.toml` `max_file_size`) are skipped and listed under **Not synced**. Untracked files can be excluded per-Mac in `.git/info/exclude` via the Sync UI (`Keep local only`), or explicitly synced via `allow_large` (`Sync anyway`). `backup/work.sql` is ignored by default (see [ADR-0006](../decisions/0006-sync-local-only-boundaries.md)).
+Files over `10 MB` (configurable in `.coffer/sync.toml` `max_file_size`) are skipped and listed under **Not synced**. Untracked files can be excluded per-Mac in `.git/info/exclude` via the Sync UI (`Keep local only`), or explicitly synced via `allow_large` (`Sync anyway`). `backup/*.sql` dumps are ignored by default (see [ADR-0006](../decisions/0006-sync-local-only-boundaries.md)).
 
 ### Rotating the Vault Master Key
 

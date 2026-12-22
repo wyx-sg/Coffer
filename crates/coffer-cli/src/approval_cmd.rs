@@ -113,7 +113,7 @@ pub async fn run_approval_cmd(
         } => {
             let payload = json!({
                 "kind": "external_r3",
-                "actor": "work",
+                "actor": "external",
                 "tool": tool,
                 "env": env.unwrap_or_else(|| "default".to_owned()),
                 "business_key": business_key,

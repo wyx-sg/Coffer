@@ -117,7 +117,7 @@ mod tests {
             id: "apr-1".to_owned(),
             kind: "external_r3".to_owned(),
             business_key: Some("rel:1".to_owned()),
-            actor: "work".to_owned(),
+            actor: "external".to_owned(),
             tool: "deploy".to_owned(),
             env: "live".to_owned(),
             summary: "deploy".to_owned(),

@@ -165,8 +165,8 @@ fn coffer_program_path(bundle: Option<&Path>, home: &Path) -> String {
     }
 }
 
-/// After a signed in-app upgrade, run `coffer doctor --json` and `work doctor --json`
-/// once and surface failures as a native notification.
+/// After a signed in-app upgrade, run `coffer doctor --json` once and surface
+/// failures as a native notification.
 pub fn spawn_post_upgrade_selfcheck(app: tauri::AppHandle) {
     let marker = CofferPaths::default_for_build()
         .local_dir()
@@ -184,9 +184,6 @@ pub fn spawn_post_upgrade_selfcheck(app: tauri::AppHandle) {
             coffer_program_path(bundle.as_deref(), CofferPaths::default_for_build().home());
         if run_json_doctor(&coffer_program, &["doctor", "--json"]) != Some(true) {
             failures.push("coffer doctor".to_owned());
-        }
-        if run_json_doctor("work", &["doctor", "--json"]) == Some(false) {
-            failures.push("work doctor".to_owned());
         }
         if !failures.is_empty() {
             let _ = app

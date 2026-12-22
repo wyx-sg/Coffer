@@ -21,7 +21,7 @@ Card pages SHALL use compact auto-height `EntityCard` grids, unified status pill
 `Coffer.app` SHALL emit macOS system notifications from Rust with zero WebView notification permissions for daemon crashes, channel disconnects, pending Touch ID approvals, and external `POST /v1/notifications/system` alerts, notifying once per incident key and once on recovery.
 
 ### Requirement: Signed in-app updates, autostart, and clean uninstall
-`Coffer.app` SHALL manage opt-in macOS LaunchAgent autostart, verify update archives against a compile-time public key before user-confirmed install (running `coffer doctor` and `work doctor` after upgrade), and support clean uninstall preserving `vault/` unless explicitly purged with Touch ID.
+`Coffer.app` SHALL manage opt-in macOS LaunchAgent autostart, verify update archives against a compile-time public key before user-confirmed install (running `coffer doctor` after upgrade), and support clean uninstall preserving `vault/` unless explicitly purged with Touch ID.
 
 ### Requirement: Dedicated Sync workspace with safe setup and recovery
 The primary sidebar SHALL link to `/sync` (status dot/tooltip) with conflict detail, history/diff, and setup/join routes. `/sync` SHALL expose needs-you actions, machine cards, history, restore previews, pause/resume, remote settings and stop syncing. Secrets writes SHALL fail with `key_differs` when local and vault keys differ; no plaintext SHALL appear in DOM or agent prompts for holds.

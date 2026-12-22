@@ -27,8 +27,8 @@ coffer migrate from-v1 \
 ```
 
 Review the JSON report: secret count/mappings, providers, MCP servers, channels,
-skills, knowledge docs and skipped directories (including `vault/backup/work.sql`,
-which is moved to `local/backup/work.sql`). Confirm the source tree is unchanged
+skills, knowledge docs and skipped directories (including legacy SQL dumps under
+`vault/backup/`, which are moved to `local/backup/`). Confirm the source tree is unchanged
 (`git -C ~/.coffer/vault status` and source checksum).
 
 ## 2. Backup (before any switch)
@@ -54,8 +54,8 @@ configs before continuing.
 
 Verify the rollback path in the rehearsal copy before touching `~/.coffer`:
 `coffer agents unsync` on v2 → quit v2 → restore the v1 directory copy and host
-configs → bootout v2 LaunchAgent → bootstrap v1 LaunchAgent → `work doctor` and
-SeaTalk `/status`. Target: under 5 minutes.
+configs → bootout v2 LaunchAgent → bootstrap v1 LaunchAgent → `coffer doctor` and
+channel `/status`. Target: under 5 minutes.
 
 ## 4. Cutover (only after explicit user confirmation)
 
@@ -69,7 +69,7 @@ SeaTalk `/status`. Target: under 5 minutes.
    `~/.coffer` → `~/.coffer.v1-retired-$TS` and staging → `~/.coffer`.
 4. Start v2; run `coffer service install`, `coffer agents sync`, update
    `vault/tools/catalog.toml` doctor commands, then run the full smoke:
-   `coffer doctor --json`, `work doctor --json`, read-only tool call via Claude/Codex,
+   `coffer doctor --json`, read-only tool call via Claude/Codex,
    `coffer usage --by-task --json`, `coffer log --mcp --limit 5 --json`, SeaTalk
    `/status` + message smoke, and a simulated destructive call for Menu Bar Touch ID.
 5. Keep v1 backups and `Coffer-v1.app` for at least 7 days of normal use.
@@ -80,11 +80,11 @@ SeaTalk `/status`. Target: under 5 minutes.
 2. Quit v2, `launchctl bootout gui/$(id -u)/dev.coffer.daemon`, confirm no v2
    processes remain.
 3. Save v2 delta (git diff/patch or temporary branch) so post-cutover vault changes
-   are not lost; keep `~/.local/state/work/work.db` untouched.
+   are not lost.
 4. Move failed `~/.coffer` aside, restore `~/.coffer.v1-backup-$TS` to `~/.coffer`,
    restore `/Applications/Coffer-v1.app` → `/Applications/Coffer.app`, bootstrap the
    v1 LaunchAgent plist, restore the four host config backups, launch v1 and verify
-   `work doctor`, host sync and SeaTalk `/status`.
+   `coffer doctor` and host sync.
 5. Keep the failed v2 directory and logs for root-cause analysis.
 
 See also [ADR-0007: End-to-End Encrypted Sync Remote Deferred](../decisions/0007-sync-e2e-encrypted-remote-deferred.md),

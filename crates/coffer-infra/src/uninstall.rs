@@ -87,22 +87,6 @@ fn shell_profiles(user_home: &Path) -> Vec<PathBuf> {
     .collect()
 }
 
-fn warp_coffer_files(user_home: &Path) -> Vec<PathBuf> {
-    let dir = user_home.join(".warp").join("launch_configurations");
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("coffer-") && n.ends_with(".yaml"))
-        })
-        .collect()
-}
-
 fn request_daemon_shutdown(paths: &CofferPaths) {
     #[cfg(unix)]
     {
@@ -204,9 +188,6 @@ fn plan_actions(paths: &CofferPaths, user_home: &Path, opts: &UninstallOptions) 
             let entry = format!("remove Coffer PATH lines from {}", profile.display());
             actions.push(entry);
         }
-    }
-    for warp in warp_coffer_files(user_home) {
-        actions.push(format!("remove {}", warp.display()));
     }
     let home = paths.home();
     for dir in ["bin", "run", "logs", "local"] {
@@ -314,9 +295,6 @@ pub fn execute(
             let entry = format!("cleaned PATH in {}", profile.display());
             report.actions.push(entry);
         }
-    }
-    for warp in warp_coffer_files(user_home) {
-        let _ = fs::remove_file(&warp);
     }
     let home = paths.home();
     let bin_dir = home.join("bin");

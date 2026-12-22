@@ -27,7 +27,7 @@ New Macs SHALL pair via `.coffer/keyshares/<machine>.request.json` and a 6-digit
 `coffer sync rotate-key` SHALL gate on human presence, generate a new 32-byte master key, re-encrypt all `vault/secrets/*.enc` files, update `vault.toml` and self machine fingerprints, clear stale keyshares, reseal local policy and bindings, and push a signed follow-up round.
 
 ### Requirement: Join, backups, local-only excludes, and machine descriptors
-Join SHALL require a Coffer vault remote (rejecting v1 `manifest.json` repos or mismatched `vault_id`), preview diffs and `> 10 MB` skips, save a local backup, and create a join commit. Untracked paths MAY stay local via `.git/info/exclude` (tracked paths return `sync_path_tracked`); `backup/work.sql` is ignored by default. Machines support rename-self and forget-other.
+Join SHALL require a Coffer vault remote (rejecting v1 `manifest.json` repos or mismatched `vault_id`), preview diffs and `> 10 MB` skips, save a local backup, and create a join commit. Untracked paths MAY stay local via `.git/info/exclude` (tracked paths return `sync_path_tracked`); `backup/*.sql` dumps are ignored by default. Machines support rename-self and forget-other.
 
 ### Requirement: Sync scheduling, remotes, CLI parity, and doctor
 Auto sync SHALL default on after setup (30s debounce + 10m fetch), pausable with backoff; remotes SHALL reject credential URLs and sanitize output. CLI SHALL offer `coffer sync status|now|pause|resume|history|show|conflicts|resolve|holds|hold|restore|machines|machine|remote|join|scan|pair|approve|rotate-key` (`--json`), and `/v1/doctor` SHALL surface sync issues.

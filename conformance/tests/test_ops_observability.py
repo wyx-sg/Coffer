@@ -631,10 +631,6 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
         'export PATH="$HOME/.coffer-v2/bin:$PATH" # Added by Coffer installer\n'
     )
     os.chmod(zshrc, 0o600)
-    warp_dir = isolated_home / ".warp" / "launch_configurations"
-    warp_dir.mkdir(parents=True, exist_ok=True)
-    (warp_dir / "coffer-demo.yaml").write_text("name: coffer-demo\n")
-    (warp_dir / "other.yaml").write_text("name: other\n")
 
     launch_dir = isolated_home / "Library" / "LaunchAgents"
     launch_dir.mkdir(parents=True, exist_ok=True)
@@ -689,8 +685,6 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     assert "Added by Coffer installer" not in zsh_after
     assert ".coffer-v2/bin" not in zsh_after
     assert stat.S_IMODE(os.stat(zshrc).st_mode) == 0o600
-    assert not (warp_dir / "coffer-demo.yaml").exists()
-    assert (warp_dir / "other.yaml").exists()
     assert not (isolated_home / ".coffer-v2" / "bin").exists()
     assert not (launch_dir / "dev.coffer.v2.daemon.plist").exists()
     assert unrelated.exists()

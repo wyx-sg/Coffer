@@ -76,7 +76,7 @@ async fn check_and_consume_requires_destructive_kind_valid_grant_and_consumes_on
     let external = NewApproval {
         kind: ApprovalKind::ExternalR3,
         business_key: Some("ext-1".to_owned()),
-        actor: "work".to_owned(),
+        actor: "external".to_owned(),
         tool: "deploy".to_owned(),
         env: "live".to_owned(),
         summary: "deploy".to_owned(),
@@ -217,7 +217,7 @@ async fn get_does_not_expire_rows_and_resolve_notifies_waiters() {
         id: "apr-old".to_owned(),
         kind: "external_r3".to_owned(),
         business_key: Some("old".to_owned()),
-        actor: "work".to_owned(),
+        actor: "external".to_owned(),
         tool: "deploy".to_owned(),
         env: "live".to_owned(),
         summary: "old".to_owned(),

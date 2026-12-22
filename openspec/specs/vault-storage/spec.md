@@ -3,7 +3,7 @@
 ## Requirements
 
 ### Requirement: Three-store local layout
-Coffer SHALL use `~/.coffer/vault/` Git repo (`http-tools/`, `mcp.toml`, `providers.toml`, `skills/`, `skills.toml`, `knowledge/`, `instructions/global.md`, `secrets/*.enc`, `.coffer/`), `~/.coffer/local/` (sealed policy/bindings, `agents.toml`, `channels.toml`, `preferences.toml`, `config-backups/`, `kb-index.db`, local sync state, migrated `backup/work.sql`), and `~/.coffer/runs.db` SQLite WAL.
+Coffer SHALL use `~/.coffer/vault/` Git repo (`http-tools/`, `mcp.toml`, `providers.toml`, `skills/`, `skills.toml`, `knowledge/`, `instructions/global.md`, `secrets/*.enc`, `.coffer/`), `~/.coffer/local/` (sealed policy/bindings, `agents.toml`, `channels.toml`, `preferences.toml`, `config-backups/`, `kb-index.db`, local sync state, migrated `backup/*.sql`), and `~/.coffer/runs.db` SQLite WAL.
 
 ### Requirement: Multi-machine sync via Git transport and Coffer policy
 Coffer SHALL sync `vault/` between machines via one private Git repository per `vault_id` under Coffer-owned safety rules (see `vault-sync/spec.md`), keeping `~/.coffer/local/` and `~/.coffer/runs.db` strictly machine-local. Encrypted `.cfk` backups and HPKE pairing transfer the vault master key out-of-band.
