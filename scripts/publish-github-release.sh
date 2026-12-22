@@ -49,7 +49,15 @@ LATEST="$DIST/latest.json"
 CLI_TAR="$DIST/coffer_${VERSION}_${TARGET}.tar.gz"
 CLI_MANIFEST="$DIST/cli-artifacts.json"
 CASK="$DIST/Casks/coffer.rb"
+SBOM_RUST="$DIST/coffer_${VERSION}_sbom-rust.cdx.json"
+SBOM_UI="$DIST/coffer_${VERSION}_sbom-ui.cdx.json"
 ASSETS=("$DMG" "$ZIP" "$UPDATER" "$LATEST" "$CLI_TAR" "$CLI_MANIFEST" "$CASK")
+if [[ "$DRY_RUN" -eq 1 || -s "$SBOM_RUST" ]]; then
+  ASSETS+=("$SBOM_RUST")
+fi
+if [[ "$DRY_RUN" -eq 1 || -s "$SBOM_UI" ]]; then
+  ASSETS+=("$SBOM_UI")
+fi
 
 run() {
   printf '+'

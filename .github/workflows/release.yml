@@ -23,6 +23,8 @@ jobs:
     environment: release
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -103,6 +105,20 @@ jobs:
         env:
           COFFER_UPDATER_PUBKEY: ${{ secrets.COFFER_UPDATER_PUBKEY }}
         run: scripts/build-cli-artifacts.sh
+      - name: Generate CycloneDX SBOMs (Rust + UI)
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          cargo install cargo-cyclonedx --locked
+          scripts/generate-sbom.sh --version "$RELEASE_VERSION" --dist dist
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/Coffer_${{ inputs.version }}_aarch64-apple-darwin.dmg
+            dist/Coffer_${{ inputs.version }}_aarch64-apple-darwin.zip
+            dist/Coffer_${{ inputs.version }}_aarch64-apple-darwin.app.tar.gz
+            dist/coffer_${{ inputs.version }}_aarch64-apple-darwin.tar.gz
       - name: Publish GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}

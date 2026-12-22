@@ -22,8 +22,11 @@ Official releases target **macOS on Apple Silicon (`arm64`) only** — no Intel 
      `requireSignedVersion` rejects mismatched manifests.
 2. **Apple Silicon macOS CLI (`GitHub Releases`)**:
    - `aarch64-apple-darwin` only.
-   - The tarball contains `coffer` and `coffer-proxy`; `dist/cli-artifacts.json`
+   - The tarball contains `coffer`, `coffer-proxy`, and shell completions (`completions/_coffer`, `completions/coffer.bash`, `completions/coffer.fish`); `dist/cli-artifacts.json`
      records target, asset name, version, sha256 and binaries.
+3. **Supply-Chain Provenance & SBOM (`GitHub Releases`)**:
+   - `.github/workflows/release.yml` generates signed SLSA build provenance attestations (`actions/attest-build-provenance`) for the DMG, ZIP, updater archive, and CLI tarball.
+   - CycloneDX 1.5 JSON SBOMs (`coffer_<version>_sbom-rust.cdx.json` via `cargo-cyclonedx` and `coffer_<version>_sbom-ui.cdx.json` from `package-lock.json`) are attached to every GitHub Release.
 
 ## Build & Verification Commands
 
@@ -84,6 +87,15 @@ GH_TOKEN="<tap-token>" scripts/publish-homebrew-cask.sh \
 # Post-release acceptance (downloads assets from the published release and verifies them):
 python3 scripts/verify_published_release.py \
   --version <version> --tag v<version> --team-id "$APPLE_TEAM_ID"
+
+# Verify SLSA build provenance attestations for downloaded release artifacts:
+gh attestation verify Coffer_<version>_aarch64-apple-darwin.dmg --owner wyx-sg
+gh attestation verify Coffer_<version>_aarch64-apple-darwin.zip --owner wyx-sg
+gh attestation verify Coffer_<version>_aarch64-apple-darwin.app.tar.gz --owner wyx-sg
+gh attestation verify coffer_<version>_aarch64-apple-darwin.tar.gz --owner wyx-sg
+
+# Generate CycloneDX SBOMs locally (Rust + Desktop UI):
+scripts/generate-sbom.sh --version <version> --dist dist
 ```
 
 `scripts/package-macos.sh` requires `APPLE_TEAM_ID`, `APPLE_SIGNING_IDENTITY`, notarization

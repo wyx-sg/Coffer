@@ -10,6 +10,7 @@ SCRIPTS=(
   scripts/verify-macos-release.sh
   scripts/render-homebrew-cask.sh
   scripts/build-cli-artifacts.sh
+  scripts/generate-sbom.sh
   scripts/publish-github-release.sh
   scripts/publish-homebrew-cask.sh
 )
@@ -110,7 +111,9 @@ for expected in \
   "Coffer_1.0.0_aarch64-apple-darwin.dmg" \
   "coffer_1.0.0_aarch64-apple-darwin.tar.gz" \
   "latest.json" \
-  "coffer.rb"; do
+  "coffer.rb" \
+  "coffer_1.0.0_sbom-rust.cdx.json" \
+  "coffer_1.0.0_sbom-ui.cdx.json"; do
   grep -qF -- "$expected" "$PUBLISH_OUT"
 done
 grep -qF "publish dry-run complete" "$PUBLISH_OUT"
@@ -269,5 +272,27 @@ if COFFER_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   echo "verifier accepted a mismatched release fixture" >&2
   exit 1
 fi
+
+echo "generate-sbom offline CycloneDX check"
+scripts/generate-sbom.sh --version 1.0.0 --dist "$TMP_DIR/sbom" >/dev/null
+python3 - "$TMP_DIR/sbom" <<'PYSBOM'
+import json, pathlib, sys
+sbom_dir = pathlib.Path(sys.argv[1])
+for name in ("coffer_1.0.0_sbom-rust.cdx.json", "coffer_1.0.0_sbom-ui.cdx.json"):
+    doc = json.loads((sbom_dir / name).read_text(encoding="utf-8"))
+    assert doc.get("bomFormat") == "CycloneDX", f"bad bomFormat in {name}"
+    assert doc.get("specVersion") == "1.5", f"bad specVersion in {name}"
+    assert len(doc.get("components", [])) > 0, f"empty components in {name}"
+PYSBOM
+
+echo "release workflow SLSA & SBOM wiring check"
+for expected in \
+  "id-token: write" \
+  "attestations: write" \
+  "actions/attest-build-provenance" \
+  "cargo-cyclonedx" \
+  "scripts/generate-sbom.sh"; do
+  grep -qF -- "$expected" .github/workflows/release.yml
+done
 
 echo "release ops dry-run checks passed"
