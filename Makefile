@@ -1,4 +1,8 @@
-.PHONY: fmt lint test verify-fast verify deny
+.PHONY: fmt lint test verify-fast verify deny install-hooks
+
+install-hooks:
+	git config core.hooksPath .githooks
+	@echo "Git hooks enabled (.githooks/pre-commit)"
 
 fmt:
 	cargo fmt --all -- --check

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Fast pre-commit guard for Coffer v2. Install once via: make install-hooks
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "[pre-commit] checking Rust formatting..."
+cargo fmt --all -- --check
+
+echo "[pre-commit] checking specs, docs, platform cfg, file sizes, and harness hygiene..."
+python3 scripts/check_specs.py
+python3 scripts/check_docs.py
+python3 scripts/check_platform_cfg.py
+python3 scripts/check_file_sizes.py
+python3 scripts/check_harness_hygiene.py

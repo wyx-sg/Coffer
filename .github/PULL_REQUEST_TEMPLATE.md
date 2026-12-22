@@ -1,35 +1,30 @@
 <!--
-PR title must follow Conventional Commits (same shape as commit subject):
+PR title must follow Conventional Commits:
   <type>(<scope>): <subject>
-Limits come from .commitlintrc.yaml, which the pr-title workflow and the local
-commit-msg hook both read: subject ≤ 120 chars, whole header ≤ 150. Case is not
-enforced. See .agents/workflow.md "Commits" for the full rule set.
+Examples:
+  feat(tools): add offline TOML validation
+  fix(macos): delete Data Protection Keychain keys on purge
 -->
 
 ## What
 
-<!-- One paragraph: what changed. -->
+<!-- Brief summary of what changed. -->
 
 ## Why
 
-<!-- The motivation. Link issues, specs, or earlier conversation. -->
+<!-- Motivation, linked issue, or architectural context. -->
 
 ## How to test
 
-<!--
-- If the change has spec acceptance scenarios, list which scenarios are now
-  covered (e.g., "mcp-gateway acceptance scenario `register and list`").
-- Otherwise describe how a reviewer can manually exercise the change.
--->
+<!-- Commands executed and scenarios verified locally. -->
 
-## Spec references
+## Spec & ADR references
 
-<!-- Spec ids — the folder path under specs/, named and never numbered
-     (e.g. `mcp-gateway`, or `channels/telegram` for a child spec) — or N/A. -->
+<!-- List updated `openspec/specs/<capability>/spec.md` or `docs/decisions/NNNN-*.md` files, or N/A. -->
 
 ## Screenshots
 
-<!-- Required for UI changes. Delete this section otherwise. -->
+<!-- Required for desktop UI changes. Delete this section otherwise. -->
 
 ## Breaking changes
 
@@ -37,8 +32,9 @@ enforced. See .agents/workflow.md "Commits" for the full rule set.
 
 ---
 
-- [ ] `make verify-all` is green locally
-- [ ] PR title matches the squashed commit subject (Conventional Commits, within .commitlintrc.yaml's caps)
-- [ ] AI-authored commits carry `Co-authored-by: <Agent> <noreply@...>`
-- [ ] `docs-site/architecture/principles.md` / .agents/ docs updated if conventions changed
-- [ ] OpenSpec change archived in this PR if behaviour changed
+- [ ] `make verify-fast` is green locally
+- [ ] `make verify-desktop` is green locally (if `crates/coffer-desktop/` changed)
+- [ ] `make conformance-v2` passes with `--strict-capabilities` (if CLI, UDS IPC, sync, KB, or security flows changed)
+- [ ] `openspec/specs/` updated if any external contract changed (Requirement `<= 400` chars)
+- [ ] Numbered ADR added in `docs/decisions/` if a security boundary, crypto primitive, or major scope decision changed
+- [ ] PR title follows Conventional Commits

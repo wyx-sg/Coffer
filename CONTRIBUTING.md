@@ -44,4 +44,4 @@ See [docs/architecture/overview.md](./docs/architecture/overview.md) for the ful
 3. **When to update OpenSpec (`openspec/specs/`)**: Update the relevant spec whenever you change an external contract (CLI flags/output, UDS HTTP API, vault/config file format, or security boundary). Keep every Requirement `<= 400` characters (`python3 scripts/check_specs.py`).
 4. **When to add an ADR (`docs/decisions/`)**: Add a numbered ADR and update [`docs/decisions/README.md`](./docs/decisions/README.md) whenever you change a security trust boundary, cryptographic primitive, sync/storage contract, or major product/platform scope decision.
 5. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(tools): ...`, `fix(proxy): ...`, `docs(adr): ...`).
-6. Run `make verify-fast` (plus any relevant checks from the matrix above) and open a Pull Request.
+6. Enable the local pre-commit hook once with `make install-hooks` (`git config core.hooksPath .githooks`), run `make verify-fast` (plus any relevant checks from the matrix above), and open a Pull Request.

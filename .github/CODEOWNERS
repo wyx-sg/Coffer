@@ -1,0 +1,13 @@
+# Default owner for Coffer repository
+* @wyx-sg
+
+# Security-critical boundaries & release pipeline
+/crates/coffer-domain/src/crypto.rs @wyx-sg
+/crates/coffer-domain/src/key_backup.rs @wyx-sg
+/crates/coffer-infra/native/ @wyx-sg
+/crates/coffer-infra/src/macos_* @wyx-sg
+/crates/coffer-desktop/entitlements/ @wyx-sg
+/deny.toml @wyx-sg
+/scripts/package-macos.sh @wyx-sg
+/scripts/verify-macos-release.sh @wyx-sg
+/.github/workflows/ @wyx-sg
