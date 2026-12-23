@@ -37,7 +37,7 @@ pub struct ChannelConfig {
     pub default_agent: String,
     #[serde(default = "default_true")]
     pub require_mention: bool,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub others_can_ask: bool,
     #[serde(default = "default_wait_text")]
     pub wait_after_text_seconds: f64,

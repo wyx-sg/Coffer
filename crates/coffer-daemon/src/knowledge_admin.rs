@@ -8,12 +8,12 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use coffer_infra::kb_docs::{doc_detail, list_docs};
+use coffer_infra::kb_docs::doc_detail;
 use coffer_infra::kb_mutations::{KbOpError, create_collection, create_document};
 use coffer_infra::kb_summary::today_epoch_days;
 use coffer_infra::sqlite::AuditRecord;
 use coffer_ipc::{
-    KbDeleteResponse, KbDocDetailResponse, KbDocsResponse, KbNewCollectionRequest, KbNewDocRequest,
+    KbDeleteResponse, KbDocDetailResponse, KbNewCollectionRequest, KbNewDocRequest,
     KbRestoreRequest, KbRestoreResponse,
 };
 use serde::Deserialize;
@@ -21,16 +21,7 @@ use serde::Deserialize;
 use crate::knowledge_asset::safe_knowledge_path;
 use crate::{DaemonState, api_error};
 
-#[derive(Debug, Deserialize)]
-pub struct DocsQuery {
-    pub collection: Option<String>,
-    pub kind: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct DocPathQuery {
-    pub path: String,
-}
+pub use crate::kb_routes::{DocPathQuery, handle_get_knowledge_doc, handle_list_docs};
 
 #[derive(Debug, Deserialize)]
 pub struct SaveKnowledgeRequest {
@@ -122,67 +113,6 @@ fn op_error(err: KbOpError) -> Response {
         _ => StatusCode::BAD_REQUEST,
     };
     api_error(status, err.code, err.message, &err.next_action)
-}
-
-pub async fn handle_list_docs(
-    State(state): State<Arc<DaemonState>>,
-    Query(q): Query<DocsQuery>,
-) -> Response {
-    let index = Arc::clone(&state.kb_index);
-    let paths = state.paths.clone();
-    let collection = q.collection.filter(|v| !v.trim().is_empty());
-    let kind = q.kind.filter(|v| !v.trim().is_empty());
-    let result = run_blocking("knowledge_list_failed", move || {
-        list_docs(&index, &paths, collection.as_deref(), kind.as_deref())
-    })
-    .await;
-    match result {
-        Ok(Ok(response)) => Json::<KbDocsResponse>(response).into_response(),
-        Ok(Err(err)) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "knowledge_list_failed",
-            err,
-            "Check ~/.coffer/vault/knowledge and local/kb-index.db permissions",
-        ),
-        Err(resp) => resp,
-    }
-}
-
-pub async fn handle_get_knowledge_doc(
-    State(state): State<Arc<DaemonState>>,
-    Query(q): Query<DocPathQuery>,
-) -> Response {
-    let index = Arc::clone(&state.kb_index);
-    let paths = state.paths.clone();
-    let result = run_blocking("knowledge_detail_failed", move || {
-        let Some((rel, _)) = safe_knowledge_path(&paths.knowledge_dir(), &q.path) else {
-            return Err(bad(
-                "invalid_knowledge_path",
-                "Invalid markdown path",
-                "Use a relative `.md` path like `runbooks/deploy.md`",
-            ));
-        };
-        match doc_detail(&index, &paths, &rel) {
-            Ok(response) => Ok(response),
-            Err(err) if err.starts_with("knowledge_not_found") => Err(fail(
-                StatusCode::NOT_FOUND,
-                "knowledge_not_found",
-                format!("Markdown file not found: {rel}"),
-                "Refresh the knowledge list",
-            )),
-            Err(err) => Err(internal(
-                "knowledge_detail_failed",
-                err,
-                "Check vault/knowledge permissions",
-            )),
-        }
-    })
-    .await;
-    match result {
-        Ok(Ok(response)) => Json::<KbDocDetailResponse>(response).into_response(),
-        Ok(Err(fail)) => fail.response(),
-        Err(resp) => resp,
-    }
 }
 
 pub async fn handle_save_knowledge_doc(

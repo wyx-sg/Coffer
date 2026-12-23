@@ -14,12 +14,14 @@ fn is_inside_or_equal(candidate: &Path, root: &Path) -> bool {
     candidate == root || candidate.starts_with(&root)
 }
 
-/// Pick an allowed directory that is never inside Coffer's own home.
+/// Pick an allowed directory that is never inside Coffer's own home (and for
+/// group turns, never defaults to `~/` when no directory is configured).
 #[must_use]
 pub(super) fn pick_cwd(
     paths: &CofferPaths,
     preferred: Option<String>,
     directories: &[String],
+    is_group_turn: bool,
 ) -> String {
     if let Some(chosen) = preferred
         .map(|value| value.trim().to_owned())
@@ -32,6 +34,16 @@ pub(super) fn pick_cwd(
         })
     {
         return chosen;
+    }
+    if is_group_turn {
+        let sandbox = paths.local_dir().join("group-sandbox");
+        let _ = std::fs::create_dir_all(&sandbox);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&sandbox, std::fs::Permissions::from_mode(0o700));
+        }
+        return sandbox.display().to_string();
     }
     let home = crate::reconciler::user_home_dir();
     if home.is_dir() && !is_inside_or_equal(&home, paths.home()) {
@@ -59,20 +71,24 @@ mod tests {
                 .unwrap_or(0)
         ));
         let paths = CofferPaths::new(base.join(".coffer-v2"));
-        let chosen = pick_cwd(&paths, None, &[]);
+        let chosen = pick_cwd(&paths, None, &[], false);
         assert_ne!(chosen, paths.home().display().to_string());
         assert!(!Path::new(&chosen).starts_with(paths.home()));
         assert_eq!(
-            pick_cwd(&paths, None, &["/tmp/workspace".to_owned()]),
+            pick_cwd(&paths, None, &["/tmp/workspace".to_owned()], false),
             "/tmp/workspace"
         );
         assert_eq!(
             pick_cwd(
                 &paths,
                 Some("/tmp/pref".to_owned()),
-                &["/tmp/workspace".to_owned()]
+                &["/tmp/workspace".to_owned()],
+                false
             ),
             "/tmp/pref"
         );
+        let group_cwd = pick_cwd(&paths, None, &[], true);
+        assert!(group_cwd.ends_with("group-sandbox"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

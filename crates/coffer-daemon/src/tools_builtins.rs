@@ -13,7 +13,7 @@ use coffer_ipc::{ToolCallRequest, ToolCallResponse, ToolSummary};
 use crate::DaemonState;
 use crate::tools::tool_error;
 
-pub(super) fn builtin_summaries() -> Vec<ToolSummary> {
+pub(crate) fn builtin_summaries() -> Vec<ToolSummary> {
     vec![
         ToolSummary {
             name: "coffer__channel_notify".to_owned(),
@@ -82,13 +82,24 @@ pub(super) async fn handle_builtin_call(
     state: &Arc<DaemonState>,
     req: &ToolCallRequest,
     headers: &HeaderMap,
+    group_socket: bool,
 ) -> Response {
+    let has_files = req.name == "coffer__channel_notify"
+        && req
+            .args
+            .get("files")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|items| !items.is_empty());
     if req.dry_run {
         return Json(ToolCallResponse {
             ok: true,
             name: req.name.clone(),
             env: "builtin".to_owned(),
-            risk: RiskLevel::Read,
+            risk: if has_files {
+                RiskLevel::Destructive
+            } else {
+                RiskLevel::Read
+            },
             request_state: RequestState::NotSent,
             status_code: None,
             output: None,
@@ -116,7 +127,7 @@ pub(super) async fn handle_builtin_call(
                     "Ask the bot's owner to send the notification",
                 );
             }
-            let files = args
+            let files: Vec<String> = args
                 .get("files")
                 .and_then(serde_json::Value::as_array)
                 .map(|items| {
@@ -127,6 +138,55 @@ pub(super) async fn handle_builtin_call(
                         .collect()
                 })
                 .unwrap_or_default();
+            if !files.is_empty() {
+                let digest = coffer_domain::canonical_call_digest(
+                    "coffer__channel_notify",
+                    "builtin",
+                    &req.args,
+                );
+                let Some(approval_id) = req.approval_id.as_deref() else {
+                    let summary = format!("Send {} local file(s) via channel notify", files.len());
+                    let queued = state
+                        .approvals
+                        .enqueue(crate::approvals::NewApproval {
+                            kind: coffer_domain::ApprovalKind::DestructiveToolCall,
+                            business_key: Some(format!("builtin:notify:{digest}")),
+                            actor: "agent".to_owned(),
+                            tool: req.name.clone(),
+                            env: "builtin".to_owned(),
+                            summary,
+                            target_digest: digest,
+                            nonce: None,
+                            ttl_secs: 600,
+                        })
+                        .await;
+                    let id = queued
+                        .map(|(row, _)| row.id)
+                        .unwrap_or_else(|_| "apr-pending".to_owned());
+                    return tool_error(
+                        StatusCode::FORBIDDEN,
+                        "approval_required",
+                        format!(
+                            "Sending local files via coffer__channel_notify requires Touch ID approval (id={id})"
+                        ),
+                        RequestState::NotSent,
+                        "Approve the request in Coffer and retry with --approval-id",
+                    );
+                };
+                if let Err(message) = state
+                    .approvals
+                    .check_and_consume_for_call(approval_id, &digest)
+                    .await
+                {
+                    return tool_error(
+                        StatusCode::FORBIDDEN,
+                        "approval_invalid",
+                        message,
+                        RequestState::NotSent,
+                        "Approve a fresh request and retry with its --approval-id",
+                    );
+                }
+            }
             let request = ChannelNotifyRequest {
                 text: args
                     .get("text")
@@ -243,9 +303,10 @@ pub(super) async fn handle_builtin_call(
                 .get("include_sources")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
-            let group_turn = token
-                .map(|value| state.turn_registry.is_group_turn(value).unwrap_or(false))
-                .unwrap_or(false);
+            let group_turn = group_socket
+                || token
+                    .map(|value| state.turn_registry.is_group_turn(value).unwrap_or(false))
+                    .unwrap_or(false);
             let request = coffer_ipc::KbSearchRequest {
                 query,
                 collections,

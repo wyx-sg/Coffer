@@ -25,20 +25,42 @@ use crate::tools::tool_error;
 pub async fn handle_call_tool(
     State(state): State<Arc<DaemonState>>,
     headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(req): Json<ToolCallRequest>,
 ) -> Response {
     let rot_lock = Arc::clone(&state.rotation_lock);
     let _rot_guard = rot_lock.read().await;
-    handle_call_tool_inner(state, headers, req).await
+    let group_socket = group_ctx.is_some_and(|ctx| ctx.0.group_turn);
+    handle_call_tool_inner(state, headers, group_socket, req).await
 }
 
 async fn handle_call_tool_inner(
     state: Arc<DaemonState>,
     headers: HeaderMap,
+    group_socket: bool,
     req: ToolCallRequest,
 ) -> Response {
+    let policy = match state.policy.load() {
+        Ok(policy) => policy,
+        Err(err) => {
+            return tool_error(
+                StatusCode::FORBIDDEN,
+                "policy_tampered",
+                format!("risk policy store is tampered or unreadable: {err}"),
+                RequestState::NotSent,
+                "Restore ~/.coffer/local/policy/tools.sealed.json from backup before calling tools",
+            );
+        }
+    };
+    let agent = crate::tool_reach::caller_agent(&headers);
     if req.name.starts_with("coffer__") {
-        return crate::tools_builtins::handle_builtin_call(&state, &req, &headers).await;
+        if let Some(resp) =
+            crate::tool_reach::policy_block_response(&policy, &req.name, agent.as_deref())
+        {
+            return resp;
+        }
+        return crate::tools_builtins::handle_builtin_call(&state, &req, &headers, group_socket)
+            .await;
     }
     let catalog = match build_catalog(&state).await {
         Ok(c) => c,
@@ -61,40 +83,10 @@ async fn handle_call_tool_inner(
             "Run `coffer tool search <query>` to find available tools",
         );
     };
-    let policy = match state.policy.load() {
-        Ok(policy) => policy,
-        Err(err) => {
-            return tool_error(
-                StatusCode::FORBIDDEN,
-                "policy_tampered",
-                format!("risk policy store is tampered or unreadable: {err}"),
-                RequestState::NotSent,
-                "Restore ~/.coffer/local/policy/tools.sealed.json from backup before calling tools",
-            );
-        }
-    };
-    if policy.disabled_tools.contains(&tool.uid) {
-        return tool_error(
-            StatusCode::FORBIDDEN,
-            "tool_disabled",
-            format!("tool '{}' is disabled in Coffer", tool.uid),
-            RequestState::NotSent,
-            "Enable the tool in Coffer Tools before calling it",
-        );
-    }
-    let agent = crate::tool_reach::caller_agent(&headers);
-    if !crate::tool_reach::allowed(&policy, &tool.uid, agent.as_deref()) {
-        return tool_error(
-            StatusCode::FORBIDDEN,
-            "tool_not_allowed_for_agent",
-            format!(
-                "tool '{}' is not allowed for agent '{}'",
-                tool.uid,
-                agent.unwrap_or_default()
-            ),
-            RequestState::NotSent,
-            "Update the tool's agent reach in Coffer Tools",
-        );
+    if let Some(resp) =
+        crate::tool_reach::policy_block_response(&policy, &tool.uid, agent.as_deref())
+    {
+        return resp;
     }
     if !matches!(tool.source, ToolSource::Http)
         && let Err(message) = validate_required_args(&tool, &req.args)
@@ -184,7 +176,7 @@ async fn handle_call_tool_inner(
         .into_response();
     }
 
-    let mut approval_digest: Option<String> = None;
+    let mut approval_digest = None;
     let effective_risk = match decision {
         PolicyDecision::Allow { effective_risk } => effective_risk,
         PolicyDecision::RequireApproval { call_digest_hex } => {

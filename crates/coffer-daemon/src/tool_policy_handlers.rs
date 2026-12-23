@@ -62,24 +62,33 @@ pub async fn handle_update_tool_policy(
     Path(name): Path<String>,
     Json(req): Json<ToolPolicyUpdate>,
 ) -> Response {
-    let catalog = match build_catalog(&state).await {
-        Ok(c) => c,
-        Err(err) => {
+    let (tool_uid, declared_risk) = if let Some(builtin) =
+        crate::tools_builtins::builtin_summaries()
+            .into_iter()
+            .find(|b| b.name == name)
+    {
+        (builtin.name, builtin.risk)
+    } else {
+        let catalog = match build_catalog(&state).await {
+            Ok(c) => c,
+            Err(err) => {
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "tool_catalog_failed",
+                    err,
+                    "Fix TOML syntax in ~/.coffer/vault/http-tools/",
+                );
+            }
+        };
+        let Some(tool) = resolve_tool(&catalog, &name).cloned() else {
             return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "tool_catalog_failed",
-                err,
-                "Fix TOML syntax in ~/.coffer/vault/http-tools/",
+                StatusCode::NOT_FOUND,
+                "tool_not_found",
+                format!("tool not found: {name}"),
+                "Refresh the tool list",
             );
-        }
-    };
-    let Some(tool) = resolve_tool(&catalog, &name).cloned() else {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            "tool_not_found",
-            format!("tool not found: {name}"),
-            "Refresh the tool list",
-        );
+        };
+        (tool.uid, tool.declared_risk)
     };
     let doc = match state.policy.load() {
         Ok(doc) => doc,
@@ -105,7 +114,7 @@ pub async fn handle_update_tool_policy(
             }
         };
         let doc = match state.policy.update(|doc| {
-            coffer_app::tool_policy::apply_reach(doc, &tool.uid, &cleaned);
+            coffer_app::tool_policy::apply_reach(doc, &tool_uid, &cleaned);
         }) {
             Ok(doc) => doc,
             Err(err) => {
@@ -120,7 +129,7 @@ pub async fn handle_update_tool_policy(
         let _ = state.db.record_audit(AuditRecord {
             actor: "ui".to_owned(),
             action: "tool.reach".to_owned(),
-            target: tool.uid.clone(),
+            target: tool_uid.clone(),
             outcome: if cleaned.is_empty() {
                 "all".to_owned()
             } else {
@@ -132,7 +141,7 @@ pub async fn handle_update_tool_policy(
     }
     if let Some(enabled) = req.enabled {
         let doc = match state.policy.update(|doc| {
-            coffer_app::tool_policy::apply_enabled(doc, &tool.uid, enabled);
+            coffer_app::tool_policy::apply_enabled(doc, &tool_uid, enabled);
         }) {
             Ok(doc) => doc,
             Err(err) => {
@@ -147,7 +156,7 @@ pub async fn handle_update_tool_policy(
         let _ = state.db.record_audit(AuditRecord {
             actor: "ui".to_owned(),
             action: "tool.enabled".to_owned(),
-            target: tool.uid.clone(),
+            target: tool_uid.clone(),
             outcome: enabled.to_string(),
             detail: String::new(),
         });
@@ -161,10 +170,10 @@ pub async fn handle_update_tool_policy(
             "Pass `{ \"enabled\": true }` or `{ \"risk\": \"write\" }`",
         );
     };
-    let current = coffer_app::tool_policy::current_risk(&doc, &tool.uid, tool.declared_risk);
+    let current = coffer_app::tool_policy::current_risk(&doc, &tool_uid, declared_risk);
     if coffer_app::tool_policy::needs_downgrade_approval(current, requested) {
         let digest = canonical_call_digest(
-            &tool.uid,
+            &tool_uid,
             "policy_risk",
             &json!({"risk": requested.as_str()}),
         );
@@ -172,13 +181,13 @@ pub async fn handle_update_tool_policy(
             .approvals
             .enqueue(NewApproval {
                 kind: ApprovalKind::PolicyDowngrade,
-                business_key: Some(format!("risk_override:{}:{}", tool.uid, requested.as_str())),
+                business_key: Some(format!("risk_override:{}:{}", tool_uid, requested.as_str())),
                 actor: "ui".to_owned(),
-                tool: tool.uid.clone(),
+                tool: tool_uid.clone(),
                 env: requested.as_str().to_owned(),
                 summary: format!(
                     "Allow risk for {} to be lowered from {} to {}",
-                    tool.uid,
+                    tool_uid,
                     current.as_str(),
                     requested.as_str()
                 ),
@@ -192,7 +201,7 @@ pub async fn handle_update_tool_policy(
                 let _ = state.db.record_audit(AuditRecord {
                     actor: "ui".to_owned(),
                     action: "policy.downgrade_requested".to_owned(),
-                    target: tool.uid.clone(),
+                    target: tool_uid.clone(),
                     outcome: format!("approval:{}", row.id),
                     detail: format!("{} -> {}", current.as_str(), requested.as_str()),
                 });
@@ -213,7 +222,7 @@ pub async fn handle_update_tool_policy(
         };
     }
     let doc = match state.policy.update(|doc| {
-        coffer_app::tool_policy::apply_risk_override(doc, &tool.uid, tool.declared_risk, requested);
+        coffer_app::tool_policy::apply_risk_override(doc, &tool_uid, declared_risk, requested);
     }) {
         Ok(doc) => doc,
         Err(err) => {
@@ -228,7 +237,7 @@ pub async fn handle_update_tool_policy(
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),
         action: "tool.risk".to_owned(),
-        target: tool.uid.clone(),
+        target: tool_uid.clone(),
         outcome: requested.as_str().to_owned(),
         detail: current.as_str().to_owned(),
     });

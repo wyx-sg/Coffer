@@ -100,6 +100,9 @@ pub struct ChannelAgentRequest {
     pub resume_session_id: String,
     pub model: String,
     pub turn_token: String,
+    pub is_group_turn: bool,
+    pub read_only: bool,
+    pub agent_sock_override: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +128,9 @@ pub async fn run_agent_turn(
         resume_session_id: String::new(),
         model: String::new(),
         turn_token: String::new(),
+        is_group_turn: false,
+        read_only: false,
+        agent_sock_override: None,
     })
     .await?;
     let _ = source;
@@ -157,6 +163,14 @@ pub async fn run_channel_agent(
             .kill_on_drop(true);
         if !req.turn_token.is_empty() {
             command.env("COFFER_CHANNEL_TURN_TOKEN", &req.turn_token);
+        }
+        if let Some(sock) = req
+            .agent_sock_override
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            command.env("COFFER_AGENT_SOCK", sock);
         }
         let (stdout_bytes, stderr_bytes, exit_code) =
             run_command_bounded(command, agent_timeout_seconds()).await?;
@@ -212,44 +226,64 @@ fn build_command(
     req: &ChannelAgentRequest,
     resume: &str,
 ) -> Result<(&'static str, Vec<String>), AgentRunnerError> {
+    let safe_resume = resume.trim();
+    let safe_resume = if safe_resume.starts_with('-') {
+        ""
+    } else {
+        safe_resume
+    };
     let mut args: Vec<String> = Vec::new();
     let program = match req.agent.as_str() {
         "claude" => {
             args.push("-p".to_owned());
-            args.push(req.prompt.clone());
             args.push("--output-format".to_owned());
             args.push("json".to_owned());
+            if req.read_only {
+                args.push("--permission-mode".to_owned());
+                args.push("plan".to_owned());
+            }
             if !req.model.trim().is_empty() {
                 args.push("--model".to_owned());
                 args.push(req.model.trim().to_owned());
             }
-            if !resume.is_empty() {
+            if !safe_resume.is_empty() {
                 args.push("--resume".to_owned());
-                args.push(resume.to_owned());
+                args.push(safe_resume.to_owned());
             }
+            args.push("--".to_owned());
+            args.push(req.prompt.clone());
             "claude"
         }
         "codex" => {
             args.push("exec".to_owned());
             args.push("--json".to_owned());
+            if req.is_group_turn || req.read_only {
+                args.push("--sandbox".to_owned());
+                args.push("read-only".to_owned());
+            }
             if !req.model.trim().is_empty() {
                 args.push("-m".to_owned());
                 args.push(req.model.trim().to_owned());
             }
-            if !resume.is_empty() {
+            if !safe_resume.is_empty() {
                 args.push("resume".to_owned());
-                args.push(resume.to_owned());
+                args.push("--".to_owned());
+                args.push(safe_resume.to_owned());
+                args.push(req.prompt.clone());
+            } else {
+                args.push("--".to_owned());
+                args.push(req.prompt.clone());
             }
-            args.push(req.prompt.clone());
             "codex"
         }
         "gemini" => {
             args.push("-p".to_owned());
-            args.push(req.prompt.clone());
             if !req.model.trim().is_empty() {
                 args.push("--model".to_owned());
                 args.push(req.model.trim().to_owned());
             }
+            args.push("--".to_owned());
+            args.push(req.prompt.clone());
             "gemini"
         }
         other => return Err(AgentRunnerError::UnsupportedAgent(other.to_owned())),
@@ -346,31 +380,5 @@ pub fn extract_session_and_reply(stdout: &str) -> (String, String) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extracts_session_id_and_reply_from_claude_json() {
-        let raw = r#"{"session_id":"sess-99","result":"All tests pass."}"#;
-        let (sid, reply) = extract_session_and_reply(raw);
-        assert_eq!(sid, "sess-99");
-        assert_eq!(reply, "All tests pass.");
-    }
-
-    #[test]
-    fn parses_codex_jsonl_and_detects_stale_session() {
-        let raw = "{\"type\":\"thread.started\",\"thread_id\":\"thr-1\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Hel\"}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"lo\"}}\n{\"type\":\"turn.completed\"}\n";
-        let (sid, reply) = parse_codex_jsonl(raw);
-        assert_eq!(sid, "thr-1");
-        assert_eq!(reply, "Hello");
-        assert!(session_missing_in_stderr("Error: session abc not found"));
-        assert!(!session_missing_in_stderr("simulated agent crash"));
-    }
-
-    #[tokio::test]
-    async fn read_capped_truncates_while_draining() {
-        let data = vec![b'x'; 64];
-        let captured = read_capped(std::io::Cursor::new(data), 10).await.unwrap();
-        assert_eq!(captured.len(), 10);
-    }
-}
+#[path = "agent_runner_tests.rs"]
+mod tests;

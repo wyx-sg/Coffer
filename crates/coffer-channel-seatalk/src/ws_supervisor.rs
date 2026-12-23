@@ -7,12 +7,51 @@ use coffer_app::channel::ports::AdapterEvent;
 use coffer_domain::channel::{ChannelHealthState, stable_resets_backoff};
 use coffer_ipc::channel::ChannelConfig;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
 use crate::SeaTalkAdapter;
 use crate::parse::parse_envelope;
+
+const MAX_WS_LINE_BYTES: usize = 4 * 1024 * 1024;
+
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> std::io::Result<Option<String>> {
+    let mut out = Vec::new();
+    loop {
+        let (consume_len, saw_newline) = {
+            let buf = reader.fill_buf().await?;
+            if buf.is_empty() {
+                if out.is_empty() {
+                    return Ok(None);
+                }
+                return Ok(Some(String::from_utf8_lossy(&out).into_owned()));
+            }
+            let newline = buf.iter().position(|&b| b == b'\n');
+            let len = newline.unwrap_or(buf.len());
+            if out.len().saturating_add(len) > max_bytes {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("seatalk bridge frame exceeded {max_bytes} bytes"),
+                ));
+            }
+            if let Some(chunk) = buf.get(..len) {
+                out.extend_from_slice(chunk);
+            }
+            (if newline.is_some() { len + 1 } else { len }, newline)
+        };
+        reader.consume(consume_len);
+        if saw_newline.is_some() {
+            if out.ends_with(b"\r") {
+                out.pop();
+            }
+            return Ok(Some(String::from_utf8_lossy(&out).into_owned()));
+        }
+    }
+}
 
 /// Resolve the bridge program and arguments from channel config.
 #[must_use]
@@ -109,8 +148,8 @@ async fn run_once(
         let health = adapter.health.clone();
         let secret = adapter.app_secret.clone();
         tokio::spawn(async move {
-            let mut lines = BufReader::new(stderr).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            let mut reader = BufReader::new(stderr);
+            while let Ok(Some(line)) = read_bounded_line(&mut reader, MAX_WS_LINE_BYTES).await {
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
                     continue;
@@ -156,10 +195,10 @@ async fn run_once(
             alive_seconds: 0,
         };
     };
-    let mut lines = BufReader::new(stdout).lines();
+    let mut reader = BufReader::new(stdout);
     let mut connected = false;
     let mut connected_at: Option<Instant> = None;
-    while let Ok(Some(line)) = lines.next_line().await {
+    while let Ok(Some(line)) = read_bounded_line(&mut reader, MAX_WS_LINE_BYTES).await {
         let Ok(frame) = serde_json::from_str::<Value>(line.trim()) else {
             continue;
         };

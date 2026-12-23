@@ -52,9 +52,19 @@ pub async fn send_json_with_headers(
     body: Option<String>,
     headers: &[(&str, String)],
 ) -> Result<(u16, String), UdsClientError> {
-    let stream = UnixStream::connect(sock_path)
+    let effective_path = if sock_path.file_name().and_then(|n| n.to_str()) == Some("agent.sock") {
+        std::env::var("COFFER_AGENT_SOCK")
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| sock_path.to_path_buf())
+    } else {
+        sock_path.to_path_buf()
+    };
+    let stream = UnixStream::connect(&effective_path)
         .await
-        .map_err(|_| UdsClientError::Connect(sock_path.display().to_string()))?;
+        .map_err(|_| UdsClientError::Connect(effective_path.display().to_string()))?;
     let io = TokioIo::new(stream);
     let (mut sender, conn) = hyper::client::conn::http1::handshake(io)
         .await

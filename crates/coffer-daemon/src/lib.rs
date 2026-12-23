@@ -279,31 +279,20 @@ where
     proxy_runtime::spawn_background_tasks(&state);
     knowledge_watch::spawn(&state);
     sync_scheduler::spawn(&state);
-    let agent_sock = paths.agent_sock();
-    let admin_sock = paths.admin_sock();
-    let legacy_sock = paths.daemon_sock();
-    routes::remove_socket_file(&agent_sock);
-    routes::remove_socket_file(&admin_sock);
-    routes::remove_socket_file(&legacy_sock);
-    let agent_listener = match PeerListener::bind(&agent_sock) {
-        Ok(listener) => listener,
-        Err(err) => {
-            routes::cleanup_runtime(&state).await;
-            return Err(DaemonError::from(err));
-        }
-    };
-    let admin_listener = match PeerListener::bind(&admin_sock) {
-        Ok(listener) => listener,
-        Err(err) => {
-            routes::remove_socket_file(&agent_sock);
-            routes::cleanup_runtime(&state).await;
-            return Err(DaemonError::from(err));
-        }
-    };
+    let (agent_sock, admin_sock, group_sock, legacy_sock) = (
+        paths.agent_sock(),
+        paths.admin_sock(),
+        paths.group_sock(),
+        paths.daemon_sock(),
+    );
+    for sock in [&agent_sock, &admin_sock, &group_sock, &legacy_sock] {
+        routes::remove_socket_file(sock);
+    }
+    let agent_listener = PeerListener::bind(&agent_sock)?;
+    let admin_listener = PeerListener::bind(&admin_sock)?;
+    let group_listener = PeerListener::bind(&group_sock)?;
     #[cfg(unix)]
     {
-        // In release builds, legacy `daemon.sock` resolves only to `agent.sock` (least privilege).
-        // In debug/e2e builds, it points to `admin.sock` for existing conformance harnesses.
         let alias_target = if cfg!(any(debug_assertions, feature = "e2e")) {
             "admin.sock"
         } else {
@@ -311,37 +300,45 @@ where
         };
         let _ = std::os::unix::fs::symlink(alias_target, &legacy_sock);
     }
-    let agent_app = router::build_agent_router(Arc::clone(&state));
-    let admin_app = router::build_admin_router(Arc::clone(&state));
-    let shutdown_tx = state.shutdown_tx.clone();
-    let mut agent_rx = state.subscribe_shutdown();
-    let mut admin_rx = state.subscribe_shutdown();
+    let (agent_app, admin_app, group_app) = (
+        router::build_agent_router(Arc::clone(&state)),
+        router::build_admin_router(Arc::clone(&state)),
+        router::build_group_router(Arc::clone(&state)),
+    );
+    let (mut agent_rx, mut admin_rx, mut group_rx) = (
+        state.subscribe_shutdown(),
+        state.subscribe_shutdown(),
+        state.subscribe_shutdown(),
+    );
     let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
-    let watch_rx = state.subscribe_shutdown();
-    let coordinator = routes::await_shutdown(shutdown, shutdown_tx, watch_rx, started_tx);
+    let coordinator = routes::await_shutdown(
+        shutdown,
+        state.shutdown_tx.clone(),
+        state.subscribe_shutdown(),
+        started_tx,
+    );
     let serve_result = {
-        let serve_both = async {
-            let agent_fut = axum::serve(
-                agent_listener,
-                agent_app
-                    .into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
-            )
-            .with_graceful_shutdown(async move {
-                let _ = notifications::wait_for_shutdown(&mut agent_rx).await;
-            });
-            let admin_fut = axum::serve(
-                admin_listener,
-                admin_app
-                    .into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>(),
-            )
-            .with_graceful_shutdown(async move {
-                let _ = notifications::wait_for_shutdown(&mut admin_rx).await;
-            });
-            let (r_agent, r_admin) = tokio::join!(agent_fut, admin_fut);
-            r_agent.and(r_admin)
+        let serve_all = async {
+            let mk = |app: axum::Router| {
+                app.into_make_service_with_connect_info::<coffer_infra::uds_auth::PeerIdentity>()
+            };
+            let agent_fut =
+                axum::serve(agent_listener, mk(agent_app)).with_graceful_shutdown(async move {
+                    let _ = notifications::wait_for_shutdown(&mut agent_rx).await;
+                });
+            let admin_fut =
+                axum::serve(admin_listener, mk(admin_app)).with_graceful_shutdown(async move {
+                    let _ = notifications::wait_for_shutdown(&mut admin_rx).await;
+                });
+            let group_fut =
+                axum::serve(group_listener, mk(group_app)).with_graceful_shutdown(async move {
+                    let _ = notifications::wait_for_shutdown(&mut group_rx).await;
+                });
+            let (r_agent, r_admin, r_group) = tokio::join!(agent_fut, admin_fut, group_fut);
+            r_agent.and(r_admin).and(r_group)
         };
         let coord_and_serve = async {
-            let ((), res) = tokio::join!(coordinator, serve_both);
+            let ((), res) = tokio::join!(coordinator, serve_all);
             res
         };
         tokio::pin!(coord_and_serve);
@@ -355,9 +352,9 @@ where
         }
     };
     routes::cleanup_runtime(&state).await;
-    routes::remove_socket_file(&legacy_sock);
-    routes::remove_socket_file(&admin_sock);
-    routes::remove_socket_file(&agent_sock);
+    for sock in [&legacy_sock, &group_sock, &admin_sock, &agent_sock] {
+        routes::remove_socket_file(sock);
+    }
     coffer_infra::launch_agent::release_job_if_uninstalled(
         &state.paths,
         &coffer_infra::reconciler::user_home_dir(),

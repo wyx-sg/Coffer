@@ -60,7 +60,13 @@ impl EngineRuntime {
         let model = pref_model.unwrap_or_else(|| conv.model.clone());
         let preferred_cwd =
             pref_cwd.or_else(|| (!conv.cwd.trim().is_empty()).then(|| conv.cwd.clone()));
-        let cwd = super::cwd::pick_cwd(&self.paths, preferred_cwd, &self.config.directories);
+        let is_group_turn = chat_kind == ChatKind::Group;
+        let cwd = super::cwd::pick_cwd(
+            &self.paths,
+            preferred_cwd,
+            &self.config.directories,
+            is_group_turn,
+        );
         let mut updated_conv = conv.clone();
         let mut changed = false;
         if updated_conv.agent != agent {
@@ -170,6 +176,10 @@ impl EngineRuntime {
                 resume_session_id: updated_conv.native_session_id,
                 turn_token: token,
                 prompt,
+                is_group_turn,
+                read_only,
+                agent_sock_override: is_group_turn
+                    .then(|| self.paths.group_sock().display().to_string()),
             },
             run_id,
             key,
@@ -360,6 +370,8 @@ impl EngineRuntime {
                 original_reply: Some(original_reply),
             });
         }
+        let is_group_turn = context.chat_kind == ChatKind::Group;
+        let read_only = context.read_only;
         self.spawn_turn(
             TurnJob {
                 agent: context.agent.clone(),
@@ -368,6 +380,10 @@ impl EngineRuntime {
                 resume_session_id: native_session_id,
                 turn_token: token,
                 prompt,
+                is_group_turn,
+                read_only,
+                agent_sock_override: is_group_turn
+                    .then(|| self.paths.group_sock().display().to_string()),
             },
             run_id,
             key.clone(),

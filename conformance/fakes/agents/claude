@@ -49,6 +49,9 @@ def parse_args(argv):
     i = 0
     while i < len(argv):
         arg = argv[i]
+        if arg == "--":
+            positionals.extend(argv[i + 1 :])
+            break
         if arg in ("-p", "--print"):
             if i + 1 < len(argv) and not argv[i + 1].startswith("--"):
                 positionals.append(argv[i + 1])

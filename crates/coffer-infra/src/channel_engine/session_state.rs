@@ -137,7 +137,12 @@ impl EngineRuntime {
         let uid = self.config.uid.clone();
         let agent = preferred_agent.unwrap_or_else(|| self.config.default_agent.clone());
         let model = preferred_model.unwrap_or_default();
-        let cwd = super::cwd::pick_cwd(&self.paths, preferred_cwd, &self.config.directories);
+        let cwd = super::cwd::pick_cwd(
+            &self.paths,
+            preferred_cwd,
+            &self.config.directories,
+            chat_kind == ChatKind::Group,
+        );
         let row = ConversationRow {
             conversation_id: random_id("conv"),
             channel_uid: uid.clone(),

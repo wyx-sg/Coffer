@@ -28,6 +28,8 @@ pub struct AddOptions {
     directories: Vec<String>,
     #[arg(long = "no-require-mention")]
     no_require_mention: bool,
+    #[arg(long = "others-can-ask")]
+    others_can_ask: bool,
     #[arg(long = "no-others-can-ask")]
     no_others_can_ask: bool,
     #[arg(long = "disabled")]
@@ -62,7 +64,7 @@ pub fn build(name: String, channel_type: String, options: AddOptions) -> Channel
     config.bridge_args = options.bridge_args;
     config.directories = options.directories;
     config.require_mention = !options.no_require_mention;
-    config.others_can_ask = !options.no_others_can_ask;
+    config.others_can_ask = options.others_can_ask && !options.no_others_can_ask;
     config.enabled = !options.disabled;
     if let Some(value) = options.wait_text {
         config.wait_after_text_seconds = value;

@@ -5,9 +5,43 @@ use std::path::Path;
 
 use coffer_ipc::{ToolCallRequest, ToolSearchRequest};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::uds_client;
+
+const MAX_SHIM_LINE_BYTES: usize = 4 * 1024 * 1024;
+
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> Result<Option<String>, std::io::Error> {
+    let mut out = Vec::new();
+    loop {
+        let (consume, nl) = {
+            let buf = reader.fill_buf().await?;
+            if buf.is_empty() {
+                return Ok((!out.is_empty()).then(|| String::from_utf8_lossy(&out).into_owned()));
+            }
+            let nl = buf.iter().position(|&b| b == b'\n');
+            let len = nl.unwrap_or(buf.len());
+            if out.len().saturating_add(len) > max_bytes {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("mcp-shim line exceeded {max_bytes} bytes"),
+                ));
+            }
+            out.extend_from_slice(buf.get(..len).unwrap_or_default());
+            (len + usize::from(nl.is_some()), nl.is_some())
+        };
+        reader.consume(consume);
+        if nl {
+            if out.ends_with(b"\r") {
+                out.pop();
+            }
+            return Ok(Some(String::from_utf8_lossy(&out).into_owned()));
+        }
+    }
+}
 
 fn resolve_agent(agent: Option<String>) -> Option<String> {
     agent
@@ -21,9 +55,9 @@ pub async fn run_mcp_shim(sock_path: &Path, agent: Option<String>) -> Result<(),
     let agent = resolve_agent(agent);
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
-    let mut lines = BufReader::new(stdin).lines();
+    let mut reader = BufReader::new(stdin);
 
-    while let Some(line) = lines.next_line().await? {
+    while let Some(line) = read_bounded_line(&mut reader, MAX_SHIM_LINE_BYTES).await? {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -127,6 +161,30 @@ async fn handle_rpc(
     }
 }
 
+fn jsonrpc_tool_reply(
+    id: Value,
+    result: Result<(u16, String), uds_client::UdsClientError>,
+) -> Value {
+    match result {
+        Ok((code, text)) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "isError": !(200..300).contains(&code),
+                "content": [{ "type": "text", "text": text }]
+            }
+        }),
+        Err(err) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "isError": true,
+                "content": [{ "type": "text", "text": err.to_string() }]
+            }
+        }),
+    }
+}
+
 async fn dispatch_tool_call(
     sock_path: &Path,
     session_token: Option<&str>,
@@ -161,24 +219,7 @@ async fn dispatch_tool_call(
             &headers,
         )
         .await;
-        return match result {
-            Ok((code, text)) => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "isError": !(200..300).contains(&code),
-                    "content": [{ "type": "text", "text": text }]
-                }
-            }),
-            Err(err) => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "isError": true,
-                    "content": [{ "type": "text", "text": err.to_string() }]
-                }
-            }),
-        };
+        return jsonrpc_tool_reply(id, result);
     }
     let result = match tool_name {
         "coffer__search_tools" => {
@@ -259,24 +300,7 @@ async fn dispatch_tool_call(
         }
     };
 
-    match result {
-        Ok((code, text)) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "isError": !(200..300).contains(&code),
-                "content": [{ "type": "text", "text": text }]
-            }
-        }),
-        Err(err) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "isError": true,
-                "content": [{ "type": "text", "text": err.to_string() }]
-            }
-        }),
-    }
+    jsonrpc_tool_reply(id, result)
 }
 
 fn call_headers(session_token: Option<&str>, agent: Option<&str>) -> Vec<(&'static str, String)> {

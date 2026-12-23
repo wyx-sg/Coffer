@@ -55,7 +55,8 @@ description = "Mutate"
             dry_run: true,
             approval_id: None,
         };
-        let resp = handle_call_tool(State(Arc::clone(&state)), HeaderMap::new(), Json(req)).await;
+        let resp =
+            handle_call_tool(State(Arc::clone(&state)), HeaderMap::new(), None, Json(req)).await;
         let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
         let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed["risk"], expected_risk);

@@ -121,6 +121,20 @@ pub fn http_tool_target(group: &str, env: &str, base_url: &str) -> String {
     format!("http:{group}:{env}@{}", canonical_origin(base_url))
 }
 
+/// Channel secret destination: channel type + uid + endpoint origin.
+#[must_use]
+pub fn channel_target(uid: &str, channel_type: &str, api_base_url: Option<&str>) -> String {
+    let origin = match api_base_url.map(str::trim).filter(|url| !url.is_empty()) {
+        Some(url) => canonical_origin(url),
+        None => match channel_type {
+            "telegram" => "https://api.telegram.org:443".to_owned(),
+            "seatalk" => "https://openapi.seatalk.io:443".to_owned(),
+            _ => "default".to_owned(),
+        },
+    };
+    format!("channel:{channel_type}:{uid}@{origin}")
+}
+
 /// Extract every valid `secret://<name>` reference found in a string.
 #[must_use]
 pub fn secret_names_in(raw: &str) -> Vec<String> {
@@ -187,6 +201,8 @@ pub fn binding_kind(target: &str) -> &'static str {
         "mcp"
     } else if target.starts_with("http:") {
         "http_tool"
+    } else if target.starts_with("channel:") {
+        "channel"
     } else if target == "local_process" || target.starts_with("local_process:") {
         "local_process"
     } else {

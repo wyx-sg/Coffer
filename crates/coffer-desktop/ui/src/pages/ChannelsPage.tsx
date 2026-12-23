@@ -82,7 +82,7 @@ function ChannelsListPage() {
         enabled: true,
         default_agent: "claude",
         require_mention: true,
-        others_can_ask: true,
+        others_can_ask: false,
         wait_after_text_seconds: 1.5,
         wait_after_forward_seconds: 5,
         new_conversation_after_idle_hours: 24,

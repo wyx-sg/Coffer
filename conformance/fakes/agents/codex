@@ -43,6 +43,9 @@ def parse_argv(argv):
     i = 0
     while i < len(argv):
         arg = argv[i]
+        if arg == "--":
+            positionals.extend(argv[i + 1 :])
+            break
         if arg == "app-server":
             opts["app_server"] = True
             i += 1

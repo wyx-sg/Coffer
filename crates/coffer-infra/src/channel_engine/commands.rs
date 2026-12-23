@@ -32,7 +32,12 @@ impl EngineRuntime {
     }
 
     fn default_cwd(&self, preferred: &Option<String>) -> String {
-        super::cwd::pick_cwd(&self.paths, preferred.clone(), &self.config.directories)
+        super::cwd::pick_cwd(
+            &self.paths,
+            preferred.clone(),
+            &self.config.directories,
+            false,
+        )
     }
 
     async fn cmd_new(&mut self, inbound: &InboundMessage, agent_arg: Option<String>) {
@@ -49,7 +54,12 @@ impl EngineRuntime {
         });
         let uid = self.config.uid.clone();
         let default_agent = self.config.default_agent.clone();
-        let default_cwd = super::cwd::pick_cwd(&self.paths, None, &self.config.directories);
+        let default_cwd = super::cwd::pick_cwd(
+            &self.paths,
+            None,
+            &self.config.directories,
+            inbound.chat_kind == coffer_domain::channel::ChatKind::Group,
+        );
         let row = {
             let Some(session) = self.state.sessions.get_mut(&key) else {
                 return;

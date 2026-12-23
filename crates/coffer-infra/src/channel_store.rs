@@ -171,7 +171,7 @@ pub fn default_channel(uid: &str, name: &str, channel_type: &str) -> ChannelConf
         enabled: true,
         default_agent: "claude".to_owned(),
         require_mention: true,
-        others_can_ask: true,
+        others_can_ask: false,
         wait_after_text_seconds: 1.5,
         wait_after_forward_seconds: 5.0,
         new_conversation_after_idle_hours: 24.0,

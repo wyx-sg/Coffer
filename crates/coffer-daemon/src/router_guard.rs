@@ -13,6 +13,24 @@ use coffer_infra::uds_auth::{PeerIdentity, signed_peer_verification_available};
 use crate::DaemonState;
 use crate::{api_error, channel_handlers, ops_routes, provider_ext, trace_layer};
 
+/// Connection-level isolation marker attached to requests arriving on `group.sock`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GroupSocketContext {
+    pub group_turn: bool,
+}
+
+async fn mark_group_socket(mut req: Request, next: Next) -> Response {
+    req.extensions_mut()
+        .insert(GroupSocketContext { group_turn: true });
+    next.run(req).await
+}
+
+/// Group-turn restricted data-plane router mounted on `run/group.sock`.
+/// Enforces group-turn context at the connection layer regardless of caller headers.
+pub(crate) fn build_group_router(state: Arc<DaemonState>) -> Router {
+    build_agent_router(state).layer(middleware::from_fn(mark_group_socket))
+}
+
 /// Agent data-plane router mounted on `run/agent.sock`.
 /// Excludes all high-risk admin mutations (secret writes/reveal/export/import, policy changes,
 /// approval resolution, MCP/provider/channel/sync admin mutations, daemon shutdown).

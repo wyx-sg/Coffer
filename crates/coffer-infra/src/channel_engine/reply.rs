@@ -133,7 +133,7 @@ fn canonical_or_self(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn validate_media_target(
+pub(super) fn validate_media_target(
     raw_path: &str,
     read_only: bool,
     allowed_dirs: &[String],
@@ -144,6 +144,8 @@ fn validate_media_target(
     if read_only {
         return Err("MEDIA file uploads are disabled for read-only turns.".to_owned());
     }
+    let raw_meta = std::fs::symlink_metadata(raw_path)
+        .map_err(|e| format!("Media file is missing or unreadable: {raw_path} ({e})"))?;
     let canonical = std::fs::canonicalize(raw_path)
         .map_err(|e| format!("Media file is missing or unreadable: {raw_path} ({e})"))?;
     let media_root = canonical_or_self(media_dir);
@@ -162,15 +164,28 @@ fn validate_media_target(
     {
         return Err("Media file is inside a protected directory.".to_owned());
     }
-    let inside_allowed = canonical.starts_with(&media_root)
-        || allowed_dirs
+    let matched_root = if canonical.starts_with(&media_root) {
+        Some(media_root)
+    } else {
+        allowed_dirs
             .iter()
             .map(|dir| canonical_or_self(Path::new(dir)))
-            .any(|root| canonical.starts_with(root));
-    if !inside_allowed {
+            .find(|root| canonical.starts_with(root))
+    };
+    let Some(root) = matched_root else {
         return Err(format!(
             "Media file is outside the allowed directories: {raw_path}"
         ));
+    };
+    if raw_meta.file_type().is_symlink() {
+        return Err(format!("Media path must not be a symlink: {raw_path}"));
+    }
+    if let Ok(rel) = canonical.strip_prefix(&root)
+        && rel.components().any(|comp| {
+            matches!(comp, std::path::Component::Normal(part) if part.to_string_lossy().starts_with('.'))
+        })
+    {
+        return Err(format!("Media path must not reference hidden dotfiles: {raw_path}"));
     }
     let metadata = std::fs::metadata(&canonical)
         .map_err(|e| format!("Media file is unreadable: {raw_path} ({e})"))?;
@@ -189,7 +204,12 @@ async fn send_media_line(
     file: &MediaLine,
 ) -> Result<Vec<String>, String> {
     let allowed_dirs: Vec<String> = if runtime.config.directories.is_empty() {
-        vec![super::cwd::pick_cwd(&runtime.paths, None, &[])]
+        vec![super::cwd::pick_cwd(
+            &runtime.paths,
+            None,
+            &[],
+            context.chat_kind == ChatKind::Group,
+        )]
     } else {
         runtime.config.directories.clone()
     };

@@ -10,7 +10,7 @@ use axum::routing::{delete, get, post};
 use crate::DaemonState;
 use crate::{channel_handlers, mcp_providers, ops_routes, provider_ext, trace_layer};
 
-pub(crate) use crate::router_guard::build_agent_router;
+pub(crate) use crate::router_guard::{build_agent_router, build_group_router};
 
 /// Full control-plane router mounted on `run/admin.sock` (and dev/e2e loopback TCP).
 pub(crate) fn build_admin_router(state: Arc<DaemonState>) -> Router {

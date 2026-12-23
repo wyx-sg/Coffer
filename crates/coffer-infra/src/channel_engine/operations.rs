@@ -51,23 +51,37 @@ impl ChannelManager {
             .adapter
             .as_ref()
             .ok_or_else(|| "channel adapter is not running".to_owned())?;
+        let media_dir = self.paths.media_dir(&control.config.uid);
+        let outbound_dir = self.paths.local_dir().join("outbound");
+        let allowed_dirs: Vec<String> = if control.config.directories.is_empty() {
+            vec![outbound_dir.display().to_string()]
+        } else {
+            let mut dirs = control.config.directories.clone();
+            dirs.push(outbound_dir.display().to_string());
+            dirs
+        };
+        let user_home = crate::reconciler::user_home_dir();
+        let mut validated_files: Vec<String> = Vec::with_capacity(request.files.len());
+        for path in &request.files {
+            if !path.starts_with('/') {
+                return Err(format!("file path must be absolute: {path}"));
+            }
+            let canonical = super::reply::validate_media_target(
+                path,
+                false,
+                &allowed_dirs,
+                &media_dir,
+                self.paths.home(),
+                &user_home,
+            )?;
+            validated_files.push(canonical.to_string_lossy().into_owned());
+        }
         let message = compose_notify_message(request.title.as_deref(), &body);
         adapter
             .send_text("direct", &candidate.chat_id, "", &message, None, None)
             .await
             .map_err(|e| format!("notify failed: {e}"))?;
-        for path in &request.files {
-            if !path.starts_with('/') {
-                return Err(format!("file path must be absolute: {path}"));
-            }
-            let metadata =
-                std::fs::metadata(path).map_err(|e| format!("file not readable: {path} ({e})"))?;
-            if !metadata.is_file() {
-                return Err(format!("not a regular file: {path}"));
-            }
-            if metadata.len() > coffer_domain::channel::reply_rewrite::MAX_MEDIA_FILE_BYTES {
-                return Err(format!("file exceeds 50MB limit: {path}"));
-            }
+        for path in &validated_files {
             let as_photo = media_as_photo(path);
             adapter
                 .send_media("direct", &candidate.chat_id, "", path, None, as_photo)

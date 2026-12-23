@@ -16,6 +16,9 @@ pub struct TurnJob {
     pub resume_session_id: String,
     pub turn_token: String,
     pub prompt: String,
+    pub is_group_turn: bool,
+    pub read_only: bool,
+    pub agent_sock_override: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +42,9 @@ pub async fn run_turn_job(job: TurnJob, cancel_rx: oneshot::Receiver<()>) -> Tur
             resume_session_id: job.resume_session_id,
             model: job.model,
             turn_token: job.turn_token,
+            is_group_turn: job.is_group_turn,
+            read_only: job.read_only,
+            agent_sock_override: job.agent_sock_override,
         }) => match result {
             Ok(res) if res.exit_code == 0 => TurnOutcome::Completed {
                 reply_text: res.reply_text,

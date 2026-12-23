@@ -126,6 +126,11 @@ impl CofferPaths {
     }
 
     #[must_use]
+    pub fn group_sock(&self) -> PathBuf {
+        self.run_dir().join("group.sock")
+    }
+
+    #[must_use]
     pub fn daemon_sock(&self) -> PathBuf {
         self.run_dir().join("daemon.sock")
     }

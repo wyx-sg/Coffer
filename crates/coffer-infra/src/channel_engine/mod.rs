@@ -1,6 +1,7 @@
 //! Channel manager: config lifecycle, adapter construction, per-channel engine
 //! tasks, pairing hub, notify/read-thread operations and attention diagnostics.
 
+mod adapter_factory;
 mod callbacks;
 mod commands;
 mod commands_more;
@@ -35,7 +36,6 @@ use crate::CofferPaths;
 use crate::bindings_store::BindingsStore;
 use crate::channel_engine::engine::EngineRuntime;
 use crate::channel_store;
-use crate::channel_telegram::TelegramAdapter;
 use crate::secret_store::SecretStore;
 use crate::sqlite::RunsDb;
 
@@ -57,7 +57,7 @@ pub struct ChannelManager {
     tasks: Mutex<HashMap<String, Vec<JoinHandle<()>>>>,
 }
 
-type BuildFailure = (ChannelHealthState, String);
+pub(super) type BuildFailure = (ChannelHealthState, String);
 
 impl ChannelManager {
     #[must_use]
@@ -78,96 +78,6 @@ impl ChannelManager {
             reload_lock: Mutex::new(()),
             controls: RwLock::new(Vec::new()),
             tasks: Mutex::new(HashMap::new()),
-        }
-    }
-
-    pub fn resolve_secret(&self, reference: &str) -> Result<String, BuildFailure> {
-        let parsed = SecretRef::parse(reference)
-            .map_err(|e| (ChannelHealthState::SecretRefused, e.to_string()))?;
-        let bytes = self.secrets.get(parsed.name()).map_err(|e| {
-            (
-                ChannelHealthState::SecretRefused,
-                format!("secret not available: {e}"),
-            )
-        })?;
-        Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
-    }
-
-    async fn build_adapter(
-        &self,
-        config: &ChannelConfig,
-        health: &HealthCell,
-    ) -> Result<Arc<dyn ChannelAdapter>, BuildFailure> {
-        match config.channel_type.as_str() {
-            "telegram" => {
-                let reference = config.bot_token_secret.as_deref().ok_or_else(|| {
-                    (
-                        ChannelHealthState::SecretRefused,
-                        "telegram channel has no bot_token_secret".to_owned(),
-                    )
-                })?;
-                let token = self.resolve_secret(reference)?;
-                let adapter = TelegramAdapter::new(
-                    config.clone(),
-                    token,
-                    health.clone(),
-                    self.paths.media_dir(&config.uid),
-                    Some(self.db.clone()),
-                )
-                .await
-                .map_err(|err| (ChannelHealthState::Rejected, err))?;
-                Ok(Arc::new(adapter))
-            }
-            "seatalk" => {
-                #[cfg(feature = "seatalk")]
-                {
-                    let app_id = config
-                        .app_id
-                        .clone()
-                        .filter(|value| !value.trim().is_empty())
-                        .ok_or_else(|| {
-                            (
-                                ChannelHealthState::SecretRefused,
-                                "seatalk channel requires app_id".to_owned(),
-                            )
-                        })?;
-                    let reference = config.app_secret_ref.as_deref().ok_or_else(|| {
-                        (
-                            ChannelHealthState::SecretRefused,
-                            "seatalk channel has no app_secret_ref".to_owned(),
-                        )
-                    })?;
-                    let secret = self.resolve_secret(reference)?;
-                    let adapter = coffer_channel_seatalk::SeaTalkAdapter::new(
-                        config.clone(),
-                        app_id,
-                        secret,
-                        health.clone(),
-                        self.paths.media_dir(&config.uid),
-                    )
-                    .map_err(|err| (ChannelHealthState::Rejected, err))?;
-                    Ok(Arc::new(adapter) as Arc<dyn ChannelAdapter>)
-                }
-                #[cfg(not(feature = "seatalk"))]
-                {
-                    let _ = (config, health);
-                    Err((
-                        ChannelHealthState::SdkMissing,
-                        "SeaTalk support is disabled in this build".to_owned(),
-                    ))
-                }
-            }
-            "external_bridge" => {
-                let adapter = crate::channel_bridge::ExternalBridgeAdapter::new(
-                    config.clone(),
-                    health.clone(),
-                );
-                Ok(Arc::new(adapter) as Arc<dyn ChannelAdapter>)
-            }
-            other => Err((
-                ChannelHealthState::Rejected,
-                format!("unsupported channel_type: {other}"),
-            )),
         }
     }
 
@@ -330,6 +240,15 @@ impl ChannelManager {
         mut config: ChannelConfig,
     ) -> Result<ChannelSummary, String> {
         config.validate()?;
+        if let Some(url) = config
+            .api_base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+        {
+            coffer_app::outbound_url::validate_outbound_url(url, true, false, None)
+                .map_err(|e| e.to_string())?;
+        }
         let mut channels =
             channel_store::load_channels(&self.paths.local_dir()).map_err(|e| e.to_string())?;
         if config.uid.trim().is_empty() {
@@ -340,6 +259,24 @@ impl ChannelManager {
                 config.uid = existing.uid.clone();
             } else {
                 config.uid = random_id("ch");
+            }
+        }
+        let target = coffer_app::secret_policy::channel_target(
+            &config.uid,
+            &config.channel_type,
+            config.api_base_url.as_deref(),
+        );
+        for reference in [
+            config.bot_token_secret.as_deref(),
+            config.app_secret_ref.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Ok(parsed) = SecretRef::parse(reference) {
+                self.bindings
+                    .grant(parsed.name(), &target)
+                    .map_err(|e| e.to_string())?;
             }
         }
         if let Some(existing) = channels.iter_mut().find(|c| c.uid == config.uid) {

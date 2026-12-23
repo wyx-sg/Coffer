@@ -93,7 +93,7 @@ def test_pairing_code_burns_after_ten_failures(driver) -> None:
 @requires("channels.group_mention", "channels.owner_gate", "channels.people_places")
 def test_group_mention_others_can_ask_and_unpair(driver) -> None:
     with FakeTelegramServer() as tg:
-        add_telegram_channel(driver, tg)
+        add_telegram_channel(driver, tg, "--others-can-ask")
         code = driver.cli("channel", "pair", "tg", "--json").json()["code"]
         tg.inject_message(chat_id=1001, text=f"/start {code}", user_id=1001, username="owner")
         tg.wait_for_sent(lambda m: m["chat_id"] == 1001 and "Paired" in m["text"])
