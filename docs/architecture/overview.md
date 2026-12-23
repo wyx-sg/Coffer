@@ -39,8 +39,8 @@ flowchart TB
   end
 
   GUI -->|"UDS + LOCAL_PEERTOKEN + Presence"| DAEMON
-  CLI -->|"UDS (~/.coffer/run/daemon.sock, 0700)"| DAEMON
-  SHIM -->|"UDS"| DAEMON
+  CLI -->|"UDS (agent.sock + admin.sock, 0700)"| DAEMON
+  SHIM -->|"UDS (agent.sock / group.sock)"| DAEMON
   AGENTS -->|"CLI / stdio MCP"| CLI
   AGENTS -.->|"stdio MCP"| SHIM
   AGENTS -->|"Loopback HTTP + Bearer Token"| PROXY
@@ -53,7 +53,7 @@ flowchart TB
 
 ### Data Flow Highlights
 
-- **Control plane**: Unix Domain Socket `~/.coffer/run/daemon.sock` inside a `0700` directory, protected by same-UID `getpeereid` checks. In release builds with `macos-privileged` + `COFFER_TEAM_ID`, sensitive routes verify the caller via `LOCAL_PEERTOKEN` + `SecCodeCheckValidity` against `dev.coffer.desktop` and the release Team ID. Release binaries expose zero TCP control-plane ports (`--e2e-tcp-port` compiles only under `#[cfg(feature = "e2e")]`).
+- **Control plane**: Dual Unix Domain Sockets inside a `0700` `~/.coffer/run/` directory — `agent.sock` (untrusted agent data plane), `group.sock` (group-turn restricted data plane), and `admin.sock` (privileged control plane), plus a compatibility `daemon.sock` symlink to `agent.sock` — all protected by same-UID `getpeereid` checks. In signed release builds (`macos-privileged` + `COFFER_TEAM_ID`), `Coffer.app` and `--daemon` perform bidirectional `LOCAL_PEERTOKEN` + `SecCodeCheckValidity` attestation against `dev.coffer.desktop` and `COFFER_TEAM_ID`, and `admin.sock` default-denies all non-`GET`/`HEAD` requests from unsigned peers. Release binaries expose zero TCP control-plane ports (`--e2e-tcp-port` compiles only under `#[cfg(feature = "e2e")]`).
 - **Hardened startup**: Signed `Coffer.app --daemon` resolves the OS home directory via `getpwuid_r(getuid())` (never trusting `$HOME`) and strips untrusted proxy/CA environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`) before spawning threads.
 - **Proxy secret injection**: The daemon spawns `coffer-proxy` with an inherited anonymous `socketpair()` descriptor (`FD_CLOEXEC` cleared only for that FD in `pre_exec`) and pushes `ConfigSnapshot` frames containing decrypted provider API keys strictly in memory. `coffer-proxy` watches parent exit via macOS `kqueue` (`EVFILT_PROC` / `NOTE_EXIT`) and exits immediately when the daemon terminates or the control socket closes.
 - **Presence & approvals**: Destructive tool calls, new secret destination bindings, risk policy downgrades, secret reveals, and key export/import/rotation gate on `Coffer.app` hardware presence. Approved requests mint HMAC-signed single-use `PresenceGrant` tokens (`K_grant_v2`) bound to `(approval_id, kind, target_digest, nonce, expires_at)` and atomically consumed in `runs.db`.

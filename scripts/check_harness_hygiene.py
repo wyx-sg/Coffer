@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Enforce Rust coding harness hygiene:
 1. Ratchet forbidden `#[allow(...)]` escape hatches (`cognitive_complexity`, `too_many_arguments`, `dead_code`).
-2. Require a `// SAFETY:` justification within 3 lines above every `#[allow(unsafe_code)]`.
-3. Forbid new bare `tokio::spawn` in non-test production code outside explicit allowlisted drivers.
+2. Require a `// SAFETY:` justification within 3 lines above every `#[allow(unsafe_code)]`,
+   and forbid covering more than one `unsafe {}` block under a single `#[allow(unsafe_code)]`.
+3. Forbid new bare `tokio::spawn`, `std::thread::spawn`, and `tauri::async_runtime::spawn`
+   in non-test production code outside explicit allowlisted drivers.
 """
 
 from __future__ import annotations
@@ -66,14 +68,30 @@ ALLOWED_TOKIO_SPAWN: dict[str, tuple[int, str]] = {
     "crates/coffer-infra/src/channel_telegram/parse.rs": (1, "telegram album debounce task (ratchet)"),
 }
 
+# Explicit production allowlist/ratchet for bare `std::thread::spawn`.
+ALLOWED_THREAD_SPAWN: dict[str, tuple[int, str]] = {
+    "crates/coffer-infra/src/sync/git.rs": (2, "stdout/stderr pipe drain threads joined before git command returns"),
+    "crates/coffer-infra/src/launch_agent.rs": (1, "bounded login-shell PATH reader thread with timeout"),
+}
+
+# Explicit production allowlist/ratchet for bare `tauri::async_runtime::spawn`.
+ALLOWED_TAURI_SPAWN: dict[str, tuple[int, str]] = {
+    "crates/coffer-desktop/src-tauri/src/daemon_control.rs": (2, "Tauri startup daemon bootstrap and restart"),
+    "crates/coffer-desktop/src-tauri/src/health_watch.rs": (3, "Tauri SSE driver and tray/window health watchers"),
+    "crates/coffer-desktop/src-tauri/src/updater.rs": (1, "Tauri post-upgrade self-check task"),
+}
+
 TRACKED_ALLOWS = {
     "cognitive_complexity": re.compile(r"#\[allow\([^)]*cognitive_complexity"),
     "too_many_arguments": re.compile(r"#\[allow\([^)]*too_many_arguments"),
     "dead_code": re.compile(r"#\[allow\([^)]*\bdead_code\b"),
 }
 UNSAFE_ALLOW_RE = re.compile(r"#\[allow\([^)]*\bunsafe_code\b")
+UNSAFE_BLOCK_RE = re.compile(r"\bunsafe\s*\{")
 SAFETY_COMMENT_RE = re.compile(r"//\s*safety:", re.IGNORECASE)
 TOKIO_SPAWN_RE = re.compile(r"\btokio::spawn\s*\(")
+THREAD_SPAWN_RE = re.compile(r"\b(?:std::)?thread::spawn\s*\(")
+TAURI_SPAWN_RE = re.compile(r"\btauri::async_runtime::spawn\s*\(")
 CFG_TEST_RE = re.compile(r"^\s*#\[cfg\(test\)\]")
 
 
@@ -110,11 +128,41 @@ def non_test_lines(lines: list[str]) -> list[tuple[int, str]]:
     return out
 
 
+def count_unsafe_blocks_in_annotated_item(lines: list[str], allow_idx: int) -> int:
+    """Count `unsafe {` blocks inside the item annotated by `#[allow(unsafe_code)]`."""
+    idx = allow_idx + 1
+    while idx < len(lines):
+        stripped = lines[idx].strip()
+        if not stripped or stripped.startswith("#[") or stripped.startswith("//"):
+            idx += 1
+            continue
+        break
+    depth = 0
+    started = False
+    unsafe_blocks = 0
+    for cursor in range(idx, len(lines)):
+        line = lines[cursor]
+        code = line.split("//", 1)[0]
+        unsafe_blocks += len(UNSAFE_BLOCK_RE.findall(code))
+        opens = code.count("{")
+        closes = code.count("}")
+        if opens > 0:
+            started = True
+        depth += opens - closes
+        if started and depth <= 0:
+            break
+        if not started and ";" in code:
+            break
+    return unsafe_blocks
+
+
 def main() -> int:
     errors: list[str] = []
     checked = 0
     allow_total = 0
     spawn_total = 0
+    thread_spawn_total = 0
+    tauri_spawn_total = 0
     unsafe_total = 0
 
     for rs_file in sorted(CRATES_DIR.rglob("*.rs")):
@@ -122,7 +170,8 @@ def main() -> int:
         rel = rs_file.relative_to(ROOT).as_posix()
         lines = rs_file.read_text(encoding="utf-8").splitlines()
 
-        # 1. Every #[allow(unsafe_code)] must have a // SAFETY: comment within 3 lines above.
+        # 1. Every #[allow(unsafe_code)] must have a // SAFETY: comment within 3 lines above
+        #    and must cover at most one `unsafe {` block.
         for idx, line in enumerate(lines):
             if UNSAFE_ALLOW_RE.search(line):
                 unsafe_total += 1
@@ -130,6 +179,11 @@ def main() -> int:
                 if not any(SAFETY_COMMENT_RE.search(prev) for prev in window):
                     errors.append(
                         f"{rel}:{idx + 1}: #[allow(unsafe_code)] requires a `// SAFETY:` comment within 3 lines above"
+                    )
+                blocks = count_unsafe_blocks_in_annotated_item(lines, idx)
+                if blocks > 1:
+                    errors.append(
+                        f"{rel}:{idx + 1}: #[allow(unsafe_code)] covers {blocks} `unsafe {{}}` blocks (max 1; isolate or consolidate)"
                     )
 
         if is_test_file(rel):
@@ -161,14 +215,33 @@ def main() -> int:
                 f"{rel}: bare tokio::spawn count {len(spawns)} (lines {spawns}) exceeds allowlist budget {max_spawns}; use TaskSupervisor"
             )
 
+        # 4. Bare std::thread::spawn gate in production code.
+        thread_spawns = [lineno for lineno, line in prod_lines if THREAD_SPAWN_RE.search(line)]
+        thread_spawn_total += len(thread_spawns)
+        max_thread_spawns = ALLOWED_THREAD_SPAWN.get(rel, (0, ""))[0]
+        if len(thread_spawns) > max_thread_spawns:
+            errors.append(
+                f"{rel}: bare std::thread::spawn count {len(thread_spawns)} (lines {thread_spawns}) exceeds allowlist budget {max_thread_spawns}"
+            )
+
+        # 5. Bare tauri::async_runtime::spawn gate in production code.
+        tauri_spawns = [lineno for lineno, line in prod_lines if TAURI_SPAWN_RE.search(line)]
+        tauri_spawn_total += len(tauri_spawns)
+        max_tauri_spawns = ALLOWED_TAURI_SPAWN.get(rel, (0, ""))[0]
+        if len(tauri_spawns) > max_tauri_spawns:
+            errors.append(
+                f"{rel}: bare tauri::async_runtime::spawn count {len(tauri_spawns)} (lines {tauri_spawns}) exceeds allowlist budget {max_tauri_spawns}"
+            )
+
     if errors:
         for err in errors:
             print(f"HARNESS HYGIENE ERROR: {err}", file=sys.stderr)
         return 1
 
     print(
-        f"check_harness_hygiene: OK ({checked} files; {unsafe_total} unsafe_code documented; "
-        f"{allow_total} ratcheted allows; {spawn_total} allowlisted tokio::spawn)"
+        f"check_harness_hygiene: OK ({checked} files; {unsafe_total} unsafe_code documented <=1 block; "
+        f"{allow_total} ratcheted allows; {spawn_total} tokio::spawn; "
+        f"{thread_spawn_total} thread::spawn; {tauri_spawn_total} tauri::spawn)"
     )
     return 0
 

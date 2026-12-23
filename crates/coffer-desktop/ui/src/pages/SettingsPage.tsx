@@ -545,7 +545,7 @@ function ServiceSettings() {
         <div className="flex items-center justify-between gap-3 text-xs">
           <div>
             <div className="font-label">{tr("Running · v{version}", { version: status.data?.version ?? "—" })}</div>
-            <div className="mono-wrap text-text-muted">socket ~/.coffer/run/daemon.sock</div>
+            <div className="mono-wrap text-text-muted">{`${status.data?.home_dir ?? "~/.coffer"}/run/agent.sock · admin.sock`}</div>
           </div>
           <StatusPill
             tone={status.data?.daemon_running ? "ok" : "error"}

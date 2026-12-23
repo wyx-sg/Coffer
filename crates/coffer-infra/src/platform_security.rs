@@ -36,31 +36,31 @@ pub fn hardened_user_home() -> Result<PathBuf, PlatformSecurityError> {
         use std::ffi::CStr;
         use std::mem::MaybeUninit;
 
-        let uid = unsafe { libc::getuid() };
         let mut pwd = MaybeUninit::<libc::passwd>::uninit();
         let mut buf = vec![0u8; 4096];
         let mut result: *mut libc::passwd = std::ptr::null_mut();
 
-        let rc = unsafe {
-            libc::getpwuid_r(
+        let path_str = unsafe {
+            let uid = libc::getuid();
+            let rc = libc::getpwuid_r(
                 uid,
                 pwd.as_mut_ptr(),
                 buf.as_mut_ptr().cast::<libc::c_char>(),
                 buf.len(),
                 &mut result,
-            )
+            );
+            if rc != 0 || result.is_null() {
+                return Err(PlatformSecurityError::PasswdLookupFailed);
+            }
+            let pwd_ref = pwd.assume_init();
+            if pwd_ref.pw_dir.is_null() {
+                return Err(PlatformSecurityError::PasswdLookupFailed);
+            }
+            CStr::from_ptr(pwd_ref.pw_dir)
+                .to_str()
+                .map_err(|_| PlatformSecurityError::PasswdLookupFailed)?
+                .to_owned()
         };
-        if rc != 0 || result.is_null() {
-            return Err(PlatformSecurityError::PasswdLookupFailed);
-        }
-        let pwd_ref = unsafe { pwd.assume_init() };
-        if pwd_ref.pw_dir.is_null() {
-            return Err(PlatformSecurityError::PasswdLookupFailed);
-        }
-        let cstr = unsafe { CStr::from_ptr(pwd_ref.pw_dir) };
-        let path_str = cstr
-            .to_str()
-            .map_err(|_| PlatformSecurityError::PasswdLookupFailed)?;
         Ok(PathBuf::from(path_str))
     }
 
@@ -83,29 +83,28 @@ pub fn hardened_user_shell() -> Option<String> {
         use std::ffi::CStr;
         use std::mem::MaybeUninit;
 
-        let uid = unsafe { libc::getuid() };
         let mut pwd = MaybeUninit::<libc::passwd>::uninit();
         let mut buf = vec![0u8; 4096];
         let mut result: *mut libc::passwd = std::ptr::null_mut();
-        let rc = unsafe {
-            libc::getpwuid_r(
+        unsafe {
+            let uid = libc::getuid();
+            let rc = libc::getpwuid_r(
                 uid,
                 pwd.as_mut_ptr(),
                 buf.as_mut_ptr().cast::<libc::c_char>(),
                 buf.len(),
                 &mut result,
-            )
-        };
-        if rc != 0 || result.is_null() {
-            return None;
+            );
+            if rc != 0 || result.is_null() {
+                return None;
+            }
+            let pwd_ref = pwd.assume_init();
+            if pwd_ref.pw_shell.is_null() {
+                return None;
+            }
+            let shell = CStr::from_ptr(pwd_ref.pw_shell).to_str().ok()?.trim();
+            (!shell.is_empty()).then(|| shell.to_owned())
         }
-        let pwd_ref = unsafe { pwd.assume_init() };
-        if pwd_ref.pw_shell.is_null() {
-            return None;
-        }
-        let cstr = unsafe { CStr::from_ptr(pwd_ref.pw_shell) };
-        let shell = cstr.to_str().ok()?.trim();
-        (!shell.is_empty()).then(|| shell.to_owned())
     }
     #[cfg(not(unix))]
     {

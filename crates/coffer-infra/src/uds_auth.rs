@@ -40,8 +40,6 @@ pub fn signed_peer_verification_available() -> bool {
         && option_env!("COFFER_TEAM_ID").is_some()
 }
 
-// SAFETY: Delegates to `peer_uid_pid` on a live connected UDS file descriptor.
-#[allow(unsafe_code)]
 pub fn peer_identity_from_fd(fd: i32) -> Result<PeerIdentity, UdsAuthError> {
     #[cfg(unix)]
     {
@@ -73,24 +71,26 @@ fn peer_uid_pid(fd: i32) -> Result<(u32, Option<i32>), UdsAuthError> {
     {
         let mut euid: libc::uid_t = 0;
         let mut egid: libc::gid_t = 0;
-        let rc = unsafe { libc::getpeereid(fd, &mut euid, &mut egid) };
-        if rc != 0 {
-            return Err(UdsAuthError::PeerCredentials(
-                std::io::Error::last_os_error().to_string(),
-            ));
-        }
-        // LOCAL_PEERPID = 0x002 on macOS
         let mut pid: libc::pid_t = 0;
         let mut len: libc::socklen_t = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
-        let pid_rc = unsafe {
-            libc::getsockopt(
+        let (rc, pid_rc) = unsafe {
+            let rc = libc::getpeereid(fd, &mut euid, &mut egid);
+            if rc != 0 {
+                return Err(UdsAuthError::PeerCredentials(
+                    std::io::Error::last_os_error().to_string(),
+                ));
+            }
+            // LOCAL_PEERPID = 0x002 on macOS
+            let pid_rc = libc::getsockopt(
                 fd,
                 libc::SOL_LOCAL,
                 0x002,
                 (&mut pid as *mut libc::pid_t).cast(),
                 &mut len,
-            )
+            );
+            (rc, pid_rc)
         };
+        let _ = rc;
         let pid_opt = if pid_rc == 0 && pid > 0 {
             Some(pid)
         } else {

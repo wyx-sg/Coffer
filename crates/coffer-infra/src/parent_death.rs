@@ -114,29 +114,22 @@ pub fn unix_stream_from_raw_fd(fd: i32) -> std::io::Result<std::os::unix::net::U
 #[allow(unsafe_code)]
 pub fn create_socketpair() -> std::io::Result<(i32, i32)> {
     let mut fds = [0i32; 2];
-    let rc = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) };
-    if rc != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    let [parent, child] = fds;
-    let apply_cloexec = |fd: i32| -> std::io::Result<()> {
-        let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
-        if flags < 0 {
+    unsafe {
+        if libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        if unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
-            return Err(std::io::Error::last_os_error());
+        let [parent, child] = fds;
+        for fd in [parent, child] {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) < 0 {
+                let err = std::io::Error::last_os_error();
+                libc::close(parent);
+                libc::close(child);
+                return Err(err);
+            }
         }
-        Ok(())
-    };
-    if let Err(err) = apply_cloexec(parent).and_then(|()| apply_cloexec(child)) {
-        unsafe {
-            libc::close(parent);
-            libc::close(child);
-        }
-        return Err(err);
+        Ok((parent, child))
     }
-    Ok((parent, child))
 }
 
 /// Clear `FD_CLOEXEC` on `fd` (called from `pre_exec` in the child process).

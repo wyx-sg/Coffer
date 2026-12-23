@@ -21,9 +21,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run fast verification suite
         run: make verify-fast
-      - name: Check Cargo feature matrix (macos-privileged & no-default-features)
+      - name: Check Cargo feature matrix (macos-privileged, seatalk & no-default-features)
         run: |
-          cargo clippy -p coffer-infra --features macos-privileged -- -D warnings
+          cargo clippy -p coffer-infra --features macos-privileged --all-targets -- -D warnings
+          cargo clippy -p coffer-infra --features seatalk --all-targets -- -D warnings
+          cargo test -p coffer-channel-seatalk
           cargo check -p coffer-infra --no-default-features
       - name: Check UI i18n and hygiene
         run: |
@@ -69,6 +71,16 @@ jobs:
         run: python3 evals/rust_v2_eval.py
       - name: Run strict conformance suite
         run: uv run --project conformance pytest conformance -q --impl v2 --strict-capabilities
+
+  release-smoke:
+    name: Release Dual-Socket Smoke (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run --release dual-socket & zero-Security.framework smoke test
+        run: scripts/smoke-release-dual-socket.sh
 
   desktop:
     name: Desktop verify + Playwright E2E (macos-latest)

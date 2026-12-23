@@ -12,7 +12,7 @@ The daemon SHALL aggregate configured stdio/Streamable-HTTP MCP servers (JSON or
 The gateway SHALL isolate stateful upstream MCP subprocesses per `COFFER_TOOL_SESSION` token (issued by `coffer session start`) and reclaim idle upstream processes after a configurable TTL (default 10 minutes).
 
 ### Requirement: Per-operation risk gating and anti-rug-pull policy
-Every tool SHALL be classified as `read`, `write` (default for unmarked MCP tools), or `destructive`. Risk overrides SHALL live in `~/.coffer/local/policy/` sealed by HMAC (fail-closed to `destructive`). `write` never retries automatically; `destructive` requires parameter-bound (`args_sha256`) human approval. Upstream annotation downgrades SHALL be blocked until human approval.
+Every tool SHALL be classified as `read`, `write` (default for unmarked MCP tools), or `destructive`. Risk overrides SHALL live in `~/.coffer/local/policy/` sealed by HMAC; tampering or deletion SHALL fail closed with `403 policy_tampered`. `write` never retries automatically; `destructive` requires `args_sha256`-bound approval; upstream downgrades SHALL require approval.
 
 ### Requirement: Explicit write failure semantics
 Every tool invocation response SHALL include `request_state` (`not_sent`, `sent_unknown`, or `completed`). Automatic retry SHALL occur only when `risk == read` and `request_state == not_sent`. Stdio pipe errors after write SHALL report `sent_unknown`.
@@ -24,4 +24,4 @@ Every tool invocation response SHALL include `request_state` (`not_sent`, `sent_
 A destructive tool call SHALL enqueue a digest-bound `DestructiveToolCall` approval (reusing pending digests) and return `403 approval_required`. Execution SHALL require an approved `--approval-id` matching the call digest, not expired, atomically consumed once to prevent replay, and audited. Policy-downgrade approvals SHALL preserve the sealed observed-risk baseline.
 
 ### Requirement: MCP prompts, resources, and per-tool policy controls
-The daemon SHALL list/invoke upstream MCP prompts and read resources, and store per-tool enable switches, risk overrides, and per-tool agent reach (`tool_reach`, without a global Scope/Reach matrix) in the sealed policy store. Disabled or disallowed tools SHALL be hidden from search and refused on call; risk upgrades apply immediately while downgrades require `policy_downgrade` approval.
+The daemon SHALL expose upstream MCP prompts and resources subject to sealed `PolicyStore` checks, `StreamMasker` redaction, and output-size guards, and store per-tool enable switches, risk overrides, and `tool_reach` in the sealed policy store. Disabled or disallowed tools SHALL be hidden from search and refused; risk downgrades SHALL require `policy_downgrade` approval.

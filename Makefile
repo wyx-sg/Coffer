@@ -29,7 +29,8 @@ deny:
 	@if cargo deny --version >/dev/null 2>&1; then \
 		cargo deny check; \
 	else \
-		echo "SKIP: cargo-deny not installed locally (enforced in CI)"; \
+		echo "ERROR: cargo-deny is not installed locally (install with: cargo install cargo-deny --locked)" >&2; \
+		exit 1; \
 	fi
 
 verify: verify-fast deny
