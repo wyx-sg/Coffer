@@ -86,16 +86,20 @@ async fn call(
     body: Option<String>,
     headers: &[(&str, String)],
 ) -> Result<String, AgentErrorEnvelope> {
-    let (status, text) =
-        uds_client::send_json_with_headers(&paths.daemon_sock(), method, uri, body, headers)
-            .await
-            .map_err(|err| {
-                envelope(
-                    "daemon_unreachable",
-                    err.to_string(),
-                    "Start Coffer.app or run `coffer daemon` first",
-                )
-            })?;
+    let sock = if matches!(uri, "/v1/channels/notify" | "/v1/channels/read-thread") {
+        paths.agent_sock()
+    } else {
+        paths.admin_sock()
+    };
+    let (status, text) = uds_client::send_json_with_headers(&sock, method, uri, body, headers)
+        .await
+        .map_err(|err| {
+            envelope(
+                "daemon_unreachable",
+                err.to_string(),
+                "Start Coffer.app or run `coffer daemon` first",
+            )
+        })?;
     if (200..300).contains(&status) {
         return Ok(text);
     }

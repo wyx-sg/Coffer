@@ -111,6 +111,27 @@ async fn uds_bridge_roundtrips_real_daemon_with_trace_and_blocks_sensitive_paths
         blocked.status
     );
 
+    // 6. Verify binary PNG response is base64-encoded without UTF-8 lossy corruption.
+    let png_bytes: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe\xfd";
+    let asset_dir = paths.knowledge_dir().join("demo");
+    std::fs::create_dir_all(&asset_dir).unwrap();
+    std::fs::write(asset_dir.join("img.png"), png_bytes).unwrap();
+    let asset_resp = request_on_socket(
+        &paths.admin_sock(),
+        "GET",
+        "/v1/knowledge/asset?path=demo/img.png",
+        None,
+        None,
+    )
+    .await
+    .expect("fetch binary knowledge asset");
+    assert_eq!(asset_resp.status, 200);
+    let b64 = asset_resp.body_base64.expect("expected base64 binary body");
+    assert_eq!(
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).unwrap(),
+        png_bytes
+    );
+
     let _ = tx.send(());
     let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
     let _ = std::fs::remove_dir_all(&dir);

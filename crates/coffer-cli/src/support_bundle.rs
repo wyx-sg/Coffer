@@ -207,7 +207,7 @@ pub async fn cmd_support_bundle(
 ) -> Result<(), AgentErrorEnvelope> {
     let user_home = coffer_infra::reconciler::user_home_dir();
     let status_val =
-        match crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await {
+        match crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None).await {
             Ok((200, body)) => serde_json::from_str::<Value>(&body).ok(),
             _ => None,
         }
@@ -218,7 +218,7 @@ pub async fn cmd_support_bundle(
         });
 
     let doctor_val =
-        match crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/doctor", None).await {
+        match crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/doctor", None).await {
             Ok((200, body)) => serde_json::from_str::<Value>(&body).ok(),
             _ => None,
         }

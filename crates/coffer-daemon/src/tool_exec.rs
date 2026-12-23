@@ -27,6 +27,16 @@ pub async fn handle_call_tool(
     headers: HeaderMap,
     Json(req): Json<ToolCallRequest>,
 ) -> Response {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
+    handle_call_tool_inner(state, headers, req).await
+}
+
+async fn handle_call_tool_inner(
+    state: Arc<DaemonState>,
+    headers: HeaderMap,
+    req: ToolCallRequest,
+) -> Response {
     if req.name.starts_with("coffer__") {
         return crate::tools_builtins::handle_builtin_call(&state, &req, &headers).await;
     }

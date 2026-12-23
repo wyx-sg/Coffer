@@ -151,6 +151,36 @@ pub fn require_same_uid(peer_uid: u32) -> Result<(), UdsAuthError> {
     Ok(())
 }
 
+/// Client-side mutual authentication for `Coffer.app` connecting to `admin.sock`:
+/// enforces same-UID always, and in signed release builds (or when
+/// `COFFER_REQUIRE_SIGNED_PEER=1`) verifies the server peer via `LOCAL_PEERTOKEN`
+/// + `SecCodeCheckValidity` against `COFFER_TEAM_ID` + `dev.coffer.desktop`.
+pub fn verify_daemon_peer(stream: &UnixStream) -> Result<PeerIdentity, UdsAuthError> {
+    #[cfg(unix)]
+    let peer = {
+        use std::os::fd::AsRawFd;
+        peer_identity_from_fd(stream.as_raw_fd())?
+    };
+    #[cfg(not(unix))]
+    let peer = {
+        let _ = stream;
+        PeerIdentity {
+            uid: 0,
+            pid: None,
+            is_signed_coffer_app: false,
+        }
+    };
+    require_same_uid(peer.uid)?;
+    let require_signed = !cfg!(any(debug_assertions, feature = "e2e"))
+        || std::env::var("COFFER_REQUIRE_SIGNED_PEER").ok().as_deref() == Some("1");
+    if require_signed && !peer.is_signed_coffer_app {
+        return Err(UdsAuthError::PeerCredentials(
+            "daemon UDS peer failed signed Coffer.app attestation".to_owned(),
+        ));
+    }
+    Ok(peer)
+}
+
 /// Tokio Unix stream paired with its verified peer identity.
 pub struct PeerStream {
     inner: UnixStream,

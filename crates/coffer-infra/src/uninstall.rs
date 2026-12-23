@@ -87,20 +87,45 @@ fn shell_profiles(user_home: &Path) -> Vec<PathBuf> {
     .collect()
 }
 
-fn request_daemon_shutdown(paths: &CofferPaths) {
+fn request_daemon_shutdown(paths: &CofferPaths) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::io::{Read, Write};
-        let sock = paths.daemon_sock();
+        let sock = if paths.admin_sock().exists() {
+            paths.admin_sock()
+        } else {
+            paths.daemon_sock()
+        };
         if !sock.exists() {
-            return;
+            return Ok(());
         }
         if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&sock) {
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
             let request = "POST /v1/admin/shutdown HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            let _ = stream.write_all(request.as_bytes());
-            let mut buf = [0u8; 256];
-            let _ = stream.read(&mut buf);
+            if let Err(err) = stream.write_all(request.as_bytes()) {
+                return Err(format!("failed to send shutdown request to daemon: {err}"));
+            }
+            let mut buf = [0u8; 512];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let head = String::from_utf8_lossy(buf.get(..n).unwrap_or(&[]));
+            if let Some(status_line) = head.lines().next() {
+                let code = status_line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|s| s.parse::<u16>().ok())
+                    .unwrap_or(0);
+                if code == 403 {
+                    return Err(
+                        "daemon refused shutdown from unsigned CLI; quit Coffer.app or run Uninstall from Coffer.app Settings first"
+                            .to_owned(),
+                    );
+                }
+                if code != 0 && !(200..300).contains(&code) {
+                    return Err(format!(
+                        "daemon shutdown returned HTTP {code}; stop Coffer daemon before uninstalling"
+                    ));
+                }
+            }
         }
         for _ in 0..20 {
             if !sock.exists() {
@@ -108,10 +133,12 @@ fn request_daemon_shutdown(paths: &CofferPaths) {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
+        Ok(())
     }
     #[cfg(not(unix))]
     {
         let _ = paths;
+        Ok(())
     }
 }
 
@@ -157,8 +184,13 @@ fn remove_shell_path_lines(path: &Path) -> bool {
 fn plan_actions(paths: &CofferPaths, user_home: &Path, opts: &UninstallOptions) -> UninstallReport {
     let mut actions = Vec::new();
     let mut preserved = Vec::new();
-    if paths.daemon_sock().exists() {
-        actions.push(format!("stop daemon ({})", paths.daemon_sock().display()));
+    if paths.admin_sock().exists() || paths.daemon_sock().exists() {
+        let active = if paths.admin_sock().exists() {
+            paths.admin_sock()
+        } else {
+            paths.daemon_sock()
+        };
+        actions.push(format!("stop daemon ({})", active.display()));
     }
     let spec = crate::launch_agent::spec(paths, user_home, None);
     if spec.plist_path.exists() {
@@ -258,8 +290,23 @@ fn purge_keychain_master_key(actions: &mut Vec<String>) -> Result<(), String> {
 }
 
 #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
-fn purge_keychain_master_key(_actions: &mut Vec<String>) -> Result<(), String> {
-    Ok(())
+fn purge_keychain_master_key(actions: &mut Vec<String>) -> Result<(), String> {
+    #[cfg(all(target_os = "macos", not(any(debug_assertions, feature = "e2e"))))]
+    {
+        let _ = actions;
+        Err(
+            "zero-Keychain `coffer` CLI cannot delete the macOS Data Protection Keychain master key; \
+             run Uninstall with Purge Vault from Coffer.app (Settings -> Uninstall)"
+                .to_owned(),
+        )
+    }
+    #[cfg(not(all(target_os = "macos", not(any(debug_assertions, feature = "e2e")))))]
+    {
+        actions.push(
+            "removed local file master key (no Keychain entitlement in this build)".to_owned(),
+        );
+        Ok(())
+    }
 }
 
 pub fn execute(
@@ -271,7 +318,7 @@ pub fn execute(
     if opts.dry_run {
         return Ok(report);
     }
-    request_daemon_shutdown(paths);
+    request_daemon_shutdown(paths)?;
     let _ = crate::launch_agent::uninstall(paths, user_home);
     let _ = crate::agent_sync::agents_unsync(
         paths,
@@ -326,45 +373,5 @@ pub fn execute(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn dry_run_has_no_side_effects_and_preserves_vault_by_default() {
-        let base = std::env::temp_dir().join(format!("coffer-uninst-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
-        let home = base.join("home");
-        let paths = CofferPaths::new(home.join(".coffer-v2"));
-        paths.ensure_layout().unwrap();
-        fs::write(paths.vault_dir().join("keep.md"), "vault\n").unwrap();
-        fs::write(paths.local_dir().join("master.key"), "key").unwrap();
-        let opts = UninstallOptions {
-            dry_run: true,
-            purge_vault: false,
-        };
-        let report = execute(&paths, &home, &opts).unwrap();
-        assert!(!report.actions.is_empty());
-        assert!(!report.preserved.is_empty());
-        assert!(paths.vault_dir().join("keep.md").exists());
-        let _ = fs::remove_dir_all(&base);
-    }
-    #[test]
-    fn path_cleanup_only_removes_its_own_marker_pair() {
-        let base = std::env::temp_dir().join(format!("coffer-path-clean-{}", std::process::id()));
-        fs::create_dir_all(&base).unwrap();
-        let profile = base.join(".zshrc");
-        fs::write(
-            &profile,
-            "export KEEP_ME=1\n\
-             export PATH=\"$HOME/.coffer-v2/bin:$PATH\" # Added by Coffer installer\n\
-             export PATH=\"$HOME/.coffer/bin:$PATH\"\n",
-        )
-        .unwrap();
-        assert!(remove_shell_path_lines(&profile));
-        let text = fs::read_to_string(&profile).unwrap();
-        assert!(text.contains("KEEP_ME=1"));
-        assert!(text.contains(".coffer/bin"), "{text}");
-        assert!(!text.contains(".coffer-v2/bin"), "{text}");
-        assert!(!text.contains(PATH_MARKER), "{text}");
-        let _ = fs::remove_dir_all(&base);
-    }
-}
+#[path = "uninstall_tests.rs"]
+mod tests;

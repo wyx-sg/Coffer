@@ -117,31 +117,32 @@ pub struct DaemonState {
     pub(crate) kb_index: Arc<coffer_infra::kb_index::KbIndex>,
     pub(crate) notifications: Arc<notifications::NotificationHub>,
     pub(crate) sync_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) rotation_lock: Arc<tokio::sync::RwLock<()>>,
     pub(crate) shutdown_tx: tokio::sync::watch::Sender<bool>,
 }
 
 pub use notifications::wait_for_shutdown_signal;
 
 fn normalize_master_key(master_ikm: &[u8]) -> [u8; 32] {
-    if master_ikm.len() == 32 {
-        let mut out = [0u8; 32];
-        for (slot, byte) in out.iter_mut().zip(master_ikm.iter()) {
-            *slot = *byte;
-        }
-        return out;
+    if let Ok(arr) = <[u8; 32]>::try_from(master_ikm) {
+        return arr;
     }
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(master_ikm);
-    let mut out = [0u8; 32];
-    for (slot, byte) in out.iter_mut().zip(digest.iter()) {
-        *slot = *byte;
-    }
-    out
+    Sha256::digest(master_ikm).into()
 }
 
 impl DaemonState {
     pub fn open(paths: CofferPaths, master_ikm: &[u8]) -> Result<Self, DaemonError> {
         paths.ensure_layout()?;
+        let normalized_key = Zeroizing::new(normalize_master_key(master_ikm));
+        if let Err(err) =
+            coffer_infra::sync::rotate::recover_interrupted_rotation(&paths, &normalized_key)
+        {
+            eprintln!(
+                "coffer-daemon: interrupted rotation recovery needs attention: {}",
+                err.message
+            );
+        }
         let db = RunsDb::open(&paths.runs_db())?;
         let secrets = Arc::new(SecretStore::new(paths.secrets_dir(), master_ikm)?);
         let policy = PolicyStore::new(paths.policy_dir(), master_ikm)?;
@@ -192,7 +193,7 @@ impl DaemonState {
             db,
             approvals,
             keys,
-            master_key: RwLock::new(Zeroizing::new(normalize_master_key(master_ikm))),
+            master_key: RwLock::new(normalized_key),
             turn_registry,
             channels,
             supervisor,
@@ -206,6 +207,7 @@ impl DaemonState {
             kb_index,
             notifications: Arc::new(notifications::NotificationHub::new()),
             sync_lock: Arc::new(tokio::sync::Mutex::new(())),
+            rotation_lock: Arc::new(tokio::sync::RwLock::new(())),
             shutdown_tx,
         })
     }

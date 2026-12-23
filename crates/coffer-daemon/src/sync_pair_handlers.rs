@@ -237,26 +237,54 @@ pub async fn handle_pair_consume(State(state): State<Arc<DaemonState>>) -> Respo
     .into_response()
 }
 
-pub async fn handle_rotate_key(State(state): State<Arc<DaemonState>>) -> Response {
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct RotateKeyRequest {
+    #[serde(default)]
+    pub allow_peer_re_pair: bool,
+}
+
+pub async fn handle_rotate_key(
+    State(state): State<Arc<DaemonState>>,
+    body: Option<Json<RotateKeyRequest>>,
+) -> Response {
     if let Err(resp) = crate::presence::presence_gate("Rotate the vault master key").await {
         return resp;
     }
+    let allow_peer_re_pair = body
+        .map(|Json(req)| req.allow_peer_re_pair)
+        .unwrap_or(false);
     let lock = Arc::clone(&state.sync_lock);
-    let _guard = lock.lock().await;
+    let _sync_guard = lock.lock().await;
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.write().await;
     let old_key = Zeroizing::new(state.master_key_copy());
     let previous = master_key_fingerprint(&*old_key);
     let rotated = blocking(&state, move |paths, secrets, _fp| {
+        if !allow_peer_re_pair {
+            let missing = sync_pair::missing_pairing_pubkeys_for_trusted_peers(&paths);
+            if !missing.is_empty() {
+                return Err(SyncError::new(
+                    "rotation_peers_missing_pubkey",
+                    format!(
+                        "trusted peer(s) lack a pairing_pubkey and would be locked out: {}",
+                        missing.join(", ")
+                    ),
+                    "Re-pair those Macs first or pass allow_peer_re_pair=true to proceed",
+                ));
+            }
+        }
         let new_key = sync_rotate::generate_key();
         let new_fp = master_key_fingerprint(&*new_key);
         let count = sync_rotate::reencrypt_secrets(&paths, &secrets, &old_key, &new_key)?;
         sync_rotate::update_vault_fingerprint(&paths, &new_fp)?;
         sync_rotate::update_self_machine_fingerprint(&paths, &new_fp)?;
         let cleared = sync_rotate::clear_key_shares(&paths);
+        let resealed = sync_pair::reseal_keyshares_for_trusted_peers(&paths, &new_key)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
-        Ok::<_, SyncError>((new_key, new_fp, count, cleared))
+        Ok::<_, SyncError>((new_key, new_fp, count, cleared, resealed))
     })
     .await;
-    let (new_key, new_fp, count, cleared) = match rotated {
+    let (new_key, new_fp, count, cleared, resealed) = match rotated {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -269,6 +297,7 @@ pub async fn handle_rotate_key(State(state): State<Arc<DaemonState>>) -> Respons
         );
     }
     refresh_proxy_config(&state);
+    drop(_rot_guard);
     let follow = match blocking(&state, move |paths, secrets, fp| {
         followup(&paths, &secrets, &fp, "rotate")
     })
@@ -285,7 +314,9 @@ pub async fn handle_rotate_key(State(state): State<Arc<DaemonState>>) -> Respons
         "rotate_key",
         &new_fp,
         "ok",
-        format!("secrets={count} keyshares_cleared={cleared} previous={previous}"),
+        format!(
+            "secrets={count} keyshares_cleared={cleared} keyshares_resealed={resealed} previous={previous}"
+        ),
     );
     let fp = key_fingerprint(&state);
     let status = match blocking(&state, move |paths, _secrets, _fp| status_for(&paths, &fp)).await {

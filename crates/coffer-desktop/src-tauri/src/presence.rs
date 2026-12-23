@@ -122,3 +122,23 @@ pub async fn import_key_with_presence(passphrase: String, backup: String) -> Res
     }
     Ok(json_body)
 }
+
+#[tauri::command]
+pub async fn recover_rotation_with_presence() -> Result<Value, String> {
+    let response = uds_bridge::request(
+        "POST",
+        "/v1/secrets/recover-rotation",
+        Some("{}".to_owned()),
+        None,
+    )
+    .await?;
+    let json_body = serde_json::from_str::<Value>(&response.body).unwrap_or(Value::Null);
+    if !(200..300).contains(&response.status) {
+        return Err(json_body
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("rotation recovery failed")
+            .to_owned());
+    }
+    Ok(json_body)
+}

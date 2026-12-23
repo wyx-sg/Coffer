@@ -22,6 +22,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             presence::export_key_with_presence,
             presence::import_key_with_presence,
             presence::approve_pair_with_presence,
+            presence::recover_rotation_with_presence,
             updater::update_check,
             updater::update_install,
             uninstall::uninstall_coffer,
@@ -31,6 +32,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             tray::setup(app)?;
+            daemon_control::spawn_ensure_running(app.handle().clone());
             health_watch::spawn(app.handle().clone());
             updater::spawn_post_upgrade_selfcheck(app.handle().clone());
             Ok(())

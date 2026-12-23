@@ -16,11 +16,11 @@ pub async fn cmd_doctor(
         return crate::doctor_fix::cmd_doctor_fix(paths, dry_run, json);
     }
     let daemon_ok = matches!(
-        crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await,
+        crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None).await,
         Ok((200, _))
     );
     if let Ok((200, body)) =
-        crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/doctor", None).await
+        crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/doctor", None).await
         && let Ok(report) = serde_json::from_str::<serde_json::Value>(&body)
     {
         if json {
@@ -68,18 +68,17 @@ pub async fn cmd_doctor(
         }
         return Ok(());
     }
-    let proxy_status =
-        crate::uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None)
-            .await
-            .ok()
-            .and_then(|(code, body)| {
-                if code == 200 {
-                    serde_json::from_str::<StatusSnapshot>(&body).ok()
-                } else {
-                    None
-                }
-            })
-            .and_then(|s| s.proxy);
+    let proxy_status = crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None)
+        .await
+        .ok()
+        .and_then(|(code, body)| {
+            if code == 200 {
+                serde_json::from_str::<StatusSnapshot>(&body).ok()
+            } else {
+                None
+            }
+        })
+        .and_then(|s| s.proxy);
     let untrusted_env = detect_untrusted_proxy_env();
     let tier = coffer_infra::detect_security_tier().as_str();
     let git_ok = paths.vault_dir().join(".git").exists();

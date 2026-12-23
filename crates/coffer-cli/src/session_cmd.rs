@@ -22,7 +22,7 @@ pub async fn run_session_cmd(
     match action {
         SessionCommand::Start => {
             let (code, body) =
-                uds_client::send_json(&paths.daemon_sock(), "POST", "/v1/sessions/tool", None)
+                uds_client::send_json(&paths.agent_sock(), "POST", "/v1/sessions/tool", None)
                     .await
                     .map_err(|err| AgentErrorEnvelope {
                         error_code: "daemon_unreachable".to_owned(),

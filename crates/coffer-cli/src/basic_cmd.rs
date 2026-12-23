@@ -14,7 +14,7 @@ use crate::{SecretCommand, make_err};
 
 pub async fn cmd_status(paths: &CofferPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
     let snapshot =
-        match uds_client::send_json(&paths.daemon_sock(), "GET", "/v1/status", None).await {
+        match uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None).await {
             Ok((200, body)) => serde_json::from_str::<StatusSnapshot>(&body).ok(),
             _ => None,
         }
@@ -174,7 +174,7 @@ pub async fn cmd_secret(
     paths: &CofferPaths,
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
-    let sock = paths.daemon_sock();
+    let sock = paths.admin_sock();
     match action {
         SecretCommand::List => {
             let (code, body) = uds_client::send_json(&sock, "GET", "/v1/secrets", None)

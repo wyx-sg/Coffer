@@ -65,7 +65,7 @@ async fn call(
     uri: &str,
     body: Option<String>,
 ) -> Result<Result<String, (u16, String)>, AgentErrorEnvelope> {
-    match uds_client::send_json(&paths.daemon_sock(), method, uri, body).await {
+    match uds_client::send_json(&paths.admin_sock(), method, uri, body).await {
         Ok((code, body)) if (200..300).contains(&code) => Ok(Ok(body)),
         Ok((code, body)) => Ok(Err((code, body))),
         Err(_) => Err(envelope(

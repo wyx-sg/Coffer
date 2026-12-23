@@ -6,6 +6,7 @@ use serde_json::Value;
 pub(crate) struct SseParser {
     pending: Vec<u8>,
     event: String,
+    data_lines: Vec<String>,
 }
 
 impl SseParser {
@@ -17,7 +18,14 @@ impl SseParser {
             let line = String::from_utf8_lossy(&line_bytes);
             let line = line.trim_end_matches(['\n', '\r']);
             if line.is_empty() {
-                self.event.clear();
+                if !self.data_lines.is_empty() {
+                    let event_name = std::mem::take(&mut self.event);
+                    let data = self.data_lines.join("\n");
+                    self.data_lines.clear();
+                    events.push((event_name, data));
+                } else {
+                    self.event.clear();
+                }
                 continue;
             }
             if line.starts_with(':') {
@@ -28,12 +36,14 @@ impl SseParser {
                 continue;
             }
             if let Some(rest) = line.strip_prefix("data:") {
-                events.push((self.event.clone(), rest.trim_start().to_owned()));
+                let value = rest.strip_prefix(' ').unwrap_or(rest);
+                self.data_lines.push(value.to_owned());
             }
         }
         if self.pending.len() > 64 * 1024 {
             self.pending.clear();
             self.event.clear();
+            self.data_lines.clear();
         }
         events
     }
@@ -138,5 +148,19 @@ mod tests {
                 resolved: false,
             }
         );
+    }
+
+    #[test]
+    fn dispatches_multiline_data_only_on_blank_line_terminator() {
+        let mut parser = SseParser::default();
+        assert!(
+            parser
+                .feed(b"event: system_notification\ndata: {\ndata: \"title\":\"Multi\"\n")
+                .is_empty()
+        );
+        let events = parser.feed(b"data: }\n\n");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, "system_notification");
+        assert_eq!(events[0].1, "{\n\"title\":\"Multi\"\n}");
     }
 }

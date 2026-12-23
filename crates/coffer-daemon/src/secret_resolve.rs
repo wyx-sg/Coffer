@@ -44,6 +44,7 @@ pub async fn handle_resolve_secrets(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<ResolveSecretsRequest>,
 ) -> Response {
+    let _rot_guard = state.rotation_lock.read().await;
     if req.names.is_empty() {
         return api_error(
             StatusCode::BAD_REQUEST,

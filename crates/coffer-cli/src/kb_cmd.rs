@@ -91,7 +91,7 @@ pub async fn run_kb_cmd(
                 query.push_str("&collection=");
                 query.push_str(&url_escape(filter));
             }
-            let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", &query, None)
+            let (code, body) = uds_client::send_json(&paths.agent_sock(), "GET", &query, None)
                 .await
                 .unwrap_or((0, String::new()));
             if (200..300).contains(&code) {
@@ -126,7 +126,7 @@ pub async fn run_kb_cmd(
             let payload =
                 json!({"collection": collection, "path": path, "strict": strict}).to_string();
             let result: coffer_ipc::KbLintResponse = match uds_client::send_json(
-                &paths.daemon_sock(),
+                &paths.agent_sock(),
                 "POST",
                 "/v1/knowledge/lint",
                 Some(payload),
@@ -193,7 +193,7 @@ pub async fn run_kb_cmd(
                 headers.push(("x-coffer-channel-turn-token", token));
             }
             let response: KbSearchResponse = match uds_client::send_json_with_headers(
-                &paths.daemon_sock(),
+                &paths.agent_sock(),
                 "POST",
                 "/v1/knowledge/search",
                 Some(payload),
@@ -245,7 +245,7 @@ pub async fn run_kb_cmd(
             let payload = serde_json::to_string(&req)
                 .map_err(|e| envelope("encode_failed", e.to_string(), "Retry"))?;
             match uds_client::send_json(
-                &paths.daemon_sock(),
+                &paths.admin_sock(),
                 "POST",
                 "/v1/knowledge/new",
                 Some(payload),
@@ -280,7 +280,7 @@ pub async fn run_kb_cmd(
             let payload = serde_json::to_string(&req)
                 .map_err(|e| envelope("encode_failed", e.to_string(), "Retry"))?;
             match uds_client::send_json(
-                &paths.daemon_sock(),
+                &paths.admin_sock(),
                 "POST",
                 "/v1/knowledge/collections",
                 Some(payload),
@@ -309,7 +309,7 @@ pub async fn run_kb_cmd(
         KbCommand::Restore { trash_id } => {
             let payload = json!({"trash_id": trash_id}).to_string();
             match uds_client::send_json(
-                &paths.daemon_sock(),
+                &paths.admin_sock(),
                 "POST",
                 "/v1/knowledge/restore",
                 Some(payload),
@@ -337,7 +337,7 @@ pub async fn run_kb_cmd(
         }
         KbCommand::MigrateLegacy => {
             match uds_client::send_json(
-                &paths.daemon_sock(),
+                &paths.admin_sock(),
                 "POST",
                 "/v1/knowledge/migrate-legacy",
                 Some("{}".to_owned()),

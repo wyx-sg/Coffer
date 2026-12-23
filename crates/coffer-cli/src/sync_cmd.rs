@@ -153,7 +153,7 @@ pub(crate) async fn call(
     body: Option<Value>,
 ) -> Result<String, AgentErrorEnvelope> {
     let payload = body.map(|value| value.to_string());
-    match uds_client::send_json(&paths.daemon_sock(), method, uri, payload).await {
+    match uds_client::send_json(&paths.admin_sock(), method, uri, payload).await {
         Ok((code, text)) if (200..300).contains(&code) => Ok(text),
         Ok((code, text)) => Err(from_body(code, &text)),
         Err(err) => Err(crate::uds_error_envelope(err)),

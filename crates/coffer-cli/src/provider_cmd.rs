@@ -92,7 +92,12 @@ async fn call(
     uri: &str,
     body: Option<String>,
 ) -> Result<(u16, String), AgentErrorEnvelope> {
-    uds_client::send_json(&paths.daemon_sock(), method, uri, body)
+    let sock = if method == "GET" && uri.starts_with("/v1/proxy/token") {
+        paths.agent_sock()
+    } else {
+        paths.admin_sock()
+    };
+    uds_client::send_json(&sock, method, uri, body)
         .await
         .map_err(|err| {
             envelope(

@@ -340,7 +340,7 @@ pub async fn run_notify_cmd(
     let body = serde_json::to_string(&req)
         .map_err(|e| envelope("encode_failed", e.to_string(), "Retry the command"))?;
     let (code, response_body) = uds_client::send_json(
-        &paths.daemon_sock(),
+        &paths.admin_sock(),
         "POST",
         "/v1/notifications/system",
         Some(body),

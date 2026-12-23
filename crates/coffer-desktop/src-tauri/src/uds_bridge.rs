@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use base64::Engine as _;
 use coffer_domain::trace::{TRACE_HEADER, sanitize_trace_id};
 use coffer_infra::CofferPaths;
 use http_body_util::{BodyExt, Full};
@@ -15,6 +16,10 @@ use tokio::net::UnixStream;
 pub struct DaemonProxyResponse {
     pub status: u16,
     pub body: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_base64: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
 }
 
 fn path_component(path: &str) -> &str {
@@ -44,6 +49,7 @@ pub fn sensitive_ui_path(path: &str) -> bool {
         || (path.starts_with("/v1/secrets/") && path.ends_with("/reveal"))
         || path == "/v1/secrets/key/export"
         || path == "/v1/secrets/key/import"
+        || path == "/v1/secrets/recover-rotation"
         || path == "/v1/secrets/resolve"
         || path == "/v1/sync/rotate-key"
         || (path.starts_with("/v1/sync/pair/") && path.ends_with("/approve"))
@@ -95,6 +101,18 @@ pub async fn request(
     request_on_socket(&sock, method, path, body, trace_id).await
 }
 
+fn is_binary_content_type(ct: Option<&str>) -> bool {
+    let Some(ct) = ct else {
+        return false;
+    };
+    let lower = ct.to_ascii_lowercase();
+    lower.starts_with("image/")
+        || lower.starts_with("audio/")
+        || lower.starts_with("video/")
+        || lower.starts_with("application/octet-stream")
+        || lower.starts_with("application/pdf")
+}
+
 pub async fn request_on_socket(
     sock: &Path,
     method: &str,
@@ -105,6 +123,8 @@ pub async fn request_on_socket(
     let stream = UnixStream::connect(sock)
         .await
         .map_err(|_| format!("daemon is not running at {}", sock.display()))?;
+    coffer_infra::uds_auth::verify_daemon_peer(&stream)
+        .map_err(|err| format!("daemon peer verification failed: {err}"))?;
     let io = TokioIo::new(stream);
     let (mut sender, conn) = hyper::client::conn::http1::handshake(io)
         .await
@@ -125,15 +145,39 @@ pub async fn request_on_socket(
         .map_err(|e| e.to_string())?;
     let resp = sender.send_request(req).await.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let collected = resp
         .into_body()
         .collect()
         .await
         .map_err(|e| e.to_string())?;
-    Ok(DaemonProxyResponse {
-        status,
-        body: String::from_utf8_lossy(&collected.to_bytes()).into_owned(),
-    })
+    let raw = collected.to_bytes();
+    if is_binary_content_type(content_type.as_deref()) {
+        return Ok(DaemonProxyResponse {
+            status,
+            body: String::new(),
+            body_base64: Some(base64::engine::general_purpose::STANDARD.encode(&raw)),
+            content_type,
+        });
+    }
+    match String::from_utf8(raw.to_vec()) {
+        Ok(text) => Ok(DaemonProxyResponse {
+            status,
+            body: text,
+            body_base64: None,
+            content_type,
+        }),
+        Err(err) => Ok(DaemonProxyResponse {
+            status,
+            body: String::new(),
+            body_base64: Some(base64::engine::general_purpose::STANDARD.encode(err.into_bytes())),
+            content_type,
+        }),
+    }
 }
 
 #[tauri::command]

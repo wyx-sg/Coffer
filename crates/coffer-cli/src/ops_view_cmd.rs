@@ -90,7 +90,7 @@ pub async fn cmd_log_v2(
         "/v1/audit"
     };
     let uri = format!("{base}?{}", encode_query(&params));
-    let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", &uri, None)
+    let (code, body) = uds_client::send_json(&paths.agent_sock(), "GET", &uri, None)
         .await
         .map_err(crate::daemon_offline_err)?;
     crate::ensure_ok(code, &body)?;
@@ -157,7 +157,7 @@ pub async fn cmd_usage_v2(
     } else {
         format!("/v1/usage?{}", encode_query(&params))
     };
-    let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", &uri, None)
+    let (code, body) = uds_client::send_json(&paths.agent_sock(), "GET", &uri, None)
         .await
         .map_err(crate::daemon_offline_err)?;
     crate::ensure_ok(code, &body)?;

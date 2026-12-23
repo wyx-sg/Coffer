@@ -17,7 +17,7 @@ pub async fn cmd_resume(
         uri.push_str("&channel_uid=");
         uri.push_str(&channel);
     }
-    let (code, body) = uds_client::send_json(&paths.daemon_sock(), "GET", &uri, None)
+    let (code, body) = uds_client::send_json(&paths.agent_sock(), "GET", &uri, None)
         .await
         .map_err(offline)?;
     ensure_ok(code, &body)?;

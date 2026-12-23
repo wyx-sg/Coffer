@@ -49,7 +49,7 @@ async fn post(
 ) -> Result<String, AgentErrorEnvelope> {
     let body = serde_json::to_string(&payload)
         .map_err(|e| envelope("encode_failed", e.to_string(), "Retry the command"))?;
-    let (code, response) = uds_client::send_json(&paths.daemon_sock(), "POST", uri, Some(body))
+    let (code, response) = uds_client::send_json(&paths.admin_sock(), "POST", uri, Some(body))
         .await
         .map_err(|err| {
             envelope(
@@ -134,7 +134,7 @@ pub async fn run_key_cmd(
     match action {
         SecretKeyCommand::Fingerprint => {
             let (code, body) = uds_client::send_json(
-                &paths.daemon_sock(),
+                &paths.admin_sock(),
                 "GET",
                 "/v1/secrets/key/fingerprint",
                 None,

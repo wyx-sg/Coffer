@@ -270,3 +270,104 @@ pub fn remove_local_request(paths: &CofferPaths, request_id: &str) -> Result<boo
     fs::remove_file(&path).map_err(io_err)?;
     Ok(true)
 }
+
+/// Check that every trusted peer Mac (other than self) has a valid `pairing_pubkey`
+/// so rotating the master key can re-seal HPKE keyshares instead of locking them out.
+pub fn missing_pairing_pubkeys_for_trusted_peers(paths: &CofferPaths) -> Vec<String> {
+    let vault = paths.vault_dir();
+    let local_state = state::load_state(paths);
+    let trusted = trust::load_machines(paths);
+    let mut missing = Vec::new();
+    for peer_id in trusted.keys() {
+        if peer_id == &local_state.machine_id {
+            continue;
+        }
+        let has_key = state::read_machine(&vault, peer_id)
+            .is_some_and(|m| !m.pairing_pubkey.trim().is_empty());
+        if !has_key {
+            missing.push(peer_id.clone());
+        }
+    }
+    missing.sort();
+    missing
+}
+
+/// After rotating the vault master key, seal new Auth-mode HPKE keyshares for every
+/// trusted peer Mac that advertises a `pairing_pubkey` in `.coffer/machines/<id>.toml`.
+pub fn reseal_keyshares_for_trusted_peers(
+    paths: &CofferPaths,
+    new_key: &[u8; 32],
+) -> Result<usize, SyncError> {
+    let vault = paths.vault_dir();
+    let Some(meta) = state::read_vault_meta(&vault) else {
+        return Ok(0);
+    };
+    let identity = identity::ensure_identity(paths)?;
+    let mut local_state = state::load_state(paths);
+    let self_machine = ensure_self_persisted(
+        paths,
+        &mut local_state,
+        &coffer_domain::master_key_fingerprint(new_key),
+    )?;
+    let trusted = trust::load_machines(paths);
+    let mut sealed = 0usize;
+    for (peer_id, trusted_pubkey) in trusted {
+        if peer_id == self_machine.machine_id || !valid_id(&peer_id) {
+            continue;
+        }
+        let Some(peer) = state::read_machine(&vault, &peer_id) else {
+            continue;
+        };
+        if peer.pairing_pubkey.trim().is_empty() {
+            continue;
+        }
+        let device_pubkey = if peer.device_pubkey.trim().is_empty() {
+            trusted_pubkey
+        } else {
+            peer.device_pubkey
+        };
+        let code = sas_code(
+            &meta.vault_id,
+            &self_machine.machine_id,
+            &self_machine.device_pubkey,
+            &identity.pairing_pubkey_b64,
+            &peer_id,
+            &device_pubkey,
+            &peer.pairing_pubkey,
+        );
+        let info = pair_aad(
+            &meta.vault_id,
+            &self_machine.machine_id,
+            &self_machine.device_pubkey,
+            &identity.pairing_pubkey_b64,
+            &peer_id,
+            &device_pubkey,
+            &peer.pairing_pubkey,
+        );
+        let (encapped_key, ciphertext) = seal_for(
+            identity.pairing_seed_bytes(),
+            &peer.pairing_pubkey,
+            new_key,
+            &info,
+        )?;
+        let keyshare = KeyshareFile {
+            version: VERSION,
+            request_id: peer_id.clone(),
+            machine_id: peer_id.clone(),
+            vault_id: meta.vault_id.clone(),
+            fingerprint: meta.key_fingerprint.clone(),
+            from_machine: self_machine.machine_id.clone(),
+            code,
+            encapped_key,
+            ciphertext,
+        };
+        let Some(path) = keyshare_path(&vault, &peer_id) else {
+            continue;
+        };
+        fs::create_dir_all(keyshares_dir(&vault)).map_err(io_err)?;
+        let text = serde_json::to_string_pretty(&keyshare).map_err(io_err)?;
+        fs::write(&path, text).map_err(io_err)?;
+        sealed += 1;
+    }
+    Ok(sealed)
+}

@@ -238,29 +238,47 @@ risk = "read"
     .await;
     assert_eq!(code, 403, "{body}");
 
-    // 4. Enabling COFFER_REQUIRE_SIGNED_PEER=1 rejects unsigned peers on high-risk admin routes.
+    // 4. Enabling COFFER_REQUIRE_SIGNED_PEER=1 default-denies ALL non-GET/HEAD admin mutations
+    //    (including skills, agents, sync, preferences, db/backup, notifications) while allowing GET.
     // SAFETY: Red-team test toggles a test-only env flag around a single-request assertion.
     #[allow(unsafe_code)]
     unsafe {
         std::env::set_var("COFFER_REQUIRE_SIGNED_PEER", "1");
     }
-    let (code, body) = uds_request(
-        &paths.admin_sock(),
-        "POST",
-        "/v1/secrets",
-        Some(json!({"name": "blocked", "value": "val"}).to_string()),
-    )
-    .await;
+    for (method, path, payload) in [
+        (
+            "POST",
+            "/v1/secrets",
+            json!({"name": "blocked", "value": "val"}).to_string(),
+        ),
+        ("POST", "/v1/sync/pause", "{}".to_owned()),
+        ("POST", "/v1/db/backup", "{}".to_owned()),
+        ("POST", "/v1/agents/sync", "{}".to_owned()),
+        (
+            "PUT",
+            "/v1/preferences",
+            json!({"editor": "code"}).to_string(),
+        ),
+        (
+            "POST",
+            "/v1/notifications/system",
+            json!({"title":"t","text":"x"}).to_string(),
+        ),
+    ] {
+        let (code, body) = uds_request(&paths.admin_sock(), method, path, Some(payload)).await;
+        assert_eq!(code, 403, "{method} {path}: {body}");
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap()["error_code"],
+            "peer_not_authorized"
+        );
+    }
+    let (get_code, _) = uds_request(&paths.admin_sock(), "GET", "/v1/secrets", None).await;
     // SAFETY: Restores the test-only env flag immediately after the red-team assertion completes.
     #[allow(unsafe_code)]
     unsafe {
         std::env::remove_var("COFFER_REQUIRE_SIGNED_PEER");
     }
-    assert_eq!(code, 403, "{body}");
-    assert_eq!(
-        serde_json::from_str::<Value>(&body).unwrap()["error_code"],
-        "peer_not_authorized"
-    );
+    assert_eq!(get_code, 200);
 
     let _ = tx.send(());
     let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;

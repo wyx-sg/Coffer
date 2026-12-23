@@ -119,6 +119,37 @@ async fn perform_restart() -> Result<(), String> {
     }
 }
 
+pub fn spawn_ensure_running(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let paths = CofferPaths::default_for_build();
+        if status_ready(&paths).await {
+            return;
+        }
+        let user_home = reconciler::user_home_dir();
+        let svc = launch_agent::status(&paths, &user_home);
+        let is_release_macos = cfg!(all(target_os = "macos", not(debug_assertions)));
+        if choose_restart_strategy(svc.installed, is_release_macos) == RestartStrategy::LaunchAgent
+        {
+            let p = paths.clone();
+            let h = user_home.clone();
+            if tokio::task::spawn_blocking(move || launch_agent::restart(&p, &h))
+                .await
+                .is_ok_and(|res| res.is_ok())
+                && wait_for_ready(&paths, Duration::from_secs(6)).await
+            {
+                crate::tray::set_alert_state(&app, false);
+                return;
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = spawn_detached_daemon(&exe);
+            if wait_for_ready(&paths, Duration::from_secs(8)).await {
+                crate::tray::set_alert_state(&app, false);
+            }
+        }
+    });
+}
+
 pub fn spawn_restart(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         match perform_restart().await {

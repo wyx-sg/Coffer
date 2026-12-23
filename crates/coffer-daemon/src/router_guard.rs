@@ -102,48 +102,12 @@ fn signed_peer_required() -> bool {
     std::env::var("COFFER_REQUIRE_SIGNED_PEER").ok().as_deref() == Some("1")
 }
 
-/// High-risk admin routes requiring signed `Coffer.app` peer attestation in release builds.
-pub(crate) fn is_high_risk_admin_route(method: &Method, path: &str) -> bool {
-    let is_mutation = !matches!(*method, Method::GET | Method::HEAD);
-    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
-    match segments.as_slice() {
-        ["v1", "approvals", id, "resolve"] => !id.is_empty(),
-        ["v1", "secrets"] => is_mutation,
-        ["v1", "secrets", "recover-rotation"] => true,
-        ["v1", "secrets", name] => *method == Method::DELETE && !name.is_empty(),
-        ["v1", "secrets", name, "reveal"] => !name.is_empty(),
-        ["v1", "secrets", name, "bindings", id] => {
-            *method == Method::DELETE && !name.is_empty() && !id.is_empty()
-        }
-        ["v1", "secrets", "key", "export"] | ["v1", "secrets", "key", "import"] => true,
-        ["v1", "tools", name, "policy"] | ["v1", "tools", name, "risk"] => !name.is_empty(),
-        ["v1", "tools", "group"] => is_mutation,
-        ["v1", "tools", "group", group] => *method == Method::DELETE && !group.is_empty(),
-        ["v1", "tools", group, "env"] => !group.is_empty(),
-        ["v1", "mcp"] => is_mutation,
-        ["v1", "mcp", name] => *method == Method::DELETE && !name.is_empty(),
-        ["v1", "mcp", name, "toggle"] => !name.is_empty(),
-        ["v1", "providers"] => is_mutation,
-        ["v1", "providers", "project"] | ["v1", "providers", "deproject"] => true,
-        ["v1", "providers", name] => *method == Method::DELETE && !name.is_empty(),
-        ["v1", "providers", name, "toggle"] => !name.is_empty(),
-        ["v1", "proxy", "token", "rotate"] => true,
-        ["v1", "sync", "remote"] => is_mutation,
-        ["v1", "sync", "pair", id, "approve"] => !id.is_empty(),
-        ["v1", "sync", "rotate-key"] | ["v1", "sync", "join"] | ["v1", "sync", "restore"] => true,
-        ["v1", "admin", "shutdown"] => true,
-        ["v1", "service", "login"] => is_mutation,
-        ["v1", "channels"] => is_mutation,
-        ["v1", "channels", uid] => *method == Method::DELETE && !uid.is_empty(),
-        [
-            "v1",
-            "channels",
-            uid,
-            "toggle" | "pair" | "unpair" | "restart",
-        ] => !uid.is_empty(),
-        ["v1", "channels", uid, "config"] => is_mutation && !uid.is_empty(),
-        _ => false,
-    }
+/// Default-deny admin control-plane guard: in signed release builds, ANY non-GET/HEAD
+/// request on `admin.sock` requires a signed `Coffer.app` peer.
+/// Read-only `GET`/`HEAD` control-plane listings and diagnostics remain accessible to
+/// the zero-Keychain `coffer` CLI.
+pub(crate) fn is_high_risk_admin_route(method: &Method, _path: &str) -> bool {
+    !matches!(*method, Method::GET | Method::HEAD)
 }
 
 pub(crate) async fn admin_peer_guard(req: Request, next: Next) -> Response {
@@ -180,7 +144,7 @@ mod tests {
     use axum::http::Method;
 
     #[test]
-    fn high_risk_admin_routes_cover_mutations_and_allow_data_plane_reads() {
+    fn default_deny_blocks_all_admin_mutations_and_allows_reads() {
         for (method, path) in [
             (Method::POST, "/v1/approvals/apr-1/resolve"),
             (Method::POST, "/v1/secrets"),
@@ -188,37 +152,50 @@ mod tests {
             (Method::POST, "/v1/secrets/api-token/reveal"),
             (Method::POST, "/v1/secrets/key/export"),
             (Method::POST, "/v1/secrets/key/import"),
+            (Method::POST, "/v1/secrets/recover-rotation"),
             (Method::POST, "/v1/tools/jira:del/policy"),
             (Method::POST, "/v1/mcp"),
             (Method::POST, "/v1/providers"),
             (Method::PUT, "/v1/sync/remote"),
             (Method::POST, "/v1/sync/pair/req-1/approve"),
+            (Method::POST, "/v1/sync/pair/consume"),
+            (Method::POST, "/v1/sync/pause"),
+            (Method::POST, "/v1/sync/holds/h1/apply"),
+            (Method::POST, "/v1/sync/conflicts/c1/resolve"),
+            (Method::PATCH, "/v1/sync/machines/self"),
             (Method::POST, "/v1/sync/rotate-key"),
+            (Method::POST, "/v1/skills/adopt"),
+            (Method::POST, "/v1/agents/sync"),
+            (Method::POST, "/v1/knowledge/new"),
+            (Method::PUT, "/v1/preferences"),
+            (Method::POST, "/v1/config/experiments/x"),
+            (Method::POST, "/v1/db/backup"),
+            (Method::POST, "/v1/os/open-file"),
+            (Method::POST, "/v1/notifications/system"),
             (Method::POST, "/v1/admin/shutdown"),
             (Method::POST, "/v1/service/login"),
             (Method::POST, "/v1/channels"),
         ] {
             assert!(
                 is_high_risk_admin_route(&method, path),
-                "expected high-risk: {method} {path}"
+                "expected default-deny: {method} {path}"
             );
         }
         for (method, path) in [
             (Method::GET, "/v1/status"),
+            (Method::GET, "/v1/doctor"),
             (Method::GET, "/v1/secrets"),
-            (Method::POST, "/v1/tools/search"),
-            (Method::POST, "/v1/tools/call"),
-            (Method::POST, "/v1/approvals"),
-            (Method::GET, "/v1/approvals/apr-1/wait"),
-            (Method::POST, "/v1/approvals/apr-1/verify"),
-            (Method::POST, "/v1/secrets/resolve"),
+            (Method::GET, "/v1/tools"),
+            (Method::GET, "/v1/mcp"),
+            (Method::GET, "/v1/providers"),
             (Method::GET, "/v1/sync/status"),
             (Method::GET, "/v1/service/login"),
             (Method::GET, "/v1/channels"),
+            (Method::HEAD, "/v1/status"),
         ] {
             assert!(
                 !is_high_risk_admin_route(&method, path),
-                "expected non-high-risk: {method} {path}"
+                "expected read-only allowed: {method} {path}"
             );
         }
     }

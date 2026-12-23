@@ -38,7 +38,7 @@ pub(crate) async fn call(
     uri: &str,
     body: Option<String>,
 ) -> Result<Result<String, (u16, String)>, AgentErrorEnvelope> {
-    let result = uds_client::send_json(&paths.daemon_sock(), method, uri, body).await;
+    let result = uds_client::send_json(&paths.admin_sock(), method, uri, body).await;
     match result {
         Ok((code, body)) => {
             if (200..300).contains(&code) {

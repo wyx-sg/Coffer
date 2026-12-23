@@ -170,7 +170,7 @@ pub async fn run_tools_admin_cmd(
     paths: &CofferPaths,
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
-    let sock = paths.daemon_sock();
+    let sock = paths.admin_sock();
     match action {
         ToolsAdminCommand::List => {
             let (code, body) = uds_client::send_json(&sock, "GET", "/v1/tools", None)
