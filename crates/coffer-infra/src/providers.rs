@@ -3,10 +3,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 
 use coffer_domain::SecretRef;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+static PROVIDERS_LOCK: Mutex<()> = Mutex::new(());
 
 use crate::proxy::{ProviderAuthMode, ProviderRoute};
 use crate::secret_store::{SecretStore, SecretStoreError};
@@ -70,13 +73,15 @@ pub fn save_providers(
     vault_dir: &Path,
     providers: &[ProviderEntry],
 ) -> Result<(), ProviderConfigError> {
-    fs::create_dir_all(vault_dir)?;
+    let _guard = PROVIDERS_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let doc = ProvidersFile {
         provider: providers.to_vec(),
     };
     let rendered =
         toml::to_string_pretty(&doc).map_err(|e| ProviderConfigError::Parse(e.to_string()))?;
-    fs::write(vault_dir.join("providers.toml"), rendered)?;
+    crate::fs_atomic::write_0600_atomic(&vault_dir.join("providers.toml"), rendered.as_bytes())?;
     Ok(())
 }
 

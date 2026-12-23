@@ -63,11 +63,8 @@ pub fn conflict_path(vault: &Path, id: &str) -> Option<PathBuf> {
 
 pub fn write_conflict(vault: &Path, record: &ConflictRecord) -> Result<(), String> {
     let path = conflict_path(vault, &record.id).ok_or_else(|| "invalid conflict id".to_owned())?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = toml::to_string(record).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    crate::fs_atomic::write_0600_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 pub fn read_conflict(vault: &Path, id: &str) -> Option<ConflictRecord> {
@@ -118,10 +115,12 @@ pub fn save_conflict_undo(
     if conflict_path(&paths.vault_dir(), id).is_none() {
         return Err("invalid conflict id".to_owned());
     }
-    let dir = paths.sync_undo_dir();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string(record).map_err(|e| e.to_string())?;
-    fs::write(dir.join(format!("{id}.json")), text).map_err(|e| e.to_string())
+    crate::fs_atomic::write_0600_atomic(
+        &paths.sync_undo_dir().join(format!("{id}.json")),
+        text.as_bytes(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn read_conflict_undo(paths: &CofferPaths, id: &str) -> Option<ConflictRecord> {
@@ -231,10 +230,16 @@ pub fn read_hold(paths: &CofferPaths, id: &str) -> Option<SyncHoldView> {
 }
 
 pub fn save_hold(paths: &CofferPaths, hold: &SyncHoldView) -> Result<(), String> {
-    let dir = holds_dir(paths);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    static HOLD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = HOLD_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let text = serde_json::to_string_pretty(hold).map_err(|e| e.to_string())?;
-    fs::write(dir.join(format!("{}.json", hold.id)), text).map_err(|e| e.to_string())
+    crate::fs_atomic::write_0600_atomic(
+        &holds_dir(paths).join(format!("{}.json", hold.id)),
+        text.as_bytes(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn remove_hold(paths: &CofferPaths, id: &str) -> Result<bool, String> {
@@ -288,9 +293,13 @@ pub struct JoinPlan {
 }
 
 pub fn save_join_plan(paths: &CofferPaths, plan: &JoinPlan) -> Result<(), String> {
-    fs::create_dir_all(paths.sync_dir()).map_err(|e| e.to_string())?;
+    static JOIN_PLAN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = JOIN_PLAN_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let text = serde_json::to_string_pretty(plan).map_err(|e| e.to_string())?;
-    fs::write(paths.sync_join_plan_path(), text).map_err(|e| e.to_string())
+    crate::fs_atomic::write_0600_atomic(&paths.sync_join_plan_path(), text.as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 pub fn load_join_plan(paths: &CofferPaths) -> Option<JoinPlan> {
@@ -312,10 +321,7 @@ pub fn write_apply_stash(
         }
     }
     let target = paths.sync_stash_dir().join(round_id).join(normalized);
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(&target, bytes).map_err(|e| e.to_string())?;
+    crate::fs_atomic::write_0600_atomic(&target, bytes).map_err(|e| e.to_string())?;
     Ok(Some(target))
 }
 

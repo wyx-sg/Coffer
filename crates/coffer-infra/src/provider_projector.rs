@@ -111,33 +111,12 @@ impl HostProviderProjector {
     }
 
     pub(super) fn save_state(&self, state: &ProjectionState) -> Result<(), ProjectionFailure> {
-        if let Some(parent) = self.state_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| ProjectionFailure::Io(e.to_string()))?;
-        }
         let encoded =
             serde_json::to_vec_pretty(state).map_err(|e| ProjectionFailure::Io(e.to_string()))?;
-        fs::write(&self.state_path, encoded).map_err(|e| ProjectionFailure::Io(e.to_string()))?;
+        crate::fs_atomic::write_0600_atomic(&self.state_path, &encoded)
+            .map_err(|e| ProjectionFailure::Io(e.to_string()))?;
         Ok(())
     }
-}
-
-pub(super) fn inject_catalog_path(toml_text: &str, catalog_path: &Path) -> String {
-    let Some(model_line) = toml_text
-        .lines()
-        .find(|line| line.trim_start().starts_with("model_provider"))
-    else {
-        return toml_text.to_owned();
-    };
-    if toml_text.contains("model_catalog_json") {
-        return toml_text.to_owned();
-    }
-    let escaped = catalog_path
-        .display()
-        .to_string()
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"");
-    let insertion = format!("model_catalog_json = \"{escaped}\"\n");
-    toml_text.replacen(model_line, &format!("{model_line}\n{insertion}"), 1)
 }
 
 impl ProviderProjector for HostProviderProjector {

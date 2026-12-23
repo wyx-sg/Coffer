@@ -76,6 +76,18 @@ fn ensure_provider_table(doc: &mut DocumentMut, spec: &CodexProjection) {
     }
 }
 
+/// Insert or update `model_catalog_json` in a Codex `config.toml` document using
+/// comment-preserving `toml_edit` rather than string replacement.
+pub fn inject_codex_catalog_path(
+    toml_text: &str,
+    catalog_path: &str,
+) -> Result<String, ProjectionError> {
+    let mut doc = parse_doc(toml_text)?;
+    doc.as_table_mut()
+        .insert("model_catalog_json", value(catalog_path));
+    Ok(preserve_comment_lines(toml_text, &doc.to_string()))
+}
+
 /// Apply Codex projection; returns `(rendered_toml, changed)`.
 pub fn project_codex(
     existing: &str,
@@ -257,5 +269,21 @@ mod tests {
         assert_eq!(parsed["models"][0]["slug"], "deepseek-v3");
         assert_eq!(parsed["models"][0]["visibility"], "list");
         assert_eq!(parsed["models"][0]["context_window"], 131_072);
+    }
+
+    #[test]
+    fn inject_codex_catalog_path_uses_toml_edit_and_preserves_comments() {
+        let input = "# user header\nmodel = \"deepseek-v3\"\n\n[model_providers.coffer]\nname = \"Coffer\"\n";
+        let out = inject_codex_catalog_path(input, "/tmp/catalog \"v1\".json").unwrap();
+        assert!(out.contains("# user header"));
+        let parsed: toml_edit::DocumentMut = out.parse().unwrap();
+        assert_eq!(
+            parsed["model_catalog_json"].as_str(),
+            Some("/tmp/catalog \"v1\".json")
+        );
+        // Updating existing key replaces rather than duplicating.
+        let updated = inject_codex_catalog_path(&out, "/tmp/v2.json").unwrap();
+        let parsed2: toml_edit::DocumentMut = updated.parse().unwrap();
+        assert_eq!(parsed2["model_catalog_json"].as_str(), Some("/tmp/v2.json"));
     }
 }

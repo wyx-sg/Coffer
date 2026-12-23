@@ -11,7 +11,10 @@ use thiserror::Error;
 pub use claude::{
     ClaudeProjection, TierPins, deproject_claude, is_managed_api_key_helper, project_claude,
 };
-pub use codex::{CodexProjection, deproject_codex, project_codex, render_codex_catalog};
+pub use codex::{
+    CodexProjection, deproject_codex, inject_codex_catalog_path, project_codex,
+    render_codex_catalog,
+};
 pub use opencode::{OpencodeProjection, deproject_opencode, project_opencode};
 
 pub const MANAGED_PICKER_DESCRIPTION: &str = "via Coffer";

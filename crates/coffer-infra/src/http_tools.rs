@@ -75,9 +75,12 @@ pub fn save_active_env(
     group_name: &str,
     env_name: &str,
 ) -> Result<(), HttpExecError> {
+    static TOOL_ENVS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = TOOL_ENVS_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut map = load_active_envs(local_dir);
     map.insert(group_name.to_owned(), env_name.to_owned());
-    fs::create_dir_all(local_dir)?;
     let encoded = serde_json::to_vec_pretty(&map)
         .map_err(|e| HttpExecError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
     crate::fs_atomic::write_0600_atomic(&local_dir.join("tool-envs.json"), &encoded)?;

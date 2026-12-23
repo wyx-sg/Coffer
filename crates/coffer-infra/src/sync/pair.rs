@@ -55,9 +55,8 @@ pub fn request(
             "Refresh the Sync page",
         )
     })?;
-    fs::create_dir_all(keyshares_dir(&vault)).map_err(io_err)?;
     let text = serde_json::to_string_pretty(&request).map_err(io_err)?;
-    fs::write(&path, text).map_err(io_err)?;
+    crate::fs_atomic::write_0600_atomic(&path, text.as_bytes()).map_err(io_err)?;
     let codes = codes_for(
         &vault,
         &meta.vault_id,
@@ -245,9 +244,8 @@ pub fn approve(
             "Refresh the Sync page",
         )
     })?;
-    fs::create_dir_all(keyshares_dir(&vault)).map_err(io_err)?;
     let text = serde_json::to_string_pretty(&keyshare).map_err(io_err)?;
-    fs::write(&path, text).map_err(io_err)?;
+    crate::fs_atomic::write_0600_atomic(&path, text.as_bytes()).map_err(io_err)?;
     trust::trust_machine(paths, &request.machine_id, &descriptor.device_pubkey)?;
     remove_local_request(paths, &request.machine_id)?;
     Ok(PairApproveResult {

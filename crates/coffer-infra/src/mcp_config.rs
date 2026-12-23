@@ -2,9 +2,12 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 
 pub use coffer_app::mcp_config::{McpConfigFile, McpServerConfig, McpTransportConfig};
 use thiserror::Error;
+
+static MCP_CONFIG_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Error)]
 pub enum McpConfigError {
@@ -28,10 +31,12 @@ pub fn save_mcp_servers(
     vault_dir: &Path,
     servers: &[McpServerConfig],
 ) -> Result<(), McpConfigError> {
-    fs::create_dir_all(vault_dir)?;
+    let _guard = MCP_CONFIG_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let rendered =
         coffer_app::mcp_config::render_mcp_config(servers).map_err(McpConfigError::Parse)?;
-    fs::write(vault_dir.join("mcp.toml"), rendered)?;
+    crate::fs_atomic::write_0600_atomic(&vault_dir.join("mcp.toml"), rendered.as_bytes())?;
     Ok(())
 }
 

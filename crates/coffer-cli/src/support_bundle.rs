@@ -100,6 +100,20 @@ fn collect_local_token_literals(paths: &CofferPaths) -> Vec<Vec<u8>> {
             }
         }
     }
+    let token_dir = paths.local_dir().join("proxy-tokens");
+    if let Ok(entries) = fs::read_dir(&token_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file()
+                && let Ok(raw) = fs::read_to_string(&p)
+            {
+                let trimmed = raw.trim();
+                if trimmed.len() >= 8 {
+                    out.push(trimmed.as_bytes().to_vec());
+                }
+            }
+        }
+    }
     out
 }
 
@@ -296,22 +310,27 @@ mod tests {
         let fake_api_key = "sk-live-fake-super-secret-99887766";
         let fake_gh_token = "ghp_FakeGitHubSecretToken123456789";
         let fake_proxy_tok = "proxy-local-bearer-secret-abcdef1234";
+        let fake_opencode_tok = "opencode-file-bearer-secret-998877";
         fs::write(
             paths.local_dir().join("proxy-tokens.json"),
             json!({"claude": fake_proxy_tok}).to_string(),
         )
         .unwrap();
+        let token_dir = paths.local_dir().join("proxy-tokens");
+        fs::create_dir_all(&token_dir).unwrap();
+        fs::write(token_dir.join("opencode"), fake_opencode_tok).unwrap();
 
         let log_path = coffer_infra::logging::daemon_log_path(&paths);
         fs::create_dir_all(log_path.parent().unwrap()).unwrap();
         fs::write(
             &log_path,
             format!(
-                "path={}/vault token={} auth=Bearer {} ref=secret://prod_stripe_key proxy={}\n",
+                "path={}/vault token={} auth=Bearer {} ref=secret://prod_stripe_key proxy={} oc={}\n",
                 fake_home.display(),
                 fake_api_key,
                 fake_gh_token,
-                fake_proxy_tok
+                fake_proxy_tok,
+                fake_opencode_tok
             ),
         )
         .unwrap();
@@ -343,6 +362,10 @@ mod tests {
             assert!(!body.contains(fake_api_key), "leaked api key in {name}");
             assert!(!body.contains(fake_gh_token), "leaked gh token in {name}");
             assert!(!body.contains(fake_proxy_tok), "leaked proxy tok in {name}");
+            assert!(
+                !body.contains(fake_opencode_tok),
+                "leaked opencode token file in {name}"
+            );
             assert!(
                 !body.contains("alice_secret_user"),
                 "leaked username path in {name}: {body}"

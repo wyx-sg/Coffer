@@ -80,17 +80,28 @@ fn collect_sensitive_files(paths: &CofferPaths) -> Vec<PathBuf> {
         paths.runs_db(),
         paths.local_dir().join("tool-envs.json"),
         paths.local_dir().join("proxy-tokens.json"),
+        paths.local_dir().join("channels.toml"),
+        paths.local_dir().join("channel-peers.json"),
+        paths.sync_dir().join("device_signing_key"),
+        paths.sync_dir().join("hpke_secret_key"),
+        paths.sync_dir().join("trusted.toml"),
+        paths.sync_dir().join("state.toml"),
         paths.home().join("logs").join("daemon.log"),
     ];
     for (dir, ext) in [
-        (paths.policy_dir(), "json"),
-        (paths.secrets_dir(), "enc"),
-        (paths.tool_outputs_dir(), "json"),
+        (paths.policy_dir(), Some("json")),
+        (paths.secrets_dir(), Some("enc")),
+        (paths.tool_outputs_dir(), Some("json")),
+        (paths.local_dir().join("proxy-tokens"), None),
     ] {
         if let Ok(entries) = fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let p = entry.path();
-                if p.extension().and_then(|e| e.to_str()) == Some(ext) {
+                if let Some(expected_ext) = ext {
+                    if p.extension().and_then(|e| e.to_str()) == Some(expected_ext) {
+                        files.push(p);
+                    }
+                } else if p.is_file() {
                     files.push(p);
                 }
             }
@@ -103,7 +114,12 @@ fn fix_stale_sockets(paths: &CofferPaths, dry_run: bool, actions: &mut Vec<FixAc
     #[cfg(unix)]
     {
         use std::os::unix::net::UnixStream;
-        let sockets = [paths.admin_sock(), paths.agent_sock(), paths.daemon_sock()];
+        let sockets = [
+            paths.admin_sock(),
+            paths.agent_sock(),
+            paths.group_sock(),
+            paths.daemon_sock(),
+        ];
         let any_live = sockets.iter().any(|s| UnixStream::connect(s).is_ok());
         if any_live {
             return;
@@ -185,6 +201,8 @@ pub fn execute_doctor_fix(paths: &CofferPaths, user_home: &Path, dry_run: bool) 
         paths.local_dir(),
         paths.policy_dir(),
         paths.run_dir(),
+        paths.sync_dir(),
+        paths.local_dir().join("proxy-tokens"),
         paths.local_dir().join("tmp"),
         paths.tool_outputs_dir(),
     ] {

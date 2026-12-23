@@ -4,11 +4,15 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 
 use coffer_domain::skill_frontmatter::{SkillFrontmatter, is_valid_slug, parse_skill_frontmatter};
 use coffer_ipc::{SkillRequiresSummary, SkillSummary};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+static SKILL_CONFIG_LOCK: Mutex<()> = Mutex::new(());
+static AGENTS_CONFIG_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Error)]
 pub enum SkillConfigError {
@@ -79,10 +83,19 @@ pub fn save_skills_config(
     vault_dir: &Path,
     config: &SkillsConfigFile,
 ) -> Result<(), SkillConfigError> {
-    fs::create_dir_all(vault_dir)?;
+    let _guard = SKILL_CONFIG_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    save_skills_config_unlocked(vault_dir, config)
+}
+
+fn save_skills_config_unlocked(
+    vault_dir: &Path,
+    config: &SkillsConfigFile,
+) -> Result<(), SkillConfigError> {
     let rendered =
         toml::to_string_pretty(config).map_err(|e| SkillConfigError::Parse(e.to_string()))?;
-    fs::write(vault_dir.join("skills.toml"), rendered)?;
+    crate::fs_atomic::write_0600_atomic(&vault_dir.join("skills.toml"), rendered.as_bytes())?;
     Ok(())
 }
 
@@ -111,6 +124,9 @@ pub fn set_skill_enabled(
     name: &str,
     enabled: bool,
 ) -> Result<(), SkillConfigError> {
+    let _guard = SKILL_CONFIG_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut cfg = load_skills_config(vault_dir)?;
     if let Some(entry) = cfg.skill.iter_mut().find(|e| e.name == name) {
         entry.enabled = enabled;
@@ -119,20 +135,23 @@ pub fn set_skill_enabled(
         entry.enabled = enabled;
         cfg.skill.push(entry);
     }
-    save_skills_config(vault_dir, &cfg)
+    save_skills_config_unlocked(vault_dir, &cfg)
 }
 
 pub fn record_skill_entry(
     vault_dir: &Path,
     entry: SkillConfigEntry,
 ) -> Result<(), SkillConfigError> {
+    let _guard = SKILL_CONFIG_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut cfg = load_skills_config(vault_dir)?;
     if let Some(existing) = cfg.skill.iter_mut().find(|e| e.name == entry.name) {
         *existing = entry;
     } else {
         cfg.skill.push(entry);
     }
-    save_skills_config(vault_dir, &cfg)
+    save_skills_config_unlocked(vault_dir, &cfg)
 }
 
 pub fn parse_skill_dir(dir: &Path) -> Result<SkillFrontmatter, String> {
@@ -261,7 +280,9 @@ pub fn set_agent_enabled(
     id: &str,
     enabled: bool,
 ) -> Result<(), SkillConfigError> {
-    fs::create_dir_all(local_dir)?;
+    let _guard = AGENTS_CONFIG_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let path = local_dir.join("agents.toml");
     let mut cfg = fs::read_to_string(&path)
         .ok()
@@ -277,7 +298,7 @@ pub fn set_agent_enabled(
     }
     let rendered =
         toml::to_string_pretty(&cfg).map_err(|e| SkillConfigError::Parse(e.to_string()))?;
-    fs::write(path, rendered)?;
+    crate::fs_atomic::write_0600_atomic(&path, rendered.as_bytes())?;
     Ok(())
 }
 

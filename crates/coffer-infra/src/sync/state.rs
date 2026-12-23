@@ -143,6 +143,10 @@ pub fn load_state(paths: &CofferPaths) -> SyncLocalState {
 }
 
 pub fn save_state(paths: &CofferPaths, state: &SyncLocalState) -> Result<(), String> {
+    static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = STATE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     fs::create_dir_all(paths.sync_dir()).map_err(|e| e.to_string())?;
     let file = StateFile {
         machine_id: state.machine_id.clone(),
@@ -204,12 +208,13 @@ pub fn read_vault_meta(vault: &Path) -> Option<VaultMeta> {
 }
 
 pub fn write_vault_meta(vault: &Path, meta: &VaultMeta) -> Result<(), String> {
+    static VAULT_META_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = VAULT_META_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let path = vault_meta_path(vault);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = toml::to_string(meta).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    crate::fs_atomic::write_0600_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 pub fn ensure_vault_meta(
@@ -259,11 +264,15 @@ pub fn read_machine(vault: &Path, machine_id: &str) -> Option<MachineFile> {
 }
 
 pub fn write_machine(vault: &Path, machine: &MachineFile) -> Result<(), String> {
+    static MACHINE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = MACHINE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = machines_dir(vault);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{}.toml", machine.machine_id));
     let text = toml::to_string(machine).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    crate::sync::fs_util::atomic_write_string(&path, &text, None).map_err(|e| e.to_string())
 }
 
 pub fn list_machines(vault: &Path) -> Vec<MachineFile> {
@@ -373,7 +382,8 @@ pub fn ensure_managed_gitignore(vault: &Path, extra_excludes: &[String]) -> Resu
         output.push('\n');
     }
     if output != existing || !path.exists() {
-        fs::write(path, output).map_err(|e| e.to_string())?;
+        crate::sync::fs_util::atomic_write_string(&path, &output, None)
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

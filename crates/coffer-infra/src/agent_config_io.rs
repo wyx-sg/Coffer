@@ -151,27 +151,22 @@ impl ConfigFileStore {
         let target = self
             .backup_dir
             .join(format!("{name}.{}.{seq}.bak", std::process::id()));
-        fs::write(&target, &snapshot.content).map_err(|e| ConfigIoError::Io(e.to_string()))?;
-        set_mode_0600(&target);
+        crate::fs_atomic::write_0600_atomic(&target, snapshot.content.as_bytes())
+            .map_err(|e| ConfigIoError::Io(e.to_string()))?;
         Ok(())
     }
 
     fn atomic_write(&self, path: &Path, content: &str) -> Result<(), ConfigIoError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| ConfigIoError::Io(e.to_string()))?;
-        }
-        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("config");
-        let tmp = path.with_file_name(format!(
-            ".{file_name}.coffer-tmp-{}-{seq}",
-            std::process::id()
-        ));
-        fs::write(&tmp, content).map_err(|e| ConfigIoError::Io(e.to_string()))?;
-        set_mode_0600(&tmp);
-        fs::rename(&tmp, path).map_err(|e| ConfigIoError::Io(e.to_string()))?;
+        // Preserve GNU Stow / chezmoi / Nix Home Manager dotfile symlinks by atomically
+        // replacing the canonical target file in its real parent directory.
+        let target_path = match fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+            }
+            _ => path.to_path_buf(),
+        };
+        crate::fs_atomic::write_0600_atomic(&target_path, content.as_bytes())
+            .map_err(|e| ConfigIoError::Io(e.to_string()))?;
         Ok(())
     }
 }
@@ -190,18 +185,6 @@ pub fn rollback_priors(store: &ConfigFileStore, priors: &Priors) {
         } else {
             let _ = fs::remove_file(&entry.path);
         }
-    }
-}
-
-fn set_mode_0600(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
     }
 }
 
@@ -239,6 +222,38 @@ mod tests {
         // Rollback restores original (missing) state.
         rollback_priors(&store, &priors);
         assert!(!path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_preserves_dotfile_symlinks() {
+        let dir = std::env::temp_dir().join(format!("coffer-cio-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let stow_dir = dir.join("dotfiles");
+        let host_dir = dir.join("host");
+        fs::create_dir_all(&stow_dir).unwrap();
+        fs::create_dir_all(&host_dir).unwrap();
+        let real = stow_dir.join("settings.json");
+        fs::write(&real, "{\"old\":1}\n").unwrap();
+        let link = host_dir.join("settings.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let store = ConfigFileStore::new(dir.join("backups"));
+        let snap = store.read(&link).unwrap();
+        let mut priors = Priors::default();
+        assert!(
+            store
+                .write_if_changed(&snap, "{\"new\":2}\n", &mut priors)
+                .unwrap()
+        );
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(&real).unwrap(), "{\"new\":2}\n");
         let _ = fs::remove_dir_all(&dir);
     }
 }

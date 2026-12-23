@@ -133,10 +133,33 @@ pub(crate) fn extract_sentinel_path(raw: &str) -> Option<String> {
     Some(extracted.to_owned())
 }
 
+/// Select a POSIX-compatible login shell from `getpwuid_r` (`pw_shell`),
+/// falling back to `/bin/zsh` for non-POSIX shells (e.g. Nushell, fish, tcsh).
+pub(crate) fn select_posix_login_shell(passwd_shell: Option<&str>) -> String {
+    if let Some(raw) = passwd_shell.map(str::trim).filter(|s| !s.is_empty()) {
+        let path = Path::new(raw);
+        let base = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if path.is_absolute()
+            && matches!(
+                base.as_str(),
+                "sh" | "bash" | "zsh" | "dash" | "ksh" | "mksh" | "ash"
+            )
+        {
+            return raw.to_owned();
+        }
+    }
+    "/bin/zsh".to_owned()
+}
+
 /// Capture the user's login-shell PATH with a 3 second timeout, isolating it from
 /// any banner/MOTD stdout emitted by shell startup scripts via unique sentinels.
 pub fn capture_login_path() -> String {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
+    let passwd_shell = crate::platform_security::hardened_user_shell();
+    let shell = select_posix_login_shell(passwd_shell.as_deref());
     let mut cmd = Command::new(shell);
     cmd.args([
         "-lc",

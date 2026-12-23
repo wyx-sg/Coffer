@@ -72,6 +72,47 @@ pub fn hardened_user_home() -> Result<PathBuf, PlatformSecurityError> {
     }
 }
 
+/// Resolve the true OS user login shell via `getpwuid_r(getuid())` on Unix,
+/// never trusting mutable `$SHELL`.
+// SAFETY: Calls re-entrant `getpwuid_r` with a valid 4 KiB buffer and checks `rc == 0` and non-null pointers.
+#[allow(unsafe_code)]
+#[must_use]
+pub fn hardened_user_shell() -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::ffi::CStr;
+        use std::mem::MaybeUninit;
+
+        let uid = unsafe { libc::getuid() };
+        let mut pwd = MaybeUninit::<libc::passwd>::uninit();
+        let mut buf = vec![0u8; 4096];
+        let mut result: *mut libc::passwd = std::ptr::null_mut();
+        let rc = unsafe {
+            libc::getpwuid_r(
+                uid,
+                pwd.as_mut_ptr(),
+                buf.as_mut_ptr().cast::<libc::c_char>(),
+                buf.len(),
+                &mut result,
+            )
+        };
+        if rc != 0 || result.is_null() {
+            return None;
+        }
+        let pwd_ref = unsafe { pwd.assume_init() };
+        if pwd_ref.pw_shell.is_null() {
+            return None;
+        }
+        let cstr = unsafe { CStr::from_ptr(pwd_ref.pw_shell) };
+        let shell = cstr.to_str().ok()?.trim();
+        (!shell.is_empty()).then(|| shell.to_owned())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
 /// Canonical Keychain service identifier (dev builds isolate from release).
 #[must_use]
 pub const fn keychain_service_name() -> &'static str {

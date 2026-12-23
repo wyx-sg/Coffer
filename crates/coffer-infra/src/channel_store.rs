@@ -5,10 +5,13 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 
 use coffer_ipc::channel::{ChannelConfig, ChannelPeerView, ChannelsConfigFile};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+static CHANNEL_STORE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Error)]
 pub enum ChannelStoreError {
@@ -27,23 +30,7 @@ pub struct PeersDocument {
 }
 
 fn atomic_write(path: &Path, content: &[u8]) -> Result<(), ChannelStoreError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let sequence = TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("channel-store");
-    let tmp = path.with_file_name(format!(".{name}.tmp.{}.{sequence}", std::process::id()));
-    fs::write(&tmp, content)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-    }
-    fs::rename(&tmp, path)?;
+    crate::fs_atomic::write_0600_atomic(path, content)?;
     Ok(())
 }
 
@@ -65,6 +52,9 @@ pub fn save_channels(
     local_dir: &Path,
     channels: &[ChannelConfig],
 ) -> Result<(), ChannelStoreError> {
+    let _guard = CHANNEL_STORE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     for cfg in channels {
         cfg.validate().map_err(ChannelStoreError::Invalid)?;
     }
@@ -202,6 +192,13 @@ pub fn load_peers(local_dir: &Path) -> Result<PeersDocument, ChannelStoreError> 
 }
 
 pub fn save_peers(local_dir: &Path, doc: &PeersDocument) -> Result<(), ChannelStoreError> {
+    let _guard = CHANNEL_STORE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    save_peers_unlocked(local_dir, doc)
+}
+
+fn save_peers_unlocked(local_dir: &Path, doc: &PeersDocument) -> Result<(), ChannelStoreError> {
     let encoded =
         serde_json::to_vec_pretty(doc).map_err(|e| ChannelStoreError::Parse(e.to_string()))?;
     atomic_write(&local_dir.join("channel-peers.json"), &encoded)
@@ -219,6 +216,9 @@ pub fn add_or_update_peer(
     channel_uid: &str,
     peer: ChannelPeerView,
 ) -> Result<(), ChannelStoreError> {
+    let _guard = CHANNEL_STORE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut doc = load_peers(local_dir)?;
     let list = doc.peers.entry(channel_uid.to_owned()).or_default();
     if let Some(existing) = list
@@ -229,7 +229,7 @@ pub fn add_or_update_peer(
     } else {
         list.push(peer);
     }
-    save_peers(local_dir, &doc)
+    save_peers_unlocked(local_dir, &doc)
 }
 
 pub fn unpair_sender(
@@ -237,20 +237,26 @@ pub fn unpair_sender(
     channel_uid: &str,
     sender_id: &str,
 ) -> Result<usize, ChannelStoreError> {
+    let _guard = CHANNEL_STORE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut doc = load_peers(local_dir)?;
     let before = doc.peers.get(channel_uid).map_or(0, Vec::len);
     if let Some(list) = doc.peers.get_mut(channel_uid) {
         list.retain(|p| p.sender_id != sender_id);
     }
     let after = doc.peers.get(channel_uid).map_or(0, Vec::len);
-    save_peers(local_dir, &doc)?;
+    save_peers_unlocked(local_dir, &doc)?;
     Ok(before.saturating_sub(after))
 }
 
 pub fn remove_channel_peers(local_dir: &Path, channel_uid: &str) -> Result<(), ChannelStoreError> {
+    let _guard = CHANNEL_STORE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut doc = load_peers(local_dir)?;
     doc.peers.remove(channel_uid);
-    save_peers(local_dir, &doc)
+    save_peers_unlocked(local_dir, &doc)
 }
 
 /// Earliest direct-chat owner peer (`chat_id == sender_id`) for a channel.

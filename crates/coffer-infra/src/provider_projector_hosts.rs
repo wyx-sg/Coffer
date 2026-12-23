@@ -8,14 +8,12 @@ use coffer_app::provider_projector::{
 };
 use coffer_domain::provider_projection::{
     ClaudeProjection, CodexProjection, OpencodeProjection, TierPins, deproject_claude,
-    deproject_codex, deproject_opencode, project_claude, project_codex, project_opencode,
-    render_codex_catalog,
+    deproject_codex, deproject_opencode, inject_codex_catalog_path, project_claude, project_codex,
+    project_opencode, render_codex_catalog,
 };
 
 use crate::agent_config_io::{Priors, rollback_priors};
-use crate::provider_projector::{
-    HostProviderProjector, ProjectedAgentState, inject_catalog_path, map_io,
-};
+use crate::provider_projector::{HostProviderProjector, ProjectedAgentState, map_io};
 
 impl HostProviderProjector {
     pub(super) fn reconcile_claude(
@@ -96,7 +94,13 @@ impl HostProviderProjector {
         let rendered_with_catalog = if source.models.is_empty() {
             rendered
         } else {
-            inject_catalog_path(&rendered, &catalog_path)
+            let catalog_str = catalog_path.display().to_string();
+            inject_codex_catalog_path(&rendered, &catalog_str).map_err(|e| {
+                ProjectionFailure::InvalidConfig {
+                    path: config_path.display().to_string(),
+                    message: e.to_string(),
+                }
+            })?
         };
         let mut priors = Priors::default();
         let mut files = Vec::new();
@@ -151,14 +155,14 @@ impl HostProviderProjector {
     ) -> Result<(), ProjectionFailure> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| ProjectionFailure::Io(e.to_string()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+            }
         }
-        fs::write(path, token).map_err(|e| ProjectionFailure::Io(e.to_string()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-                .map_err(|e| ProjectionFailure::Io(e.to_string()))?;
-        }
+        crate::fs_atomic::write_0600_atomic(path, token.as_bytes())
+            .map_err(|e| ProjectionFailure::Io(e.to_string()))?;
         Ok(())
     }
 

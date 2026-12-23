@@ -70,3 +70,18 @@ fn release_program_finds_user_applications_and_refuses_cli_binary() {
     }
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn select_posix_login_shell_falls_back_for_non_posix_shells() {
+    assert_eq!(select_posix_login_shell(None), "/bin/zsh");
+    assert_eq!(select_posix_login_shell(Some("/bin/zsh")), "/bin/zsh");
+    assert_eq!(select_posix_login_shell(Some("/bin/bash")), "/bin/bash");
+    assert_eq!(
+        select_posix_login_shell(Some("/opt/homebrew/bin/nu")),
+        "/bin/zsh"
+    );
+    assert_eq!(
+        select_posix_login_shell(Some("/opt/homebrew/bin/fish")),
+        "/bin/zsh"
+    );
+}
