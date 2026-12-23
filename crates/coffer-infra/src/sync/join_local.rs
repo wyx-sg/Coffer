@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use coffer_domain::sync_layout::{
     SUPPORTED_VAULT_FORMAT, validate_remote_url, validate_symlink_target,
@@ -10,7 +10,7 @@ use coffer_domain::sync_layout::{
 
 use crate::paths::CofferPaths;
 use crate::sync::git::{self, TreeEntry};
-use crate::sync::safe_path::check_parent_components;
+use crate::sync::safe_path::{check_parent_components, safe_join, validate_symlink_chain_in_vault};
 use crate::sync::state::{VaultMeta, VaultSyncConfig};
 use crate::sync::{SyncError, round_settle::git_err};
 
@@ -116,23 +116,6 @@ pub fn remote_config(paths: &CofferPaths, entries: &[TreeEntry]) -> VaultSyncCon
     crate::sync::state::read_sync_config(&vault)
 }
 
-fn safe_join(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
-    let mut out = vault.to_path_buf();
-    for comp in Path::new(rel).components() {
-        match comp {
-            std::path::Component::Normal(part) => out.push(part),
-            _ => {
-                return Err(SyncError::new(
-                    "sync_unsafe_path",
-                    format!("Unsafe path in remote tree: {rel}"),
-                    "Inspect the remote repository",
-                ));
-            }
-        }
-    }
-    Ok(out)
-}
-
 pub fn write_remote_entry(vault: &Path, entry: &TreeEntry) -> Result<(), SyncError> {
     let full = safe_join(vault, &entry.path)?;
     let bytes = git::cat_blob(vault, &entry.sha).map_err(git_err)?;
@@ -151,6 +134,7 @@ pub fn write_remote_entry(vault: &Path, entry: &TreeEntry) -> Result<(), SyncErr
                 "Inspect the remote repository",
             )
         })?;
+        validate_symlink_chain_in_vault(vault, &entry.path, &target)?;
         Some(target)
     } else {
         None

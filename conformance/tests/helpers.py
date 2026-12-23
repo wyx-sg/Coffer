@@ -204,7 +204,7 @@ def complete_pairing_onboarding(first: Any, second: Any, bare: Path) -> None:
     assert f".coffer/keyshares/{request_id}.request.json" not in tree
 
     first_fp = first.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
-    consumed = second.cli("sync", "now", "--json")
+    consumed = second.cli("sync", "pair", "--consume", "--json")
     assert consumed.exit_code == 0, consumed.stderr + consumed.stdout
     second_fp = second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
     assert second_fp == first_fp

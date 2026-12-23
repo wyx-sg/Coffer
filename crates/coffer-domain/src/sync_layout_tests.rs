@@ -61,4 +61,33 @@ fn rejects_escaping_and_absolute_symlink_targets() {
     assert!(validate_symlink_target("knowledge/a.md", "/etc/passwd").is_err());
     assert!(validate_symlink_target("knowledge/a.md", "").is_err());
     assert!(validate_symlink_target("a.md", "../b.md").is_err());
+    assert!(validate_symlink_target("knowledge/a.md", "..").is_err());
+    assert!(validate_symlink_target("knowledge/a.md", "sub/..").is_err());
+    assert!(validate_symlink_target("knowledge/a.md", "../.GIT/config").is_err());
+}
+
+#[test]
+fn rejects_case_folded_and_obfuscated_git_segments() {
+    assert!(validate_sync_rel_path("knowledge/note.md").is_ok());
+    assert!(validate_sync_rel_path(".coffer/vault.toml").is_ok());
+    for bad in [
+        ".git/config",
+        ".GIT/config",
+        "sub/.Git/hooks/pre-commit",
+        ".git./config",
+        ".git /config",
+        ".git\u{200c}/config",
+        ".g\u{feff}it/config",
+        ".GITMODULES",
+        ".gitattributes.",
+        ".Trash/x",
+        "../outside",
+        "/abs/path",
+        "a\\b",
+    ] {
+        assert!(
+            validate_sync_rel_path(bad).is_err(),
+            "expected forbidden sync path to be rejected: {bad:?}"
+        );
+    }
 }

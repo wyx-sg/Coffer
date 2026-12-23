@@ -60,9 +60,26 @@ async fn spawn_rejects_dangerous_env_vars() {
 }
 
 #[tokio::test]
+async fn spawn_rejects_unapproved_zero_secret_stdio_server() {
+    let dir = temp_dir("zero-secret-gate");
+    let (secrets, bindings) = stores(&dir);
+    let env = BTreeMap::new();
+    let err = StdioMcpProcess::spawn("/bin/sh", &[], &env, &secrets, &bindings, "target", None)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        matches!(err, McpTransportError::BindingRequired { ref secret, .. } if secret == MCP_STDIO_EXEC_BINDING),
+        "expected BindingRequired for zero-secret stdio MCP, got: {err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn rpc_call_skips_notifications_updates_last_used_on_success_and_times_out() {
     let dir = temp_dir("rpc-behavior");
     let (secrets, bindings) = stores(&dir);
+    bindings.grant(MCP_STDIO_EXEC_BINDING, "target").unwrap();
     let script = r#"
 IFS= read -r line
 printf '{"jsonrpc":"2.0","method":"notifications/message","params":{}}\n'
@@ -135,6 +152,8 @@ async fn pool_deduplicates_concurrent_spawns_and_evicts_server_leases() {
             env: BTreeMap::new(),
         },
     };
+    let target = coffer_app::secret_policy::mcp_target(&cfg.name, &cfg.transport);
+    bindings.grant(MCP_STDIO_EXEC_BINDING, &target).unwrap();
     let pool = Arc::new(McpSessionPool::new(Duration::from_secs(60)));
     let (a, b) = tokio::join!(
         pool.get_or_spawn("sess", &cfg, &secrets, &bindings),

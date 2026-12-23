@@ -28,6 +28,10 @@ pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, Skill
         "core.fsmonitor=false",
         "-c",
         "protocol.ext.allow=never",
+        "-c",
+        "transfer.fsckObjects=true",
+        "-c",
+        "fetch.fsckObjects=true",
     ]);
     cmd.args(args);
     let mut child = cmd

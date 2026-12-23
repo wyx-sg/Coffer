@@ -69,6 +69,10 @@ fn harden_args(args: &[String]) -> Vec<String> {
         "core.fsmonitor=false".to_owned(),
         "-c".to_owned(),
         "protocol.ext.allow=never".to_owned(),
+        "-c".to_owned(),
+        "transfer.fsckObjects=true".to_owned(),
+        "-c".to_owned(),
+        "fetch.fsckObjects=true".to_owned(),
     ];
     let mut index = 0usize;
     let mut seen_subcommand = false;

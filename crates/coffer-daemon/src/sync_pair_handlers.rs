@@ -170,9 +170,21 @@ pub async fn handle_pair_approve(
 pub(crate) async fn auto_consume_keyshare(
     state: &Arc<DaemonState>,
 ) -> Result<Option<SyncRunResponse>, Response> {
+    consume_keyshare_inner(state, false).await
+}
+
+async fn consume_keyshare_inner(
+    state: &Arc<DaemonState>,
+    explicit_trust: bool,
+) -> Result<Option<SyncRunResponse>, Response> {
     let old_key = Zeroizing::new(state.master_key_copy());
     let consumed = blocking(state, move |paths, _secrets, fp| {
-        let Some((new_key, fingerprint)) = sync_pair::consume_own_keyshare(&paths, &fp)? else {
+        let fetched = if explicit_trust {
+            sync_pair::consume_own_keyshare_explicit(&paths, &fp)?
+        } else {
+            sync_pair::consume_own_keyshare(&paths, &fp)?
+        };
+        let Some((new_key, fingerprint)) = fetched else {
             return Ok::<_, SyncError>(None);
         };
         store_master_key(&paths, &new_key, Some(&old_key)).map_err(master_key_error)?;
@@ -194,7 +206,11 @@ pub(crate) async fn auto_consume_keyshare(
     })?;
     refresh_proxy_config(state);
     let follow = blocking(state, move |paths, secrets, fp| {
-        followup(&paths, &secrets, &fp, "pair")
+        let mut run = followup(&paths, &secrets, &fp, "pair")?;
+        if sync_pair::cleanup_own_files(&paths)? {
+            run = followup(&paths, &secrets, &fp, "pair")?;
+        }
+        Ok::<_, SyncError>(run)
     })
     .await?;
     if let Some(response) = follow.as_ref() {
@@ -211,10 +227,17 @@ pub(crate) async fn auto_consume_keyshare(
 }
 
 pub async fn handle_pair_consume(State(state): State<Arc<DaemonState>>) -> Response {
+    if let Err(resp) = crate::presence::presence_gate(
+        "Trust the approving Mac and consume the vault pairing keyshare",
+    )
+    .await
+    {
+        return resp;
+    }
     let lock = Arc::clone(&state.sync_lock);
     let _guard = lock.lock().await;
     let before_fp = key_fingerprint(&state);
-    let consumed = match auto_consume_keyshare(&state).await {
+    let consumed = match consume_keyshare_inner(&state, true).await {
         Ok(value) => value,
         Err(response) => return response,
     };

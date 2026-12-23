@@ -18,7 +18,9 @@ use crate::sync::pair_support::{
 use crate::sync::state;
 use crate::sync::{SyncError, identity, trust};
 
-pub use crate::sync::pair_consume::{ConsumedKey, cleanup_own_files, consume_own_keyshare};
+pub use crate::sync::pair_consume::{
+    ConsumedKey, cleanup_own_files, consume_own_keyshare, consume_own_keyshare_explicit,
+};
 
 #[derive(Debug, Clone)]
 pub struct PairRequestResult {

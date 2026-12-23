@@ -19,6 +19,7 @@ use crate::secret_store::SecretStore;
 
 const DEFAULT_RPC_TIMEOUT_SECS: u64 = 60;
 const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
+pub const MCP_STDIO_EXEC_BINDING: &str = "__mcp_stdio_exec__";
 const DENIED_ENV_EXACT: &[&str] = &[
     "PATH",
     "NODE_OPTIONS",
@@ -147,6 +148,12 @@ impl StdioMcpProcess {
             } else {
                 cmd.env(k, v);
             }
+        }
+        if secret_patterns.is_empty() && !bindings.is_bound(MCP_STDIO_EXEC_BINDING, target) {
+            return Err(McpTransportError::BindingRequired {
+                secret: MCP_STDIO_EXEC_BINDING.to_owned(),
+                target: target.to_owned(),
+            });
         }
         for var in STRIPPED_PROXY_ENV_VARS {
             cmd.env_remove(var);

@@ -183,6 +183,14 @@ pub fn staged_entries(vault: &Path) -> Result<BTreeMap<String, TreeEntry>, GitEr
 }
 
 pub fn cat_blob(vault: &Path, sha: &str) -> Result<Vec<u8>, GitError> {
+    let valid_oid =
+        (sha.len() == 40 || sha.len() == 64) && sha.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if !valid_oid {
+        return Err(GitError::Failed {
+            code: -1,
+            message: format!("invalid git object id: {sha}"),
+        });
+    }
     run_bytes_ok(vault, &opts(&["cat-file", "blob", sha]))
 }
 

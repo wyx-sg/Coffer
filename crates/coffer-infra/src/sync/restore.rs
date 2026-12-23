@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 use coffer_domain::sync_layout::validate_symlink_target;
 use coffer_ipc::{SyncRestoreRequest, SyncRestoreResponse, SyncRunRequest};
@@ -10,36 +10,8 @@ use coffer_ipc::{SyncRestoreRequest, SyncRestoreResponse, SyncRunRequest};
 use crate::paths::CofferPaths;
 use crate::secret_store::SecretStore;
 use crate::sync::git::{self, TreeEntry};
-use crate::sync::safe_path::check_parent_components;
+use crate::sync::safe_path::{check_parent_components, safe_join, validate_symlink_chain_in_vault};
 use crate::sync::{SyncError, round, round_settle::git_err, state, status};
-
-fn safe_join(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
-    let mut out = vault.to_path_buf();
-    let mut count = 0usize;
-    for comp in Path::new(rel).components() {
-        match comp {
-            Component::Normal(part) => {
-                out.push(part);
-                count += 1;
-            }
-            _ => {
-                return Err(SyncError::new(
-                    "sync_unsafe_path",
-                    format!("Unsafe path: {rel}"),
-                    "Choose a file from history",
-                ));
-            }
-        }
-    }
-    if count == 0 {
-        return Err(SyncError::new(
-            "sync_unsafe_path",
-            "Empty path",
-            "Choose a file from history",
-        ));
-    }
-    Ok(out)
-}
 
 fn write_entry(vault: &Path, rel: &str, entry: &TreeEntry) -> Result<(), SyncError> {
     let full = safe_join(vault, rel)?;
@@ -59,6 +31,7 @@ fn write_entry(vault: &Path, rel: &str, entry: &TreeEntry) -> Result<(), SyncErr
                 "Choose a file from history",
             )
         })?;
+        validate_symlink_chain_in_vault(vault, rel, &target)?;
         Some(target)
     } else {
         None

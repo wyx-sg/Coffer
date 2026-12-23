@@ -74,3 +74,15 @@ pub fn read_remote_machine(vault: &Path, machine_id: &str) -> Option<MachineFile
     let text = String::from_utf8_lossy(&raw);
     toml::from_str::<MachineFile>(&text).ok()
 }
+
+#[must_use]
+pub fn read_remote_keyshare(vault: &Path, machine_id: &str) -> Option<String> {
+    if !valid_id(machine_id) {
+        return None;
+    }
+    let entries = git::ls_tree(vault, "FETCH_HEAD").ok()?;
+    let target = format!("{KEYSHARES_PREFIX}{machine_id}.bin");
+    let entry = entries.into_iter().find(|entry| entry.path == target)?;
+    let raw = git::cat_blob(vault, &entry.sha).ok()?;
+    String::from_utf8(raw).ok()
+}

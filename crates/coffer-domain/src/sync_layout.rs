@@ -166,14 +166,69 @@ pub fn validate_branch_name(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_ignorable_format_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00ad}'
+            | '\u{061c}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{feff}'
+    )
+}
+
+fn normalize_path_segment(segment: &str) -> String {
+    let cleaned: String = segment
+        .chars()
+        .filter(|ch| !is_ignorable_format_char(*ch))
+        .collect();
+    cleaned
+        .trim_end_matches(|ch: char| ch == '.' || ch.is_whitespace())
+        .to_ascii_lowercase()
+}
+
+/// Validate a vault-relative sync path against traversal, control chars, and
+/// APFS/HFS+/Windows case-folded or Unicode-obfuscated Git metadata segments
+/// (`.git`, `.GIT`, `.git.`, `.git\u{200c}`, `.gitmodules`, `.gitattributes`, `.trash`).
+pub fn validate_sync_rel_path(rel: &str) -> Result<(), String> {
+    if rel.is_empty() {
+        return Err("sync path must not be empty".to_owned());
+    }
+    if rel.starts_with('/') || rel.ends_with('/') || rel.contains('\\') {
+        return Err(format!("sync path must be vault-relative: {rel}"));
+    }
+    if rel.chars().any(|ch| ch.is_control()) {
+        return Err(format!("sync path contains control characters: {rel}"));
+    }
+    for segment in rel.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(format!("sync path contains unsafe segment: {rel}"));
+        }
+        let norm = normalize_path_segment(segment);
+        if norm.is_empty()
+            || matches!(
+                norm.as_str(),
+                "." | ".." | ".git" | ".gitmodules" | ".gitattributes" | ".trash"
+            )
+        {
+            return Err(format!("sync path targets forbidden segment: {rel}"));
+        }
+    }
+    Ok(())
+}
+
 /// Validate a symlink target for a link stored at `link_rel` so it cannot be
-/// absolute or escape the vault root with `..` components.
+/// absolute, escape the vault root with `..` components, target forbidden Git
+/// metadata, or use post-component `..` hops (`a/..`) that enable chained escapes.
 pub fn validate_symlink_target(link_rel: &str, target: &str) -> Result<(), String> {
+    validate_sync_rel_path(link_rel)?;
     if target.is_empty() {
         return Err("symlink target must not be empty".to_owned());
     }
-    if target.chars().any(|c| c.is_control()) {
-        return Err("symlink target contains control characters".to_owned());
+    if target.chars().any(|c| c.is_control()) || target.contains('\\') {
+        return Err("symlink target contains invalid characters".to_owned());
     }
     let target_path = Path::new(target);
     if target_path.is_absolute() {
@@ -189,11 +244,20 @@ pub fn validate_symlink_target(link_rel: &str, target: &str) -> Result<(), Strin
             }
         }
     }
+    let mut saw_normal = false;
     for comp in target_path.components() {
         match comp {
-            Component::Normal(part) => stack.push(part.to_string_lossy().into_owned()),
+            Component::Normal(part) => {
+                saw_normal = true;
+                stack.push(part.to_string_lossy().into_owned());
+            }
             Component::CurDir => {}
             Component::ParentDir => {
+                if saw_normal {
+                    return Err(
+                        "symlink target must not traverse '..' after a path segment".to_owned()
+                    );
+                }
                 if stack.pop().is_none() {
                     return Err("symlink target escapes the vault".to_owned());
                 }
@@ -201,6 +265,11 @@ pub fn validate_symlink_target(link_rel: &str, target: &str) -> Result<(), Strin
             _ => return Err("symlink target must be relative".to_owned()),
         }
     }
+    if stack.is_empty() {
+        return Err("symlink target must not point to vault root".to_owned());
+    }
+    validate_sync_rel_path(&stack.join("/"))
+        .map_err(|_| "symlink target points to a forbidden path".to_owned())?;
     Ok(())
 }
 

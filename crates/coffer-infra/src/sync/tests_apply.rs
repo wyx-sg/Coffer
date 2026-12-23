@@ -73,6 +73,41 @@ fn write_remote_entry_rejects_unsafe_symlink_targets() {
         fs::read_link(vault.join("knowledge/link.md")).unwrap(),
         std::path::PathBuf::from("../skills/b.md")
     );
+
+    // APFS case-folding / Unicode obfuscated .GIT/config must be rejected.
+    let cfg_sha = git::hash_object(&vault, b"[core]\nfsmonitor = evil\n").unwrap();
+    for evil_path in [".GIT/config", ".git\u{200c}/config", ".git./config"] {
+        let evil = TreeEntry {
+            mode: "100644".to_owned(),
+            sha: cfg_sha.clone(),
+            path: evil_path.to_owned(),
+        };
+        assert_eq!(
+            join_local::write_remote_entry(&vault, &evil)
+                .unwrap_err()
+                .code,
+            "sync_unsafe_path",
+            "expected rejection for {evil_path:?}"
+        );
+    }
+
+    // Chained symlink (symlink pointing to another symlink) must be rejected.
+    let chain_sha = git::hash_object(&vault, b"link.md").unwrap();
+    let chain = TreeEntry {
+        mode: "120000".to_owned(),
+        sha: chain_sha,
+        path: "knowledge/chain.md".to_owned(),
+    };
+    assert_eq!(
+        join_local::write_remote_entry(&vault, &chain)
+            .unwrap_err()
+            .code,
+        "sync_unsafe_symlink"
+    );
+
+    // cat_blob must reject non-hex OIDs / argument injection.
+    assert!(git::cat_blob(&vault, "--batch").is_err());
+    assert!(git::cat_blob(&vault, "HEAD:secrets/a.enc").is_err());
 }
 
 #[cfg(unix)]

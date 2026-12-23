@@ -93,6 +93,15 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         joined = second.cli("sync", "join", str(bare), "--json")
         assert joined.exit_code == 0, joined.stderr
         assert joined.json()["status"]["key_state"] == "differs"
+        # Join must NOT blind-trust peer descriptors from the unverified remote tree.
+        first_state = (
+            driver.vault().parent / "local" / "sync" / "state.toml"
+        ).read_text()
+        first_id_match = re.search(r'machine_id = "([^"]+)"', first_state)
+        assert first_id_match, first_state
+        first_machine_id = first_id_match.group(1)
+        second_trusted_path = second.vault().parent / "local" / "sync" / "trusted.toml"
+        assert first_machine_id not in second_trusted_path.read_text()
 
         # BLK-05: the first Mac must not auto-trust the untrusted signed join commit.
         blocked_join = driver.cli("sync", "now", "--json")
@@ -152,8 +161,16 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         trusted_first = (driver.vault().parent / "local" / "sync" / "trusted.toml").read_text()
         assert request_id in trusted_first
 
-        consumed = second.cli("sync", "now", "--json")
+        # Automatic `sync now` must NOT auto-trust the approving peer before explicit consume.
+        untrusted_now = second.cli("sync", "now", "--json")
+        assert untrusted_now.exit_code == 1, untrusted_now.stderr + untrusted_now.stdout
+        assert "unverified" in (untrusted_now.stderr + untrusted_now.stdout).lower()
+        assert first_machine_id not in second_trusted_path.read_text()
+
+        consumed = second.cli("sync", "pair", "--consume", "--json")
         assert consumed.exit_code == 0, consumed.stderr + consumed.stdout
+        assert consumed.json()["consumed"] is True
+        assert first_machine_id in second_trusted_path.read_text()
         assert (
             second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
             == fp_first

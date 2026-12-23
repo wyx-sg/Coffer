@@ -11,15 +11,88 @@ use crate::sync::pair_codec::{
     KeyshareFile, io_err, keyshare_path, meta, open_with, pair_aad, request_path, sas_code,
     valid_id,
 };
+use crate::sync::pair_remote;
 use crate::sync::pair_support::verified_sender;
-use crate::sync::state;
+use crate::sync::{git, state, trust};
 
 pub type ConsumedKey = (Zeroizing<[u8; 32]>, String);
 
-/// Check for a keyshare addressed to this Mac and decrypt it.
+/// Check for a keyshare addressed to this Mac from an already-trusted peer and decrypt it.
 pub fn consume_own_keyshare(
     paths: &CofferPaths,
     local_key_fingerprint: &str,
+) -> Result<Option<ConsumedKey>, SyncError> {
+    consume_own_keyshare_inner(paths, local_key_fingerprint, false)
+}
+
+/// Explicitly consume a pairing keyshare (after Touch ID / user confirmation):
+/// fetches latest `FETCH_HEAD` without merging, validates SAS + Auth-mode HPKE
+/// against the vault's `key_fingerprint`, and trusts ONLY the approving sender.
+pub fn consume_own_keyshare_explicit(
+    paths: &CofferPaths,
+    local_key_fingerprint: &str,
+) -> Result<Option<ConsumedKey>, SyncError> {
+    let local_state = state::load_state(paths);
+    if local_state
+        .remote
+        .as_deref()
+        .is_some_and(|r| !r.trim().is_empty())
+    {
+        let branch = if local_state.branch.trim().is_empty() {
+            "main"
+        } else {
+            local_state.branch.as_str()
+        };
+        let _ = git::run_fetch(&paths.vault_dir(), "origin", branch);
+    }
+    consume_own_keyshare_inner(paths, local_key_fingerprint, true)
+}
+
+fn resolve_explicit_sender(
+    vault: &std::path::Path,
+    paths: &CofferPaths,
+    from_machine: &str,
+) -> Result<state::MachineFile, SyncError> {
+    if !valid_id(from_machine) {
+        return Err(SyncError::new(
+            "pair_keyshare_invalid",
+            "Vault keyshare sender machine id is invalid",
+            "Ask the other Mac to approve pairing again",
+        ));
+    }
+    let sender = state::read_machine(vault, from_machine)
+        .or_else(|| pair_remote::read_remote_machine(vault, from_machine))
+        .ok_or_else(|| {
+            SyncError::new(
+                "pair_keyshare_invalid",
+                "Vault keyshare sender machine descriptor is missing",
+                "Run Sync now and ask the other Mac to approve pairing again",
+            )
+        })?;
+    if sender.device_pubkey.trim().is_empty() || sender.pairing_pubkey.trim().is_empty() {
+        return Err(SyncError::new(
+            "pair_keyshare_invalid",
+            "Vault keyshare sender descriptor is incomplete",
+            "Ask the other Mac to approve pairing again",
+        ));
+    }
+    let trusted = trust::load_machines(paths);
+    if let Some(trusted_key) = trusted.get(from_machine)
+        && trusted_key.trim() != sender.device_pubkey.trim()
+    {
+        return Err(SyncError::new(
+            "pair_keyshare_untrusted",
+            format!("Machine {from_machine} device key does not match trusted.toml"),
+            "Trust the updated machine descriptor before consuming the pairing keyshare",
+        ));
+    }
+    Ok(sender)
+}
+
+fn consume_own_keyshare_inner(
+    paths: &CofferPaths,
+    local_key_fingerprint: &str,
+    allow_explicit_trust: bool,
 ) -> Result<Option<ConsumedKey>, SyncError> {
     let vault = paths.vault_dir();
     let identity = identity::ensure_identity(paths)?;
@@ -30,10 +103,16 @@ pub fn consume_own_keyshare(
     let Some(path) = keyshare_path(&vault, &local_state.machine_id) else {
         return Ok(None);
     };
-    if !path.is_file() {
+    let raw = if path.is_file() {
+        fs::read_to_string(&path).map_err(io_err)?
+    } else if allow_explicit_trust {
+        match pair_remote::read_remote_keyshare(&vault, &local_state.machine_id) {
+            Some(remote_raw) => remote_raw,
+            None => return Ok(None),
+        }
+    } else {
         return Ok(None);
-    }
-    let raw = fs::read_to_string(&path).map_err(io_err)?;
+    };
     let keyshare: KeyshareFile = serde_json::from_str(&raw).map_err(|err| {
         SyncError::new(
             "pair_keyshare_invalid",
@@ -63,7 +142,11 @@ pub fn consume_own_keyshare(
             "Ask the other Mac to approve pairing again",
         ));
     }
-    let sender = verified_sender(&vault, paths, &keyshare.from_machine)?;
+    let sender = if allow_explicit_trust {
+        resolve_explicit_sender(&vault, paths, &keyshare.from_machine)?
+    } else {
+        verified_sender(&vault, paths, &keyshare.from_machine)?
+    };
     let expected_code = sas_code(
         &meta.vault_id,
         &keyshare.from_machine,
@@ -103,6 +186,9 @@ pub fn consume_own_keyshare(
             "Keyshare fingerprint does not match this vault",
             "Ask the other Mac to approve pairing again",
         ));
+    }
+    if allow_explicit_trust {
+        trust::trust_machine(paths, &keyshare.from_machine, &sender.device_pubkey)?;
     }
     Ok(Some((key, fingerprint)))
 }

@@ -1,7 +1,7 @@
 //! Conflict listing, detail previews, resolution choices and exporting the other side.
 
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 use coffer_domain::sync_layout::is_binary_bytes;
 use coffer_ipc::{
@@ -11,6 +11,7 @@ use coffer_ipc::{
 
 use crate::paths::CofferPaths;
 use crate::sync::records::{self, ConflictRecord};
+use crate::sync::safe_path::{check_parent_components, safe_join};
 use crate::sync::{SyncError, git};
 
 const MAX_PREVIEW_BYTES: usize = 1_048_576;
@@ -29,34 +30,6 @@ pub fn list(paths: &CofferPaths) -> SyncConflictListResponse {
             .collect(),
         head: git::head_commit(&vault),
     }
-}
-
-fn safe_target(vault: &Path, rel: &str) -> Result<PathBuf, SyncError> {
-    let mut out = vault.to_path_buf();
-    let mut count = 0usize;
-    for comp in Path::new(rel).components() {
-        match comp {
-            Component::Normal(part) => {
-                out.push(part);
-                count += 1;
-            }
-            _ => {
-                return Err(SyncError::new(
-                    "sync_unsafe_path",
-                    format!("Unsafe conflict path: {rel}"),
-                    "Inspect ~/.coffer/vault with Git",
-                ));
-            }
-        }
-    }
-    if count == 0 {
-        return Err(SyncError::new(
-            "sync_unsafe_path",
-            "Empty conflict path",
-            "Inspect ~/.coffer/vault with Git",
-        ));
-    }
-    Ok(out)
 }
 
 fn blob_info(
@@ -133,7 +106,14 @@ fn check_expected_head(paths: &CofferPaths, expected: Option<&str>) -> Result<()
 }
 
 fn write_target(vault: &Path, rel: &str, blob: &str) -> Result<(), SyncError> {
-    let full = safe_target(vault, rel)?;
+    let full = safe_join(vault, rel)?;
+    check_parent_components(vault, rel).map_err(|detail| {
+        SyncError::new(
+            "sync_unsafe_path",
+            detail,
+            "Remove unsafe parent symlinks in the vault and retry",
+        )
+    })?;
     let bytes = git::cat_blob(vault, blob).map_err(|err| {
         SyncError::new(
             "sync_blob_missing",
@@ -154,7 +134,7 @@ fn write_target(vault: &Path, rel: &str, blob: &str) -> Result<(), SyncError> {
 }
 
 fn delete_target(vault: &Path, rel: &str) -> Result<(), SyncError> {
-    let full = safe_target(vault, rel)?;
+    let full = safe_join(vault, rel)?;
     match fs::remove_file(&full) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -237,7 +217,7 @@ pub fn undo(paths: &CofferPaths, id: &str) -> Result<SyncResolveResponse, SyncEr
             "Refresh the Sync page",
         )
     })?;
-    let full = safe_target(&vault, &record.path)?;
+    let full = safe_join(&vault, &record.path)?;
     let stale = || {
         SyncError::new(
             "conflict_undo_stale",
@@ -344,7 +324,7 @@ pub fn export_other(
             "Check local/sync permissions",
         )
     })?;
-    let target = safe_target(&vault, &record.path)?;
+    let target = safe_join(&vault, &record.path)?;
     Ok(SyncConflictExportResponse {
         path: out_path.display().to_string(),
         target_path: target.display().to_string(),

@@ -16,7 +16,9 @@ use crate::sync::round_apply_verify::{
     check_ancestors_for_new, dir_contains_unexpected, validate_entry_bytes,
 };
 use crate::sync::round_settle::git_err;
-use crate::sync::safe_path::{check_no_symlink_ancestors, check_parent_components, safe_join};
+use crate::sync::safe_path::{
+    check_no_symlink_ancestors, check_parent_components, safe_join, validate_symlink_chain_in_vault,
+};
 
 pub struct ApplyOutcome {
     pub applied: usize,
@@ -202,6 +204,8 @@ fn apply_change(change: &Change, vault: &Path, tmp_dir: &Path) -> Result<(), Str
             let target = String::from_utf8(bytes.to_vec())
                 .map_err(|_| "symlink target is not UTF-8".to_owned())?;
             validate_symlink_target(&change.path, &target)?;
+            validate_symlink_chain_in_vault(vault, &change.path, &target)
+                .map_err(|err| err.message)?;
             write_symlink_atomic(&full, &target, tmp_dir)?;
         } else {
             write_regular_atomic(&full, bytes, &new_entry.mode, tmp_dir)?;
@@ -309,6 +313,19 @@ pub fn apply_to_worktree(
                 err,
                 "Inspect ~/.coffer/vault and retry sync",
             ));
+        }
+    }
+    for change in &changes {
+        if let Some(new_entry) = &change.new
+            && new_entry.mode == "120000"
+            && let Some(bytes) = change.new_bytes.as_deref()
+            && let Ok(target) = std::str::from_utf8(bytes)
+            && let Err(err) = validate_symlink_chain_in_vault(&vault, &change.path, target)
+        {
+            for prior in applied.iter().rev() {
+                let _ = rollback_change(prior, &vault, &tmp_dir);
+            }
+            return Err(err);
         }
     }
     git::update_head(&vault, to_commit, Some(from_commit)).map_err(git_err)?;

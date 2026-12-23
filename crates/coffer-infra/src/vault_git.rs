@@ -49,6 +49,18 @@ fn git_cmd(cwd: &Path) -> Command {
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);
     }
+    cmd.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "transfer.fsckObjects=true",
+        "-c",
+        "fetch.fsckObjects=true",
+    ]);
     cmd
 }
 
@@ -89,6 +101,12 @@ pub fn init_from_remote(
     vault_dir: &Path,
     remote_url: &str,
 ) -> Result<VaultGitOutcome, VaultGitError> {
+    coffer_domain::sync_layout::validate_remote_url(remote_url).map_err(|msg| {
+        VaultGitError::GitFailed {
+            code: 2,
+            stderr: format!("invalid remote URL: {msg}"),
+        }
+    })?;
     let parent = vault_dir.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
     let base_name = vault_dir
@@ -100,7 +118,7 @@ pub fn init_from_remote(
         std::fs::remove_dir_all(&temp_dir)?;
     }
     let temp_str = temp_dir.to_string_lossy().into_owned();
-    if let Err(err) = run_git(parent, &["clone", remote_url, temp_str.as_str()]) {
+    if let Err(err) = run_git(parent, &["clone", "--", remote_url, temp_str.as_str()]) {
         let _ = std::fs::remove_dir_all(&temp_dir);
         return Err(err);
     }
@@ -212,10 +230,16 @@ pub fn set_remote_url(vault_dir: &Path, url: &str) -> Result<VaultGitOutcome, Va
             detail: "cleared origin remote".to_owned(),
         });
     }
+    coffer_domain::sync_layout::validate_remote_url(trimmed).map_err(|msg| {
+        VaultGitError::GitFailed {
+            code: 2,
+            stderr: format!("invalid remote URL: {msg}"),
+        }
+    })?;
     if has_origin {
-        run_git(vault_dir, &["remote", "set-url", "origin", trimmed])?;
+        run_git(vault_dir, &["remote", "set-url", "origin", "--", trimmed])?;
     } else {
-        run_git(vault_dir, &["remote", "add", "origin", trimmed])?;
+        run_git(vault_dir, &["remote", "add", "origin", "--", trimmed])?;
     }
     Ok(VaultGitOutcome {
         changed: true,
