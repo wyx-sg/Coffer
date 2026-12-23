@@ -182,7 +182,9 @@ fn push_variants(out: &mut Vec<Vec<u8>>, bytes: &[u8]) {
         }
     }
 
-    // Base64 variants (standard, unpadded, URL-safe).
+    // Base64 variants (standard, unpadded, URL-safe) plus unaligned (1 and 2 byte
+    // prefix offset) stable interior substrings so `Basic base64("user:" + secret)`
+    // and embedded Base64 leaks cannot escape masking.
     for encoded in [
         STANDARD.encode(bytes),
         STANDARD_NO_PAD.encode(bytes),
@@ -191,6 +193,30 @@ fn push_variants(out: &mut Vec<Vec<u8>>, bytes: &[u8]) {
         let b = encoded.into_bytes();
         if b.len() >= MIN_MASKED_LENGTH {
             out.push(b);
+        }
+    }
+    for pad in [0usize, 1, 2] {
+        let mut padded = Vec::with_capacity(pad + bytes.len());
+        padded.resize(pad, 0u8);
+        padded.extend_from_slice(bytes);
+        let skip_chars = match pad {
+            0 => 0,
+            1 => 2,
+            _ => 3,
+        };
+        let drop_tail = usize::from(!(pad + bytes.len()).is_multiple_of(3));
+        for encoded in [
+            STANDARD_NO_PAD.encode(&padded),
+            URL_SAFE_NO_PAD.encode(&padded),
+        ] {
+            let raw = encoded.as_bytes();
+            let end = raw.len().saturating_sub(drop_tail);
+            if end > skip_chars
+                && let Some(slice) = raw.get(skip_chars..end)
+                && slice.len() >= MIN_MASKED_LENGTH
+            {
+                out.push(slice.to_vec());
+            }
         }
     }
 }
@@ -291,5 +317,22 @@ mod tests {
         assert!(!rendered.contains(&STANDARD.encode(&secret)));
         assert!(!rendered.contains(&URL_SAFE_NO_PAD.encode(&secret)));
         assert!(rendered.contains("***"));
+    }
+
+    #[test]
+    fn masks_unaligned_base64_basic_auth_offsets_1_and_2_mod_3() {
+        let secret = b"secret-token-987654321".to_vec();
+        let masker = StreamMasker::new(std::slice::from_ref(&secret));
+        for prefix in ["a:", "ab:", "user:", "admin:"] {
+            let mut combined = prefix.as_bytes().to_vec();
+            combined.extend_from_slice(&secret);
+            combined.extend_from_slice(b":tail");
+            let encoded = STANDARD.encode(&combined);
+            let masked = masker.mask_str(&format!("Authorization: Basic {encoded}"));
+            assert!(
+                masked.contains("***") && !masked.contains(&encoded),
+                "unaligned base64 leak survived for prefix={prefix:?}: {masked}"
+            );
+        }
     }
 }

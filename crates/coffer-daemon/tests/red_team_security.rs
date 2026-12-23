@@ -350,6 +350,34 @@ async fn mcp_output_masking_and_cross_provider_cache_ratio_accuracy() {
         "got {}",
         summary.cache_hit_ratio_pct
     );
+
+    // Anthropic cold-cache write turn: cache_write_tokens must be in the denominator
+    // (input=0, cache_read=250, cache_write=750 -> 25%, never 100%).
+    db.record_usage(ProxyUsageRecord {
+        provider: "anthropic".to_owned(),
+        model: "claude-4".to_owned(),
+        input_tokens: 0,
+        output_tokens: 20,
+        cache_read_tokens: 250,
+        cache_write_tokens: 750,
+        ttft_ms: Some(10),
+        latency_ms: 50,
+        status_code: 200,
+        connect_error: false,
+        task_id: Some("cold-cache".to_owned()),
+        trace_id: "0123456789abcdef".to_owned(),
+    })
+    .unwrap();
+    let cold = db
+        .usage_by_task(None, Some("cold-cache".to_owned()))
+        .await
+        .unwrap();
+    assert_eq!(cold.len(), 1);
+    assert!(
+        (cold[0].cache_hit_ratio_pct - 25.0).abs() < 0.01,
+        "got {}",
+        cold[0].cache_hit_ratio_pct
+    );
     db.shutdown().await;
     let _ = Arc::new(dir.clone());
     let _ = std::fs::remove_dir_all(&dir);

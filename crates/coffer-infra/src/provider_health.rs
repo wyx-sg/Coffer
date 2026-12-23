@@ -68,6 +68,7 @@ pub async fn probe_provider(entry: &ProviderEntry, api_key: &str) -> ProbeOutcom
     };
     let client = match reqwest::Client::builder()
         .no_proxy()
+        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(&url, None))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(10))
         .build()

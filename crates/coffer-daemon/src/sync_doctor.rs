@@ -49,5 +49,6 @@ pub(crate) fn vault_key_differs(state: &DaemonState) -> bool {
     let Some(meta) = sync_state::read_vault_meta(&state.paths.vault_dir()) else {
         return false;
     };
-    coffer_domain::master_key_fingerprint(&state.master_key_copy()) != meta.key_fingerprint
+    coffer_domain::master_key_fingerprint(state.master_key_copy().as_slice())
+        != meta.key_fingerprint
 }

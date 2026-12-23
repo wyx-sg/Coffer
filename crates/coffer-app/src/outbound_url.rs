@@ -38,7 +38,8 @@ impl fmt::Display for OutboundUrlError {
 
 impl std::error::Error for OutboundUrlError {}
 
-/// Returns true when `host` resolves syntactically to a loopback host.
+/// Returns true when `host` resolves syntactically to a loopback host
+/// (including IPv4-mapped IPv6 such as `::ffff:127.0.0.1`).
 #[must_use]
 pub fn is_loopback_host(host: &str) -> bool {
     let clean = host
@@ -49,10 +50,53 @@ pub fn is_loopback_host(host: &str) -> bool {
     if clean == "localhost" || clean.ends_with(".localhost") {
         return true;
     }
-    clean.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    clean
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
-/// Returns true when `host` targets well-known cloud instance metadata services.
+/// Returns true when an IP address falls into link-local (`169.254.0.0/16`, `fe80::/10`)
+/// or AWS IPv6 IMDS (`fd00:ec2::254`) ranges, normalizing IPv4-mapped IPv6 addresses.
+#[must_use]
+pub fn is_blocked_metadata_ip(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            let seg0 = v6.segments()[0];
+            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+            let is_aws_imds = v6.segments() == [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254];
+            is_link_local || is_aws_imds
+        }
+    }
+}
+
+/// Validate a DNS-resolved IP address (and optional target port) against IMDS/link-local
+/// SSRF and self-proxy loopback attacks (immune to `.nip.io` and DNS rebinding).
+pub fn validate_resolved_ip(
+    ip: IpAddr,
+    target_port: Option<u16>,
+    self_proxy_listen_addr: Option<&str>,
+) -> Result<(), OutboundUrlError> {
+    let canonical = ip.to_canonical();
+    if is_blocked_metadata_ip(canonical) {
+        return Err(OutboundUrlError::BlockedMetadataHost {
+            host: canonical.to_string(),
+        });
+    }
+    if let Some(proxy_addr) = self_proxy_listen_addr
+        && let Some(proxy_port) = parse_listen_port(proxy_addr)
+        && canonical.is_loopback()
+        && target_port == Some(proxy_port)
+    {
+        return Err(OutboundUrlError::BlockedSelfLoop {
+            origin: format!("{canonical}:{proxy_port}"),
+        });
+    }
+    Ok(())
+}
+
+/// Returns true when `host` targets well-known cloud instance metadata services
+/// or link-local IP ranges (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`).
 #[must_use]
 pub fn is_cloud_metadata_host(host: &str) -> bool {
     let clean = host
@@ -71,23 +115,7 @@ pub fn is_cloud_metadata_host(host: &str) -> bool {
     ) {
         return true;
     }
-    if let Ok(ip) = clean.parse::<IpAddr>() {
-        return match ip {
-            IpAddr::V4(v4) => {
-                let octets = v4.octets();
-                octets == [169, 254, 169, 254] || octets == [169, 254, 170, 2]
-            }
-            IpAddr::V6(v6) => {
-                if let Some(mapped) = v6.to_ipv4_mapped() {
-                    let octets = mapped.octets();
-                    octets == [169, 254, 169, 254] || octets == [169, 254, 170, 2]
-                } else {
-                    v6.segments() == [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254]
-                }
-            }
-        };
-    }
-    false
+    clean.parse::<IpAddr>().is_ok_and(is_blocked_metadata_ip)
 }
 
 /// Returns true when `raw_url` is a non-loopback plaintext `http://` URL.
@@ -210,5 +238,21 @@ mod tests {
             )
             .is_ok()
         );
+        // IPv4-mapped IPv6 and link-local ranges must be blocked via validate_resolved_ip.
+        assert!(
+            validate_resolved_ip(
+                "::ffff:127.0.0.1".parse().unwrap(),
+                Some(38471),
+                Some("127.0.0.1:38471")
+            )
+            .is_err()
+        );
+        assert!(
+            validate_resolved_ip("::ffff:169.254.169.254".parse().unwrap(), Some(80), None)
+                .is_err()
+        );
+        assert!(validate_resolved_ip("fe80::1".parse().unwrap(), Some(80), None).is_err());
+        assert!(validate_resolved_ip("169.254.1.2".parse().unwrap(), Some(80), None).is_err());
+        assert!(validate_resolved_ip("93.184.216.34".parse().unwrap(), Some(443), None).is_ok());
     }
 }

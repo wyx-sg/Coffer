@@ -71,6 +71,10 @@ long coffer_keychain_load(const char* service_c, const char* account_c, unsigned
             return -3;
         }
         memcpy(out, data.bytes, data.length);
+        if ([data isKindOfClass:[NSMutableData class]]) {
+            NSMutableData* mut = (NSMutableData*)data;
+            memset_s(mut.mutableBytes, mut.length, 0, mut.length);
+        }
         return (long)data.length;
     }
 }
@@ -85,7 +89,7 @@ int coffer_keychain_store(const char* service_c, const char* account_c, const un
         if (service == nil || account == nil) {
             return -2;
         }
-        NSData* data = [NSData dataWithBytes:data_bytes length:(NSUInteger)data_len];
+        NSMutableData* data = [NSMutableData dataWithBytes:data_bytes length:(NSUInteger)data_len];
         NSMutableDictionary* query = [@{
             (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
             (__bridge id)kSecAttrService: service,
@@ -110,6 +114,7 @@ int coffer_keychain_store(const char* service_c, const char* account_c, const un
         } else {
             status = coffer_store_once(query, attrs);
         }
+        memset_s(data.mutableBytes, data.length, 0, data.length);
         return status == errSecSuccess ? 0 : -1;
     }
 }
@@ -267,15 +272,56 @@ int coffer_touchid_evaluate(const char* reason_c, double timeout_secs) {
     }
 }
 
+static BOOL coffer_valid_team_id(const char* team_id) {
+    if (team_id == NULL) {
+        return NO;
+    }
+    size_t n = strlen(team_id);
+    if (n != 10) {
+        return NO;
+    }
+    for (size_t i = 0; i < n; i++) {
+        char c = team_id[i];
+        BOOL ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if (!ok) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static BOOL coffer_valid_bundle_id(const char* bundle_id) {
+    if (bundle_id == NULL) {
+        return NO;
+    }
+    size_t n = strlen(bundle_id);
+    if (n == 0 || n > 128) {
+        return NO;
+    }
+    for (size_t i = 0; i < n; i++) {
+        char c = bundle_id[i];
+        BOOL ok = (c >= 'A' && c <= 'Z')
+            || (c >= 'a' && c <= 'z')
+            || (c >= '0' && c <= '9')
+            || c == '.'
+            || c == '-';
+        if (!ok) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
 int coffer_uds_verify_peer(int fd, const char* team_id, const char* bundle_id) {
     @autoreleasepool {
-        if (fd < 0 || team_id == NULL || bundle_id == NULL) {
+        if (fd < 0 || !coffer_valid_team_id(team_id) || !coffer_valid_bundle_id(bundle_id)) {
             return -2;
         }
         audit_token_t token;
         socklen_t len = sizeof(token);
         memset(&token, 0, sizeof(token));
-        if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &len) != 0) {
+        if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &len) != 0
+            || len != sizeof(audit_token_t)) {
             return -1;
         }
         CFDataRef token_data = CFDataCreate(NULL, (const UInt8*)&token, (CFIndex)sizeof(token));

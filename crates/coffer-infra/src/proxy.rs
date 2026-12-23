@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use axum::Router;
 use axum::body::Body;
@@ -73,12 +73,7 @@ impl ProxyState {
     pub fn new(config: ProxyConfig, usage_sink: Option<UsageSink>) -> Self {
         Self {
             config: RwLock::new(Arc::new(config)),
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(Duration::from_secs(30))
-                .build()
-                .unwrap_or_default(),
+            client: crate::outbound_dns::SafeDnsResolver::default_proxy_client(),
             usage_sink,
         }
     }

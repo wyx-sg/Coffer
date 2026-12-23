@@ -67,6 +67,10 @@ impl HttpMcpSession {
             .map_err(|e| transport_err(RequestState::NotSent, e.to_string()))?;
         let client = reqwest::Client::builder()
             .no_proxy()
+            .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(
+                url,
+                proxy_listen_addr,
+            ))
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(30))
             .build()

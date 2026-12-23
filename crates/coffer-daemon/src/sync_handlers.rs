@@ -22,7 +22,7 @@ use coffer_ipc::{
 use crate::{DaemonState, api_error};
 
 pub(crate) fn key_fingerprint(state: &DaemonState) -> String {
-    coffer_domain::master_key_fingerprint(&state.master_key_copy())
+    coffer_domain::master_key_fingerprint(state.master_key_copy().as_slice())
 }
 
 pub(crate) fn sync_error_response(err: SyncError) -> Response {

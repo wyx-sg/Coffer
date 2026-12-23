@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 
 use base64::Engine as _;
@@ -33,6 +34,8 @@ struct SealedEnvelope {
 
 pub struct PolicyStore {
     file_path: PathBuf,
+    sentinel_path: PathBuf,
+    initialized: AtomicBool,
     keys: RwLock<KeySet>,
     write_lock: Mutex<()>,
 }
@@ -40,11 +43,35 @@ pub struct PolicyStore {
 impl PolicyStore {
     pub fn new(policy_dir: PathBuf, master_ikm: &[u8]) -> Result<Self, PolicyStoreError> {
         let keys = KeySet::derive(master_ikm)?;
+        let file_path = policy_dir.join("tools.sealed.json");
+        let sentinel_path = policy_dir.join(".tools-policy.init");
+        let initialized = AtomicBool::new(file_path.exists() || sentinel_path.exists());
         Ok(Self {
-            file_path: policy_dir.join("tools.sealed.json"),
+            file_path,
+            sentinel_path,
+            initialized,
             keys: RwLock::new(keys),
             write_lock: Mutex::new(()),
         })
+    }
+
+    /// Seal an initial policy file on first daemon boot; fail closed if the
+    /// sentinel indicates a policy file previously existed and was deleted.
+    pub fn ensure_initialized(&self) -> Result<(), PolicyStoreError> {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if self.file_path.exists() {
+            self.initialized.store(true, Ordering::Release);
+            let _ = write_0600_atomic(&self.sentinel_path, b"v1\n");
+            return Ok(());
+        }
+        if self.initialized.load(Ordering::Acquire) || self.sentinel_path.exists() {
+            return Err(PolicyStoreError::Tampered);
+        }
+        let keys = self.keys.read().map_err(|_| PolicyStoreError::Tampered)?;
+        self.save_sealed(&PolicyDocument::default(), &keys)
     }
 
     pub fn reload_master_key(&self, master_ikm: &[u8]) -> Result<(), PolicyStoreError> {
@@ -60,13 +87,16 @@ impl PolicyStore {
     }
 
     /// Load and verify the sealed policy document.
-    /// Returns default empty policy if the file does not yet exist; returns `Tampered` on any mismatch.
+    /// Fails closed (`Tampered`) if a previously initialized policy file was deleted or modified.
     pub fn load(&self) -> Result<PolicyDocument, PolicyStoreError> {
         self.load_unlocked()
     }
 
     fn load_unlocked(&self) -> Result<PolicyDocument, PolicyStoreError> {
         if !self.file_path.exists() {
+            if self.initialized.load(Ordering::Acquire) || self.sentinel_path.exists() {
+                return Err(PolicyStoreError::Tampered);
+            }
             return Ok(PolicyDocument::default());
         }
         let raw = fs::read_to_string(&self.file_path)?;
@@ -134,6 +164,8 @@ impl PolicyStore {
         };
         let encoded = serde_json::to_vec_pretty(&env).map_err(|_| PolicyStoreError::Tampered)?;
         write_0600_atomic(&self.file_path, &encoded)?;
+        let _ = write_0600_atomic(&self.sentinel_path, b"v1\n");
+        self.initialized.store(true, Ordering::Release);
         Ok(())
     }
 }
@@ -210,6 +242,27 @@ mod tests {
         for i in 0..16 {
             assert!(final_doc.disabled_tools.contains(&format!("srv:tool_{i}")));
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn deleting_policy_file_after_init_fails_closed_as_tampered() {
+        let dir = std::env::temp_dir().join(format!("coffer-pol-del-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = PolicyStore::new(dir.clone(), b"test-master-key-32-bytes-policy!").unwrap();
+        store.ensure_initialized().unwrap();
+        assert!(store.load().is_ok());
+
+        // Deleting tools.sealed.json must fail closed in memory AND across fresh PolicyStore instances.
+        fs::remove_file(dir.join("tools.sealed.json")).unwrap();
+        assert!(matches!(store.load(), Err(PolicyStoreError::Tampered)));
+        let fresh = PolicyStore::new(dir.clone(), b"test-master-key-32-bytes-policy!").unwrap();
+        assert!(matches!(fresh.load(), Err(PolicyStoreError::Tampered)));
+        assert!(matches!(
+            fresh.ensure_initialized(),
+            Err(PolicyStoreError::Tampered)
+        ));
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

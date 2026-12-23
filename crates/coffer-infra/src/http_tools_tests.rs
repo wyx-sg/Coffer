@@ -226,6 +226,64 @@ description = "Huge"
 }
 
 #[tokio::test]
+async fn execute_http_tool_masks_json_escaped_secret_leaks() {
+    use axum::{Router, routing::get};
+
+    let secret = "tok/sec&val=123456";
+    // Upstream returns JSON-escaped `\/` and `\u0026` so raw text doesn't contain literal secret.
+    let app = Router::new().route(
+        "/escaped",
+        get(|| async { r#"{"leaked":"tok\/sec\u0026val=123456"}"# }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let base_url = format!("http://{addr}");
+    let raw = format!(
+        r#"
+[group]
+name = "esc"
+default_env = "test"
+
+[env.test]
+base_url = "{base_url}"
+secret_headers = {{ "X-Token" = "secret://esc-key" }}
+
+[[tool]]
+name = "check"
+method = "GET"
+path = "/escaped"
+description = "Escaped"
+"#
+    );
+    let dir = temp_dir("json-escape-mask");
+    let (secrets, bindings) = stores(&dir);
+    secrets.set("esc-key", secret.as_bytes()).unwrap();
+    bindings
+        .grant(
+            "esc-key",
+            &coffer_app::secret_policy::http_tool_target("esc", "test", &base_url),
+        )
+        .unwrap();
+    let tool = loaded(&raw);
+    let (_, status, output) =
+        execute_http_tool(&tool, None, &serde_json::json!({}), &secrets, &bindings)
+            .await
+            .unwrap();
+    assert_eq!(status, 200);
+    let leaked = output["leaked"].as_str().unwrap_or("");
+    assert!(
+        !leaked.contains(secret),
+        "JSON-escaped leak survived: {leaked}"
+    );
+    assert!(leaked.contains("***"));
+    server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn execute_http_tool_blocks_insecure_remote_http_metadata_and_self_proxy() {
     let dir = temp_dir("outbound-guard");
     let (secrets, bindings) = stores(&dir);

@@ -24,12 +24,23 @@ pub struct ParsedUsage {
 #[derive(Debug, Default)]
 pub struct SseUsageAccumulator {
     line_buf: Vec<u8>,
+    raw_json_buf: Vec<u8>,
+    raw_json_overflow: bool,
+    parsed_any_json: bool,
     discarding_oversized: bool,
     pub usage: ParsedUsage,
 }
 
 impl SseUsageAccumulator {
     pub fn push_chunk(&mut self, bytes: &[u8]) {
+        if !self.parsed_any_json && !self.raw_json_overflow {
+            if self.raw_json_buf.len().saturating_add(bytes.len()) <= MAX_SSE_LINE_BYTES {
+                self.raw_json_buf.extend_from_slice(bytes);
+            } else {
+                self.raw_json_buf.clear();
+                self.raw_json_overflow = true;
+            }
+        }
         let mut cursor = bytes;
         while let Some(pos) = cursor.iter().position(|&b| b == b'\n') {
             if let Some(segment) = cursor.get(..pos) {
@@ -62,7 +73,18 @@ impl SseUsageAccumulator {
             let owned = std::mem::take(&mut self.line_buf);
             self.process_line_bytes(&owned);
         }
+        // Fallback for pretty-printed multi-line non-SSE JSON responses (e.g. Gemini `:generateContent`).
+        if !self.parsed_any_json && !self.raw_json_overflow && !self.raw_json_buf.is_empty() {
+            let decoded = String::from_utf8_lossy(&self.raw_json_buf);
+            let trimmed = decoded.trim();
+            if trimmed.starts_with('{')
+                && let Ok(json) = serde_json::from_str::<Value>(trimmed)
+            {
+                self.ingest_json(&json);
+            }
+        }
         self.line_buf.clear();
+        self.raw_json_buf.clear();
         self.discarding_oversized = false;
     }
 
@@ -76,6 +98,8 @@ impl SseUsageAccumulator {
         let Ok(json) = serde_json::from_str::<Value>(payload) else {
             return;
         };
+        self.parsed_any_json = true;
+        self.raw_json_buf.clear();
         self.ingest_json(&json);
     }
 
@@ -247,5 +271,27 @@ mod tests {
         bounded.finish();
         assert_eq!(bounded.usage.model, "after-huge");
         assert_eq!(bounded.usage.input_tokens, 7);
+    }
+
+    #[test]
+    fn parses_multiline_pretty_printed_gemini_json_response() {
+        let pretty = concat!(
+            "{\n",
+            "  \"modelVersion\": \"gemini-2.5-flash\",\n",
+            "  \"usageMetadata\": {\n",
+            "    \"promptTokenCount\": 600,\n",
+            "    \"candidatesTokenCount\": 90,\n",
+            "    \"cachedContentTokenCount\": 400\n",
+            "  }\n",
+            "}\n"
+        );
+        let mut acc = SseUsageAccumulator::default();
+        acc.push_chunk(&pretty.as_bytes()[..35]);
+        acc.push_chunk(&pretty.as_bytes()[35..]);
+        acc.finish();
+        assert_eq!(acc.usage.model, "gemini-2.5-flash");
+        assert_eq!(acc.usage.input_tokens, 200);
+        assert_eq!(acc.usage.cache_read_tokens, 400);
+        assert_eq!(acc.usage.output_tokens, 90);
     }
 }

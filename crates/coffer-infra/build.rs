@@ -9,7 +9,8 @@ fn main() {
     let out_dir = std::env::var("OUT_DIR").unwrap_or_else(|_| ".".to_owned());
     let obj = format!("{out_dir}/coffer_macos.o");
     let lib = format!("{out_dir}/libcoffer_macos.a");
-    let is_release = std::env::var("PROFILE").as_deref() == Ok("release");
+    let is_release = std::env::var("PROFILE").as_deref() == Ok("release")
+        || std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_none();
 
     let mut cc_args = vec![
         "-fobjc-arc",

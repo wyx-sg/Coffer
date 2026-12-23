@@ -2,6 +2,7 @@
 //! All writes flow through one dedicated OS thread so async tasks never hold locks across `.await`.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc as std_mpsc;
 use std::thread;
 
@@ -21,6 +22,13 @@ use crate::sqlite_writer::run_writer_loop;
 pub use crate::sqlite_queries::{AuditRecord, McpInvocationRecord, ProxyUsageRecord};
 
 const DB_COMMAND_QUEUE_CAPACITY: usize = 4096;
+static DROPPED_AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
+
+/// Total audit events dropped because the SQLite writer queue was full.
+#[must_use]
+pub fn dropped_audit_events() -> u64 {
+    DROPPED_AUDIT_EVENTS.load(Ordering::Relaxed)
+}
 
 pub(crate) type PlaceRow = (String, String, String, String);
 pub(crate) type PlaceQueryResult = Result<Option<PlaceRow>, DbError>;
@@ -237,11 +245,21 @@ impl RunsDb {
 
     pub fn record_audit(&self, record: AuditRecord) -> Result<(), DbError> {
         let trace_id = crate::trace_context::current_trace();
-        self.send_nowait(|reply| DbCommand::RecordAudit {
+        let action = record.action.clone();
+        let result = self.send_nowait(|reply| DbCommand::RecordAudit {
             record,
             trace_id,
             reply,
-        })
+        });
+        if matches!(result, Err(DbError::QueueFull)) {
+            let dropped = DROPPED_AUDIT_EVENTS.fetch_add(1, Ordering::Relaxed) + 1;
+            if dropped == 1 || dropped.is_multiple_of(100) {
+                eprintln!(
+                    "coffer-sqlite: audit queue full; dropped {dropped} event(s) (latest action={action})"
+                );
+            }
+        }
+        result
     }
 
     pub async fn list_audit(&self, limit: i64) -> Result<Vec<AuditLogEntry>, DbError> {

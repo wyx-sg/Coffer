@@ -2,6 +2,9 @@
 
 use std::sync::Arc;
 
+use crate::DaemonState;
+use crate::proxy_runtime::refresh_proxy_config;
+use crate::sync_handlers::{blocking, key_fingerprint, record_sync_audit, record_sync_round_db};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -18,11 +21,6 @@ use coffer_ipc::{
     SyncPairRequestResponse, SyncRotateKeyResponse, SyncRunRequest, SyncRunResponse,
     SyncStatusResponse,
 };
-use zeroize::Zeroizing;
-
-use crate::DaemonState;
-use crate::proxy_runtime::refresh_proxy_config;
-use crate::sync_handlers::{blocking, key_fingerprint, record_sync_audit, record_sync_round_db};
 
 fn followup(
     paths: &coffer_infra::CofferPaths,
@@ -177,7 +175,7 @@ async fn consume_keyshare_inner(
     state: &Arc<DaemonState>,
     explicit_trust: bool,
 ) -> Result<Option<SyncRunResponse>, Response> {
-    let old_key = Zeroizing::new(state.master_key_copy());
+    let old_key = state.master_key_copy();
     let consumed = blocking(state, move |paths, _secrets, fp| {
         let fetched = if explicit_trust {
             sync_pair::consume_own_keyshare_explicit(&paths, &fp)?
@@ -280,7 +278,7 @@ pub async fn handle_rotate_key(
     let _sync_guard = lock.lock().await;
     let rot_lock = Arc::clone(&state.rotation_lock);
     let _rot_guard = rot_lock.write().await;
-    let old_key = Zeroizing::new(state.master_key_copy());
+    let old_key = state.master_key_copy();
     let previous = master_key_fingerprint(&*old_key);
     let rotated = blocking(&state, move |paths, secrets, _fp| {
         if !allow_peer_re_pair {

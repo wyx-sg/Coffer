@@ -146,6 +146,7 @@ impl DaemonState {
         let db = RunsDb::open(&paths.runs_db())?;
         let secrets = Arc::new(SecretStore::new(paths.secrets_dir(), master_ikm)?);
         let policy = PolicyStore::new(paths.policy_dir(), master_ikm)?;
+        let _ = policy.ensure_initialized();
         let bindings = Arc::new(BindingsStore::new(paths.policy_dir(), master_ikm)?);
         let keys = Arc::new(RwLock::new(KeySet::derive(master_ikm)?));
         let approvals = approvals::ApprovalService::new(db.clone(), Arc::clone(&keys))
@@ -217,10 +218,10 @@ impl DaemonState {
         self.shutdown_tx.subscribe()
     }
 
-    pub(crate) fn master_key_copy(&self) -> [u8; 32] {
+    pub(crate) fn master_key_copy(&self) -> Zeroizing<[u8; 32]> {
         match self.master_key.read() {
-            Ok(guard) => **guard,
-            Err(_) => [0u8; 32],
+            Ok(guard) => Zeroizing::new(**guard),
+            Err(_) => Zeroizing::new([0u8; 32]),
         }
     }
 

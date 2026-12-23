@@ -96,7 +96,7 @@ pub struct KeyFingerprintResponse {
 pub async fn handle_key_fingerprint(State(state): State<Arc<DaemonState>>) -> Response {
     let key = state.master_key_copy();
     Json(KeyFingerprintResponse {
-        fingerprint: master_key_fingerprint(&key),
+        fingerprint: master_key_fingerprint(key.as_slice()),
         security_tier: coffer_infra::detect_security_tier().as_str().to_owned(),
     })
     .into_response()
@@ -114,7 +114,7 @@ pub async fn handle_key_export(
         return resp;
     }
     let key = state.master_key_copy();
-    let backup = match create_backup(&key, &req.passphrase, &Argon2Params::production()) {
+    let backup = match create_backup(key.as_slice(), &req.passphrase, &Argon2Params::production()) {
         Ok(b) => b,
         Err(err) => {
             return api_error(
@@ -125,7 +125,7 @@ pub async fn handle_key_export(
             );
         }
     };
-    let fingerprint = master_key_fingerprint(&key);
+    let fingerprint = master_key_fingerprint(key.as_slice());
     let mut written_path = None;
     if let Some(out) = req.out.as_deref() {
         let path = Path::new(out);
@@ -180,7 +180,7 @@ pub async fn handle_key_preview(
         }
     };
     let key = state.master_key_copy();
-    let current = master_key_fingerprint(&key);
+    let current = master_key_fingerprint(key.as_slice());
     Json(PreviewResponse {
         matches_current: preview.file_fingerprint == current,
         file_fingerprint: preview.file_fingerprint,
@@ -228,7 +228,7 @@ pub async fn handle_key_import(
         );
     };
     let new_key_vec = Zeroizing::new(new_key_arr);
-    let old_key = Zeroizing::new(state.master_key_copy());
+    let old_key = state.master_key_copy();
     let replaced = *old_key != *new_key_vec;
     if let Err(err) = store_master_key(&state.paths, &new_key_vec, Some(&old_key)) {
         return api_error(
@@ -302,7 +302,7 @@ pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> R
         return resp;
     }
     let paths = state.paths.clone();
-    let current_key = Zeroizing::new(state.master_key_copy());
+    let current_key = state.master_key_copy();
     let recovered = tokio::task::spawn_blocking(move || {
         coffer_infra::sync::rotate::recover_interrupted_rotation(&paths, &current_key)
     })
@@ -327,7 +327,7 @@ pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> R
         }
     };
     if outcome.recovered {
-        let current = Zeroizing::new(state.master_key_copy());
+        let current = state.master_key_copy();
         let _ = state.reload_master_key(&current);
         refresh_proxy_config(&state);
         let _ = state.db.record_audit(AuditRecord {

@@ -247,6 +247,10 @@ pub async fn execute_http_tool_with_proxy(
 
     let client = reqwest::Client::builder()
         .no_proxy()
+        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(
+            &prepared.url,
+            proxy_listen_addr,
+        ))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(tool.group.timeout_seconds()))
         .build()
@@ -297,7 +301,10 @@ pub async fn execute_http_tool_with_proxy(
         message: mask_secrets(&e.to_string(), &secret_values),
     })?;
     let masked = mask_secrets(&text, &secret_values);
-    let parsed = serde_json::from_str(&masked).unwrap_or(Value::String(masked));
+    let mut parsed = serde_json::from_str(&masked).unwrap_or(Value::String(masked));
+    if !secret_values.is_empty() {
+        StreamMasker::new(&secret_values).mask_json_value(&mut parsed);
+    }
     Ok((env_name, status, parsed))
 }
 

@@ -171,7 +171,22 @@ async fn group_socket_blocks_private_kb_doc_and_builtins_enforce_policy_and_noti
         "tool_disabled"
     );
 
-    // 4. Tampering PolicyStore blocks builtins fail-closed with `policy_tampered`.
+    // 4. Deleting PolicyStore after init blocks tools AND search fail-closed (`policy_tampered`).
+    std::fs::remove_file(paths.policy_dir().join("tools.sealed.json")).unwrap();
+    let (del_code, del_body) = uds_req(
+        &paths.agent_sock(),
+        "POST",
+        "/v1/tools/search",
+        Some(json!({"query": "hello"}).to_string()),
+    )
+    .await;
+    assert_eq!(del_code, 403, "{del_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&del_body).unwrap()["error_code"],
+        "policy_tampered"
+    );
+
+    // 5. Tampering PolicyStore blocks builtins fail-closed with `policy_tampered`.
     std::fs::write(paths.policy_dir().join("tools.sealed.json"), b"tampered").unwrap();
     let (tamp_code, tamp_body) = uds_req(
         &paths.agent_sock(),

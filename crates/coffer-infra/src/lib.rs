@@ -59,6 +59,7 @@ pub mod migrate_v1_threads;
 pub mod migrate_v1_types;
 pub mod migrate_v1_write;
 pub mod os_open;
+pub mod outbound_dns;
 pub mod parent_death;
 pub mod paths;
 pub mod platform_security;

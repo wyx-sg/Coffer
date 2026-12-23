@@ -6,9 +6,10 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use coffer_domain::RequestState;
+use coffer_domain::{RequestState, StreamMasker};
 use coffer_infra::mcp_client::McpTransportError;
-use coffer_infra::mcp_config::McpTransportConfig;
+use coffer_infra::mcp_config::{McpServerConfig, McpTransportConfig};
+use coffer_infra::tool_output::{configured_max_output_bytes, guard_tool_output};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -28,7 +29,17 @@ pub struct ResourceReadRequest {
     pub uri: String,
 }
 
-fn map_transport_error(err: McpTransportError) -> Response {
+fn collect_mcp_secrets(state: &DaemonState, cfg: &McpServerConfig) -> Vec<Vec<u8>> {
+    let mut values = Vec::new();
+    for (secret_name, _, _) in coffer_app::secret_policy::mcp_binding_requests(cfg) {
+        if let Ok(bytes) = state.secrets.get(&secret_name) {
+            values.push(bytes.to_vec());
+        }
+    }
+    values
+}
+
+fn map_transport_error(err: McpTransportError, masker: &StreamMasker) -> Response {
     match err {
         McpTransportError::BindingRequired { secret, target } => tool_error(
             StatusCode::FORBIDDEN,
@@ -40,21 +51,21 @@ fn map_transport_error(err: McpTransportError) -> Response {
         McpTransportError::RpcError(message) => tool_error(
             StatusCode::BAD_GATEWAY,
             "mcp_rpc_error",
-            message,
+            masker.mask_str(&message),
             RequestState::Completed,
             "Check the upstream MCP server logs",
         ),
         McpTransportError::AuthRejected(message) => tool_error(
             StatusCode::BAD_GATEWAY,
             "mcp_auth_rejected",
-            message,
+            masker.mask_str(&message),
             RequestState::NotSent,
             "Check the MCP server authentication headers",
         ),
         other => tool_error(
             StatusCode::BAD_GATEWAY,
             "mcp_transport_error",
-            other.to_string(),
+            masker.mask_str(&other.to_string()),
             RequestState::SentUnknown,
             "Refresh the MCP server connection",
         ),
@@ -68,6 +79,26 @@ async fn rpc_with_server(
     params: Value,
     headers: &HeaderMap,
 ) -> Result<Value, Response> {
+    let policy = match state.policy.load() {
+        Ok(policy) => policy,
+        Err(err) => {
+            return Err(tool_error(
+                StatusCode::FORBIDDEN,
+                "policy_tampered",
+                format!("risk policy store is tampered or unreadable: {err}"),
+                RequestState::NotSent,
+                "Restore ~/.coffer/local/policy/tools.sealed.json from backup before accessing MCP",
+            ));
+        }
+    };
+    let agent = crate::tool_reach::caller_agent(headers);
+    if let Some(resp) = crate::tool_reach::policy_block_response(
+        &policy,
+        &format!("{server}:{method}"),
+        agent.as_deref(),
+    ) {
+        return Err(resp);
+    }
     let Some(cfg) = mcp_server_config(state, server) else {
         return Err(tool_error(
             StatusCode::NOT_FOUND,
@@ -94,40 +125,54 @@ async fn rpc_with_server(
             "Approve the SecretDestinationBinding request in Coffer, then retry",
         ));
     }
+    let masker = StreamMasker::new(&collect_mcp_secrets(state, &cfg));
     let session_id = headers
         .get("x-coffer-tool-session")
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|v| !v.is_empty())
         .unwrap_or("__catalog__");
-    match &cfg.transport {
+    let raw_result = match &cfg.transport {
         McpTransportConfig::Stdio { .. } => {
             let proc = state
                 .mcp_stdio_pool
                 .get_or_spawn(session_id, &cfg, &state.secrets, &state.bindings)
                 .await
-                .map_err(map_transport_error)?;
+                .map_err(|e| map_transport_error(e, &masker))?;
             let mut guard = proc.lock().await;
             let result = guard.json_rpc(method, params).await;
             drop(guard);
             if matches!(&result, Err(McpTransportError::Transport { .. })) {
                 state.mcp_stdio_pool.evict(session_id, server).await;
             }
-            result.map_err(map_transport_error)
+            result.map_err(|e| map_transport_error(e, &masker))?
         }
         McpTransportConfig::Http { .. } => {
             let session = state
                 .mcp_http_pool
                 .get_or_connect(session_id, &cfg, &state.secrets, &state.bindings)
                 .await
-                .map_err(map_transport_error)?;
+                .map_err(|e| map_transport_error(e, &masker))?;
             let mut guard = session.lock().await;
             guard
                 .json_rpc(method, params, &state.secrets)
                 .await
-                .map_err(map_transport_error)
+                .map_err(|e| map_transport_error(e, &masker))?
         }
-    }
+    };
+    let mut masked = raw_result;
+    masker.mask_json_value(&mut masked);
+    let trace_id = headers
+        .get("x-coffer-trace")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let guarded = guard_tool_output(
+        masked,
+        &state.paths.tool_outputs_dir(),
+        trace_id,
+        configured_max_output_bytes(),
+    );
+    Ok(guarded.output)
 }
 
 pub async fn handle_list_prompts(

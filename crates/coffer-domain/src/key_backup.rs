@@ -14,6 +14,9 @@ use zeroize::Zeroizing;
 
 pub const BACKUP_VERSION: u32 = 2;
 pub const MIN_PASSPHRASE_LEN: usize = 8;
+pub const MIN_M_COST_KIB: u32 = 19_456;
+pub const MIN_T_COST: u32 = 2;
+pub const MIN_P_COST: u32 = 1;
 pub const MAX_M_COST_KIB: u32 = 262_144;
 pub const MAX_T_COST: u32 = 10;
 pub const MAX_P_COST: u32 = 4;
@@ -48,17 +51,29 @@ impl Argon2Params {
     }
 
     fn validate(&self) -> Result<(), BackupError> {
-        if self.m_cost_kib == 0 || self.m_cost_kib > MAX_M_COST_KIB {
+        #[cfg(test)]
+        let (min_m, min_t) = (1, 1);
+        #[cfg(not(test))]
+        let (min_m, min_t) = (MIN_M_COST_KIB, MIN_T_COST);
+        self.validate_with_floor(min_m, min_t, MIN_P_COST)
+    }
+
+    pub fn validate_production_floor(&self) -> Result<(), BackupError> {
+        self.validate_with_floor(MIN_M_COST_KIB, MIN_T_COST, MIN_P_COST)
+    }
+
+    fn validate_with_floor(&self, min_m: u32, min_t: u32, min_p: u32) -> Result<(), BackupError> {
+        if self.m_cost_kib < min_m || self.m_cost_kib > MAX_M_COST_KIB {
             return Err(BackupError::InvalidKdfParams(
                 "m_cost_kib out of bounds".to_owned(),
             ));
         }
-        if self.t_cost == 0 || self.t_cost > MAX_T_COST {
+        if self.t_cost < min_t || self.t_cost > MAX_T_COST {
             return Err(BackupError::InvalidKdfParams(
                 "t_cost out of bounds".to_owned(),
             ));
         }
-        if self.p_cost == 0 || self.p_cost > MAX_P_COST {
+        if self.p_cost < min_p || self.p_cost > MAX_P_COST {
             return Err(BackupError::InvalidKdfParams(
                 "p_cost out of bounds".to_owned(),
             ));
@@ -300,90 +315,5 @@ pub fn decrypt_backup(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn backup_roundtrips_preview_and_rejects_bad_passphrase_or_tamper() {
-        let key = b"0123456789abcdef0123456789abcdef";
-        let params = Argon2Params::lightweight_for_tests();
-        let encoded = create_backup(key, "correct-horse", &params).unwrap();
-        let preview = preview_backup(&encoded).unwrap();
-        assert_eq!(preview.file_fingerprint, master_key_fingerprint(key));
-        assert!(preview.protected);
-
-        let recovered = decrypt_backup(&encoded, "correct-horse").unwrap();
-        assert_eq!(recovered.as_slice(), key.as_slice());
-
-        assert!(matches!(
-            decrypt_backup(&encoded, "wrong-horse"),
-            Err(BackupError::DecryptFailed)
-        ));
-
-        let mut value: serde_json::Value = serde_json::from_str(&encoded).unwrap();
-        value["fingerprint"] = serde_json::Value::String("000000000000".to_owned());
-        assert!(decrypt_backup(&value.to_string(), "correct-horse").is_err());
-    }
-
-    #[test]
-    fn rejects_weak_passphrase_and_oversized_kdf() {
-        let key = [7u8; 32];
-        assert!(matches!(
-            create_backup(&key, "short", &Argon2Params::lightweight_for_tests()),
-            Err(BackupError::WeakPassphrase)
-        ));
-        let params = Argon2Params {
-            m_cost_kib: MAX_M_COST_KIB + 1,
-            t_cost: 1,
-            p_cost: 1,
-        };
-        assert!(create_backup(&key, "long-enough-pass", &params).is_err());
-    }
-
-    #[test]
-    fn rejects_tampered_kdf_params_and_preserves_legacy_aad_compat() {
-        let key = b"abcdef0123456789abcdef0123456789";
-        let params = Argon2Params::lightweight_for_tests();
-        let encoded = create_backup(key, "correct-horse", &params).unwrap();
-        let mut tampered: serde_json::Value = serde_json::from_str(&encoded).unwrap();
-        tampered["kdf"]["t_cost"] = serde_json::json!(2);
-        assert!(decrypt_backup(&tampered.to_string(), "correct-horse").is_err());
-
-        let mut bad_salt: serde_json::Value = serde_json::from_str(&encoded).unwrap();
-        bad_salt["kdf"]["salt_b64"] = serde_json::json!(STANDARD.encode([1u8; 8]));
-        assert!(decrypt_backup(&bad_salt.to_string(), "correct-horse").is_err());
-
-        // Legacy v2 backup encrypted with fingerprint-only AAD remains readable.
-        let salt = [9u8; SALT_LEN];
-        let nonce = [4u8; NONCE_LEN];
-        let fp = master_key_fingerprint(key);
-        let derived = derive_key("correct-horse", &salt, &params).unwrap();
-        let cipher = XChaCha20Poly1305::new(&Key::from(*derived));
-        let ct = cipher
-            .encrypt(
-                &XNonce::from(nonce),
-                Payload {
-                    msg: key,
-                    aad: &aad_for(&fp),
-                },
-            )
-            .unwrap();
-        let legacy_env = BackupEnvelope {
-            coffer_master_key_backup: BACKUP_VERSION,
-            fingerprint: fp,
-            kdf: KdfSpec {
-                name: "argon2id".to_owned(),
-                salt_b64: STANDARD.encode(salt),
-                m_cost_kib: params.m_cost_kib,
-                t_cost: params.t_cost,
-                p_cost: params.p_cost,
-            },
-            cipher: "xchacha20-poly1305".to_owned(),
-            nonce_b64: STANDARD.encode(nonce),
-            ciphertext_b64: STANDARD.encode(ct),
-        };
-        let legacy_json = serde_json::to_string(&legacy_env).unwrap();
-        let recovered = decrypt_backup(&legacy_json, "correct-horse").unwrap();
-        assert_eq!(recovered.as_slice(), key.as_slice());
-    }
-}
+#[path = "key_backup_tests.rs"]
+mod tests;

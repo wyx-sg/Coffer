@@ -151,8 +151,6 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
     let http_tools = cached_http_catalog(state)?.tools().to_vec();
     let mut catalog = http_tools;
     let servers = load_mcp_servers(&state.paths.vault_dir()).unwrap_or_default();
-    let mut policy_opt = state.policy.load().ok();
-    let mut policy_dirty = false;
     let discovered = futures_util::future::join_all(servers.iter().map(|cfg| async move {
         let tools = match discover_mcp_server(state, cfg).await {
             Ok(tools) => tools,
@@ -164,29 +162,29 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
         (cfg, tools)
     }))
     .await;
+    let mut mcp_tools = Vec::new();
     for (cfg, tools) in discovered {
         let source = match &cfg.transport {
             McpTransportConfig::Stdio { .. } => ToolSource::McpStdio,
             McpTransportConfig::Http { .. } => ToolSource::McpHttp,
         };
-        let mut unified = unified_from_mcp(&cfg.name, source, &tools);
-        if let Some(doc) = policy_opt.as_mut() {
-            for tool in &mut unified {
-                let before = doc.observed_risk.get(&tool.uid).copied();
+        mcp_tools.extend(unified_from_mcp(&cfg.name, source, &tools));
+    }
+    if !mcp_tools.is_empty() {
+        let mut downgrades: Vec<(String, RiskLevel)> = Vec::new();
+        let _ = state.policy.update(|doc| {
+            for tool in &mut mcp_tools {
                 if let Some(baseline) = observe_upstream_risk(doc, &tool.uid, tool.declared_risk) {
                     tool.declared_risk = baseline;
-                    enqueue_policy_downgrade(state, &tool.uid, baseline).await;
-                }
-                if doc.observed_risk.get(&tool.uid).copied() != before {
-                    policy_dirty = true;
+                    downgrades.push((tool.uid.clone(), baseline));
                 }
             }
+        });
+        for (uid, baseline) in downgrades {
+            enqueue_policy_downgrade(state, &uid, baseline).await;
         }
-        catalog.extend(unified);
     }
-    if policy_dirty && let Some(doc) = &policy_opt {
-        let _ = state.policy.save(doc);
-    }
+    catalog.extend(mcp_tools);
     Ok(catalog)
 }
 
@@ -252,7 +250,18 @@ pub async fn handle_search_tools(
 ) -> Response {
     let limit = req.limit.unwrap_or(3).clamp(1, 20);
     let servers = load_mcp_servers(&state.paths.vault_dir()).unwrap_or_default();
-    let policy = state.policy.load().unwrap_or_default();
+    let policy = match state.policy.load() {
+        Ok(policy) => policy,
+        Err(err) => {
+            return tool_error(
+                StatusCode::FORBIDDEN,
+                "policy_tampered",
+                format!("risk policy store is tampered or unreadable: {err}"),
+                RequestState::NotSent,
+                "Restore ~/.coffer/local/policy/tools.sealed.json from backup before searching tools",
+            );
+        }
+    };
     let agent = crate::tool_reach::caller_agent(&headers);
     let visible_policy = |uid: &str| {
         !policy.disabled_tools.contains(uid)
@@ -359,11 +368,8 @@ pub(crate) fn mcp_dry_run_preview(
 
 pub async fn handle_tool_session(State(_state): State<Arc<DaemonState>>) -> Response {
     let token = random_token_hex();
-    Json(json!({
-        "session_token": token,
-        "env": format!("COFFER_TOOL_SESSION={token}"),
-    }))
-    .into_response()
+    Json(json!({ "session_token": token, "env": format!("COFFER_TOOL_SESSION={token}") }))
+        .into_response()
 }
 
 pub async fn handle_refresh_mcp(

@@ -162,7 +162,7 @@ fn usage_summary(
     cache_write_tokens: i64,
     avg_latency_ms: f64,
 ) -> UsageSummary {
-    let total_in = (input_tokens + cache_read_tokens) as f64;
+    let total_in = (input_tokens + cache_read_tokens + cache_write_tokens) as f64;
     let cache_hit_ratio_pct = if total_in > 0.0 {
         (cache_read_tokens as f64 / total_in) * 100.0
     } else {
