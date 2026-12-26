@@ -29,18 +29,18 @@ if [[ -z "$VERSION" ]]; then
 fi
 
 mkdir -p "$DIST"
-RUST_SBOM="$DIST/coffer_${VERSION}_sbom-rust.cdx.json"
-UI_SBOM="$DIST/coffer_${VERSION}_sbom-ui.cdx.json"
+RUST_SBOM="$DIST/axrel_${VERSION}_sbom-rust.cdx.json"
+UI_SBOM="$DIST/axrel_${VERSION}_sbom-ui.cdx.json"
 
 if command -v cargo-cyclonedx >/dev/null 2>&1 || cargo cyclonedx --version >/dev/null 2>&1; then
-  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/coffer-sbom.XXXXXX")"
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/axrel-sbom.XXXXXX")"
   trap 'rm -rf "$tmp_dir"' EXIT
-  cargo cyclonedx --format json --spec-version 1.5 --override-filename coffer-rust-sbom --output-cdx
+  cargo cyclonedx --format json --spec-version 1.5 --override-filename axrel-rust-sbom --output-cdx
   # Collect generated workspace SBOM or fall back cleanly if multi-crate split.
-  first_sbom="$(find . -maxdepth 3 -name 'coffer-rust-sbom.cdx.json' -print | head -n 1 || true)"
+  first_sbom="$(find . -maxdepth 3 -name 'axrel-rust-sbom.cdx.json' -print | head -n 1 || true)"
   if [[ -n "$first_sbom" && -s "$first_sbom" ]]; then
     cp "$first_sbom" "$RUST_SBOM"
-    find . -maxdepth 3 -name 'coffer-rust-sbom.cdx.json' -delete
+    find . -maxdepth 3 -name 'axrel-rust-sbom.cdx.json' -delete
   fi
 fi
 
@@ -61,7 +61,7 @@ def make_bom(component_name: str, components: list[dict]) -> dict:
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
-        "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, f'coffer:{component_name}:{version}')}",
+        "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, f'axrel:{component_name}:{version}')}",
         "version": 1,
         "metadata": {
             "timestamp": now_iso,
@@ -97,11 +97,11 @@ if not rust_out.is_file() or rust_out.stat().st_size == 0:
         rust_components.append(entry)
     rust_components.sort(key=lambda c: (c["name"], c["version"]))
     rust_out.write_text(
-        json.dumps(make_bom("coffer-rust", rust_components), indent=2) + "\n",
+        json.dumps(make_bom("axrel-rust", rust_components), indent=2) + "\n",
         encoding="utf-8",
     )
 
-pkg_lock = pathlib.Path("crates/coffer-desktop/ui/package-lock.json")
+pkg_lock = pathlib.Path("crates/axrel-desktop/ui/package-lock.json")
 ui_components = []
 if pkg_lock.is_file():
     data = json.loads(pkg_lock.read_text(encoding="utf-8"))
@@ -125,7 +125,7 @@ if pkg_lock.is_file():
         ui_components.append(entry)
 ui_components.sort(key=lambda c: (c["name"], c["version"]))
 ui_out.write_text(
-    json.dumps(make_bom("coffer-desktop-ui", ui_components), indent=2) + "\n",
+    json.dumps(make_bom("axrel-desktop-ui", ui_components), indent=2) + "\n",
     encoding="utf-8",
 )
 print(f"SBOM generated: {rust_out} ({len(json.loads(rust_out.read_text())['components'])} crates), {ui_out} ({len(ui_components)} npm packages)")

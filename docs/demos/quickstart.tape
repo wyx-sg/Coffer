@@ -1,4 +1,4 @@
-# Coffer v2 Quickstart Demo (15s CLI recording via Charmbracelet VHS)
+# Axrel v2 Quickstart Demo (15s CLI recording via Charmbracelet VHS)
 # Install VHS: brew install vhs
 # Record:      vhs docs/demos/quickstart.tape
 
@@ -17,7 +17,7 @@ Set TypingSpeed 40ms
 Type "# 1. Discover tools on demand via CJK/EN BM25"
 Enter
 Sleep 400ms
-Type "coffer tool search 'github issue' --limit 3"
+Type "axrel tool search 'github issue' --limit 3"
 Enter
 Sleep 1800ms
 
@@ -25,7 +25,7 @@ Sleep 1800ms
 Type "# 2. Preview exact request with redacted secrets (--dry-run)"
 Enter
 Sleep 400ms
-Type "coffer tool call github:get_issue --dry-run --args '{\"owner\":\"wyx-sg\",\"repo\":\"Coffer\",\"issue_number\":1}'"
+Type "axrel tool call github:get_issue --dry-run --args '{\"owner\":\"wyx-sg\",\"repo\":\"Axrel\",\"issue_number\":1}'"
 Enter
 Sleep 2000ms
 
@@ -33,7 +33,7 @@ Sleep 2000ms
 Type "# 3. Destructive calls fail closed until approved via Touch ID"
 Enter
 Sleep 400ms
-Type "coffer tool call github:delete_release --env live --args '{\"owner\":\"wyx-sg\",\"repo\":\"Coffer\",\"release_id\":42}'; echo \"exit=$?\""
+Type "axrel tool call github:delete_release --env live --args '{\"owner\":\"wyx-sg\",\"repo\":\"Axrel\",\"release_id\":42}'; echo \"exit=$?\""
 Enter
 Sleep 2200ms
 
@@ -41,6 +41,6 @@ Sleep 2200ms
 Type "# 4. Inspect today's local proxy token & cache-hit telemetry"
 Enter
 Sleep 400ms
-Type "coffer usage --since 24h"
+Type "axrel usage --since 24h"
 Enter
 Sleep 2500ms

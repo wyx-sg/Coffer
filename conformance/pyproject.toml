@@ -1,7 +1,7 @@
 [project]
-name = "coffer-conformance"
+name = "axrel-conformance"
 version = "0.1.0"
-description = "Language-agnostic black-box conformance suite for Coffer"
+description = "Language-agnostic black-box conformance suite for Axrel"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
@@ -16,6 +16,6 @@ timeout = 60
 addopts = "-ra --strict-markers"
 pythonpath = ["."]
 markers = [
-    "requires: declare Coffer driver capabilities required by this test",
+    "requires: declare Axrel driver capabilities required by this test",
     "smoke: baseline smoke tests verifying harness and core driver wiring",
 ]

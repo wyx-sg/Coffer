@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify a signed + notarized Coffer.app and DMG (signatures, entitlements, stapling, DMG contents).
+# Verify a signed + notarized Axrel.app and DMG (signatures, entitlements, stapling, DMG contents).
 set -euo pipefail
 
 APP=""
@@ -14,14 +14,14 @@ while [[ $# -gt 0 ]]; do
     --team-id) TEAM_ID="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     *)
-      echo "usage: scripts/verify-macos-release.sh --app <Coffer.app> --dmg <Coffer.dmg> --team-id <TEAM_ID> [--dry-run]" >&2
+      echo "usage: scripts/verify-macos-release.sh --app <Axrel.app> --dmg <Axrel.dmg> --team-id <TEAM_ID> [--dry-run]" >&2
       exit 2
       ;;
   esac
 done
 
 if [[ -z "$APP" || -z "$DMG" || -z "$TEAM_ID" ]]; then
-  echo "usage: scripts/verify-macos-release.sh --app <Coffer.app> --dmg <Coffer.dmg> --team-id <TEAM_ID> [--dry-run]" >&2
+  echo "usage: scripts/verify-macos-release.sh --app <Axrel.app> --dmg <Axrel.dmg> --team-id <TEAM_ID> [--dry-run]" >&2
   exit 2
 fi
 
@@ -60,31 +60,31 @@ PYMINOS
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -d "$APP"
   test -f "$DMG"
-  test -x "$APP/Contents/MacOS/Coffer"
-  test -x "$APP/Contents/MacOS/coffer"
-  test -x "$APP/Contents/MacOS/coffer-proxy"
-  [[ "$(lipo -archs "$APP/Contents/MacOS/Coffer")" == "arm64" ]]
+  test -x "$APP/Contents/MacOS/Axrel"
+  test -x "$APP/Contents/MacOS/axrel"
+  test -x "$APP/Contents/MacOS/axrel-proxy"
+  [[ "$(lipo -archs "$APP/Contents/MacOS/Axrel")" == "arm64" ]]
 fi
 
 run codesign --verify --deep --strict --verbose=2 "$APP"
-run codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/coffer"
-run codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/coffer-proxy"
-verify_minos "$APP/Contents/MacOS/Coffer"
-verify_minos "$APP/Contents/MacOS/coffer"
-verify_minos "$APP/Contents/MacOS/coffer-proxy"
+run codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/axrel"
+run codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/axrel-proxy"
+verify_minos "$APP/Contents/MacOS/Axrel"
+verify_minos "$APP/Contents/MacOS/axrel"
+verify_minos "$APP/Contents/MacOS/axrel-proxy"
 if [[ "$DRY_RUN" -eq 0 ]]; then
   APP_ENTITLEMENTS="$(codesign -d --entitlements :- "$APP" 2>/dev/null)"
-  grep -q "${TEAM_ID}.coffer" <<<"$APP_ENTITLEMENTS"
+  grep -q "${TEAM_ID}.axrel" <<<"$APP_ENTITLEMENTS"
   ! grep -q "@TEAM_ID@" <<<"$APP_ENTITLEMENTS"
-  CLI_ENTITLEMENTS="$(codesign -d --entitlements :- "$APP/Contents/MacOS/coffer" 2>/dev/null || true)"
-  PROXY_ENTITLEMENTS="$(codesign -d --entitlements :- "$APP/Contents/MacOS/coffer-proxy" 2>/dev/null || true)"
+  CLI_ENTITLEMENTS="$(codesign -d --entitlements :- "$APP/Contents/MacOS/axrel" 2>/dev/null || true)"
+  PROXY_ENTITLEMENTS="$(codesign -d --entitlements :- "$APP/Contents/MacOS/axrel-proxy" 2>/dev/null || true)"
   ! grep -q "keychain-access-groups" <<<"$CLI_ENTITLEMENTS"
   ! grep -q "keychain-access-groups" <<<"$PROXY_ENTITLEMENTS"
-  ! otool -L "$APP/Contents/MacOS/coffer" | grep -q "Security.framework"
-  ! otool -L "$APP/Contents/MacOS/coffer-proxy" | grep -q "Security.framework"
+  ! otool -L "$APP/Contents/MacOS/axrel" | grep -q "Security.framework"
+  ! otool -L "$APP/Contents/MacOS/axrel-proxy" | grep -q "Security.framework"
   BUNDLE_ID="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")"
-  [[ "$BUNDLE_ID" == "dev.coffer.desktop" ]]
-  for signed_item in "$APP" "$APP/Contents/MacOS/coffer" "$APP/Contents/MacOS/coffer-proxy"; do
+  [[ "$BUNDLE_ID" == "dev.axrel.desktop" ]]
+  for signed_item in "$APP" "$APP/Contents/MacOS/axrel" "$APP/Contents/MacOS/axrel-proxy"; do
     DETAILS="$(codesign -dv --verbose=4 "$signed_item" 2>&1)"
     grep -q "TeamIdentifier=${TEAM_ID}" <<<"$DETAILS"
     grep -q "Authority=Developer ID Application" <<<"$DETAILS"
@@ -95,19 +95,19 @@ run xcrun stapler validate "$APP"
 
 run hdiutil verify "$DMG"
 run xcrun stapler validate "$DMG"
-MOUNT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/coffer-dmg-verify.XXXXXX")"
+MOUNT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/axrel-dmg-verify.XXXXXX")"
 trap 'hdiutil detach "$MOUNT_DIR" -quiet >/dev/null 2>&1 || true; rmdir "$MOUNT_DIR" >/dev/null 2>&1 || true' EXIT
 run hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT_DIR" "$DMG"
 if [[ "$DRY_RUN" -eq 0 ]]; then
-  test -d "$MOUNT_DIR/Coffer.app"
-  test -x "$MOUNT_DIR/Coffer.app/Contents/MacOS/Coffer"
-  test -x "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer"
-  test -x "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer-proxy"
-  cmp -s "$APP/Contents/MacOS/Coffer" "$MOUNT_DIR/Coffer.app/Contents/MacOS/Coffer"
-  cmp -s "$APP/Contents/MacOS/coffer" "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer"
-  cmp -s "$APP/Contents/MacOS/coffer-proxy" "$MOUNT_DIR/Coffer.app/Contents/MacOS/coffer-proxy"
+  test -d "$MOUNT_DIR/Axrel.app"
+  test -x "$MOUNT_DIR/Axrel.app/Contents/MacOS/Axrel"
+  test -x "$MOUNT_DIR/Axrel.app/Contents/MacOS/axrel"
+  test -x "$MOUNT_DIR/Axrel.app/Contents/MacOS/axrel-proxy"
+  cmp -s "$APP/Contents/MacOS/Axrel" "$MOUNT_DIR/Axrel.app/Contents/MacOS/Axrel"
+  cmp -s "$APP/Contents/MacOS/axrel" "$MOUNT_DIR/Axrel.app/Contents/MacOS/axrel"
+  cmp -s "$APP/Contents/MacOS/axrel-proxy" "$MOUNT_DIR/Axrel.app/Contents/MacOS/axrel-proxy"
 fi
-run codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Coffer.app"
+run codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Axrel.app"
 run hdiutil detach "$MOUNT_DIR" -quiet
 rmdir "$MOUNT_DIR" >/dev/null 2>&1 || true
 echo "verified release artifacts: $APP $DMG"

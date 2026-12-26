@@ -8,7 +8,7 @@ cd "$ROOT"
 VERSION=""
 CASK=""
 TAP_REPO="wyx-sg/homebrew-tap"
-TAP_PATH="Casks/coffer.rb"
+TAP_PATH="Casks/axrel.rb"
 BRANCH=""
 DRY_RUN=0
 
@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     *)
-      echo "usage: scripts/publish-homebrew-cask.sh --version <ver> --cask <file> [--tap-repo owner/repo] [--tap-path Casks/coffer.rb] [--branch branch] [--dry-run]" >&2
+      echo "usage: scripts/publish-homebrew-cask.sh --version <ver> --cask <file> [--tap-repo owner/repo] [--tap-path Casks/axrel.rb] [--branch branch] [--dry-run]" >&2
       exit 2
       ;;
   esac
@@ -64,7 +64,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   fi
   echo "+ cp ${CASK} <temp-tap-dir>/${TAP_PATH}"
   echo "+ git -C <temp-tap-dir> add ${TAP_PATH}"
-  echo "+ git -C <temp-tap-dir> commit -m \"coffer ${VERSION}\""
+  echo "+ git -C <temp-tap-dir> commit -m \"axrel ${VERSION}\""
   echo "+ git -C <temp-tap-dir> push -u origin HEAD:${BRANCH:-main}"
   echo "Cask publish dry-run complete: no network or tap changes were made"
   exit 0
@@ -79,7 +79,7 @@ if [[ -z "${GH_TOKEN:-}" ]]; then
   exit 2
 fi
 
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/coffer-tap.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/axrel-tap.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 gh auth setup-git
 gh repo clone "$TAP_REPO" "$TMP_DIR/tap" -- --depth 1
@@ -91,13 +91,13 @@ TARGET_FILE="$TAP_DIR/$TAP_PATH"
 mkdir -p "$(dirname "$TARGET_FILE")"
 cp "$CASK" "$TARGET_FILE"
 if [[ -z "$(git -C "$TAP_DIR" status --porcelain -- "$TAP_PATH")" ]]; then
-  echo "Homebrew tap already has coffer ${VERSION}; nothing to publish"
+  echo "Homebrew tap already has axrel ${VERSION}; nothing to publish"
   exit 0
 fi
 git -C "$TAP_DIR" config user.name "github-actions[bot]"
 git -C "$TAP_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git -C "$TAP_DIR" add "$TAP_PATH"
-git -C "$TAP_DIR" commit -m "coffer ${VERSION}"
+git -C "$TAP_DIR" commit -m "axrel ${VERSION}"
 PUSH_BRANCH="$BRANCH"
 if [[ -z "$PUSH_BRANCH" ]]; then
   PUSH_BRANCH="$(git -C "$TAP_DIR" symbolic-ref --short HEAD 2>/dev/null || echo main)"

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <style>
+    .blade-axis { fill: #181B25; }
+    .blade-relay { fill: #4353D8; }
+    .hub-fill { fill: #121626; stroke: #4353D8; }
+    .hub-core { fill: #FFFFFF; }
+    @media (prefers-color-scheme: dark) {
+      .blade-axis { fill: #E6EAF2; }
+      .blade-relay { fill: #6C7DFF; }
+      .hub-fill { fill: #141827; stroke: #8B9BFF; }
+      .hub-core { fill: #FFFFFF; }
+    }
+  </style>
+  <path class="blade-axis" d="M3.4 5.5 L5.5 3.4 L10.1 8.0 L8.0 10.1 Z"/>
+  <path class="blade-axis" d="M16.0 13.9 L20.6 18.5 L18.5 20.6 L13.9 16.0 Z"/>
+  <path class="blade-relay" d="M3.4 18.5 L8.0 13.9 L10.1 16.0 L5.5 20.6 Z"/>
+  <path class="blade-relay" d="M13.9 8.0 L18.5 3.4 L20.6 5.5 L16.0 10.1 Z"/>
+  <rect class="hub-fill" x="9.6" y="9.6" width="4.8" height="4.8" rx="1.15" transform="rotate(45 12 12)" stroke-width="1.1"/>
+  <circle class="hub-core" cx="12" cy="12" r="1.25"/>
+</svg>

@@ -87,7 +87,7 @@ def test_sync_conflict_newer_wins_review_and_resolve(
         final_first = driver.cli("sync", "now", "--json")
         assert final_first.exit_code == 0, final_first.stderr
         assert doc.read_text() == other_text
-        assert not list(second.vault().glob(".coffer/conflicts/*.toml"))
+        assert not list(second.vault().glob(".axrel/conflicts/*.toml"))
     finally:
         second_cm.__exit__(None, None, None)
 
@@ -277,7 +277,7 @@ def test_sync_large_file_allow_and_keep_local(driver, isolated_home: Path) -> No
         assert allowed.json()["action"] == "allow_large"
     status_after = driver.cli("sync", "status", "--json").json()
     assert not any(item["path"] == "notes/big.bin" for item in status_after["not_synced"])
-    assert "notes/big.bin" in (driver.vault() / ".coffer" / "sync.toml").read_text()
+    assert "notes/big.bin" in (driver.vault() / ".axrel" / "sync.toml").read_text()
     gitignore = (driver.vault() / ".gitignore").read_text()
     assert "notes/big.bin" not in gitignore
     tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)

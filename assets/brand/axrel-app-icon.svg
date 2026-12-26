@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <!-- macOS anodized dark graphite chassis -->
+    <linearGradient id="shellBg" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#272C3B"/>
+      <stop offset="52%" stop-color="#171A24"/>
+      <stop offset="100%" stop-color="#0D0F16"/>
+    </linearGradient>
+
+    <!-- Top micro-specular chamfer bevel -->
+    <linearGradient id="shellBevel" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </linearGradient>
+
+    <!-- Centered subtle indigo optical scatter -->
+    <radialGradient id="indigoGlow" cx="50%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#5B6CF6" stop-opacity="0.34"/>
+      <stop offset="52%" stop-color="#5B6CF6" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#5B6CF6" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Ultra-subtle inner orbital track -->
+    <linearGradient id="orbitStroke" x1="60" y1="60" x2="196" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="50%" stop-color="#9EB0FF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </linearGradient>
+
+    <!-- Brushed titanium silver bevelled blades (Top-Left & Bottom-Right) -->
+    <linearGradient id="bladeSilverTL" x1="52" y1="52" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#CDD4E4"/>
+      <stop offset="100%" stop-color="#8791AA"/>
+    </linearGradient>
+    <linearGradient id="bladeSilverBR" x1="146" y1="146" x2="204" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8791AA"/>
+      <stop offset="48%" stop-color="#CDD4E4"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+
+    <!-- Electric indigo bevelled relay blades (Bottom-Left & Top-Right) -->
+    <linearGradient id="bladeIndigoBL" x1="52" y1="204" x2="110" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3847C8"/>
+      <stop offset="54%" stop-color="#5B6CF6"/>
+      <stop offset="100%" stop-color="#9EB0FF"/>
+    </linearGradient>
+    <linearGradient id="bladeIndigoTR" x1="146" y1="110" x2="204" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9EB0FF"/>
+      <stop offset="50%" stop-color="#5B6CF6"/>
+      <stop offset="100%" stop-color="#3847C8"/>
+    </linearGradient>
+
+    <!-- Center metallic blue-black diamond hub -->
+    <linearGradient id="hubFill" x1="108" y1="108" x2="148" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E243B"/>
+      <stop offset="55%" stop-color="#111524"/>
+      <stop offset="100%" stop-color="#090B14"/>
+    </linearGradient>
+    <linearGradient id="hubStroke" x1="100" y1="100" x2="156" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B8C5FF"/>
+      <stop offset="50%" stop-color="#5B6CF6"/>
+      <stop offset="100%" stop-color="#3847C8"/>
+    </linearGradient>
+
+    <!-- Subtle elevation for sculpted blades and central hub -->
+    <filter id="bladeShadow" x="-16%" y="-16%" width="132%" height="136%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4.5" flood-color="#04060D" flood-opacity="0.58"/>
+    </filter>
+    <filter id="hubShadow" x="-28%" y="-28%" width="156%" height="156%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#050816" flood-opacity="0.72"/>
+    </filter>
+    <filter id="coreGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="3.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- macOS Squircle anodized chassis -->
+  <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#shellBg)"/>
+  <rect x="17" y="17" width="222" height="222" rx="49" stroke="url(#shellBevel)" stroke-width="2"/>
+
+  <!-- Centered optical indigo scatter -->
+  <circle cx="128" cy="128" r="102" fill="url(#indigoGlow)"/>
+
+  <!-- Ultra-faint 2px inner orbital track -->
+  <circle cx="128" cy="128" r="68" stroke="url(#orbitStroke)" stroke-width="2"/>
+
+  <!-- X1 Sculpted Relay Blades -->
+  <g filter="url(#bladeShadow)">
+    <!-- Top-Left: Brushed Titanium Silver -->
+    <path d="M52 70 L70 52 L110 92 L92 110 Z" fill="url(#bladeSilverTL)"/>
+    <path d="M52.7 70 L70 52.7 L109.3 92" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.2" stroke-linejoin="round"/>
+
+    <!-- Bottom-Right: Brushed Titanium Silver -->
+    <path d="M164 146 L204 186 L186 204 L146 164 Z" fill="url(#bladeSilverBR)"/>
+    <path d="M164 146.7 L203.3 186" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.2" stroke-linejoin="round"/>
+
+    <!-- Bottom-Left: Electric Indigo Relay -->
+    <path d="M52 186 L92 146 L110 164 L70 204 Z" fill="url(#bladeIndigoBL)"/>
+    <path d="M52.7 186 L92 146.7 L109.3 164" stroke="#CBD5FF" stroke-opacity="0.48" stroke-width="1.2" stroke-linejoin="round"/>
+
+    <!-- Top-Right: Electric Indigo Relay -->
+    <path d="M146 92 L186 52 L204 70 L164 110 Z" fill="url(#bladeIndigoTR)"/>
+    <path d="M146.7 92 L186 52.7 L203.3 70" stroke="#D5DDFF" stroke-opacity="0.52" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Centered 45° rotated blue-black metallic diamond hub -->
+  <g filter="url(#hubShadow)">
+    <rect x="108" y="108" width="40" height="40" rx="10" transform="rotate(45 128 128)" fill="url(#hubFill)" stroke="url(#hubStroke)" stroke-width="3"/>
+  </g>
+
+  <!-- Pure white luminous core -->
+  <circle cx="128" cy="128" r="7.5" fill="#FFFFFF" filter="url(#coreGlow)"/>
+</svg>

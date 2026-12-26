@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a focused improvement aligned with Coffer's core principles
+description: Propose a focused improvement aligned with Axrel's core principles
 labels: ["enhancement"]
 body:
   - type: markdown

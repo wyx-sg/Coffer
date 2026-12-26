@@ -1,7 +1,7 @@
-# Copy into ~/.coffer/vault/http-tools/stripe.toml
+# Copy into ~/.axrel/vault/http-tools/stripe.toml
 # Store secrets first (never put sk_test_ / sk_live_ literals in TOML):
-#   coffer secret set stripe_test_key --stdin
-#   coffer secret set stripe_live_key --stdin
+#   axrel secret set stripe_test_key --stdin
+#   axrel secret set stripe_live_key --stdin
 
 [group]
 name = "stripe"

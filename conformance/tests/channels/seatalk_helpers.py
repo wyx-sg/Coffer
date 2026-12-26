@@ -9,7 +9,7 @@ from fakes.seatalk_sdk_stub import write_sdk_package
 from tests.channels.test_pairing_and_gate import wait_until
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-BRIDGE = _REPO_ROOT / "bridges" / "seatalk-bridge" / "coffer_seatalk_bridge.py"
+BRIDGE = _REPO_ROOT / "bridges" / "seatalk-bridge" / "axrel_seatalk_bridge.py"
 
 
 def add_seatalk_channel(

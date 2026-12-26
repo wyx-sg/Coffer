@@ -1,7 +1,7 @@
-# Copy into ~/.coffer/vault/http-tools/notion.toml
+# Copy into ~/.axrel/vault/http-tools/notion.toml
 # Store secrets first:
-#   coffer secret set notion_test_token --stdin
-#   coffer secret set notion_live_token --stdin
+#   axrel secret set notion_test_token --stdin
+#   axrel secret set notion_live_token --stdin
 
 [group]
 name = "notion"

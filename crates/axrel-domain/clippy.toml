@@ -1,0 +1,21 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+cognitive-complexity-threshold = 20
+
+disallowed-types = [
+    { path = "std::fs::File", reason = "axrel-domain must stay pure I/O-free" },
+    { path = "std::process::Command", reason = "axrel-domain must not spawn processes" },
+    { path = "std::net::TcpStream", reason = "axrel-domain must not touch the network" },
+]
+
+disallowed-methods = [
+    { path = "std::fs::read", reason = "axrel-domain must stay pure I/O-free" },
+    { path = "std::fs::read_to_string", reason = "axrel-domain must stay pure I/O-free" },
+    { path = "std::fs::write", reason = "axrel-domain must stay pure I/O-free" },
+    { path = "std::env::var", reason = "axrel-domain must not read process env directly" },
+    { path = "std::env::var_os", reason = "axrel-domain must not read process env directly" },
+    { path = "std::time::SystemTime::now", reason = "inject timestamps into axrel-domain" },
+    { path = "std::time::Instant::now", reason = "inject clocks into axrel-domain" },
+]

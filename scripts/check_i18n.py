@@ -15,7 +15,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-UI_SRC = ROOT / "crates" / "coffer-desktop" / "ui" / "src"
+UI_SRC = ROOT / "crates" / "axrel-desktop" / "ui" / "src"
 LOCALE_DIR = UI_SRC / "locales"
 ZH_DIR = LOCALE_DIR / "zh"
 
@@ -34,7 +34,7 @@ JSX_ENGLISH_RE = re.compile(r">\s*([A-Z][a-z]+(?:\s+[A-Za-z][a-z]+)+)\s*<")
 IGNORE_JSX_TOKENS = frozenset(
     {
         "Claude Code",
-        "Coffer",
+        "Axrel",
         "GitHub",
         "Homebrew",
         "OpenAI",

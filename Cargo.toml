@@ -1,27 +1,27 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/coffer-domain",
-    "crates/coffer-ipc",
-    "crates/coffer-app",
-    "crates/coffer-channel-seatalk",
-    "crates/coffer-infra",
-    "crates/coffer-proxy",
-    "crates/coffer-daemon",
-    "crates/coffer-cli",
-    "crates/coffer-desktop/src-tauri",
+    "crates/axrel-domain",
+    "crates/axrel-ipc",
+    "crates/axrel-app",
+    "crates/axrel-channel-seatalk",
+    "crates/axrel-infra",
+    "crates/axrel-proxy",
+    "crates/axrel-daemon",
+    "crates/axrel-cli",
+    "crates/axrel-desktop/src-tauri",
 ]
-# crates/coffer-desktop is excluded from default-members
+# crates/axrel-desktop is excluded from default-members
 # so `make verify-fast` stays < 30s and does not pull WebKit/Tauri into core checks.
 default-members = [
-    "crates/coffer-domain",
-    "crates/coffer-ipc",
-    "crates/coffer-app",
-    "crates/coffer-channel-seatalk",
-    "crates/coffer-infra",
-    "crates/coffer-proxy",
-    "crates/coffer-daemon",
-    "crates/coffer-cli",
+    "crates/axrel-domain",
+    "crates/axrel-ipc",
+    "crates/axrel-app",
+    "crates/axrel-channel-seatalk",
+    "crates/axrel-infra",
+    "crates/axrel-proxy",
+    "crates/axrel-daemon",
+    "crates/axrel-cli",
 ]
 
 [workspace.package]
@@ -29,7 +29,7 @@ version = "1.0.0-alpha.1"
 edition = "2024"
 license = "MIT"
 rust-version = "1.92"
-repository = "https://github.com/wyx-sg/Coffer"
+repository = "https://github.com/wyx-sg/Axrel"
 
 [workspace.dependencies]
 aho-corasick = "1.1"

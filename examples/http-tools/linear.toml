@@ -1,7 +1,7 @@
-# Copy into ~/.coffer/vault/http-tools/linear.toml
+# Copy into ~/.axrel/vault/http-tools/linear.toml
 # Store secrets first:
-#   coffer secret set linear_test_key --stdin
-#   coffer secret set linear_live_key --stdin
+#   axrel secret set linear_test_key --stdin
+#   axrel secret set linear_live_key --stdin
 
 [group]
 name = "linear"

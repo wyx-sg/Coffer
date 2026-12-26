@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast pre-commit guard for Coffer v2. Install once via: make install-hooks
+# Fast pre-commit guard for Axrel v2. Install once via: make install-hooks
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"

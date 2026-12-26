@@ -1,0 +1,42 @@
+[package]
+name = "axrel-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "axrel"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+axrel-app = { path = "../axrel-app" }
+axrel-daemon = { path = "../axrel-daemon" }
+axrel-domain = { path = "../axrel-domain" }
+axrel-infra = { path = "../axrel-infra" }
+axrel-ipc = { path = "../axrel-ipc" }
+ed25519-dalek.workspace = true
+flate2.workspace = true
+http-body-util.workspace = true
+libc.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+e2e = ["axrel-daemon/e2e", "axrel-infra/e2e"]

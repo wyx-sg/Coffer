@@ -242,7 +242,7 @@ def test_sync_structured_toml_merge_combines_distinct_entries(
         data = merged.json()
         assert data["round"]["conflicts_new"] == 0
         assert data["status"]["conflicts_count"] == 0
-        assert not list(second.vault().glob(".coffer/conflicts/*.toml"))
+        assert not list(second.vault().glob(".axrel/conflicts/*.toml"))
 
         for path in (mac2_mcp, mac2_providers, mac2_skills):
             assert path.read_text().count("alpha") >= 1
@@ -265,7 +265,7 @@ def test_sync_structured_toml_merge_combines_distinct_entries(
             "beta",
         }
         tree = run_git(["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"], cwd=isolated_home)
-        assert ".coffer/conflicts" not in tree
+        assert ".axrel/conflicts" not in tree
     finally:
         second_cm.__exit__(None, None, None)
 
@@ -310,7 +310,7 @@ def test_sync_toml_same_key_and_edit_delete_conflicts_fall_back(
         assert urls["shared"] in {"https://first.invalid/mcp", "https://second.invalid/mcp"}
         docs = [
             path
-            for path in second.vault().glob(".coffer/conflicts/*.toml")
+            for path in second.vault().glob(".axrel/conflicts/*.toml")
             if 'path = "mcp.toml"' in path.read_text()
         ]
         assert len(docs) == 1
@@ -337,7 +337,7 @@ def test_sync_toml_same_key_and_edit_delete_conflicts_fall_back(
         assert {entry["name"] for entry in parsed["server"]} <= {"shared", "other"}
         docs = [
             path
-            for path in second.vault().glob(".coffer/conflicts/*.toml")
+            for path in second.vault().glob(".axrel/conflicts/*.toml")
             if 'path = "mcp.toml"' in path.read_text()
         ]
         assert len(docs) >= 1

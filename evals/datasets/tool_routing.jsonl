@@ -1,4 +1,4 @@
-{"request": "Open a new bug issue in wyx-sg/Coffer on GitHub titled 'Daemon startup race on cold boot' with body 'Observed duplicate spawn when lock wait exceeds 2s'.", "expected_tool": "github__create_issue", "tier": "warm"}
+{"request": "Open a new bug issue in wyx-sg/Axrel on GitHub titled 'Daemon startup race on cold boot' with body 'Observed duplicate spawn when lock wait exceeds 2s'.", "expected_tool": "github__create_issue", "tier": "warm"}
 {"request": "Add a comment 'Root cause confirmed in staging; fix rolling out now' to Jira ticket AUTH-482.", "expected_tool": "jira__add_comment", "tier": "warm"}
 {"request": "Create a Jira Bug ticket in project AUTH with summary 'Passkey login returns 500 on Safari 18'.", "expected_tool": "jira__create_issue", "tier": "warm"}
 {"request": "Post 'Deployment v1.0.0 completed with zero errors' to Slack channel C04DEPLOY99.", "expected_tool": "slack__post_message", "tier": "warm"}
@@ -13,12 +13,12 @@
 {"request": "查一下买家 user_88412 下所有已支付（PAID）状态的订单列表。", "expected_tool": "order__get_order_list", "tier": "warm"}
 {"request": "查询 core-account 团队未来 7 天的值班排班表。", "expected_tool": "release__get_oncall_schedule", "tier": "warm"}
 {"request": "把应用 trade-core 在 gray 环境下的配置项 feature.new_checkout 改成 'true'。", "expected_tool": "confcenter__set_config", "tier": "warm"}
-{"request": "在 GitHub 仓库 wyx-sg/Coffer 里把 feature/tiered-eval 分支向 main 提一个 PR，标题写 'Add multi-turn routing eval'。", "expected_tool": "github__create_pull_request", "tier": "cold"}
+{"request": "在 GitHub 仓库 wyx-sg/Axrel 里把 feature/tiered-eval 分支向 main 提一个 PR，标题写 'Add multi-turn routing eval'。", "expected_tool": "github__create_pull_request", "tier": "cold"}
 {"request": "Reply 'Mitigation deployed; monitoring error rates now' in Slack channel C04INCIDENT to thread 1731120045.001200.", "expected_tool": "slack__reply_to_thread", "tier": "cold"}
 {"request": "List all child pages under Confluence page 9948120.", "expected_tool": "confluence__get_page_children", "tier": "cold"}
 {"request": "Read the full Gmail message with messageId '193a8f72c10e4b91'.", "expected_tool": "gmail__read_message", "tier": "cold"}
 {"request": "Delete the cancelled Google Calendar event with eventId 'evt_q4_sync_882'.", "expected_tool": "calendar__delete_event", "tier": "cold"}
-{"request": "Write 'export COFFER_EVAL_CAPTURE=1\n' into the file /tmp/coffer-env.sh.", "expected_tool": "filesystem__write_file", "tier": "cold"}
+{"request": "Write 'export AXREL_EVAL_CAPTURE=1\n' into the file /tmp/axrel-env.sh.", "expected_tool": "filesystem__write_file", "tier": "cold"}
 {"request": "Create a new Linear issue titled 'Migrate master key to Keychain access group' in team 'Platform'.", "expected_tool": "linear__create_issue", "tier": "cold"}
 {"request": "Show the columns, types and constraints of the 'login_records' table in Postgres.", "expected_tool": "postgres__describe_table", "tier": "cold"}
 {"request": "Fetch the last 100 lines of container logs from Kubernetes pod 'api-gateway-7d8f9c-x2k' in namespace 'ingress'.", "expected_tool": "kubernetes__pods_log", "tier": "cold"}

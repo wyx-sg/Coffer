@@ -30,7 +30,7 @@ def _setup_hosts(isolated_home: Path, vault: Path) -> dict[str, bytes]:
     codex_hand.mkdir(parents=True, exist_ok=True)
     (codex_hand / "SKILL.md").write_text("# hand written codex\n")
 
-    # Pre-existing configs with non-Coffer entries and comments.
+    # Pre-existing configs with non-Axrel entries and comments.
     claude_json = isolated_home / ".claude.json"
     claude_json.write_text(
         json.dumps({"theme": "dark", "mcpServers": {"other": {"command": "other-cli"}}}, indent=2)
@@ -61,7 +61,7 @@ def _setup_hosts(isolated_home: Path, vault: Path) -> dict[str, bytes]:
     (isolated_home / ".gemini" / "config" / "AGENTS.md").write_text(originals["antigravity"])
     (isolated_home / ".config" / "opencode" / "AGENTS.md").write_text(originals["opencode"])
 
-    # Legacy Coffer symlinks that sync must smoothly remove.
+    # Legacy Axrel symlinks that sync must smoothly remove.
     (isolated_home / ".codex" / "skills" / "old-demo-link").symlink_to(
         vault / "skills" / "demo-skill"
     )
@@ -116,44 +116,44 @@ def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     # Skills delivered to canonical dirs, guide included, handwritten dirs untouched.
     claude_skills = isolated_home / ".claude" / "skills"
     assert (claude_skills / "demo-skill").is_symlink()
-    assert (claude_skills / "coffer-guide").is_symlink()
+    assert (claude_skills / "axrel-guide").is_symlink()
     assert (claude_skills / "hand-written" / "SKILL.md").read_text() == "# hand written claude\n"
     shared = isolated_home / ".agents" / "skills"
     assert (shared / "demo-skill").is_symlink()
-    assert (shared / "coffer-guide").is_symlink()
+    assert (shared / "axrel-guide").is_symlink()
     ag_skills = isolated_home / ".gemini" / "config" / "skills"
     assert (ag_skills / "demo-skill").is_symlink()
     assert not (isolated_home / ".codex" / "skills" / "old-demo-link").exists()
     assert not (isolated_home / ".gemini" / "skills" / "old-antigravity-link").exists()
     assert (isolated_home / ".codex" / "skills" / "user-hand" / "SKILL.md").read_text() == "# hand written codex\n"
-    guide_text = (vault / "skills" / "coffer-guide" / "SKILL.md").read_text()
-    assert "coffer kb search" in guide_text
-    assert "coffer__kb_search" in guide_text
+    guide_text = (vault / "skills" / "axrel-guide" / "SKILL.md").read_text()
+    assert "axrel kb search" in guide_text
+    assert "axrel__kb_search" in guide_text
     assert "Demo Guide" in guide_text
 
     # MCP gateway entries injected preserving other servers and comments.
     claude_cfg = json.loads((isolated_home / ".claude.json").read_text())
     assert claude_cfg["theme"] == "dark"
     assert "other" in claude_cfg["mcpServers"]
-    assert claude_cfg["mcpServers"]["coffer"]["args"] == ["mcp-shim", "--agent", "claude"]
+    assert claude_cfg["mcpServers"]["axrel"]["args"] == ["mcp-shim", "--agent", "claude"]
     codex_text = (isolated_home / ".codex" / "config.toml").read_text()
     assert "# keep this comment" in codex_text
     parsed_codex = tomllib.loads(codex_text)
     assert parsed_codex["mcp_servers"]["other"]["command"] == "other-codex-mcp"
-    assert parsed_codex["mcp_servers"]["coffer"]["tool_timeout_sec"] == 86400
+    assert parsed_codex["mcp_servers"]["axrel"]["tool_timeout_sec"] == 86400
     antigravity_cfg = json.loads((isolated_home / ".gemini" / "config" / "mcp_config.json").read_text())
     assert "other" in antigravity_cfg["mcpServers"]
-    assert antigravity_cfg["mcpServers"]["coffer"]["timeoutSeconds"] == 86400
+    assert antigravity_cfg["mcpServers"]["axrel"]["timeoutSeconds"] == 86400
     opencode_cfg = json.loads((isolated_home / ".config" / "opencode" / "opencode.json").read_text())
     assert "other" in opencode_cfg["mcp"]
-    assert opencode_cfg["mcp"]["coffer"]["type"] == "local"
-    assert opencode_cfg["mcp"]["coffer"]["command"][1] == "mcp-shim"
+    assert opencode_cfg["mcp"]["axrel"]["type"] == "local"
+    assert opencode_cfg["mcp"]["axrel"]["command"][1] == "mcp-shim"
 
     # global.md controlled blocks: Claude reference path vs inline copies.
     claude_md = (isolated_home / ".claude" / "CLAUDE.md").read_text()
     assert claude_md.startswith("my claude rules\n")
-    assert "@~/.coffer-v2/vault/instructions/global.md" in claude_md
-    assert "<!-- coffer:global:start -->" in claude_md
+    assert "@~/.axrel-v2/vault/instructions/global.md" in claude_md
+    assert "<!-- axrel:global:start -->" in claude_md
     for rel, original in (
         (".codex/AGENTS.md", originals["codex"]),
         (".gemini/config/AGENTS.md", originals["antigravity"]),
@@ -207,7 +207,7 @@ def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     # Corrupted markers are refused and reported as malformed.
     codex_agents = isolated_home / ".codex" / "AGENTS.md"
     intact_codex = codex_agents.read_bytes()
-    malformed = b"my codex rules\n<!-- coffer:global:start -->\nmissing end\n"
+    malformed = b"my codex rules\n<!-- axrel:global:start -->\nmissing end\n"
     codex_agents.write_bytes(malformed)
     malformed_sync = driver.cli("agents", "sync", "--json")
     assert malformed_sync.exit_code == 0, malformed_sync.stderr
@@ -221,7 +221,7 @@ def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     disabled = driver.cli("agents", "disable", "antigravity", "--json")
     assert disabled.exit_code == 0, disabled.stderr
     antigravity_cfg = json.loads((isolated_home / ".gemini" / "config" / "mcp_config.json").read_text())
-    assert "coffer" not in antigravity_cfg["mcpServers"]
+    assert "axrel" not in antigravity_cfg["mcpServers"]
     assert "other" in antigravity_cfg["mcpServers"]
     assert (shared / "demo-skill").is_symlink()
     status_antigravity = driver.cli("agents", "status", "--agent", "antigravity", "--json").json()
@@ -229,14 +229,14 @@ def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     assert driver.cli("agents", "enable", "antigravity", "--json").exit_code == 0
     assert driver.cli("agents", "sync", "--json").exit_code == 0
 
-    # Full unsync: Coffer artifacts removed, user content preserved byte-for-byte.
+    # Full unsync: Axrel artifacts removed, user content preserved byte-for-byte.
     unsynced = driver.cli("agents", "unsync", "--json")
     assert unsynced.exit_code == 0, unsynced.stderr
     unsync_data = unsynced.json()
     assert unsync_data["removed_skills"]
-    assert not any((shared / name).is_symlink() for name in ("demo-skill", "coffer-guide"))
+    assert not any((shared / name).is_symlink() for name in ("demo-skill", "axrel-guide"))
     assert not (claude_skills / "demo-skill").exists()
-    assert not (claude_skills / "coffer-guide").exists()
+    assert not (claude_skills / "axrel-guide").exists()
     assert (claude_skills / "hand-written" / "SKILL.md").read_text() == "# hand written claude\n"
     assert (isolated_home / ".codex" / "skills" / "user-hand" / "SKILL.md").read_text() == "# hand written codex\n"
     # Instruction files restored exactly.
@@ -244,16 +244,16 @@ def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     assert (isolated_home / ".codex" / "AGENTS.md").read_bytes() == originals["codex"]
     assert (isolated_home / ".gemini" / "config" / "AGENTS.md").read_bytes() == originals["antigravity"]
     assert (isolated_home / ".config" / "opencode" / "AGENTS.md").read_bytes() == originals["opencode"]
-    # MCP coffer entries removed while user entries remain.
+    # MCP axrel entries removed while user entries remain.
     claude_cfg = json.loads((isolated_home / ".claude.json").read_text())
     assert claude_cfg["theme"] == "dark"
-    assert "other" in claude_cfg["mcpServers"] and "coffer" not in claude_cfg["mcpServers"]
+    assert "other" in claude_cfg["mcpServers"] and "axrel" not in claude_cfg["mcpServers"]
     assert "other-codex-mcp" in (isolated_home / ".codex" / "config.toml").read_text()
-    assert "[mcp_servers.coffer]" not in (isolated_home / ".codex" / "config.toml").read_text()
+    assert "[mcp_servers.axrel]" not in (isolated_home / ".codex" / "config.toml").read_text()
     ag_after = json.loads((isolated_home / ".gemini" / "config" / "mcp_config.json").read_text())
-    assert "other" in ag_after["mcpServers"] and "coffer" not in ag_after["mcpServers"]
+    assert "other" in ag_after["mcpServers"] and "axrel" not in ag_after["mcpServers"]
     opencode_after = json.loads((isolated_home / ".config" / "opencode" / "opencode.json").read_text())
-    assert "other" in opencode_after["mcp"] and "coffer" not in opencode_after["mcp"]
+    assert "other" in opencode_after["mcp"] and "axrel" not in opencode_after["mcp"]
     # Idempotent second unsync.
     again_unsync = driver.cli("agents", "unsync", "--json")
     assert again_unsync.exit_code == 0, again_unsync.stderr

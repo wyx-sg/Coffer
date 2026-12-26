@@ -1,6 +1,6 @@
-# Coffer v2 Black-Box Evals
+# Axrel v2 Black-Box Evals
 
-Zero Python `from coffer...` imports — evaluates the compiled Rust `coffer` binary over its real Unix Domain Socket against the 285-tool catalog and 89 EN/ZH queries.
+Zero Python `from axrel...` imports — evaluates the compiled Rust `axrel` binary over its real Unix Domain Socket against the 285-tool catalog and 89 EN/ZH queries.
 
 ## Run
 

@@ -1,4 +1,4 @@
-"""Pytest wiring for the Coffer conformance suite: CLI options, isolated HOME,
+"""Pytest wiring for the Axrel conformance suite: CLI options, isolated HOME,
 driver fixtures, capability gating, failure log attachment and progress table."""
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from drivers.v2 import V2Driver  # noqa: E402
 
 AGENTS_DIR = _CONFORMANCE_DIR / "fakes" / "agents"
 _REPO_ROOT = _CONFORMANCE_DIR.parent
-_DEFAULT_V2_BIN = _REPO_ROOT / "target" / "debug" / "coffer"
+_DEFAULT_V2_BIN = _REPO_ROOT / "target" / "debug" / "axrel"
 
 _UNSET = object()
 _DOMAINS: dict[str, set[str]] = {}
@@ -44,8 +44,8 @@ def _env_bool(name: str) -> bool:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    group = parser.getgroup("coffer-conformance")
-    env_impl = os.environ.get("COFFER_IMPL", "v2").strip().lower()
+    group = parser.getgroup("axrel-conformance")
+    env_impl = os.environ.get("AXREL_IMPL", "v2").strip().lower()
     if env_impl not in {"v1", "v2"}:
         env_impl = "v2"
     group.addoption(
@@ -53,33 +53,33 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         action="store",
         choices=("v1", "v2"),
         default=env_impl,
-        help="Target implementation: v1 or v2 (default: COFFER_IMPL or v2)",
+        help="Target implementation: v1 or v2 (default: AXREL_IMPL or v2)",
     )
     group.addoption(
         "--v1-root",
         action="store",
-        default=os.environ.get("COFFER_V1_ROOT") or None,
-        help="main-branch worktree root containing backend/ (default: COFFER_V1_ROOT)",
+        default=os.environ.get("AXREL_V1_ROOT") or None,
+        help="main-branch worktree root containing backend/ (default: AXREL_V1_ROOT)",
     )
     group.addoption(
         "--v2-bin",
         action="store",
-        default=os.environ.get("COFFER_V2_BIN") or str(_DEFAULT_V2_BIN),
-        help="v2 coffer binary path (default: COFFER_V2_BIN or target/debug/coffer)",
+        default=os.environ.get("AXREL_V2_BIN") or str(_DEFAULT_V2_BIN),
+        help="v2 axrel binary path (default: AXREL_V2_BIN or target/debug/axrel)",
     )
     group.addoption(
         "--keep-tmp",
         action="store_true",
-        default=_env_bool("COFFER_KEEP_TMP"),
+        default=_env_bool("AXREL_KEEP_TMP"),
         help="Keep temporary HOME dirs and print their paths",
     )
     group.addoption(
         "--strict-capabilities",
         action="store_true",
-        default=_env_bool("COFFER_STRICT_CAPABILITIES"),
+        default=_env_bool("AXREL_STRICT_CAPABILITIES"),
         help="Fail instead of skipping tests that need unsupported capabilities",
     )
-    env_timeout = os.environ.get("COFFER_DAEMON_TIMEOUT")
+    env_timeout = os.environ.get("AXREL_DAEMON_TIMEOUT")
     group.addoption(
         "--daemon-timeout",
         action="store",
@@ -97,12 +97,12 @@ def _impl(config: pytest.Config) -> str:
 
 
 def _v1_root(config: pytest.Config) -> Path | None:
-    raw = config.getoption("v1_root") or os.environ.get("COFFER_V1_ROOT")
+    raw = config.getoption("v1_root") or os.environ.get("AXREL_V1_ROOT")
     return Path(str(raw)).expanduser() if raw else None
 
 
 def _v2_bin(config: pytest.Config) -> Path:
-    raw = config.getoption("v2_bin") or os.environ.get("COFFER_V2_BIN") or str(_DEFAULT_V2_BIN)
+    raw = config.getoption("v2_bin") or os.environ.get("AXREL_V2_BIN") or str(_DEFAULT_V2_BIN)
     return Path(str(raw)).expanduser()
 
 
@@ -112,7 +112,7 @@ def _daemon_timeout(config: pytest.Config) -> float | None:
 
 
 def _probe(config: pytest.Config) -> V1Driver | V2Driver:
-    cached = getattr(config, "_coffer_probe", _UNSET)
+    cached = getattr(config, "_axrel_probe", _UNSET)
     if cached is not _UNSET:
         return cached  # type: ignore[no-any-return]
     timeout = _daemon_timeout(config)
@@ -121,7 +121,7 @@ def _probe(config: pytest.Config) -> V1Driver | V2Driver:
         driver = V1Driver(_v1_root(config), daemon_timeout=timeout or 20.0)
     else:
         driver = V2Driver(_v2_bin(config), daemon_timeout=timeout or 10.0)
-    setattr(config, "_coffer_probe", driver)
+    setattr(config, "_axrel_probe", driver)
     return driver
 
 
@@ -194,7 +194,7 @@ def pytest_terminal_summary(
     terminalreporter: Any, exitstatus: int, config: pytest.Config
 ) -> None:
     del exitstatus
-    kept: list[Path] = getattr(config, "_coffer_kept", [])
+    kept: list[Path] = getattr(config, "_axrel_kept", [])
     if kept:
         terminalreporter.write_sep("=", "kept temporary HOME directories (--keep-tmp)")
         for path in kept:
@@ -202,7 +202,7 @@ def pytest_terminal_summary(
     if not _STATS:
         return
     terminalreporter.write_sep(
-        "=", f"Coffer conformance capability progress (impl={_impl(config)})"
+        "=", f"Axrel conformance capability progress (impl={_impl(config)})"
     )
     terminalreporter.write_line(f"{'domain':<12} {'passed':>7} {'skipped':>8} {'failed':>7}")
     for domain in sorted(_STATS):
@@ -218,7 +218,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
     report = outcome.get_result()
     if report.when != "call" or not report.failed:
         return
-    driver = getattr(item, "_coffer_driver", None)
+    driver = getattr(item, "_axrel_driver", None)
     if driver is None:
         return
     try:
@@ -236,9 +236,9 @@ def home_factory(request: pytest.FixtureRequest) -> Iterator[Callable[[], Path]]
     config = request.config
     keep_tmp = bool(config.getoption("keep_tmp"))
     created: list[Path] = []
-    kept: list[Path] = getattr(config, "_coffer_kept", [])
-    if not hasattr(config, "_coffer_kept"):
-        setattr(config, "_coffer_kept", kept)
+    kept: list[Path] = getattr(config, "_axrel_kept", [])
+    if not hasattr(config, "_axrel_kept"):
+        setattr(config, "_axrel_kept", kept)
 
     def make() -> Path:
         path = Path(tempfile.mkdtemp(prefix=f"cf-{secrets.token_hex(4)}", dir="/tmp"))
@@ -345,7 +345,7 @@ def driver_factory(
             root = _v1_root(config)
             if root is None:
                 raise pytest.UsageError(
-                    "--v1-root (or COFFER_V1_ROOT) is required for --impl v1"
+                    "--v1-root (or AXREL_V1_ROOT) is required for --impl v1"
                 )
             driver = V1Driver(root, daemon_timeout=timeout or 20.0)
         driver.start(home, env)
@@ -372,7 +372,7 @@ def driver(
     fake_agents: FakeAgentsController,
 ) -> Iterator[V1Driver | V2Driver]:
     with driver_factory.start(isolated_home, extra_env=fake_agents.env_vars) as active:
-        setattr(request.node, "_coffer_driver", active)
+        setattr(request.node, "_axrel_driver", active)
         yield active
 
 

@@ -36,9 +36,9 @@ FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 
 BLACKLIST_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("coffer vault push", re.compile(r"\bcoffer\s+vault\s+push\b")),
-    ("coffer vault pull", re.compile(r"\bcoffer\s+vault\s+pull\b")),
-    ("coffer vault init", re.compile(r"\bcoffer\s+vault\s+init\b")),
+    ("axrel vault push", re.compile(r"\baxrel\s+vault\s+push\b")),
+    ("axrel vault pull", re.compile(r"\baxrel\s+vault\s+pull\b")),
+    ("axrel vault init", re.compile(r"\baxrel\s+vault\s+init\b")),
     ("6-Tab", re.compile(r"\b6-Tab\b")),
     ("6-item", re.compile(r"\b6-item\b")),
     ("v2-blueprint.md", re.compile(r"\bv2-blueprint\.md\b")),

@@ -58,10 +58,10 @@ targets = sys.argv[2:]
 artifacts = [
     {
         "target": target,
-        "asset": f"coffer_{version}_{target}.tar.gz",
+        "asset": f"axrel_{version}_{target}.tar.gz",
         "sha256": "DRYRUN",
         "version": version,
-        "binaries": ["coffer", "coffer-proxy"],
+        "binaries": ["axrel", "axrel-proxy"],
     }
     for target in targets
 ]
@@ -69,11 +69,11 @@ print(json.dumps({"version": version, "artifacts": artifacts}, indent=2))
 PY
   echo "+ export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET}"
   for target in "${TARGETS[@]}"; do
-    echo "+ cargo build --release --locked --target $target -p coffer-cli -p coffer-proxy"
-    echo "+ target/${target}/release/coffer completions zsh > <stage>/completions/_coffer"
-    echo "+ target/${target}/release/coffer completions bash > <stage>/completions/coffer.bash"
-    echo "+ target/${target}/release/coffer completions fish > <stage>/completions/coffer.fish"
-    echo "+ tar -czf dist/coffer_${VERSION}_${target}.tar.gz -C <stage> coffer coffer-proxy completions"
+    echo "+ cargo build --release --locked --target $target -p axrel-cli -p axrel-proxy"
+    echo "+ target/${target}/release/axrel completions zsh > <stage>/completions/_axrel"
+    echo "+ target/${target}/release/axrel completions bash > <stage>/completions/axrel.bash"
+    echo "+ target/${target}/release/axrel completions fish > <stage>/completions/axrel.fish"
+    echo "+ tar -czf dist/axrel_${VERSION}_${target}.tar.gz -C <stage> axrel axrel-proxy completions"
   done
   exit 0
 fi
@@ -90,12 +90,12 @@ for target in "${TARGETS[@]}"; do
 done
 
 mkdir -p "$DIST"
-entries_file="$(mktemp "${TMPDIR:-/tmp}/coffer-cli-manifest.XXXXXX")"
+entries_file="$(mktemp "${TMPDIR:-/tmp}/axrel-cli-manifest.XXXXXX")"
 trap 'rm -f "$entries_file"' EXIT
 for target in "${TARGETS[@]}"; do
-  run cargo build --release --locked --target "$target" -p coffer-cli -p coffer-proxy
+  run cargo build --release --locked --target "$target" -p axrel-cli -p axrel-proxy
   bin_dir="target/${target}/release"
-  for binary in coffer coffer-proxy; do
+  for binary in axrel axrel-proxy; do
     test -x "$bin_dir/$binary"
     archs="$(lipo -archs "$bin_dir/$binary")"
     case "$archs" in
@@ -123,18 +123,18 @@ if parse_ver(minos) > parse_ver(max_minos):
     raise SystemExit(f"{binary}: minos {minos} exceeds deployment target {max_minos}")
 PYMINOS
   done
-  archive="$DIST/coffer_${VERSION}_${target}.tar.gz"
-  stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/coffer-cli-stage.XXXXXX")"
+  archive="$DIST/axrel_${VERSION}_${target}.tar.gz"
+  stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/axrel-cli-stage.XXXXXX")"
   mkdir -p "$stage_dir/completions"
-  cp "$bin_dir/coffer" "$bin_dir/coffer-proxy" "$stage_dir/"
-  "$bin_dir/coffer" completions zsh >"$stage_dir/completions/_coffer"
-  "$bin_dir/coffer" completions bash >"$stage_dir/completions/coffer.bash"
-  "$bin_dir/coffer" completions fish >"$stage_dir/completions/coffer.fish"
-  run tar -czf "$archive" -C "$stage_dir" coffer coffer-proxy completions
+  cp "$bin_dir/axrel" "$bin_dir/axrel-proxy" "$stage_dir/"
+  "$bin_dir/axrel" completions zsh >"$stage_dir/completions/_axrel"
+  "$bin_dir/axrel" completions bash >"$stage_dir/completions/axrel.bash"
+  "$bin_dir/axrel" completions fish >"$stage_dir/completions/axrel.fish"
+  run tar -czf "$archive" -C "$stage_dir" axrel axrel-proxy completions
   rm -rf "$stage_dir"
   hash="$(sha256_file "$archive")"
-  python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["coffer", "coffer-proxy"]}))' \
-    "$target" "coffer_${VERSION}_${target}.tar.gz" "$hash" "$VERSION" >>"$entries_file"
+  python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["axrel", "axrel-proxy"]}))' \
+    "$target" "axrel_${VERSION}_${target}.tar.gz" "$hash" "$VERSION" >>"$entries_file"
 done
 python3 -c 'import json, pathlib, sys; entries = [json.loads(line) for line in pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").splitlines() if line.strip()]; pathlib.Path(sys.argv[3]).write_text(json.dumps({"version": sys.argv[1], "artifacts": entries}, indent=2) + "\n", encoding="utf-8")' \
   "$VERSION" "$entries_file" "$DIST/cli-artifacts.json"

@@ -1,19 +1,19 @@
 # External Channel Bridge Protocol (NDJSON)
 
-> Source of truth: `crates/coffer-infra/src/channel_bridge.rs`, `crates/coffer-domain/src/channel/envelopes.rs`.
+> Source of truth: `crates/axrel-infra/src/channel_bridge.rs`, `crates/axrel-domain/src/channel/envelopes.rs`.
 
-Coffer's `ExternalChannelBridge` lets you connect any local chat or IM system to the Coffer channel engine using a lightweight subprocess speaking newline-delimited JSON (**NDJSON**) over `stdin` and `stdout` — with zero Keychain entitlements and zero proprietary dependencies in Coffer core.
+Axrel's `ExternalChannelBridge` lets you connect any local chat or IM system to the Axrel channel engine using a lightweight subprocess speaking newline-delimited JSON (**NDJSON**) over `stdin` and `stdout` — with zero Keychain entitlements and zero proprietary dependencies in Axrel core.
 
 ## 1. Process Spawn & Sandbox Contract
 
-When a channel with `platform = "external"` (configured with `bridge_command` and optional `bridge_args`) starts, Coffer spawns the subprocess with:
+When a channel with `platform = "external"` (configured with `bridge_command` and optional `bridge_args`) starts, Axrel spawns the subprocess with:
 
 - **Standard streams**: `stdin = piped`, `stdout = piped`, `stderr = null` (do not rely on `stderr` for protocol messages).
-- **Termination**: `kill_on_drop(true)` — when the channel stops or the daemon exits, Coffer kills and reaps the subprocess.
+- **Termination**: `kill_on_drop(true)` — when the channel stops or the daemon exits, Axrel kills and reaps the subprocess.
 - **Whitelisted environment (`env_clear()`)**: Only two environment variables are passed:
   - `PATH=/usr/bin:/bin:/usr/sbin:/sbin`
   - `LANG=en_US.UTF-8`
-- **Privilege boundary**: The bridge subprocess carries zero Keychain entitlements and never receives Coffer's master key or `PresenceGrant` authority.
+- **Privilege boundary**: The bridge subprocess carries zero Keychain entitlements and never receives Axrel's master key or `PresenceGrant` authority.
 
 If `bridge_command` is missing, the channel enters `Rejected` health state immediately and does not retry.
 
@@ -21,7 +21,7 @@ If `bridge_command` is missing, the channel enters `Rejected` health state immed
 
 Each message is a single UTF-8 JSON object terminated by `\n` (flush after every write).
 
-### 2.1 Inbound Events (Bridge `stdout` → Coffer)
+### 2.1 Inbound Events (Bridge `stdout` → Axrel)
 
 Write one JSON object per line to `stdout`:
 
@@ -39,11 +39,11 @@ Write one JSON object per line to `stdout`:
 Notes:
 - Malformed JSON lines are silently skipped.
 - Every inbound event is normalized into `InboundMessage` with `chat_kind = "direct"` and `addressed = true`.
-- Standard Coffer owner pairing applies: an unpaired `sender_id` must claim an 8-character single-use pairing code before executing commands or turns.
+- Standard Axrel owner pairing applies: an unpaired `sender_id` must claim an 8-character single-use pairing code before executing commands or turns.
 
-### 2.2 Outbound Replies (Coffer → Bridge `stdin`)
+### 2.2 Outbound Replies (Axrel → Bridge `stdin`)
 
-Coffer writes one JSON object per line to the bridge's `stdin` and flushes immediately:
+Axrel writes one JSON object per line to the bridge's `stdin` and flushes immediately:
 
 ```json
 {"channel":"my-bridge","thread_id":"thr_1","text":"Build #42 passed."}
@@ -62,13 +62,13 @@ Coffer writes one JSON object per line to the bridge's `stdin` and flushes immed
 - **Supported**: Inbound text messages, outbound Markdown replies (`send_text`), paired-owner session management, `/new`, `/stop`, `/status`, `/help`, `/dir`, `/resume`, etc.
 - **No-op**: `send_typing` and `set_reaction` succeed without emitting frames.
 - **Unsupported (return adapter error)**: `update_card`, `delete_message`, `create_topic`, `send_media`, and `fetch_thread`.
-- **Approvals**: Never resolved over external bridges; destructive tool calls and new secret bindings always require Touch ID in `Coffer.app`.
+- **Approvals**: Never resolved over external bridges; destructive tool calls and new secret bindings always require Touch ID in `Axrel.app`.
 
 ## 4. Lifecycle & Restart Backoff
 
 1. Before spawning, channel health transitions to `Connecting`.
 2. Once spawned with `stdin`/`stdout` attached, health transitions to `Connected`.
-3. When `stdout` reaches EOF or the child exits, Coffer kills/waits the process, sets health to `NetworkError`, and restarts using exponential backoff (`coffer_domain::channel::backoff_seconds`).
+3. When `stdout` reaches EOF or the child exits, Axrel kills/waits the process, sets health to `NetworkError`, and restarts using exponential backoff (`axrel_domain::channel::backoff_seconds`).
 4. If the bridge remained connected past the stability threshold (`stable_resets_backoff`), the backoff counter resets to `0`.
 
 ## 5. Minimal Example Bridge (Python 3)

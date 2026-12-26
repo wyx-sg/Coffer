@@ -32,7 +32,7 @@ def test_commands_model_card_dir_resume_del_and_passthrough(
 
         # /help in DM lists all 10 commands.
         tg.inject_message(chat_id=1001, text="/help", user_id=1001)
-        help_msg = tg.wait_for_sent(lambda m: m["chat_id"] == 1001 and "Coffer commands" in m["text"])
+        help_msg = tg.wait_for_sent(lambda m: m["chat_id"] == 1001 and "Axrel commands" in m["text"])
         for command in ["/new", "/stop", "/status", "/help", "/model", "/dir", "/resume", "/del", "/thread", "/close"]:
             assert command in help_msg["text"]
 
@@ -90,9 +90,9 @@ def test_group_help_differs_from_dm(driver) -> None:
     with FakeTelegramServer() as tg:
         add_telegram_channel(driver, tg)
         pair(driver, tg)
-        tg.inject_group_message(chat_id=-100, text="@coffer_test_bot hello", sender_id=1001, username="owner")
+        tg.inject_group_message(chat_id=-100, text="@axrel_test_bot hello", sender_id=1001, username="owner")
         tg.wait_for_sent(lambda m: m["chat_id"] == -100, timeout=10)
-        tg.inject_group_message(chat_id=-100, text="/help@coffer_test_bot", sender_id=1001, username="owner")
-        reply = tg.wait_for_sent(lambda m: m["chat_id"] == -100 and "Coffer group commands" in m["text"], timeout=10)
+        tg.inject_group_message(chat_id=-100, text="/help@axrel_test_bot", sender_id=1001, username="owner")
+        reply = tg.wait_for_sent(lambda m: m["chat_id"] == -100 and "Axrel group commands" in m["text"], timeout=10)
         assert "/new" in reply["text"] and "/del" in reply["text"]
         assert "/model" not in reply["text"] and "/thread" not in reply["text"]

@@ -1,0 +1,192 @@
+//! Crash-recovery transaction marker & resume logic for interrupted master-key rotations.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+
+use axrel_domain::master_key_fingerprint;
+use serde::{Deserialize, Serialize};
+
+use crate::paths::AxrelPaths;
+use crate::secret_store::SecretStore;
+use crate::sync::SyncError;
+use crate::sync::rotate::{
+    reseal_local_stores_if_needed, update_self_machine_fingerprint, update_vault_fingerprint,
+};
+use crate::sync::state;
+
+const ROTATION_MARKER_FILE: &str = "rotation-in-progress.json";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RotationMarker {
+    pub old_fingerprint: String,
+    pub new_fingerprint: String,
+    pub started_at: i64,
+    pub secrets: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RotationRecoveryOutcome {
+    pub recovered: bool,
+    pub old_fingerprint: Option<String>,
+    pub new_fingerprint: String,
+    pub reencrypted_count: usize,
+    pub already_current_count: usize,
+}
+
+#[must_use]
+pub fn rotation_marker_path(paths: &AxrelPaths) -> PathBuf {
+    paths.policy_dir().join(ROTATION_MARKER_FILE)
+}
+
+#[must_use]
+pub fn read_rotation_marker(paths: &AxrelPaths) -> Option<RotationMarker> {
+    let raw = fs::read_to_string(rotation_marker_path(paths)).ok()?;
+    serde_json::from_str::<RotationMarker>(&raw).ok()
+}
+
+pub fn write_rotation_marker(paths: &AxrelPaths, marker: &RotationMarker) -> Result<(), SyncError> {
+    let path = rotation_marker_path(paths);
+    let encoded = serde_json::to_vec_pretty(marker).map_err(|err| {
+        SyncError::new(
+            "master_key_store_failed",
+            format!("failed to serialize rotation marker: {err}"),
+            "Retry rotating the vault key",
+        )
+    })?;
+    crate::fs_atomic::write_0600_atomic(&path, &encoded).map_err(|err| {
+        SyncError::new(
+            "master_key_store_failed",
+            format!("could not write rotation transaction marker: {err}"),
+            "Check Keychain access or ~/.axrel/local permissions",
+        )
+    })
+}
+
+pub fn clear_rotation_marker(paths: &AxrelPaths) {
+    let _ = fs::remove_file(rotation_marker_path(paths));
+}
+
+fn cleanup_staging_dirs(paths: &AxrelPaths) {
+    let Ok(entries) = fs::read_dir(paths.secrets_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(".rotate-tmp-") && entry.path().is_dir() {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Complete an interrupted master-key rotation using the current active key and the
+/// preserved previous backup key (`*.prev.<old_fingerprint>`).
+pub fn recover_interrupted_rotation(
+    paths: &AxrelPaths,
+    current_key: &[u8; 32],
+) -> Result<RotationRecoveryOutcome, SyncError> {
+    let current_fp = master_key_fingerprint(current_key);
+    let Some(marker) = read_rotation_marker(paths) else {
+        return Ok(RotationRecoveryOutcome {
+            recovered: false,
+            old_fingerprint: None,
+            new_fingerprint: current_fp,
+            reencrypted_count: 0,
+            already_current_count: 0,
+        });
+    };
+    let backup_key = crate::master_key::load_backup_master_key(paths, &marker.old_fingerprint)
+        .map_err(|err| {
+            SyncError::new(
+                "rotation_recovery_failed",
+                format!("failed to load previous master key: {err}"),
+                "Restore the previous master key backup (.cfk) or verify Keychain access",
+            )
+        })?
+        .ok_or_else(|| {
+            SyncError::new(
+                "rotation_recovery_missing_backup_key",
+                format!(
+                    "previous master key backup ({}) was not found",
+                    marker.old_fingerprint
+                ),
+                "Import your .cfk backup for the previous key before retrying recovery",
+            )
+        })?;
+    if master_key_fingerprint(backup_key.as_slice()) != marker.old_fingerprint {
+        return Err(SyncError::new(
+            "rotation_recovery_failed",
+            "backup key fingerprint does not match rotation marker".to_owned(),
+            "Verify Keychain backup items before retrying recovery",
+        ));
+    }
+
+    let current_store = SecretStore::new(paths.secrets_dir(), current_key).map_err(|err| {
+        SyncError::new(
+            "rotation_recovery_failed",
+            err.to_string(),
+            "Check vault/secrets permissions",
+        )
+    })?;
+    let old_store =
+        SecretStore::new(paths.secrets_dir(), backup_key.as_slice()).map_err(|err| {
+            SyncError::new(
+                "rotation_recovery_failed",
+                err.to_string(),
+                "Check vault/secrets permissions",
+            )
+        })?;
+
+    let mut names: BTreeSet<String> = marker.secrets.iter().cloned().collect();
+    if let Ok(listed) = current_store.list() {
+        for uri in listed {
+            names.insert(uri.strip_prefix("secret://").unwrap_or(&uri).to_owned());
+        }
+    }
+
+    let mut reencrypted_count = 0usize;
+    let mut already_current_count = 0usize;
+    for name in &names {
+        let enc_path = paths.secrets_dir().join(format!("{name}.enc"));
+        if !enc_path.exists() {
+            continue;
+        }
+        if current_store.get(name).is_ok() {
+            already_current_count += 1;
+            continue;
+        }
+        let plaintext = old_store.get(name).map_err(|err| {
+            SyncError::new(
+                "rotation_recovery_failed",
+                format!(
+                    "secret://{name} could not be decrypted with current or previous key: {err}"
+                ),
+                "Inspect vault/secrets and restore the affected ciphertext from backup",
+            )
+        })?;
+        current_store.set(name, &plaintext).map_err(|err| {
+            SyncError::new(
+                "rotation_recovery_failed",
+                format!("could not re-encrypt secret://{name}: {err}"),
+                "Check vault/secrets write permissions and retry",
+            )
+        })?;
+        reencrypted_count += 1;
+    }
+
+    reseal_local_stores_if_needed(paths, &backup_key, current_key)?;
+    if state::read_vault_meta(&paths.vault_dir()).is_some() {
+        update_vault_fingerprint(paths, &current_fp)?;
+        update_self_machine_fingerprint(paths, &current_fp)?;
+    }
+    cleanup_staging_dirs(paths);
+    clear_rotation_marker(paths);
+
+    Ok(RotationRecoveryOutcome {
+        recovered: true,
+        old_fingerprint: Some(marker.old_fingerprint),
+        new_fingerprint: current_fp,
+        reencrypted_count,
+        already_current_count,
+    })
+}

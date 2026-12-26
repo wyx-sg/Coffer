@@ -1,0 +1,643 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Axrel design tokens (spec web-ui "Draw every colour from the theme tokens").
+
+   The values are the Foundations boards' tokens (ds/axrel/tokens.json on the
+   design canvas), defined once per theme. This file is the ONLY place in
+   frontend/src where a colour literal may appear; scripts/check_frontend_colors.py
+   fails the build on one anywhere else. Components ask for a role
+   (`bg-surface-raised`, `text-text-muted`, `border-border-subtle`), never a hex.
+
+   Colours are RGB channels ("67 83 216") so Tailwind's `/opacity` modifiers
+   work; tailwind.config.js wraps each as rgb(var(--x) / <alpha-value>). The
+   dark theme's status tints are translucent on the boards; here they are that
+   tint flattened over `surface`, so they stay channel values.
+
+   Theme: <html data-theme="light|dark"> is always the RESOLVED theme, set by
+   src/lib/theme.ts before the first render — "system" follows
+   prefers-color-scheme live, "light"/"dark" are the viewer's override
+   (localStorage `axrel.theme`). There is no `dark:` variant anywhere: a
+   component that uses tokens is already themed.
+--------------------------------------------------------------------------- */
+
+/* Bundled fonts (desktop shell CSP is font-src 'self' data:, so nothing is
+   fetched from a font CDN). Figtree and JetBrains Mono, both SIL OFL 1.1 — the
+   licence files sit next to the woff2 files. Latin + Latin Extended subsets;
+   CJK falls back to the system face. */
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url("./assets/fonts/figtree-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url("./assets/fonts/figtree-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("./assets/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("./assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+
+    /* --- colour: light (Warm Stone) ------------------------------------- */
+    --surface: 252 251 248; /* #fcfbf8 */
+    --surface-sidebar: 244 242 238; /* #f4f2ee */
+    --surface-raised: 255 254 252; /* #fffefc */
+    --surface-sunken: 245 242 235; /* #f5f2eb */
+    --surface-selected: 238 234 225; /* #eeeae1 */
+    --surface-hover: 243 240 234; /* #f3f0ea */
+    --surface-footer: 249 247 242; /* #f9f7f2 */
+    --border: 226 221 211; /* #e2ddd3 */
+    --border-subtle: 238 234 225; /* #eeeae1 */
+    --border-strong: 203 196 184; /* #cbc4b8 */
+    --text: 28 26 23; /* #1c1a17 */
+    --text-muted: 86 80 72; /* #565048 */
+    --text-subtle: 111 104 94; /* #6f685e */
+    --accent: 62 74 166; /* #3e4aa6 */
+    --accent-hover: 54 65 151; /* #364197 */
+    --accent-active: 46 56 134; /* #2e3886 */
+    --on-accent: 255 255 255; /* #ffffff */
+    --accent-soft: 236 237 247; /* #ecedf7 */
+    --accent-text: 53 66 143; /* #35428f */
+    --success: 46 125 85; /* #2e7d55 */
+    --warning: 154 91 11; /* #9a5b0b */
+    --danger: 184 58 46; /* #b83a2e */
+    --neutral: 164 156 144; /* #a49c90 */
+    --data: 124 133 153; /* #7c8599 */
+    --success-soft: 232 243 236; /* #e8f3ec */
+    --warning-soft: 251 241 223; /* #fbf1df */
+    --on-warning: 255 255 255; /* #ffffff */
+    --danger-soft: 250 234 230; /* #faeae6 */
+    --danger-strong: 165 49 38; /* #a53126 */
+    --neutral-soft: 240 236 228; /* #f0ece4 */
+    --on-status: 255 255 255; /* #ffffff */
+    --chip: 237 232 222; /* #ede8de */
+    --control-off: 209 202 190; /* #d1cabe */
+    --control-off-hover: 201 194 182; /* #c9c2b6 */
+    --knob: 255 254 252; /* #fffefc */
+    --scrim: rgba(28, 26, 23, 0.32);
+    --code: 245 242 235; /* #f5f2eb */
+    --focus-ring: 62 74 166; /* #3e4aa6 */
+
+    /* --- elevation: restrained, tactile, light from above ---------------- */
+    --shadow-overlay: 0 24px 64px -16px rgba(28, 26, 23, 0.3), 0 4px 12px rgba(28, 26, 23, 0.1), 0 0 0 1px
+      rgba(28, 26, 23, 0.06);
+    --shadow-lifted: 0 1px 2px rgba(28, 26, 23, 0.07), 0 0 0 1px rgba(28, 26, 23, 0.04);
+    --shadow-control: 0 1px 2px rgba(28, 26, 23, 0.06);
+    --shadow-card: 0 1px 2px rgba(28, 26, 23, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    --shadow-card-hover: 0 2px 4px rgba(28, 26, 23, 0.05), 0 10px 24px -12px rgba(28, 26, 23, 0.18), inset 0 1px 0
+      rgba(255, 255, 255, 0.75);
+    --shadow-knob: 0 1px 2px rgba(28, 26, 23, 0.26), 0 0 0 0.5px rgba(28, 26, 23, 0.12), inset 0 1px 0
+      rgba(255, 255, 255, 0.75);
+    --shadow-switch-track: inset 0 1px 2px rgba(28, 26, 23, 0.2), inset 0 0 0 1px rgba(28, 26, 23, 0.08);
+    --shadow-switch-track-on: inset 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --shadow-focus: 0 0 0 2px rgb(var(--surface)), 0 0 0 4px rgb(var(--focus-ring) / 0.62);
+
+    /* --- motion ---------------------------------------------------------- */
+    --duration-fast: 140ms;
+    --duration-base: 200ms;
+    --duration-slow: 280ms;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in: cubic-bezier(0.4, 0, 1, 1);
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+    --ease-swift: cubic-bezier(0.16, 1, 0.3, 1);
+
+    /* --- shadcn aliases ---------------------------------------------------
+       The shadcn names the pages were written against, pointed at the
+       Foundations roles so every existing surface picks up the new look.
+       New code uses the role names above. */
+    --background: var(--surface);
+    --foreground: var(--text);
+    --card: var(--surface-raised);
+    --card-foreground: var(--text);
+    --popover: var(--surface-raised);
+    --popover-foreground: var(--text);
+    --primary: var(--accent);
+    --primary-foreground: var(--on-accent);
+    --secondary: var(--chip);
+    --secondary-foreground: var(--text);
+    --muted: var(--surface-sunken);
+    --muted-foreground: var(--text-muted);
+    --destructive: var(--danger);
+    --destructive-foreground: var(--on-status);
+    --input: var(--border);
+    --ring: var(--focus-ring);
+    --status-ok: var(--success);
+    --status-warn: var(--warning);
+    --status-err: var(--danger);
+
+    /* in-preview find highlights (domFind.ts / ::highlight below) */
+    --highlight: 253 224 71;
+    --highlight-active: 251 191 36;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* --- colour: dark (Obsidian) ---------------------------------------- */
+    --surface: 17 19 25; /* #111319 */
+    --surface-sidebar: 13 15 22; /* #0d0f16 */
+    --surface-raised: 25 28 37; /* #191c25 */
+    --surface-sunken: 14 16 23; /* #0e1017 */
+    --surface-selected: 35 40 54; /* #232836 */
+    --surface-hover: 30 34 45; /* #1e222d */
+    --surface-footer: 20 22 30; /* #14161e */
+    --border: 44 49 63; /* #2c313f */
+    --border-subtle: 33 37 49; /* #212531 */
+    --border-strong: 63 70 90; /* #3f465a */
+    --text: 240 235 226; /* #f0ebe2 */
+    --text-muted: 177 170 156; /* #b1aa9c */
+    --text-subtle: 148 140 127; /* #948c7f */
+    --accent: 103 116 232; /* #6774e8 */
+    --accent-hover: 118 130 240; /* #7682f0 */
+    --accent-active: 90 102 218; /* #5a66da */
+    --on-accent: 255 255 255; /* #ffffff */
+    --accent-soft: 42 44 66; /* #2a2c42 */
+    --accent-text: 174 182 255; /* #aeb6ff */
+    --success: 98 191 142; /* #62bf8e */
+    --warning: 224 171 90; /* #e0ab5a */
+    --danger: 236 122 110; /* #ec7a6e */
+    --neutral: 112 108 99; /* #706c63 */
+    --data: 107 116 137; /* #6b7489 */
+    --success-soft: 31 53 41; /* #1f3529 */
+    --warning-soft: 59 47 30; /* #3b2f1e */
+    --on-warning: 24 23 21; /* #181715 */
+    --danger-soft: 61 36 34; /* #3d2422 */
+    --danger-strong: 201 70 60; /* #c9463c */
+    --neutral-soft: 43 41 38; /* #2b2926 */
+    --on-status: 255 255 255; /* #ffffff */
+    --chip: 46 43 37; /* #2e2b25 */
+    --control-off: 75 71 62; /* #4b473e */
+    --control-off-hover: 85 80 70; /* #555046 */
+    --knob: 241 236 226; /* #f1ece2 */
+    --scrim: rgba(0, 0, 0, 0.55);
+    --code: 19 18 16; /* #131210 */
+    --focus-ring: 139 150 255; /* #8b96ff */
+
+    --shadow-overlay: 0 28px 72px -16px rgba(0, 0, 0, 0.6), 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 1px
+      rgba(255, 255, 255, 0.07);
+    --shadow-lifted: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.32), 0 14px 30px -16px rgba(0, 0, 0, 0.55), inset 0 1px 0
+      rgba(255, 255, 255, 0.06);
+    --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(0, 0, 0, 0.3), inset 0 1px 0
+      rgba(255, 255, 255, 0.35);
+    --shadow-switch-track: inset 0 1px 2px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+    --shadow-switch-track-on: inset 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  /* Before theme.ts has run (one frame at most) a dark-system viewer would see
+     a white flash; paint the dark surface until the attribute lands. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      background-color: #181715;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    /* prevent jump when modal opens */
+    scrollbar-gutter: stable;
+  }
+  body {
+    @apply bg-surface font-sans text-sm text-text antialiased;
+    font-variant-numeric: proportional-nums;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply tracking-tight;
+  }
+  ::selection {
+    background-color: rgb(var(--accent) / 0.2);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background-color: rgb(var(--surface));
+  }
+  /* Motion confirms cause and effect (Foundations-Motion). With reduced
+     motion every transform goes, fades stay but are capped at the fast
+     duration, and loops stop:
+     - the enter/exit animations (tailwindcss-animate) keep their fade but lose
+       their scale, slide and spin, and run for 120ms;
+     - an infinite animation (shimmer, spinner) plays once, then holds still;
+     - transitions (hover fills, the switch knob, a pressed button's scale)
+       snap instead of tweening, so nothing moves or resizes on screen. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      --tw-enter-scale: 1 !important;
+      --tw-exit-scale: 1 !important;
+      --tw-enter-rotate: 0 !important;
+      --tw-exit-rotate: 0 !important;
+      --tw-enter-translate-x: 0 !important;
+      --tw-enter-translate-y: 0 !important;
+      --tw-exit-translate-x: 0 !important;
+      --tw-exit-translate-y: 0 !important;
+      animation-duration: 1ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+    .page-enter,
+    .entity-grid > * {
+      animation: none !important;
+    }
+    .entity-card:hover {
+      transform: none;
+    }
+  }
+}
+
+/* Desktop window chrome: where the native title bar is replaced by traffic
+   lights floating over the page (src/lib/windowChrome.ts), the sidebar's top
+   row steps down by this much. Zero everywhere else. */
+:root {
+  --titlebar-inset: 0px;
+}
+:root[data-chrome="overlay"] {
+  --titlebar-inset: 38px;
+}
+/* The shell root is `h-[100vh]`; the full-bleed workspace pages are `h-screen`
+   inside a scroll area that starts below the strip, so they give the strip's
+   height back instead of overflowing by it. */
+:root[data-chrome="overlay"] .h-screen {
+  height: calc(100vh - var(--titlebar-inset));
+}
+
+@layer components {
+  /* Sidebar and palette group label (label role: 11 / 600, sentence case,
+     padding 0 10 4). The space above a group belongs to the list that
+     stacks the groups, not to the label. */
+  .nav-group-label {
+    @apply px-2.5 pb-1 text-2xs font-semibold text-text-muted;
+  }
+
+  /* A scroll window's thin overlay-style thumb (Overview 1.2.09): 4px, the
+     text colour at .22 (rgba(22,24,29,.22) in light), no track, so a list that
+     scrolls looks the same as one that does not. */
+  .scroll-overlay {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--text) / 0.22) transparent;
+  }
+  .scroll-overlay::-webkit-scrollbar {
+    width: 4px;
+  }
+  .scroll-overlay::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-overlay::-webkit-scrollbar-thumb {
+    border-radius: 2px;
+    background: rgb(var(--text) / 0.22);
+  }
+
+  /* A flat card: hairline, no shadow (elevation 0). */
+  .paper-card {
+    @apply rounded-xl border border-border bg-surface-raised;
+  }
+
+  /* Chat markdown code blocks: the wrapping <pre> owns the padding + the code
+     fill (Markdown density="chat"); highlight.js only colours the text, so neutralise
+     its own background + inner padding here. */
+  .markdown-body pre code.hljs {
+    @apply bg-transparent p-0;
+  }
+}
+
+/* highlight.js ships the light GitHub theme (main.tsx); in the dark theme its
+   token colours are re-pointed at readable ones. */
+:root[data-theme="dark"] .hljs {
+  color: rgb(var(--text));
+}
+:root[data-theme="dark"] .hljs-comment,
+:root[data-theme="dark"] .hljs-quote {
+  color: rgb(var(--text-subtle));
+}
+:root[data-theme="dark"] .hljs-keyword,
+:root[data-theme="dark"] .hljs-selector-tag,
+:root[data-theme="dark"] .hljs-type {
+  color: #ff7b72;
+}
+:root[data-theme="dark"] .hljs-string,
+:root[data-theme="dark"] .hljs-regexp,
+:root[data-theme="dark"] .hljs-addition {
+  color: #a5d6ff;
+}
+:root[data-theme="dark"] .hljs-number,
+:root[data-theme="dark"] .hljs-literal,
+:root[data-theme="dark"] .hljs-attr,
+:root[data-theme="dark"] .hljs-attribute,
+:root[data-theme="dark"] .hljs-variable,
+:root[data-theme="dark"] .hljs-built_in {
+  color: #79c0ff;
+}
+:root[data-theme="dark"] .hljs-title,
+:root[data-theme="dark"] .hljs-section,
+:root[data-theme="dark"] .hljs-function {
+  color: #d2a8ff;
+}
+:root[data-theme="dark"] .hljs-deletion {
+  color: #ffa198;
+}
+:root[data-theme="dark"] .hljs-meta,
+:root[data-theme="dark"] .hljs-name,
+:root[data-theme="dark"] .hljs-tag {
+  color: #7ee787;
+}
+
+/* In-preview find highlights for rendered Markdown (CSS Custom Highlight API).
+   Painted by domFind.ts; CodeMirror previews carry their own match theme. */
+::highlight(axrel-find) {
+  background-color: rgb(var(--highlight) / 0.45);
+}
+::highlight(axrel-find-active) {
+  background-color: rgb(var(--highlight-active) / 0.9);
+  color: rgb(var(--text));
+}
+
+/* While a split divider is dragged, the resize cursor wins over every
+   element's own cursor (buttons, inputs, links) so it never flickers. */
+body.split-dragging,
+body.split-dragging * {
+  cursor: col-resize !important;
+}
+
+/* ---- Axrel v2 app shell helpers ---- */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes soft-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--success) / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgb(var(--success) / 0);
+  }
+}
+
+.page-enter {
+  animation: view-enter 240ms var(--ease-swift) backwards;
+}
+
+.entity-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  align-items: stretch;
+}
+.entity-grid > * {
+  animation: card-in 280ms var(--ease-swift) backwards;
+}
+.entity-grid > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.entity-grid > *:nth-child(2) {
+  animation-delay: 28ms;
+}
+.entity-grid > *:nth-child(3) {
+  animation-delay: 56ms;
+}
+.entity-grid > *:nth-child(4) {
+  animation-delay: 84ms;
+}
+.entity-grid > *:nth-child(5) {
+  animation-delay: 112ms;
+}
+.entity-grid > *:nth-child(6) {
+  animation-delay: 140ms;
+}
+.entity-grid > *:nth-child(n + 7) {
+  animation-delay: 160ms;
+}
+
+.entity-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 13px 14px 12px;
+  border-radius: 12px;
+  border: 1px solid rgb(var(--border));
+  background: rgb(var(--surface-raised));
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--duration-base) var(--ease-standard), box-shadow var(--duration-base) var(--ease-swift),
+    transform 220ms var(--ease-swift), background-color var(--duration-base) var(--ease-standard);
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+}
+.entity-card:hover {
+  border-color: rgb(var(--border-strong));
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+.entity-card:active {
+  transform: translateY(0) scale(0.996);
+  transition-duration: 90ms;
+}
+.entity-card[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.62;
+  filter: saturate(0.7);
+}
+.entity-card[aria-disabled="true"]:hover {
+  transform: none;
+  box-shadow: var(--shadow-card);
+  border-color: rgb(var(--border));
+}
+.entity-grid-span {
+  grid-column: 1 / -1;
+}
+.panel {
+  border-radius: 12px;
+  border: 1px solid rgb(var(--border));
+  background: rgb(var(--surface-raised));
+  box-shadow: var(--shadow-card);
+}
+.approval-card-focus {
+  border-radius: 12px;
+  border: 1px solid rgb(var(--accent) / 0.45);
+  background: rgb(var(--surface-raised));
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.08), var(--shadow-card);
+}
+:root[data-theme="dark"] .approval-card-focus {
+  border-color: rgb(var(--accent) / 0.55);
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.06), var(--shadow-card);
+}
+.list-panel {
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgb(var(--border));
+  background: rgb(var(--surface-raised));
+  box-shadow: var(--shadow-card);
+}
+.list-row {
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.list-row:hover {
+  background: rgb(var(--surface-hover));
+}
+.icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--border-subtle));
+  background: linear-gradient(180deg, rgb(var(--surface-raised)), rgb(var(--surface-sunken)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65), 0 1px 1px rgb(28 26 23 / 0.04);
+}
+:root[data-theme="dark"] .icon-tile {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 1px rgb(0 0 0 / 0.2);
+}
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+.select-inline {
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgb(var(--border));
+  background: rgb(var(--surface-raised));
+  padding: 0 8px;
+  font-size: 12px;
+  color: rgb(var(--text));
+  box-shadow: var(--shadow-control);
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+.select-inline:hover {
+  border-color: rgb(var(--border-strong));
+}
+.select-inline:focus-visible {
+  outline: none;
+  border-color: rgb(var(--accent));
+  box-shadow: var(--shadow-focus);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: rgb(var(--accent));
+}
+.app-sidebar {
+  background: rgb(var(--surface-sidebar) / 0.9);
+  backdrop-filter: blur(28px) saturate(1.6);
+  border-right: 1px solid rgb(var(--border-subtle));
+}
+.nav-item {
+  display: flex;
+  height: 32px;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 0 10px;
+  text-align: left;
+  font-size: 13px;
+  color: rgb(var(--text-muted));
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast)
+    var(--ease-standard), transform 160ms var(--ease-spring), box-shadow var(--duration-base) var(--ease-swift);
+}
+.nav-item:hover {
+  background: rgb(var(--surface-hover));
+  color: rgb(var(--text));
+}
+.nav-item:active {
+  transform: scale(0.985);
+}
+.nav-item[aria-current="page"],
+.nav-item[data-active="true"] {
+  background: rgb(var(--surface-selected));
+  color: rgb(var(--text));
+  font-weight: 550;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 0 0 1px rgb(var(--accent) / 0.06);
+}
+:root[data-theme="dark"] .nav-item[aria-current="page"],
+:root[data-theme="dark"] .nav-item[data-active="true"] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(var(--accent) / 0.1);
+}
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.status-dot-live {
+  animation: soft-pulse 2.8s var(--ease-standard) infinite;
+}
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+.mono-wrap {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.brand-svg-invert {
+  filter: invert(1);
+}

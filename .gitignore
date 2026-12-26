@@ -128,7 +128,7 @@ yarn-error.log*
 *.db-wal
 *.db-shm
 /data/
-.coffer/
+.axrel/
 /local/
 
 # --- Secrets / env ---
@@ -190,10 +190,10 @@ docs/superpowers/
 evals/captured/
 
 # The per-stage timings `make verify` writes — local only.
-.coffer-verify.timings
+.axrel-verify.timings
 /target/
-# --- Coffer v2 desktop build staging ---
-/crates/coffer-desktop/src-tauri/binaries/*
-!/crates/coffer-desktop/src-tauri/binaries/.gitkeep
-/crates/coffer-desktop/src-tauri/gen/
-/crates/coffer-desktop/entitlements/coffer.entitlements
+# --- Axrel v2 desktop build staging ---
+/crates/axrel-desktop/src-tauri/binaries/*
+!/crates/axrel-desktop/src-tauri/binaries/.gitkeep
+/crates/axrel-desktop/src-tauri/gen/
+/crates/axrel-desktop/entitlements/axrel.entitlements

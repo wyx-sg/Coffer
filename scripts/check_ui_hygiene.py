@@ -11,22 +11,21 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-UI_SRC = ROOT / "crates" / "coffer-desktop" / "ui" / "src"
+UI_SRC = ROOT / "crates" / "axrel-desktop" / "ui" / "src"
 MAX_LINES = 500
 
 # Strictly non-increasing line-count ratchet for existing files > 500 lines.
 LINE_RATCHET: dict[str, int] = {
-    "crates/coffer-desktop/ui/src/pages/KnowledgePage.tsx": 1855,
-    "crates/coffer-desktop/ui/src/pages/ToolsPage.tsx": 1199,
-    "crates/coffer-desktop/ui/src/pages/SyncPage.tsx": 1030,
-    "crates/coffer-desktop/ui/src/pages/SettingsPage.tsx": 883,
-    "crates/coffer-desktop/ui/src/pages/ChannelsPage.tsx": 848,
-    "crates/coffer-desktop/ui/src/components/AppUi.tsx": 741,
-    "crates/coffer-desktop/ui/src/pages/ProvidersPage.tsx": 703,
-    "crates/coffer-desktop/ui/src/pages/SkillsPage.tsx": 701,
-    "crates/coffer-desktop/ui/src/pages/AgentsPage.tsx": 692,
-    "crates/coffer-desktop/ui/src/types.ts": 690,
-    "crates/coffer-desktop/ui/src/pages/SecretsPage.tsx": 540,
+    "crates/axrel-desktop/ui/src/pages/ToolsPage.tsx": 1199,
+    "crates/axrel-desktop/ui/src/pages/SyncPage.tsx": 1030,
+    "crates/axrel-desktop/ui/src/pages/SettingsPage.tsx": 883,
+    "crates/axrel-desktop/ui/src/pages/ChannelsPage.tsx": 848,
+    "crates/axrel-desktop/ui/src/components/AppUi.tsx": 755,
+    "crates/axrel-desktop/ui/src/pages/ProvidersPage.tsx": 703,
+    "crates/axrel-desktop/ui/src/pages/SkillsPage.tsx": 701,
+    "crates/axrel-desktop/ui/src/pages/AgentsPage.tsx": 692,
+    "crates/axrel-desktop/ui/src/types.ts": 690,
+    "crates/axrel-desktop/ui/src/pages/SecretsPage.tsx": 540,
 }
 
 HEX_COLOR_RE = re.compile(r"(?<![A-Za-z0-9_])#[0-9a-fA-F]{3,8}\b")

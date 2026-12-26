@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Axrel",
+  "version": "1.0.0-alpha.1",
+  "identifier": "dev.axrel.desktop",
+  "build": {
+    "frontendDist": "../ui/dist",
+    "devUrl": "http://localhost:5173"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:"
+    },
+    "windows": [
+      {
+        "label": "menubar",
+        "title": "Axrel Menu Bar",
+        "url": "index.html#/menubar",
+        "width": 360,
+        "height": 540,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "macOS": {
+      "entitlements": "../entitlements/axrel.entitlements",
+      "minimumSystemVersion": "13.0"
+    },
+    "externalBin": [
+      "binaries/axrel-proxy",
+      "binaries/axrel"
+    ],
+    "resources": [
+      "resources/bridges"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/wyx-sg/Axrel/releases/latest/download/latest.json"
+      ],
+      "pubkey": "",
+      "requireSignedVersion": true
+    }
+  },
+  "mainBinaryName": "Axrel"
+}

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Reproducible offline performance & resource benchmark suite for Coffer v2.
+"""Reproducible offline performance & resource benchmark suite for Axrel v2.
 
 Measures against real compiled Rust binaries in an isolated temporary HOME:
-  1. `coffer status --json` CLI cold-start latency (P50 / P95 ms)
-  2. `coffer-proxy` local streaming SSE passthrough added latency (P50 / P95 / P99 ms)
+  1. `axrel status --json` CLI cold-start latency (P50 / P95 ms)
+  2. `axrel-proxy` local streaming SSE passthrough added latency (P50 / P95 / P99 ms)
   3. Daemon + Proxy idle resident RSS memory (KB / MB)
   4. Summary from `evals/rust_v2_eval.py` (Recall@3, P50 search latency, Token savings %)
 
@@ -126,10 +126,10 @@ def resolve_binary(cli_arg: str | None) -> pathlib.Path:
         if not p.is_file():
             raise SystemExit(f"binary not found: {p}")
         return p
-    for candidate in (ROOT / "target" / "release" / "coffer", ROOT / "target" / "debug" / "coffer"):
+    for candidate in (ROOT / "target" / "release" / "axrel", ROOT / "target" / "debug" / "axrel"):
         if candidate.is_file():
             return candidate
-    raise SystemExit("build `coffer` and `coffer-proxy` first (`cargo build -p coffer-cli -p coffer-proxy`)")
+    raise SystemExit("build `axrel` and `axrel-proxy` first (`cargo build -p axrel-cli -p axrel-proxy`)")
 
 
 def measure_http_latencies(host: str, port: int, path: str, headers: dict[str, str], iterations: int) -> list[float]:
@@ -183,15 +183,15 @@ def render_markdown(report: dict) -> str:
     rss = report["idle_rss"]
     ev = report["eval_summary"]
     lines = [
-        "# Coffer v2 Performance & Resource Benchmark",
+        "# Axrel v2 Performance & Resource Benchmark",
         "",
         f"- Binary: `{report['binary']}` (`{report['profile']}`)",
         f"- Iterations: CLI `{cli['iterations']}`, Proxy `{proxy['iterations']}`",
         "",
         "| Metric | Value |",
         "|---|---:|",
-        f"| `coffer status --json` cold start (P50 / P95) | {cli['p50_ms']:.2f} ms / {cli['p95_ms']:.2f} ms |",
-        f"| `coffer-proxy` streaming overhead (P50 / P95 / P99) | +{proxy['overhead_p50_ms']:.2f} ms / +{proxy['overhead_p95_ms']:.2f} ms / +{proxy['overhead_p99_ms']:.2f} ms |",
+        f"| `axrel status --json` cold start (P50 / P95) | {cli['p50_ms']:.2f} ms / {cli['p95_ms']:.2f} ms |",
+        f"| `axrel-proxy` streaming overhead (P50 / P95 / P99) | +{proxy['overhead_p50_ms']:.2f} ms / +{proxy['overhead_p95_ms']:.2f} ms / +{proxy['overhead_p99_ms']:.2f} ms |",
         f"| Daemon idle RSS | {rss['daemon_kb']} KB ({rss['daemon_mb']:.2f} MB) |",
         f"| Proxy idle RSS | {rss['proxy_kb']} KB ({rss['proxy_mb']:.2f} MB) |",
         f"| Combined Daemon + Proxy idle RSS | {rss['total_kb']} KB ({rss['total_mb']:.2f} MB) |",
@@ -208,16 +208,16 @@ def render_markdown(report: dict) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Coffer v2 offline performance & resource benchmark")
-    parser.add_argument("--bin", dest="binary", help="Path to coffer binary")
+    parser = argparse.ArgumentParser(description="Axrel v2 offline performance & resource benchmark")
+    parser.add_argument("--bin", dest="binary", help="Path to axrel binary")
     parser.add_argument("--iterations", type=int, default=25, help="Measured iterations per benchmark")
     parser.add_argument("--skip-eval", action="store_true", help="Skip evals/rust_v2_eval.py")
     parser.add_argument("--json-out", help="Optional path to write JSON report")
     parser.add_argument("--md-out", help="Optional path to write Markdown table")
     args = parser.parse_args()
 
-    coffer_bin = resolve_binary(args.binary)
-    profile = "release" if "release" in coffer_bin.parts else "debug"
+    axrel_bin = resolve_binary(args.binary)
+    profile = "release" if "release" in axrel_bin.parts else "debug"
     mock_port = free_port()
     proxy_port = free_port()
 
@@ -231,24 +231,24 @@ def main() -> int:
             env = {
                 "HOME": str(home),
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                "COFFER_TEST_KEY_HEX": TEST_KEY_HEX,
-                "COFFER_PROXY_PORT": str(proxy_port),
-                "COFFER_HEALTH_INTERVAL_SECS": "0",
-                "COFFER_WAKE_CHECK_SECS": "0",
+                "AXREL_TEST_KEY_HEX": TEST_KEY_HEX,
+                "AXREL_PROXY_PORT": str(proxy_port),
+                "AXREL_HEALTH_INTERVAL_SECS": "0",
+                "AXREL_WAKE_CHECK_SECS": "0",
                 "NO_PROXY": "127.0.0.1,localhost",
                 "no_proxy": "127.0.0.1,localhost",
             }
             daemon = subprocess.Popen(
-                [str(coffer_bin), "daemon"],
+                [str(axrel_bin), "daemon"],
                 cwd=tmp,
                 env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
             try:
-                coffer_home = home / (".coffer-v2" if profile == "debug" else ".coffer")
-                admin_sock = coffer_home / "run" / "admin.sock"
-                legacy_sock = coffer_home / "run" / "daemon.sock"
+                axrel_home = home / (".axrel-v2" if profile == "debug" else ".axrel")
+                admin_sock = axrel_home / "run" / "admin.sock"
+                legacy_sock = axrel_home / "run" / "daemon.sock"
                 ready_sock = None
                 for _ in range(120):
                     cand = admin_sock if admin_sock.exists() else legacy_sock
@@ -264,7 +264,7 @@ def main() -> int:
                 if ready_sock is None:
                     raise RuntimeError("isolated benchmark daemon did not become ready")
 
-                # 1. Measure idle RSS of daemon + managed coffer-proxy.
+                # 1. Measure idle RSS of daemon + managed axrel-proxy.
                 time.sleep(0.5)
                 _, status_body = uds_http(ready_sock, "GET", "/v1/status")
                 status_snap = json.loads(status_body)
@@ -273,12 +273,12 @@ def main() -> int:
                 daemon_rss_kb = process_rss_kb(daemon.pid)
                 proxy_rss_kb = process_rss_kb(proxy_pid) if proxy_pid else 0
 
-                # 2. Measure `coffer status --json` CLI cold-start latency.
+                # 2. Measure `axrel status --json` CLI cold-start latency.
                 cli_latencies: list[float] = []
                 for i in range(args.iterations + 3):
                     t0 = time.perf_counter()
                     proc = subprocess.run(
-                        [str(coffer_bin), "status", "--json"],
+                        [str(axrel_bin), "status", "--json"],
                         cwd=tmp,
                         env=env,
                         capture_output=True,
@@ -311,9 +311,9 @@ def main() -> int:
                 for item in json.loads(apr_body).get("pending", []):
                     uds_http(ready_sock, "POST", f"/v1/approvals/{item['id']}/resolve", {"approved": True})
 
-                # Allow hot config push to reach coffer-proxy.
+                # Allow hot config push to reach axrel-proxy.
                 token_proc = subprocess.run(
-                    [str(coffer_bin), "proxy", "token", "--agent", "claude", "--json"],
+                    [str(axrel_bin), "proxy", "token", "--agent", "claude", "--json"],
                     cwd=tmp,
                     env=env,
                     capture_output=True,
@@ -354,7 +354,7 @@ def main() -> int:
     total_kb = daemon_rss_kb + proxy_rss_kb
 
     report = {
-        "binary": str(coffer_bin),
+        "binary": str(axrel_bin),
         "profile": profile,
         "cli_status_cold_start_ms": {
             "iterations": args.iterations,

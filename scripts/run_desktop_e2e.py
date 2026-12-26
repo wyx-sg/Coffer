@@ -18,8 +18,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COFFER_BIN = ROOT / "target" / "debug" / "coffer"
-UI_DIR = ROOT / "crates" / "coffer-desktop" / "ui"
+AXREL_BIN = ROOT / "target" / "debug" / "axrel"
+UI_DIR = ROOT / "crates" / "axrel-desktop" / "ui"
 E2E_DIR = UI_DIR / "e2e"
 
 
@@ -30,8 +30,8 @@ def free_port() -> int:
 
 
 def create_fixture(home: Path) -> None:
-    coffer_home = home / ".coffer-v2"
-    vault = coffer_home / "vault"
+    axrel_home = home / ".axrel-v2"
+    vault = axrel_home / "vault"
     for rel in (
         "skills/demo-skill",
         "knowledge/team",
@@ -39,7 +39,7 @@ def create_fixture(home: Path) -> None:
         "http-tools",
     ):
         (vault / rel).mkdir(parents=True, exist_ok=True)
-    (coffer_home / "local").mkdir(parents=True, exist_ok=True)
+    (axrel_home / "local").mkdir(parents=True, exist_ok=True)
     for rel in (".claude", ".codex"):
         (home / rel).mkdir(parents=True, exist_ok=True)
     (vault / "skills" / "demo-skill" / "SKILL.md").write_text(
@@ -65,12 +65,12 @@ def create_fixture(home: Path) -> None:
         '[[server]]\nname = "demo-mcp"\ntransport = "http"\n'
         'url = "http://127.0.0.1:9/mcp"\nenabled = true\n'
     )
-    (coffer_home / "local" / "channels.toml").write_text(
+    (axrel_home / "local" / "channels.toml").write_text(
         '[[channel]]\nuid = "e2e-seatalk"\nname = "e2e-seatalk"\n'
         'channel_type = "seatalk"\nenabled = false\ndefault_agent = "claude"\n'
         'app_id = "e2e-app"\napp_secret_ref = "secret://e2e_key"\n'
     )
-    (coffer_home / "local" / "channel-peers.json").write_text(
+    (axrel_home / "local" / "channel-peers.json").write_text(
         json.dumps(
             {
                 "peers": {
@@ -109,7 +109,7 @@ def wait_http(url: str, deadline: float, *, expect_status: int = 200) -> bool:
 
 def cli(env: dict[str, str], *args: str, stdin: str | None = None, timeout: float = 20.0):
     proc = subprocess.run(
-        [str(COFFER_BIN), *args],
+        [str(AXREL_BIN), *args],
         cwd=env["HOME"],
         env=env,
         input=stdin,
@@ -120,7 +120,7 @@ def cli(env: dict[str, str], *args: str, stdin: str | None = None, timeout: floa
     )
     if proc.returncode != 0:
         raise RuntimeError(
-            f"coffer {' '.join(args)} failed ({proc.returncode}): "
+            f"axrel {' '.join(args)} failed ({proc.returncode}): "
             f"{proc.stderr.strip() or proc.stdout.strip()}"
         )
     return proc
@@ -144,7 +144,7 @@ def http_post(url: str, payload: dict) -> None:
             raise RuntimeError(f"POST {url} failed: HTTP {resp.status}")
 
 
-def seed_runtime_data(tcp_base: str, coffer_home: Path) -> None:
+def seed_runtime_data(tcp_base: str, axrel_home: Path) -> None:
     http_post(
         f"{tcp_base}/v1/secrets",
         {"name": "e2e_key", "value": "sk-e2e-dummy-key"},
@@ -161,7 +161,7 @@ def seed_runtime_data(tcp_base: str, coffer_home: Path) -> None:
             "models": ["e2e-model"],
         },
     )
-    db_path = coffer_home / "runs.db"
+    db_path = axrel_home / "runs.db"
     deadline = time.monotonic() + 5.0
     last_error: Exception | None = None
     while time.monotonic() < deadline:
@@ -196,16 +196,16 @@ def stop(proc: subprocess.Popen[bytes] | None) -> None:
 
 
 def main() -> int:
-    if not COFFER_BIN.is_file():
-        print(f"missing {COFFER_BIN}; run `cargo build -p coffer-cli --features e2e`", file=sys.stderr)
+    if not AXREL_BIN.is_file():
+        print(f"missing {AXREL_BIN}; run `cargo build -p axrel-cli --features e2e`", file=sys.stderr)
         return 1
     if not (E2E_DIR / "node_modules" / "playwright").is_dir():
-        print("missing e2e node_modules; run npm install in crates/coffer-desktop/ui/e2e", file=sys.stderr)
+        print("missing e2e node_modules; run npm install in crates/axrel-desktop/ui/e2e", file=sys.stderr)
         return 1
-    home = Path(tempfile.mkdtemp(prefix="coffer-desktop-e2e-"))
+    home = Path(tempfile.mkdtemp(prefix="axrel-desktop-e2e-"))
     create_fixture(home)
-    coffer_home = home / ".coffer-v2"
-    daemon_log = (coffer_home / "e2e-daemon.log").open("wb")
+    axrel_home = home / ".axrel-v2"
+    daemon_log = (axrel_home / "e2e-daemon.log").open("wb")
     vite_log = (home / "vite.log").open("wb")
     daemon_proc: subprocess.Popen[bytes] | None = None
     vite_proc: subprocess.Popen[bytes] | None = None
@@ -218,13 +218,13 @@ def main() -> int:
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "LANG": "en_US.UTF-8",
             "LC_ALL": "en_US.UTF-8",
-            "COFFER_TEST_KEY_HEX": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
-            "COFFER_PROXY_PORT": str(proxy_port),
+            "AXREL_TEST_KEY_HEX": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+            "AXREL_PROXY_PORT": str(proxy_port),
             "NO_PROXY": "127.0.0.1,localhost",
             "no_proxy": "127.0.0.1,localhost",
         }
         daemon_proc = subprocess.Popen(
-            [str(COFFER_BIN), "daemon", "--e2e-tcp-port", str(tcp_port)],
+            [str(AXREL_BIN), "daemon", "--e2e-tcp-port", str(tcp_port)],
             cwd=str(home),
             env=env,
             stdin=subprocess.DEVNULL,
@@ -234,7 +234,7 @@ def main() -> int:
         )
         if not wait_http(f"http://127.0.0.1:{tcp_port}/v1/status", time.monotonic() + 12.0):
             raise RuntimeError("e2e daemon did not become ready")
-        seed_runtime_data(f"http://127.0.0.1:{tcp_port}", coffer_home)
+        seed_runtime_data(f"http://127.0.0.1:{tcp_port}", axrel_home)
         bare = home / "remote.git"
         subprocess.run(
             ["git", "init", "--bare", str(bare)],
@@ -262,7 +262,7 @@ def main() -> int:
 
         vite_port = free_port()
         vite_env = dict(os.environ)
-        vite_env["COFFER_E2E_TCP_URL"] = f"http://127.0.0.1:{tcp_port}"
+        vite_env["AXREL_E2E_TCP_URL"] = f"http://127.0.0.1:{tcp_port}"
         vite_proc = subprocess.Popen(
             [
                 "npm",
@@ -287,7 +287,7 @@ def main() -> int:
         if not wait_http(f"http://127.0.0.1:{vite_port}/", time.monotonic() + 20.0):
             raise RuntimeError("Vite dev server did not become ready")
         test_env = dict(os.environ)
-        test_env["COFFER_E2E_URL"] = f"http://127.0.0.1:{vite_port}"
+        test_env["AXREL_E2E_URL"] = f"http://127.0.0.1:{vite_port}"
         result = subprocess.run(
             ["node", str(E2E_DIR / "run_e2e.mjs")],
             cwd=str(E2E_DIR),
@@ -312,14 +312,14 @@ def main() -> int:
         vite_log.close()
         if not ok:
             for label, path in (
-                ("daemon stdout", coffer_home / "e2e-daemon.log"),
-                ("daemon log", coffer_home / "logs" / "daemon.log"),
+                ("daemon stdout", axrel_home / "e2e-daemon.log"),
+                ("daemon log", axrel_home / "logs" / "daemon.log"),
                 ("vite", home / "vite.log"),
             ):
                 if path.exists():
                     text = path.read_text(errors="replace")[-3000:]
                     print(f"--- {label} ---\n{text}", file=sys.stderr)
-        if os.environ.get("COFFER_KEEP_E2E_TMP") == "1" or not ok:
+        if os.environ.get("AXREL_KEEP_E2E_TMP") == "1" or not ok:
             print(f"e2e fixture kept at {home}", file=sys.stderr)
         else:
             shutil.rmtree(home, ignore_errors=True)

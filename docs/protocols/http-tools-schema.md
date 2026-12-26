@@ -1,8 +1,8 @@
 # Declarative HTTP Tools Schema (`vault/http-tools/*.toml`)
 
-> Source of truth: `crates/coffer-domain/src/http_tool.rs`, `crates/coffer-domain/src/http_render.rs`, `crates/coffer-app/src/http_tool_policy.rs`, `crates/coffer-infra/src/http_tools.rs`.
+> Source of truth: `crates/axrel-domain/src/http_tool.rs`, `crates/axrel-domain/src/http_render.rs`, `crates/axrel-app/src/http_tool_policy.rs`, `crates/axrel-infra/src/http_tools.rs`.
 
-Coffer loads every `*.toml` file under `~/.coffer/vault/http-tools/` as a named HTTP tool group. Tools are exposed in the unified gateway catalog as `{group.name}:{tool.name}` (also callable via `{group.name}__{tool.name}`).
+Axrel loads every `*.toml` file under `~/.axrel/vault/http-tools/` as a named HTTP tool group. Tools are exposed in the unified gateway catalog as `{group.name}:{tool.name}` (also callable via `{group.name}__{tool.name}`).
 
 ## 1. Top-Level Structure
 
@@ -70,7 +70,7 @@ Coffer loads every `*.toml` file under `~/.coffer/vault/http-tools/` as a named 
     - Outside a JSON string: `{env:NAME}` is spliced verbatim; `{param}` is serialized as JSON (`null` when absent).
   - The rendered output must parse as valid JSON (`InvalidBodyTemplate` otherwise).
   - When `body_template` is **omitted** on `POST`, `PUT`, or `PATCH`, all top-level arguments **not** consumed by `path` or `tool.headers` holes are serialized as a JSON object body (omitted if empty).
-  - If a request body is present and no `Content-Type` header is set, Coffer adds `Content-Type: application/json`.
+  - If a request body is present and no `Content-Type` header is set, Axrel adds `Content-Type: application/json`.
 
 ## 3. Risk Classification & Execution Security
 
@@ -79,7 +79,7 @@ Coffer loads every `*.toml` file under `~/.coffer/vault/http-tools/` as a named 
    - `POST`, `PUT`, `PATCH` -> `write`
    - `DELETE` -> `destructive`
 2. **Environment confirmation upgrade**: If `[env.<active>].require_confirm = true` and base risk is `write` or `destructive`, effective risk becomes `destructive`. (`read` remains `read`.)
-3. **Sealed policy evaluation**: `local/policy/tools.sealed.json` may apply explicit overrides (`coffer tools risk`). If the sealed policy file is tampered, evaluation fails closed to `destructive`.
+3. **Sealed policy evaluation**: `local/policy/tools.sealed.json` may apply explicit overrides (`axrel tools risk`). If the sealed policy file is tampered, evaluation fails closed to `destructive`.
 4. **Secret destination binding**: Every secret referenced in `env.auth` and `env.secret_headers` must hold an approved sealed binding for `http:<group>:<env>@<canonical_origin>`. Unbound calls enqueue a `SecretDestinationBinding` approval and return `403 approval_required`.
 5. **Transport hardening**: Requests execute with `no_proxy()` and `redirect::Policy::none()`. Secret values (`>= 8` bytes) are masked from response bodies and transport error messages via `StreamMasker`.
 6. **Dry-run preview (`--dry-run`)**: Renders the URL, headers, and JSON body without touching the network, replacing auth and secret headers with `[REDACTED secret://<name>]`.

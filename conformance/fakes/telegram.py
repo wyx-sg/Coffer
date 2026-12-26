@@ -16,7 +16,7 @@ class FakeTelegramServer(LocalHttpServer):
         self,
         *,
         token: str = "123456:TEST-TOKEN",
-        bot_username: str = "coffer_test_bot",
+        bot_username: str = "axrel_test_bot",
         bot_id: int = 123456,
     ) -> None:
         self.token = token
@@ -374,7 +374,7 @@ class FakeTelegramServer(LocalHttpServer):
                 "result": {
                     "id": self.bot_id,
                     "is_bot": True,
-                    "first_name": "Coffer Test",
+                    "first_name": "Axrel Test",
                     "username": self.bot_username,
                 },
             }

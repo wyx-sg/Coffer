@@ -18,67 +18,67 @@ CRATES_DIR = ROOT / "crates"
 
 # Per-file ratchet budgets for tracked #[allow(...)] escape hatches (strictly non-increasing).
 ALLOW_RATCHET: dict[str, dict[str, int]] = {
-    "crates/coffer-app/src/channel/ports.rs": {"too_many_arguments": 1},
-    "crates/coffer-cli/src/basic_cmd.rs": {"cognitive_complexity": 1},
-    "crates/coffer-cli/src/channel_cmd.rs": {"cognitive_complexity": 1},
-    "crates/coffer-cli/src/kb_cmd.rs": {"cognitive_complexity": 1},
-    "crates/coffer-cli/src/main.rs": {"cognitive_complexity": 1},
-    "crates/coffer-cli/src/ops_view_cmd.rs": {"too_many_arguments": 1},
-    "crates/coffer-cli/src/skill_cmd.rs": {"cognitive_complexity": 1},
-    "crates/coffer-cli/src/sync_cmd.rs": {"cognitive_complexity": 1},
-    "crates/coffer-cli/src/sync_cmd_extra.rs": {"cognitive_complexity": 6},
-    "crates/coffer-cli/src/sync_cmd_local.rs": {
+    "crates/axrel-app/src/channel/ports.rs": {"too_many_arguments": 1},
+    "crates/axrel-cli/src/basic_cmd.rs": {"cognitive_complexity": 1},
+    "crates/axrel-cli/src/channel_cmd.rs": {"cognitive_complexity": 1},
+    "crates/axrel-cli/src/kb_cmd.rs": {"cognitive_complexity": 1},
+    "crates/axrel-cli/src/main.rs": {"cognitive_complexity": 1},
+    "crates/axrel-cli/src/ops_view_cmd.rs": {"too_many_arguments": 1},
+    "crates/axrel-cli/src/skill_cmd.rs": {"cognitive_complexity": 1},
+    "crates/axrel-cli/src/sync_cmd.rs": {"cognitive_complexity": 1},
+    "crates/axrel-cli/src/sync_cmd_extra.rs": {"cognitive_complexity": 6},
+    "crates/axrel-cli/src/sync_cmd_local.rs": {
         "cognitive_complexity": 10,
         "too_many_arguments": 1,
     },
-    "crates/coffer-daemon/src/approval_service.rs": {"dead_code": 1},
-    "crates/coffer-daemon/src/approvals.rs": {"dead_code": 1},
-    "crates/coffer-desktop/src-tauri/src/window_mgr.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/channel_engine/engine.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/channel_engine/state.rs": {"dead_code": 1},
-    "crates/coffer-infra/src/mcp_client.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/migrate_v1_write.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/proxy_supervisor.rs": {
+    "crates/axrel-daemon/src/approval_service.rs": {"dead_code": 1},
+    "crates/axrel-daemon/src/approvals.rs": {"dead_code": 1},
+    "crates/axrel-desktop/src-tauri/src/window_mgr.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/channel_engine/engine.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/channel_engine/state.rs": {"dead_code": 1},
+    "crates/axrel-infra/src/mcp_client.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/migrate_v1_write.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/proxy_supervisor.rs": {
         "too_many_arguments": 1,
         "cognitive_complexity": 1,
     },
-    "crates/coffer-infra/src/skill_drift.rs": {
+    "crates/axrel-infra/src/skill_drift.rs": {
         "too_many_arguments": 1,
         "cognitive_complexity": 1,
     },
-    "crates/coffer-infra/src/sqlite_approvals.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/sqlite_approvals_api.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/sync/git_objects.rs": {"too_many_arguments": 1},
-    "crates/coffer-infra/src/sync/round_merge.rs": {"too_many_arguments": 3},
-    "crates/coffer-infra/src/sync/round_merge_support.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/sqlite_approvals.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/sqlite_approvals_api.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/sync/git_objects.rs": {"too_many_arguments": 1},
+    "crates/axrel-infra/src/sync/round_merge.rs": {"too_many_arguments": 3},
+    "crates/axrel-infra/src/sync/round_merge_support.rs": {"too_many_arguments": 1},
 }
 
 # Explicit production allowlist/ratchet for bare `tokio::spawn` (max count, justification).
 ALLOWED_TOKIO_SPAWN: dict[str, tuple[int, str]] = {
-    "crates/coffer-cli/src/uds_client.rs": (1, "hyper HTTP/1.1 connection driver"),
-    "crates/coffer-desktop/src-tauri/src/uds_bridge.rs": (1, "hyper HTTP/1.1 connection driver"),
-    "crates/coffer-cli/src/run_cmd.rs": (2, "child stdout/stderr masked stream pumps awaited before return"),
-    "crates/coffer-proxy/src/main.rs": (1, "control-socket writer task joined on proxy shutdown"),
-    "crates/coffer-infra/src/sqlite_writer.rs": (1, "queue-full graceful shutdown fallback"),
-    "crates/coffer-infra/src/mcp_client.rs": (1, "stdio MCP stderr pump task (ratchet)"),
-    "crates/coffer-channel-seatalk/src/ws_supervisor.rs": (1, "seatalk ws supervisor loop (ratchet)"),
-    "crates/coffer-infra/src/channel_engine/engine.rs": (1, "channel burst timer task (ratchet)"),
-    "crates/coffer-infra/src/channel_engine/mod.rs": (2, "channel adapter/engine runtime loops (ratchet)"),
-    "crates/coffer-infra/src/channel_engine/turn.rs": (1, "channel agent turn task (ratchet)"),
-    "crates/coffer-infra/src/channel_telegram/parse.rs": (1, "telegram album debounce task (ratchet)"),
+    "crates/axrel-cli/src/uds_client.rs": (1, "hyper HTTP/1.1 connection driver"),
+    "crates/axrel-desktop/src-tauri/src/uds_bridge.rs": (1, "hyper HTTP/1.1 connection driver"),
+    "crates/axrel-cli/src/run_cmd.rs": (2, "child stdout/stderr masked stream pumps awaited before return"),
+    "crates/axrel-proxy/src/main.rs": (1, "control-socket writer task joined on proxy shutdown"),
+    "crates/axrel-infra/src/sqlite_writer.rs": (1, "queue-full graceful shutdown fallback"),
+    "crates/axrel-infra/src/mcp_client.rs": (1, "stdio MCP stderr pump task (ratchet)"),
+    "crates/axrel-channel-seatalk/src/ws_supervisor.rs": (1, "seatalk ws supervisor loop (ratchet)"),
+    "crates/axrel-infra/src/channel_engine/engine.rs": (1, "channel burst timer task (ratchet)"),
+    "crates/axrel-infra/src/channel_engine/mod.rs": (2, "channel adapter/engine runtime loops (ratchet)"),
+    "crates/axrel-infra/src/channel_engine/turn.rs": (1, "channel agent turn task (ratchet)"),
+    "crates/axrel-infra/src/channel_telegram/parse.rs": (1, "telegram album debounce task (ratchet)"),
 }
 
 # Explicit production allowlist/ratchet for bare `std::thread::spawn`.
 ALLOWED_THREAD_SPAWN: dict[str, tuple[int, str]] = {
-    "crates/coffer-infra/src/sync/git.rs": (2, "stdout/stderr pipe drain threads joined before git command returns"),
-    "crates/coffer-infra/src/launch_agent.rs": (1, "bounded login-shell PATH reader thread with timeout"),
+    "crates/axrel-infra/src/sync/git.rs": (2, "stdout/stderr pipe drain threads joined before git command returns"),
+    "crates/axrel-infra/src/launch_agent.rs": (1, "bounded login-shell PATH reader thread with timeout"),
 }
 
 # Explicit production allowlist/ratchet for bare `tauri::async_runtime::spawn`.
 ALLOWED_TAURI_SPAWN: dict[str, tuple[int, str]] = {
-    "crates/coffer-desktop/src-tauri/src/daemon_control.rs": (2, "Tauri startup daemon bootstrap and restart"),
-    "crates/coffer-desktop/src-tauri/src/health_watch.rs": (3, "Tauri SSE driver and tray/window health watchers"),
-    "crates/coffer-desktop/src-tauri/src/updater.rs": (1, "Tauri post-upgrade self-check task"),
+    "crates/axrel-desktop/src-tauri/src/daemon_control.rs": (2, "Tauri startup daemon bootstrap and restart"),
+    "crates/axrel-desktop/src-tauri/src/health_watch.rs": (3, "Tauri SSE driver and tray/window health watchers"),
+    "crates/axrel-desktop/src-tauri/src/updater.rs": (1, "Tauri post-upgrade self-check task"),
 }
 
 TRACKED_ALLOWS = {

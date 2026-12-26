@@ -1,7 +1,7 @@
-"""V2Driver: manages the Rust ``coffer`` debug binary over a UDS daemon.
+"""V2Driver: manages the Rust ``axrel`` debug binary over a UDS daemon.
 
-State lives under the isolated HOME's ``.coffer-v2`` directory. A preflight
-``coffer doctor --json`` hard-checks that the binary resolves its home inside
+State lives under the isolated HOME's ``.axrel-v2`` directory. A preflight
+``axrel doctor --json`` hard-checks that the binary resolves its home inside
 that isolated directory before we ever spawn the daemon (release builds ignore
 ``$HOME`` and must be refused).
 """
@@ -108,12 +108,12 @@ class V2Driver:
         if not (self._v2_bin.is_file() and os.access(self._v2_bin, os.X_OK)):
             raise RuntimeError(
                 f"v2 binary not found or not executable: {self._v2_bin}. "
-                "Build it first with `cargo build --bin coffer`."
+                "Build it first with `cargo build --bin axrel`."
             )
         self._home = Path(home)
         self._guard = IsolationGuard(self._home)
         self._env = dict(env)
-        self._env["COFFER_BIN"] = str(self._v2_bin)
+        self._env["AXREL_BIN"] = str(self._v2_bin)
 
         doctor = subprocess.run(
             [str(self._v2_bin), "doctor", "--json"],
@@ -127,7 +127,7 @@ class V2Driver:
         )
         if doctor.returncode != 0:
             raise RuntimeError(
-                f"v2 preflight `coffer doctor --json` failed (exit {doctor.returncode}): "
+                f"v2 preflight `axrel doctor --json` failed (exit {doctor.returncode}): "
                 f"{doctor.stderr.strip()}"
             )
         try:
@@ -139,10 +139,10 @@ class V2Driver:
             raise RuntimeError("v2 preflight doctor did not report home_dir")
         self._guard.assert_within(reported_home, what="v2 doctor home_dir")
 
-        # Managed proxy port isolation: c2 honors COFFER_PROXY_PORT in test/debug.
-        self._env["COFFER_PROXY_PORT"] = str(free_port())
+        # Managed proxy port isolation: c2 honors AXREL_PROXY_PORT in test/debug.
+        self._env["AXREL_PROXY_PORT"] = str(free_port())
 
-        self._log_path = self._home / ".coffer-v2-daemon.log"
+        self._log_path = self._home / ".axrel-v2-daemon.log"
         self._log_fh = open(self._log_path, "wb")
         try:
             self._proc = subprocess.Popen(
@@ -161,7 +161,7 @@ class V2Driver:
 
     def _wait_ready(self) -> None:
         assert self._home is not None and self._proc is not None
-        sock = self._home / ".coffer-v2" / "run" / "daemon.sock"
+        sock = self._home / ".axrel-v2" / "run" / "daemon.sock"
         deadline = time.monotonic() + self._timeout
         last_detail = "daemon socket not observed yet"
         while time.monotonic() < deadline:
@@ -248,7 +248,7 @@ class V2Driver:
         """Best-effort cleanup of a managed proxy written into our isolated home."""
         if self._home is None:
             return
-        proxy_json = self._home / ".coffer-v2" / "local" / "proxy.json"
+        proxy_json = self._home / ".axrel-v2" / "local" / "proxy.json"
         if not proxy_json.exists():
             return
         try:
@@ -322,7 +322,7 @@ class V2Driver:
     def vault(self) -> Path:
         if self._home is None:
             raise RuntimeError("driver not started")
-        return self._home / ".coffer-v2" / "vault"
+        return self._home / ".axrel-v2" / "vault"
 
     def daemon_log_tail(self, lines: int = 100) -> str:
         if self._log_path is None or not self._log_path.exists():

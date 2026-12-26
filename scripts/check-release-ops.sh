@@ -21,15 +21,15 @@ for py in scripts/generate_latest_json.py scripts/verify_published_release.py; d
   python3 -m py_compile "$py"
 done
 
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/coffer-release-check.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/axrel-release-check.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 PKG_OUT="$TMP_DIR/package-dry.txt"
 scripts/package-macos.sh --dry-run >"$PKG_OUT"
 for expected in \
   "export MACOSX_DEPLOYMENT_TARGET=13.0" \
-  "-p coffer-proxy --bin coffer-proxy" \
-  "-p coffer-cli --bin coffer" \
+  "-p axrel-proxy --bin axrel-proxy" \
+  "-p axrel-cli --bin axrel" \
   "cargo tauri build --bundles app" \
   "aarch64-apple-darwin" \
   "codesign --force --timestamp --options runtime" \
@@ -50,30 +50,30 @@ if grep -qF "dry-run-password" "$PKG_OUT" || grep -qF "APPLE_APP_PASSWORD" "$PKG
   echo "package dry-run leaked the Apple app password" >&2
   exit 1
 fi
-grep -qF "cd crates/coffer-desktop" "$PKG_OUT"
+grep -qF "cd crates/axrel-desktop" "$PKG_OUT"
 grep -qF "COPYFILE_DISABLE=1" "$PKG_OUT"
 python3 - "$PKG_OUT" <<'PYPKG'
 import pathlib, sys
 lines = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
 staple = next(
-    (i for i, line in enumerate(lines) if "xcrun stapler staple" in line and "Coffer.app" in line),
+    (i for i, line in enumerate(lines) if "xcrun stapler staple" in line and "Axrel.app" in line),
     None,
 )
 if staple is None:
-    raise SystemExit("package dry-run did not staple Coffer.app")
+    raise SystemExit("package dry-run did not staple Axrel.app")
 zip_lines = [
     i
     for i, line in enumerate(lines)
     if "ditto -c -k --keepParent" in line and line.rstrip().endswith(".zip")
 ]
 if not any(i > staple for i in zip_lines):
-    raise SystemExit("package dry-run did not recreate the ZIP after stapling Coffer.app")
+    raise SystemExit("package dry-run did not recreate the ZIP after stapling Axrel.app")
 PYPKG
 
 VERIFY_OUT="$TMP_DIR/verify-dry.txt"
 scripts/verify-macos-release.sh \
-  --app "$TMP_DIR/Coffer.app" \
-  --dmg "$TMP_DIR/Coffer.dmg" \
+  --app "$TMP_DIR/Axrel.app" \
+  --dmg "$TMP_DIR/Axrel.dmg" \
   --team-id TEAMID \
   --dry-run >"$VERIFY_OUT"
 for expected in \
@@ -87,15 +87,15 @@ for expected in \
   grep -qF -- "$expected" "$VERIFY_OUT"
 done
 
-printf 'arm64-dmg' >"$TMP_DIR/Coffer_1.0.0_aarch64-apple-darwin.dmg"
+printf 'arm64-dmg' >"$TMP_DIR/Axrel_1.0.0_aarch64-apple-darwin.dmg"
 scripts/render-homebrew-cask.sh \
   --version 1.0.0 \
-  --dmg "$TMP_DIR/Coffer_1.0.0_aarch64-apple-darwin.dmg" \
-  --output "$TMP_DIR/coffer.rb"
-RENDERED="$TMP_DIR/coffer.rb"
+  --dmg "$TMP_DIR/Axrel_1.0.0_aarch64-apple-darwin.dmg" \
+  --output "$TMP_DIR/axrel.rb"
+RENDERED="$TMP_DIR/axrel.rb"
 grep -qF 'version "1.0.0"' "$RENDERED"
 grep -qF 'depends_on arch: :arm64' "$RENDERED"
-grep -qF "Coffer_#{version}_aarch64-apple-darwin.dmg" "$RENDERED"
+grep -qF "Axrel_#{version}_aarch64-apple-darwin.dmg" "$RENDERED"
 if grep -qE '@(VERSION|SHA256|TEAM_ID)@' "$RENDERED" || grep -q "x86_64" "$RENDERED"; then
   echo "unexpected placeholder or Intel artifact in $RENDERED" >&2
   exit 1
@@ -110,12 +110,12 @@ scripts/publish-github-release.sh --version 1.0.0 --tag v1.0.0 --dist "$TMP_DIR/
 for expected in \
   "gh release upload v1.0.0" \
   "gh release create v1.0.0" \
-  "Coffer_1.0.0_aarch64-apple-darwin.dmg" \
-  "coffer_1.0.0_aarch64-apple-darwin.tar.gz" \
+  "Axrel_1.0.0_aarch64-apple-darwin.dmg" \
+  "axrel_1.0.0_aarch64-apple-darwin.tar.gz" \
   "latest.json" \
-  "coffer.rb" \
-  "coffer_1.0.0_sbom-rust.cdx.json" \
-  "coffer_1.0.0_sbom-ui.cdx.json"; do
+  "axrel.rb" \
+  "axrel_1.0.0_sbom-rust.cdx.json" \
+  "axrel_1.0.0_sbom-ui.cdx.json"; do
   grep -qF -- "$expected" "$PUBLISH_OUT"
 done
 grep -qF "publish dry-run complete" "$PUBLISH_OUT"
@@ -126,18 +126,18 @@ scripts/publish-homebrew-cask.sh --version 1.0.0 --cask "$RENDERED" --dry-run >"
 for expected in \
   "gh repo clone wyx-sg/homebrew-tap" \
   "cp $RENDERED" \
-  "Casks/coffer.rb" \
-  "git -C <temp-tap-dir> commit -m \"coffer 1.0.0\""; do
+  "Casks/axrel.rb" \
+  "git -C <temp-tap-dir> commit -m \"axrel 1.0.0\""; do
   grep -qF -- "$expected" "$CASK_OUT"
 done
 grep -qF "Cask publish dry-run complete" "$CASK_OUT"
 
 echo "publish-homebrew-cask local bare-repo publish (new + update)"
-printf 'arm64-dmg-v2' >"$TMP_DIR/Coffer_1.0.1_aarch64-apple-darwin.dmg"
+printf 'arm64-dmg-v2' >"$TMP_DIR/Axrel_1.0.1_aarch64-apple-darwin.dmg"
 scripts/render-homebrew-cask.sh \
   --version 1.0.1 \
-  --dmg "$TMP_DIR/Coffer_1.0.1_aarch64-apple-darwin.dmg" \
-  --output "$TMP_DIR/coffer-1.0.1.rb"
+  --dmg "$TMP_DIR/Axrel_1.0.1_aarch64-apple-darwin.dmg" \
+  --output "$TMP_DIR/axrel-1.0.1.rb"
 LOCAL_TAP="$TMP_DIR/homebrew-tap.git"
 git init --bare --initial-branch=main "$LOCAL_TAP" >/dev/null
 FAKE_BIN="$TMP_DIR/fake-bin"
@@ -150,22 +150,22 @@ if [[ "${1:-}" == "auth" && "${2:-}" == "setup-git" ]]; then
 fi
 if [[ "${1:-}" == "repo" && "${2:-}" == "clone" ]]; then
   dest="${4:?}"
-  exec git clone "${COFFER_TEST_TAP_BARE:?}" "$dest"
+  exec git clone "${AXREL_TEST_TAP_BARE:?}" "$dest"
 fi
 echo "unexpected gh invocation: $*" >&2
 exit 1
 FAKEGH
 chmod +x "$FAKE_BIN/gh"
-PATH="$FAKE_BIN:$PATH" GH_TOKEN=test COFFER_TEST_TAP_BARE="$LOCAL_TAP" \
+PATH="$FAKE_BIN:$PATH" GH_TOKEN=test AXREL_TEST_TAP_BARE="$LOCAL_TAP" \
   scripts/publish-homebrew-cask.sh --version 1.0.0 --cask "$RENDERED" --tap-repo wyx-sg/homebrew-tap \
   >"$TMP_DIR/tap-publish-first.txt"
-git --git-dir="$LOCAL_TAP" show refs/heads/main:Casks/coffer.rb | grep -qF 'version "1.0.0"'
-PATH="$FAKE_BIN:$PATH" GH_TOKEN=test COFFER_TEST_TAP_BARE="$LOCAL_TAP" \
-  scripts/publish-homebrew-cask.sh --version 1.0.1 --cask "$TMP_DIR/coffer-1.0.1.rb" --tap-repo wyx-sg/homebrew-tap \
+git --git-dir="$LOCAL_TAP" show refs/heads/main:Casks/axrel.rb | grep -qF 'version "1.0.0"'
+PATH="$FAKE_BIN:$PATH" GH_TOKEN=test AXREL_TEST_TAP_BARE="$LOCAL_TAP" \
+  scripts/publish-homebrew-cask.sh --version 1.0.1 --cask "$TMP_DIR/axrel-1.0.1.rb" --tap-repo wyx-sg/homebrew-tap \
   >"$TMP_DIR/tap-publish-update.txt"
-git --git-dir="$LOCAL_TAP" show refs/heads/main:Casks/coffer.rb | grep -qF 'version "1.0.1"'
-PATH="$FAKE_BIN:$PATH" GH_TOKEN=test COFFER_TEST_TAP_BARE="$LOCAL_TAP" \
-  scripts/publish-homebrew-cask.sh --version 1.0.1 --cask "$TMP_DIR/coffer-1.0.1.rb" --tap-repo wyx-sg/homebrew-tap \
+git --git-dir="$LOCAL_TAP" show refs/heads/main:Casks/axrel.rb | grep -qF 'version "1.0.1"'
+PATH="$FAKE_BIN:$PATH" GH_TOKEN=test AXREL_TEST_TAP_BARE="$LOCAL_TAP" \
+  scripts/publish-homebrew-cask.sh --version 1.0.1 --cask "$TMP_DIR/axrel-1.0.1.rb" --tap-repo wyx-sg/homebrew-tap \
   >"$TMP_DIR/tap-publish-noop.txt"
 grep -qF "nothing to publish" "$TMP_DIR/tap-publish-noop.txt"
 
@@ -173,9 +173,9 @@ CLI_OUT="$TMP_DIR/cli-dry.txt"
 scripts/build-cli-artifacts.sh --dry-run >"$CLI_OUT"
 grep -qF -- "export MACOSX_DEPLOYMENT_TARGET=13.0" "$CLI_OUT"
 grep -qF -- "aarch64-apple-darwin" "$CLI_OUT"
-grep -qF -- "-p coffer-cli -p coffer-proxy" "$CLI_OUT"
+grep -qF -- "-p axrel-cli -p axrel-proxy" "$CLI_OUT"
 grep -qF '"binaries": [' "$CLI_OUT"
-grep -qF '"coffer-proxy"' "$CLI_OUT"
+grep -qF '"axrel-proxy"' "$CLI_OUT"
 if grep -qE "x86_64|linux|Linux|intel|Intel" "$CLI_OUT"; then
   echo "unexpected non-Apple-Silicon target in CLI artifact dry-run" >&2
   exit 1
@@ -183,26 +183,26 @@ fi
 
 RELEASE_DIR="$TMP_DIR/release"
 mkdir -p "$RELEASE_DIR"
-cp "$TMP_DIR/Coffer_1.0.0_aarch64-apple-darwin.dmg" "$RELEASE_DIR/"
-printf 'zip' >"$RELEASE_DIR/Coffer_1.0.0_aarch64-apple-darwin.zip"
-python3 - "$RELEASE_DIR/Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" <<'PYAPP'
+cp "$TMP_DIR/Axrel_1.0.0_aarch64-apple-darwin.dmg" "$RELEASE_DIR/"
+printf 'zip' >"$RELEASE_DIR/Axrel_1.0.0_aarch64-apple-darwin.zip"
+python3 - "$RELEASE_DIR/Axrel_1.0.0_aarch64-apple-darwin.app.tar.gz" <<'PYAPP'
 import io, sys, tarfile
 with tarfile.open(sys.argv[1], "w:gz") as archive:
     for name, payload, mode in (
-        ("Coffer.app/Contents/Info.plist", b"plist", 0o644),
-        ("Coffer.app/Contents/MacOS/Coffer", b"main", 0o755),
-        ("Coffer.app/Contents/MacOS/coffer", b"cli", 0o755),
-        ("Coffer.app/Contents/MacOS/coffer-proxy", b"proxy", 0o755),
+        ("Axrel.app/Contents/Info.plist", b"plist", 0o644),
+        ("Axrel.app/Contents/MacOS/Axrel", b"main", 0o755),
+        ("Axrel.app/Contents/MacOS/axrel", b"cli", 0o755),
+        ("Axrel.app/Contents/MacOS/axrel-proxy", b"proxy", 0o755),
     ):
         info = tarfile.TarInfo(name)
         info.size = len(payload)
         info.mode = mode
         archive.addfile(info, io.BytesIO(payload))
 PYAPP
-python3 - "$RELEASE_DIR/coffer_1.0.0_aarch64-apple-darwin.tar.gz" <<'PYTAR'
+python3 - "$RELEASE_DIR/axrel_1.0.0_aarch64-apple-darwin.tar.gz" <<'PYTAR'
 import io, sys, tarfile
 with tarfile.open(sys.argv[1], "w:gz") as archive:
-    for name in ("coffer", "coffer-proxy"):
+    for name in ("axrel", "axrel-proxy"):
         info = tarfile.TarInfo(name)
         payload = b"binary"
         info.size = len(payload)
@@ -230,16 +230,16 @@ PYSIG
 python3 scripts/generate_latest_json.py \
   --version 1.0.0 \
   --signature-file "$TMP_DIR/updater.sig" \
-  --archive "Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" \
-  --url "https://github.com/wyx-sg/Coffer/releases/download/v1.0.0/Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" \
+  --archive "Axrel_1.0.0_aarch64-apple-darwin.app.tar.gz" \
+  --url "https://github.com/wyx-sg/Axrel/releases/download/v1.0.0/Axrel_1.0.0_aarch64-apple-darwin.app.tar.gz" \
   --notes "Release" \
   --pub-date "$UDATE" \
   --output "$RELEASE_DIR/latest.json" >/dev/null
 if python3 scripts/generate_latest_json.py \
   --version 1.0.0 \
   --signature-file "$TMP_DIR/updater-prefix.sig" \
-  --archive "Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" \
-  --url "https://github.com/wyx-sg/Coffer/releases/download/v1.0.0/Coffer_1.0.0_aarch64-apple-darwin.app.tar.gz" \
+  --archive "Axrel_1.0.0_aarch64-apple-darwin.app.tar.gz" \
+  --url "https://github.com/wyx-sg/Axrel/releases/download/v1.0.0/Axrel_1.0.0_aarch64-apple-darwin.app.tar.gz" \
   --output "$TMP_DIR/should-not-exist.json" >/dev/null 2>&1; then
   echo "generate_latest_json accepted an untrusted-comment version spoof" >&2
   exit 1
@@ -247,7 +247,7 @@ fi
 python3 - "$RELEASE_DIR" <<'PYMANIFEST'
 import hashlib, json, pathlib, sys
 release = pathlib.Path(sys.argv[1])
-cli = release / "coffer_1.0.0_aarch64-apple-darwin.tar.gz"
+cli = release / "axrel_1.0.0_aarch64-apple-darwin.tar.gz"
 digest = hashlib.sha256(cli.read_bytes()).hexdigest()
 manifest = {
     "version": "1.0.0",
@@ -256,18 +256,18 @@ manifest = {
         "asset": cli.name,
         "sha256": digest,
         "version": "1.0.0",
-        "binaries": ["coffer", "coffer-proxy"],
+        "binaries": ["axrel", "axrel-proxy"],
     }],
 }
 (release / "cli-artifacts.json").write_text(json.dumps(manifest, indent=2) + "\n")
 PYMANIFEST
-cp "$RENDERED" "$RELEASE_DIR/coffer.rb"
-COFFER_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
+cp "$RENDERED" "$RELEASE_DIR/axrel.rb"
+AXREL_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   --version 1.0.0 \
   --tag v1.0.0 \
   --release-dir "$RELEASE_DIR" \
   --skip-macos-verify >/dev/null
-if COFFER_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
+if AXREL_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   --version 9.9.9 \
   --tag v9.9.9 \
   --release-dir "$RELEASE_DIR" \
@@ -281,7 +281,7 @@ scripts/generate-sbom.sh --version 1.0.0 --dist "$TMP_DIR/sbom" >/dev/null
 python3 - "$TMP_DIR/sbom" <<'PYSBOM'
 import json, pathlib, sys
 sbom_dir = pathlib.Path(sys.argv[1])
-for name in ("coffer_1.0.0_sbom-rust.cdx.json", "coffer_1.0.0_sbom-ui.cdx.json"):
+for name in ("axrel_1.0.0_sbom-rust.cdx.json", "axrel_1.0.0_sbom-ui.cdx.json"):
     doc = json.loads((sbom_dir / name).read_text(encoding="utf-8"))
     assert doc.get("bomFormat") == "CycloneDX", f"bad bomFormat in {name}"
     assert doc.get("specVersion") == "1.5", f"bad specVersion in {name}"

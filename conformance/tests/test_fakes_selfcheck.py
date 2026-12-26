@@ -302,7 +302,7 @@ def test_model_provider_fake() -> None:
             assert http.get(f"{base}/v1/models", headers={"x-api-key": "ak-test"}).status_code == 503
 
             srv.set_transcription_result(text="hello audio")
-            boundary = "----cofferfake"
+            boundary = "----axrelfake"
             body = (
                 f"--{boundary}\r\n"
                 'Content-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n'
@@ -338,7 +338,7 @@ def test_telegram_fake_flows() -> None:
         api = f"{base}/bot{tg.token}"
         with httpx.Client(trust_env=False, timeout=5.0) as http:
             me = http.post(f"{api}/getMe", json={}).json()
-            assert me["ok"] is True and me["result"]["username"] == "coffer_test_bot"
+            assert me["ok"] is True and me["result"]["username"] == "axrel_test_bot"
             tg.inject_message(chat_id=42, text="hi")
             updates = http.post(f"{api}/getUpdates", json={"offset": 0, "timeout": 0}).json()
             assert len(updates["result"]) == 1
@@ -383,7 +383,7 @@ def test_telegram_fake_flows() -> None:
             album_messages = [u["message"] for u in album if "message" in u and u["message"].get("media_group_id") == "alb"]
             assert len(album_messages) == 2
 
-            tg.inject_group_message(chat_id=-100, text="@coffer_test_bot hello")
+            tg.inject_group_message(chat_id=-100, text="@axrel_test_bot hello")
             group_updates = http.post(f"{api}/getUpdates", json={"offset": 0, "timeout": 0}).json()["result"]
             last_message = group_updates[-1]["message"]
             assert last_message["chat"]["type"] == "supergroup"

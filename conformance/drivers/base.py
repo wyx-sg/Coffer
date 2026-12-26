@@ -26,7 +26,7 @@ class CliResult:
         return json.loads(text)
 
 
-class CofferDriver(Protocol):
+class AxrelDriver(Protocol):
     name: str  # "v1" | "v2"
 
     def start(self, home: Path, env: dict[str, str]) -> None: ...
@@ -44,7 +44,7 @@ class CofferDriver(Protocol):
 class IsolationGuard:
     """Hard safety guard: every reported home/data path must stay inside the
     per-test temporary HOME, so a release binary or stray config can never
-    touch the real user's Coffer state."""
+    touch the real user's Axrel state."""
 
     def __init__(self, home: Path) -> None:
         self._home = home.resolve()
@@ -68,7 +68,7 @@ class IsolationGuard:
 _BASE_PATH_KEYS = ("PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "SHELL")
 
 # Ambient variables that must never leak into an isolated test process.
-_SCRUB_PREFIXES = ("COFFER_",)
+_SCRUB_PREFIXES = ("AXREL_",)
 _SCRUB_KEYS = {
     "HTTP_PROXY",
     "HTTPS_PROXY",

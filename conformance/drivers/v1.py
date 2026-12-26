@@ -1,4 +1,4 @@
-"""V1Driver: runs the Python (``main`` branch) Coffer daemon from its worktree.
+"""V1Driver: runs the Python (``main`` branch) Axrel daemon from its worktree.
 
 The driver points at ``<v1_root>/backend/.venv`` (created with ``uv sync``),
 allocates a dynamic free port range so it never collides with a daily daemon on
@@ -90,12 +90,12 @@ class V1Driver:
     @property
     def backend_dir(self) -> Path:
         if self._v1_root is None:
-            raise RuntimeError("--v1-root / COFFER_V1_ROOT is not configured")
+            raise RuntimeError("--v1-root / AXREL_V1_ROOT is not configured")
         return self._v1_root / "backend"
 
     @property
-    def venv_coffer(self) -> Path:
-        return self.backend_dir / ".venv" / "bin" / "coffer"
+    def venv_axrel(self) -> Path:
+        return self.backend_dir / ".venv" / "bin" / "axrel"
 
     @property
     def venv_python(self) -> Path:
@@ -122,7 +122,7 @@ class V1Driver:
         if self._v1_root is None:
             self._seam_cache = False
             return False
-        source_root = self.backend_dir / "coffer"
+        source_root = self.backend_dir / "axrel"
         if not source_root.is_dir():
             self._seam_cache = False
             return False
@@ -133,9 +133,9 @@ class V1Driver:
                 text = path.read_text(errors="ignore")
             except OSError:
                 continue
-            if "COFFER_TELEGRAM_API_BASE" in text:
+            if "AXREL_TELEGRAM_API_BASE" in text:
                 seen_telegram = True
-            if "COFFER_SEATALK_API_BASE" in text:
+            if "AXREL_SEATALK_API_BASE" in text:
                 seen_seatalk = True
             if seen_telegram and seen_seatalk:
                 break
@@ -147,13 +147,13 @@ class V1Driver:
     def start(self, home: Path, env: dict[str, str]) -> None:
         if self._v1_root is None:
             raise RuntimeError(
-                "--v1-root (or COFFER_V1_ROOT) is required for --impl v1: point it at a "
+                "--v1-root (or AXREL_V1_ROOT) is required for --impl v1: point it at a "
                 "main-branch worktree containing backend/ with a synced .venv"
             )
         backend = self.backend_dir
-        if not (backend / "coffer").is_dir():
-            raise RuntimeError(f"not a v1 worktree (missing backend/coffer): {self._v1_root}")
-        if not self.venv_coffer.is_file() or not self.venv_python.is_file():
+        if not (backend / "axrel").is_dir():
+            raise RuntimeError(f"not a v1 worktree (missing backend/axrel): {self._v1_root}")
+        if not self.venv_axrel.is_file() or not self.venv_python.is_file():
             raise RuntimeError(
                 f"v1 virtualenv missing under {backend / '.venv'}; run `uv sync` in {backend}"
             )
@@ -167,18 +167,18 @@ class V1Driver:
             )
         self._env = dict(env)
         self._env["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
-        self._env["COFFER_BIN"] = str(self.venv_coffer)
+        self._env["AXREL_BIN"] = str(self.venv_axrel)
 
-        if "COFFER_PORT_RANGE_START" not in self._env or "COFFER_PORT_RANGE_END" not in self._env:
+        if "AXREL_PORT_RANGE_START" not in self._env or "AXREL_PORT_RANGE_END" not in self._env:
             start, end = find_free_port_range(20)
-            self._env["COFFER_PORT_RANGE_START"] = str(start)
-            self._env["COFFER_PORT_RANGE_END"] = str(end)
+            self._env["AXREL_PORT_RANGE_START"] = str(start)
+            self._env["AXREL_PORT_RANGE_END"] = str(end)
 
-        self._log_path = self._home / ".coffer-v1-daemon.log"
+        self._log_path = self._home / ".axrel-v1-daemon.log"
         self._log_fh = open(self._log_path, "wb")
         try:
             self._proc = subprocess.Popen(
-                [str(self.venv_python), "-m", "coffer.infrastructure.daemon.entry"],
+                [str(self.venv_python), "-m", "axrel.infrastructure.daemon.entry"],
                 cwd=backend,
                 env=self._env,
                 stdin=subprocess.DEVNULL,
@@ -194,7 +194,7 @@ class V1Driver:
     def _wait_ready(self) -> None:
         if self._home is None or self._proc is None:
             raise RuntimeError("v1 driver not started")
-        daemon_json = self._home / ".coffer" / "daemon.json"
+        daemon_json = self._home / ".axrel" / "daemon.json"
         deadline = time.monotonic() + self._timeout
         last_detail = "daemon.json not observed yet"
         with httpx.Client(trust_env=False, timeout=2.0) as client:
@@ -269,9 +269,9 @@ class V1Driver:
     def _reap_orphans(self) -> None:
         if self._home is None:
             return
-        coffer_dir = self._home / ".coffer"
+        axrel_dir = self._home / ".axrel"
         pids: set[int] = set()
-        proxy_file = coffer_dir / "proxy.json"
+        proxy_file = axrel_dir / "proxy.json"
         if proxy_file.exists():
             try:
                 data = json.loads(proxy_file.read_text())
@@ -279,7 +279,7 @@ class V1Driver:
                     pids.add(int(data["pid"]))
             except (OSError, ValueError):
                 pass
-        pid_dir = coffer_dir / "upstream-pids"
+        pid_dir = axrel_dir / "upstream-pids"
         if pid_dir.is_dir():
             try:
                 for entry in pid_dir.iterdir():
@@ -348,7 +348,7 @@ class V1Driver:
         else:
             kwargs["stdin"] = subprocess.DEVNULL
         try:
-            proc = subprocess.run([str(self.venv_coffer), *argv], **kwargs)
+            proc = subprocess.run([str(self.venv_axrel), *argv], **kwargs)
         except subprocess.TimeoutExpired as exc:
             out = exc.stdout if isinstance(exc.stdout, str) else ""
             err = exc.stderr if isinstance(exc.stderr, str) else ""
@@ -366,7 +366,7 @@ class V1Driver:
     def vault(self) -> Path:
         if self._home is None:
             raise RuntimeError("driver not started")
-        return self._home / ".coffer" / "vault"
+        return self._home / ".axrel" / "vault"
 
     def daemon_log_tail(self, lines: int = 100) -> str:
         if self._log_path is None or not self._log_path.exists():

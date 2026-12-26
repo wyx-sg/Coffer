@@ -36,22 +36,22 @@ deny:
 verify: verify-fast deny
 
 verify-desktop:
-	cargo build -p coffer-proxy --bin coffer-proxy
-	cargo build -p coffer-cli --bin coffer
+	cargo build -p axrel-proxy --bin axrel-proxy
+	cargo build -p axrel-cli --bin axrel
 	python3 scripts/check_ui_hygiene.py
 	python3 scripts/check_i18n.py
-	npm --prefix crates/coffer-desktop/ui run lint
-	npm --prefix crates/coffer-desktop/ui run format:check
-	npm --prefix crates/coffer-desktop/ui run test
-	npm --prefix crates/coffer-desktop/ui run build
-	cargo clippy -p coffer-desktop --all-targets -- -D warnings
-	cargo test -p coffer-desktop
-	cargo build -p coffer-desktop
+	npm --prefix crates/axrel-desktop/ui run lint
+	npm --prefix crates/axrel-desktop/ui run format:check
+	npm --prefix crates/axrel-desktop/ui run test
+	npm --prefix crates/axrel-desktop/ui run build
+	cargo clippy -p axrel-desktop --all-targets -- -D warnings
+	cargo test -p axrel-desktop
+	cargo build -p axrel-desktop
 
 verify-e2e:
-	cargo build -p coffer-daemon -p coffer-cli --features e2e
-	@if test ! -d crates/coffer-desktop/ui/node_modules; then npm --prefix crates/coffer-desktop/ui ci --prefer-offline --no-audit --no-fund; fi
-	@if test ! -d crates/coffer-desktop/ui/e2e/node_modules; then npm --prefix crates/coffer-desktop/ui/e2e ci --prefer-offline --no-audit --no-fund; fi
+	cargo build -p axrel-daemon -p axrel-cli --features e2e
+	@if test ! -d crates/axrel-desktop/ui/node_modules; then npm --prefix crates/axrel-desktop/ui ci --prefer-offline --no-audit --no-fund; fi
+	@if test ! -d crates/axrel-desktop/ui/e2e/node_modules; then npm --prefix crates/axrel-desktop/ui/e2e ci --prefer-offline --no-audit --no-fund; fi
 	python3 scripts/run_desktop_e2e.py
 
 # Black-box conformance suites (not part of verify-fast; see conformance/README.md)
@@ -59,5 +59,5 @@ conformance-v2:
 	uv run --project conformance pytest conformance --impl v2 -v
 
 conformance-v1:
-	@test -n "$$COFFER_V1_ROOT" || (echo "COFFER_V1_ROOT must point at a main-branch worktree" && exit 1)
+	@test -n "$$AXREL_V1_ROOT" || (echo "AXREL_V1_ROOT must point at a main-branch worktree" && exit 1)
 	uv run --project conformance pytest conformance --impl v1 -v

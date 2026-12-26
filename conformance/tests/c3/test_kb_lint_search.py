@@ -272,17 +272,17 @@ def test_kb_search_four_signals_filters_cache_and_mcp(driver, isolated_home: Pat
     assert rebuilt["hits"][0]["path"] == "public/fresh-doc.md"
     assert cache.exists()
 
-    # MCP shim coffer__kb_search meta-tool.
+    # MCP shim axrel__kb_search meta-tool.
     env = {"HOME": str(isolated_home), "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
     messages = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
         {
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": "coffer__kb_search", "arguments": {"query": "ERR_AUTH_001"}},
+            "params": {"name": "axrel__kb_search", "arguments": {"query": "ERR_AUTH_001"}},
         },
     ]
     proc = subprocess.run(
-        [str(REPO_ROOT / "target" / "debug" / "coffer"), "mcp-shim"],
+        [str(REPO_ROOT / "target" / "debug" / "axrel"), "mcp-shim"],
         input="\n".join(json.dumps(m) for m in messages) + "\n",
         capture_output=True, text=True, timeout=20, env=env, check=False,
     )
@@ -293,11 +293,11 @@ def test_kb_search_four_signals_filters_cache_and_mcp(driver, isolated_home: Pat
     payload = json.loads(content)
     output = payload["output"]
     assert output["hits"][0]["path"] == "acct/pages/known-issue/auth-token-skew.md"
-    # list tools definitions include coffer__kb_search with collections schema.
+    # list tools definitions include axrel__kb_search with collections schema.
     tools = subprocess.run(
-        [str(REPO_ROOT / "target" / "debug" / "coffer"), "mcp-shim"],
+        [str(REPO_ROOT / "target" / "debug" / "axrel"), "mcp-shim"],
         input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n",
         capture_output=True, text=True, timeout=20, env=env, check=False,
     )
     names = {t["name"] for t in json.loads(tools.stdout.splitlines()[0])["result"]["tools"]}
-    assert {"coffer__search_tools", "coffer__call_tool", "coffer__kb_search"} <= names
+    assert {"axrel__search_tools", "axrel__call_tool", "axrel__kb_search"} <= names

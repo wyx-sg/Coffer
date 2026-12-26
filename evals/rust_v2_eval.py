@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Black-box evaluation harness for Coffer v2 Rust binary.
+"""Black-box evaluation harness for Axrel v2 Rust binary.
 
-Zero Python `from coffer...` imports: drives the compiled Rust `coffer` binary
+Zero Python `from axrel...` imports: drives the compiled Rust `axrel` binary
 over its real Unix Domain Socket against the 285-tool catalog and computes:
-  1. Top-3 discovery recall (CJK + English) via `coffer tool search --json`
+  1. Top-3 discovery recall (CJK + English) via `axrel tool search --json`
   2. Real CLI-over-UDS p50 latency (ms)
   3. 5-turn mixed-session Equivalent Uncached Token Cost comparing:
      - mcp-full-285  (all 285 schemas every turn)
      - mcp-tiering-50 (top-50 + Turn-2 dynamic promotion cache invalidation)
-     - cli-first-2hop (constant ~80-token coffer-guide skill + on-demand CLI)
+     - cli-first-2hop (constant ~80-token axrel-guide skill + on-demand CLI)
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG_PATH = ROOT / "evals" / "datasets" / "tool_search_catalog.jsonl"
 SEARCH_PATH = ROOT / "evals" / "datasets" / "tool_search.jsonl"
-COFFER_BIN = ROOT / "target" / "debug" / "coffer"
+AXREL_BIN = ROOT / "target" / "debug" / "axrel"
 
 CACHE_WRITE_MULT = 1.25
 CACHE_READ_MULT = 0.10
@@ -110,8 +110,8 @@ def equivalent_5_turn_cost(
 
 
 def main() -> int:
-    if not COFFER_BIN.exists():
-        print(f"ERROR: build `{COFFER_BIN}` first (`cargo build`)", file=sys.stderr)
+    if not AXREL_BIN.exists():
+        print(f"ERROR: build `{AXREL_BIN}` first (`cargo build`)", file=sys.stderr)
         return 1
 
     catalog = [json.loads(line) for line in CATALOG_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -121,20 +121,20 @@ def main() -> int:
     tier50_schema_tokens = sum(est_tokens(json.dumps(t)) for t in catalog[:50])
     cli_guide_tokens = 85
 
-    with tempfile.TemporaryDirectory(prefix="coffer-v2-eval-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="axrel-v2-eval-") as tmp:
         env = os.environ.copy()
         env["HOME"] = tmp
-        http_tools_dir = pathlib.Path(tmp) / ".coffer-v2" / "vault" / "http-tools"
+        http_tools_dir = pathlib.Path(tmp) / ".axrel-v2" / "vault" / "http-tools"
         count = write_catalog_as_toml(catalog, http_tools_dir)
 
         daemon = subprocess.Popen(
-            [str(COFFER_BIN), "daemon"],
+            [str(AXREL_BIN), "daemon"],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         try:
-            sock = pathlib.Path(tmp) / ".coffer-v2" / "run" / "daemon.sock"
+            sock = pathlib.Path(tmp) / ".axrel-v2" / "run" / "daemon.sock"
             for _ in range(80):
                 if sock.exists():
                     break
@@ -151,7 +151,7 @@ def main() -> int:
                 expected_uids = {item.replace("__", ":", 1) for item in expected_list}
                 t0 = time.perf_counter()
                 proc = subprocess.run(
-                    [str(COFFER_BIN), "tool", "search", q["query"], "--limit", "3", "--json"],
+                    [str(AXREL_BIN), "tool", "search", q["query"], "--limit", "3", "--json"],
                     env=env,
                     capture_output=True,
                     text=True,

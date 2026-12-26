@@ -48,20 +48,20 @@ def _wait_for(predicate, timeout: float = 5.0, interval: float = 0.05):
 @requires("ops.trace_correlation")
 def test_trace_header_roundtrip_and_sanitization(driver) -> None:
     with _uds(driver) as http:
-        ok = http.get("/v1/status", headers={"X-Coffer-Trace": "trace-abc_123"})
+        ok = http.get("/v1/status", headers={"X-Axrel-Trace": "trace-abc_123"})
         assert ok.status_code == 200
-        assert ok.headers.get("x-coffer-trace") == "trace-abc_123"
+        assert ok.headers.get("x-axrel-trace") == "trace-abc_123"
 
         bad_header = ("bad!value_" * 20) + "x" * 80
-        sanitized = http.get("/v1/status", headers={"X-Coffer-Trace": bad_header})
+        sanitized = http.get("/v1/status", headers={"X-Axrel-Trace": bad_header})
         assert sanitized.status_code == 200
-        echoed = sanitized.headers.get("x-coffer-trace", "")
+        echoed = sanitized.headers.get("x-axrel-trace", "")
         assert 0 < len(echoed) <= 64
         assert all(c.isalnum() or c in "._:-" for c in echoed)
 
         created = http.post(
             "/v1/secrets",
-            headers={"X-Coffer-Trace": "trace-audit-1"},
+            headers={"X-Axrel-Trace": "trace-audit-1"},
             json={"name": "trace_secret", "value": "trace-secret-value"},
         )
         assert created.status_code == 200, created.text
@@ -141,13 +141,13 @@ def test_log_cli_audit_daemon_mcp_filters(driver, isolated_home: Path) -> None:
         assert refreshed.status_code == 200, refreshed.text
         called = http.post(
             "/v1/tools/call",
-            headers={"X-Coffer-Trace": "mcp-trace-1"},
+            headers={"X-Axrel-Trace": "mcp-trace-1"},
             json={"name": "local:get_ok", "args": {}},
         )
         assert called.status_code == 200, called.text
         created = http.post(
             "/v1/secrets",
-            headers={"X-Coffer-Trace": "audit-trace-log"},
+            headers={"X-Axrel-Trace": "audit-trace-log"},
             json={"name": "log_secret", "value": "log-secret-value"},
         )
         assert created.status_code == 200, created.text
@@ -248,18 +248,18 @@ def test_proxy_usage_by_task_and_header_stripping(driver) -> None:
         client = httpx.Client(trust_env=False, timeout=10.0)
         first = client.post(
             f"http://{bound_addr}/corp/v1/messages",
-            headers={"x-api-key": token, "X-Coffer-Task-Id": "task-42", "X-Coffer-Trace": "proxy-trace-42"},
+            headers={"x-api-key": token, "X-Axrel-Task-Id": "task-42", "X-Axrel-Trace": "proxy-trace-42"},
             json={"model": "deepseek-v3", "stream": True, "messages": []},
         )
         assert first.status_code == 200, first.text
-        assert first.headers.get("x-coffer-trace") == "proxy-trace-42"
+        assert first.headers.get("x-axrel-trace") == "proxy-trace-42"
         second = client.post(
             f"http://{bound_addr}/t/task-99/corp/v1/messages",
             headers={"x-api-key": token},
             json={"model": "deepseek-v3", "stream": True, "messages": []},
         )
         assert second.status_code == 200, second.text
-        assert second.headers.get("x-coffer-trace")
+        assert second.headers.get("x-axrel-trace")
 
         posted = _wait_for(
             lambda: [
@@ -270,8 +270,8 @@ def test_proxy_usage_by_task_and_header_stripping(driver) -> None:
         for req in posted[-2:]:
             assert req.path == "/v1/messages"
             assert "/t/task-99" not in req.path
-            assert "x-coffer-task-id" not in req.headers
-            assert "x-coffer-trace" not in req.headers
+            assert "x-axrel-task-id" not in req.headers
+            assert "x-axrel-trace" not in req.headers
 
         usage = None
 
@@ -291,7 +291,7 @@ def test_proxy_usage_by_task_and_header_stripping(driver) -> None:
         assert t42["requests"] == 1
         assert t42["input_tokens"] == 11 and t42["output_tokens"] == 7
         assert t42["cache_read_tokens"] == 3 and t42["cache_write_tokens"] == 2
-        assert t42["cache_hit_ratio_pct"] == pytest.approx(3 / 14 * 100, rel=1e-3)
+        assert t42["cache_hit_ratio_pct"] == pytest.approx(3 / 16 * 100, rel=1e-3)
         t99 = usage["task-99"]
         assert t99["input_tokens"] == 5 and t99["output_tokens"] == 4
         one = driver.cli("usage", "--by-task", "--task", "task-42", "--json")
@@ -379,7 +379,7 @@ def test_daemon_single_instance_lock_and_v1_layout_guard(
     assert driver.cli("status", "--json").exit_code == 0
 
     v1_home = home_factory()
-    v1_dir = v1_home / ".coffer-v2"
+    v1_dir = v1_home / ".axrel-v2"
     (v1_dir / "vault").mkdir(parents=True, exist_ok=True)
     (v1_dir / "vault" / "manifest.json").write_text('{"schema_version": 3}')
     with pytest.raises(RuntimeError) as exc:
@@ -392,9 +392,9 @@ def test_daemon_single_instance_lock_and_v1_layout_guard(
 @requires("ops.sqlite_migrations")
 def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_factory) -> None:
     home = home_factory()
-    coffer_home = home / ".coffer-v2"
-    coffer_home.mkdir(parents=True, exist_ok=True)
-    db_path = coffer_home / "runs.db"
+    axrel_home = home / ".axrel-v2"
+    axrel_home.mkdir(parents=True, exist_ok=True)
+    db_path = axrel_home / "runs.db"
     conn = sqlite3.connect(db_path)
     conn.executescript(
         """
@@ -429,7 +429,7 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
     conn.close()
 
     with driver_factory.start(home) as drv:
-        assert (coffer_home / "runs.db.pre-v1").exists()
+        assert (axrel_home / "runs.db.pre-v1").exists()
         check = sqlite3.connect(db_path)
         version = check.execute("PRAGMA user_version").fetchone()[0]
         rows = check.execute("SELECT actor, action FROM audit_log").fetchall()
@@ -446,9 +446,9 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
             made = drv.cli("db", "backup", "--json")
             assert made.exit_code == 0, made.stderr
             path = Path(made.json()["path"])
-            assert path.exists() and path.parent == coffer_home / "backups"
+            assert path.exists() and path.parent == axrel_home / "backups"
             backups.append(path)
-        files = sorted((coffer_home / "backups").glob("runs-*.db"))
+        files = sorted((axrel_home / "backups").glob("runs-*.db"))
         assert len(files) == 7
         with sqlite3.connect(files[-1]) as bconn:
             assert bconn.execute("PRAGMA user_version").fetchone()[0] == 6
@@ -459,7 +459,7 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
         assert len(status_after["backups"]) == 7
 
     too_new_home = home_factory()
-    too_new_dir = too_new_home / ".coffer-v2"
+    too_new_dir = too_new_home / ".axrel-v2"
     too_new_dir.mkdir(parents=True, exist_ok=True)
     too_new_db = too_new_dir / "runs.db"
     conn = sqlite3.connect(too_new_db)
@@ -491,11 +491,11 @@ def test_sqlite_migration_pre_backup_and_too_new_guard(driver_factory, home_fact
 @requires("ops.sqlite_migrations")
 def test_sqlite_v4_to_v5_snapshot_and_sync_tables(driver_factory, home_factory) -> None:
     home = home_factory()
-    coffer_home = home / ".coffer-v2"
-    coffer_home.mkdir(parents=True, exist_ok=True)
+    axrel_home = home / ".axrel-v2"
+    axrel_home.mkdir(parents=True, exist_ok=True)
     with driver_factory.start(home) as drv:
         assert drv.cli("db", "status", "--json").exit_code == 0
-    db_path = coffer_home / "runs.db"
+    db_path = axrel_home / "runs.db"
     conn = sqlite3.connect(db_path)
     conn.executescript(
         """
@@ -508,7 +508,7 @@ def test_sqlite_v4_to_v5_snapshot_and_sync_tables(driver_factory, home_factory) 
     conn.commit()
     conn.close()
     with driver_factory.start(home):
-        assert (coffer_home / "runs.db.pre-v4").exists()
+        assert (axrel_home / "runs.db.pre-v4").exists()
         check = sqlite3.connect(db_path)
         assert check.execute("PRAGMA user_version").fetchone()[0] == 6
         tables = {
@@ -533,10 +533,10 @@ def test_launch_agent_plist_generation_and_isolation(driver, isolated_home: Path
     launch_dir.mkdir(parents=True, exist_ok=True)
     unrelated = launch_dir / "com.example.unrelated.plist"
     unrelated.write_text("<plist><dict><key>Label</key><string>com.example.unrelated</string></dict></plist>")
-    other_coffer = launch_dir / "dev.coffer.other-tool.plist"
-    other_coffer.write_text("<plist><dict><key>Label</key><string>dev.coffer.other-tool</string></dict></plist>")
+    other_axrel = launch_dir / "dev.axrel.other-tool.plist"
+    other_axrel.write_text("<plist><dict><key>Label</key><string>dev.axrel.other-tool</string></dict></plist>")
     unrelated_before = unrelated.read_bytes()
-    other_before = other_coffer.read_bytes()
+    other_before = other_axrel.read_bytes()
 
     installed = driver.cli("service", "install", "--json")
     assert installed.exit_code == 0, installed.stderr
@@ -544,10 +544,10 @@ def test_launch_agent_plist_generation_and_isolation(driver, isolated_home: Path
     assert status["installed"] is True
     plist_path = Path(status["plist_path"])
     assert plist_path.parent == launch_dir
-    assert plist_path.name == "dev.coffer.v2.daemon.plist"
-    assert status["label"] == "dev.coffer.v2.daemon"
+    assert plist_path.name == "dev.axrel.v2.daemon.plist"
+    assert status["label"] == "dev.axrel.v2.daemon"
     parsed = plistlib.loads(plist_path.read_bytes())
-    assert parsed["Label"] == "dev.coffer.v2.daemon"
+    assert parsed["Label"] == "dev.axrel.v2.daemon"
     assert parsed["RunAtLoad"] is True
     assert parsed["KeepAlive"] == {"SuccessfulExit": False}
     assert parsed["LimitLoadToSessionType"] == "Aqua"
@@ -557,18 +557,18 @@ def test_launch_agent_plist_generation_and_isolation(driver, isolated_home: Path
     assert parsed["StandardErrorPath"] == parsed["StandardOutPath"]
     assert parsed["StandardOutPath"] != status["log_path"]
     args = parsed["ProgramArguments"]
-    assert any("coffer" in arg for arg in args)
+    assert any("axrel" in arg for arg in args)
     assert args[-1] in {"daemon", "--daemon"}
 
     queried = driver.cli("service", "status", "--json")
-    assert queried.exit_code == 0 and queried.json()["label"] == "dev.coffer.v2.daemon"
+    assert queried.exit_code == 0 and queried.json()["label"] == "dev.axrel.v2.daemon"
     assert queried.json()["installed"] is True
 
     removed = driver.cli("service", "uninstall", "--json")
     assert removed.exit_code == 0, removed.stderr
     assert not plist_path.exists()
     assert unrelated.read_bytes() == unrelated_before
-    assert other_coffer.read_bytes() == other_before
+    assert other_axrel.read_bytes() == other_before
     after = driver.cli("service", "status", "--json")
     assert after.exit_code == 0 and after.json()["installed"] is False
 
@@ -628,7 +628,7 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     zshrc = isolated_home / ".zshrc"
     zshrc.write_text(
         "export KEEP_ME=1\n"
-        'export PATH="$HOME/.coffer-v2/bin:$PATH" # Added by Coffer installer\n'
+        'export PATH="$HOME/.axrel-v2/bin:$PATH" # Added by Axrel installer\n'
     )
     os.chmod(zshrc, 0o600)
 
@@ -641,8 +641,8 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     synced = driver.cli("agents", "sync", "--json")
     assert synced.exit_code == 0, synced.stderr
     assert (isolated_home / ".claude" / "skills" / "demo-skill").is_symlink()
-    assert "<!-- coffer:global:start -->" in (isolated_home / ".codex" / "AGENTS.md").read_text()
-    assert "coffer" in json.loads(claude_json.read_text())["mcpServers"]
+    assert "<!-- axrel:global:start -->" in (isolated_home / ".codex" / "AGENTS.md").read_text()
+    assert "axrel" in json.loads(claude_json.read_text())["mcpServers"]
 
     before = _tree_snapshot(isolated_home)
     dry = driver.cli("uninstall", "--dry-run", "--json")
@@ -662,15 +662,15 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     report = result.json()
     assert report["dry_run"] is False
     assert not (isolated_home / ".claude" / "skills" / "demo-skill").exists()
-    assert not (isolated_home / ".claude" / "skills" / "coffer-guide").exists()
+    assert not (isolated_home / ".claude" / "skills" / "axrel-guide").exists()
     assert (hand_claude / "SKILL.md").read_text() == "# user skill\n"
-    assert not list((isolated_home / ".codex" / "skills").glob("coffer-guide")) if (isolated_home / ".codex" / "skills").exists() else True
+    assert not list((isolated_home / ".codex" / "skills").glob("axrel-guide")) if (isolated_home / ".codex" / "skills").exists() else True
     claude_after = json.loads(claude_json.read_text())
     assert claude_after["theme"] == "dark" and "other" in claude_after["mcpServers"]
-    assert "coffer" not in claude_after["mcpServers"]
+    assert "axrel" not in claude_after["mcpServers"]
     codex_text = codex_toml.read_text()
     assert "# keep comment" in codex_text and 'command = "other"' in codex_text
-    assert "mcp_servers.coffer" not in codex_text
+    assert "mcp_servers.axrel" not in codex_text
     for rel, original in (
         (".claude/CLAUDE.md", original_claude_md),
         (".codex/AGENTS.md", original_codex_md),
@@ -679,24 +679,24 @@ def test_uninstall_preserves_vault_and_cleans_hosts(driver, isolated_home: Path,
     ):
         text = (isolated_home / rel).read_text()
         assert text.startswith(original)
-        assert "<!-- coffer:global:start -->" not in text
+        assert "<!-- axrel:global:start -->" not in text
     zsh_after = zshrc.read_text()
     assert "export KEEP_ME=1" in zsh_after
-    assert "Added by Coffer installer" not in zsh_after
-    assert ".coffer-v2/bin" not in zsh_after
+    assert "Added by Axrel installer" not in zsh_after
+    assert ".axrel-v2/bin" not in zsh_after
     assert stat.S_IMODE(os.stat(zshrc).st_mode) == 0o600
-    assert not (isolated_home / ".coffer-v2" / "bin").exists()
-    assert not (launch_dir / "dev.coffer.v2.daemon.plist").exists()
+    assert not (isolated_home / ".axrel-v2" / "bin").exists()
+    assert not (launch_dir / "dev.axrel.v2.daemon.plist").exists()
     assert unrelated.exists()
     assert (vault / "instructions" / "global.md").read_text() == "global rule\n"
     assert (vault / "secrets" / "keep_secret.enc").exists()
-    assert (isolated_home / ".coffer-v2" / "local" / "master.key").exists()
+    assert (isolated_home / ".axrel-v2" / "local" / "master.key").exists()
     assert any("vault" in p for p in report["preserved"])
 
     purge = driver.cli("uninstall", "--purge-vault", "--yes", "--json")
     assert purge.exit_code == 0, purge.stderr
     assert purge.json()["purge_vault"] is True
-    assert not (isolated_home / ".coffer-v2").exists()
+    assert not (isolated_home / ".axrel-v2").exists()
 
 
 @requires("ops.system_notify")

@@ -53,7 +53,7 @@ def _write_secret(source: Path, key: bytes, old_ref: str, value: str, envelope: 
     path = source / "vault" / "secret" / f"{old_ref}.enc"
     path.parent.mkdir(parents=True, exist_ok=True)
     if envelope:
-        payload = b"\x00coffer-secret-v1\n" + json.dumps({"ref": old_ref, "v": value}).encode()
+        payload = b"\x00axrel-secret-v1\n" + json.dumps({"ref": old_ref, "v": value}).encode()
     else:
         payload = value.encode()
     path.write_text(_fernet_encrypt(key, payload) + "\n")
@@ -224,10 +224,10 @@ def _build_fixture(source: Path) -> tuple[bytes, dict[str, str], dict[str, bytes
 
 @requires("ops.migrate_v1")
 def test_migrate_from_v1_fixture_roundtrip(driver, isolated_home: Path, driver_factory) -> None:
-    source = isolated_home / "v1-coffer-source"
+    source = isolated_home / "v1-axrel-source"
     key, expected, whitelist = _build_fixture(source)
     migrated_home = isolated_home / "migrated-home"
-    target = migrated_home / ".coffer-v2"
+    target = migrated_home / ".axrel-v2"
     source_before = _snapshot(source)
 
     dry = driver.cli(

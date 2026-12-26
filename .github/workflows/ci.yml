@@ -23,10 +23,10 @@ jobs:
         run: make verify-fast
       - name: Check Cargo feature matrix (macos-privileged, seatalk & no-default-features)
         run: |
-          cargo clippy -p coffer-infra --features macos-privileged --all-targets -- -D warnings
-          cargo clippy -p coffer-infra --features seatalk --all-targets -- -D warnings
-          cargo test -p coffer-channel-seatalk
-          cargo check -p coffer-infra --no-default-features
+          cargo clippy -p axrel-infra --features macos-privileged --all-targets -- -D warnings
+          cargo clippy -p axrel-infra --features seatalk --all-targets -- -D warnings
+          cargo test -p axrel-channel-seatalk
+          cargo check -p axrel-infra --no-default-features
       - name: Check UI i18n and hygiene
         run: |
           python3 scripts/check_i18n.py
@@ -57,10 +57,10 @@ jobs:
       - name: Install Python 3.12
         run: uv python install 3.12
       - name: Build binaries for conformance and evals
-        run: cargo build --bin coffer --bin coffer-proxy
+        run: cargo build --bin axrel --bin axrel-proxy
       - name: Verify CLI binaries do not link Security.framework
         run: |
-          for binary in target/debug/coffer target/debug/coffer-proxy; do
+          for binary in target/debug/axrel target/debug/axrel-proxy; do
             test -x "$binary"
             if otool -L "$binary" | grep -q Security.framework; then
               echo "$binary must not link Security.framework" >&2
@@ -95,15 +95,15 @@ jobs:
         with:
           node-version: "22"
       - name: Install desktop UI dependencies
-        run: npm --prefix crates/coffer-desktop/ui ci --no-audit --no-fund
+        run: npm --prefix crates/axrel-desktop/ui ci --no-audit --no-fund
       - name: Audit production UI dependencies
-        run: npm --prefix crates/coffer-desktop/ui audit --omit=dev --audit-level=high
+        run: npm --prefix crates/axrel-desktop/ui audit --omit=dev --audit-level=high
       - name: Verify desktop shell, Biome, Vitest, UI hygiene and bundle
         run: make verify-desktop
       - name: Install E2E dependencies
-        run: npm --prefix crates/coffer-desktop/ui/e2e ci --no-audit --no-fund
+        run: npm --prefix crates/axrel-desktop/ui/e2e ci --no-audit --no-fund
       - name: Install Playwright Chromium
-        working-directory: crates/coffer-desktop/ui/e2e
+        working-directory: crates/axrel-desktop/ui/e2e
         run: npx playwright install chromium
       - name: Run desktop Playwright E2E
         run: make verify-e2e

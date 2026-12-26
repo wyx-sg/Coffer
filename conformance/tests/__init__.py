@@ -1,1 +1,1 @@
-"""Black-box conformance tests for Coffer."""
+"""Black-box conformance tests for Axrel."""

@@ -55,7 +55,7 @@ def json_response(
 
 class FakeRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "CofferFake/1.0"
+    server_version = "AxrelFake/1.0"
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         del format, args

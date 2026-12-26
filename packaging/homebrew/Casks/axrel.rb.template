@@ -1,0 +1,23 @@
+cask "axrel" do
+  version "@VERSION@"
+
+  name "Axrel"
+  desc "Local-first AI agent control plane, tool gateway and encrypted secrets"
+  homepage "https://github.com/wyx-sg/Axrel"
+
+  depends_on macos: ">= :ventura"
+  depends_on arch: :arm64
+
+  url "https://github.com/wyx-sg/Axrel/releases/download/v#{version}/Axrel_#{version}_aarch64-apple-darwin.dmg"
+  sha256 "@SHA256@"
+
+  app "Axrel.app"
+
+  zap trash: [
+    "~/.axrel",
+    "~/Library/Application Support/dev.axrel.desktop",
+    "~/Library/Caches/dev.axrel.desktop",
+    "~/Library/LaunchAgents/dev.axrel.desktop.daemon.plist",
+    "~/Library/LaunchAgents/dev.axrel.v2.daemon.plist",
+  ]
+end

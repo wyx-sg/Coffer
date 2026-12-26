@@ -1,0 +1,41 @@
+[package]
+name = "axrel-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+name = "axrel_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "axrel-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+axrel-app = { path = "../../axrel-app" }
+axrel-daemon = { path = "../../axrel-daemon" }
+axrel-domain = { path = "../../axrel-domain" }
+axrel-infra = { path = "../../axrel-infra", features = ["macos-privileged"] }
+axrel-ipc = { path = "../../axrel-ipc" }
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.13.1", features = ["tray-icon", "image-png", "macos-private-api", "custom-protocol"] }
+tauri-plugin-notification = "2"
+tauri-plugin-updater = "2.14.1"
+thiserror.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

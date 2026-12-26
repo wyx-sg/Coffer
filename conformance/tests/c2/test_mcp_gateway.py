@@ -31,7 +31,7 @@ def _toml_str(value: str) -> str:
 
 
 def _write_stdio_mcp_config(isolated_home: Path, config_path: Path, log_path: Path) -> None:
-    vault = isolated_home / ".coffer-v2" / "vault"
+    vault = isolated_home / ".axrel-v2" / "vault"
     vault.mkdir(parents=True, exist_ok=True)
     wrapper = isolated_home / "mcp_wrapper.py"
     wrapper.write_text(
@@ -106,7 +106,7 @@ def test_stdio_mcp_unified_catalog_approval_and_no_replay(driver, isolated_home:
     _write_stdio_mcp_config(isolated_home, config_path, log_path)
 
     # Unified HTTP + MCP catalog with schema parameter indexing and alias exact boost.
-    http_group = isolated_home / ".coffer-v2" / "vault" / "http-tools" / "crm.toml"
+    http_group = isolated_home / ".axrel-v2" / "vault" / "http-tools" / "crm.toml"
     http_group.parent.mkdir(parents=True, exist_ok=True)
     http_group.write_text(
         '[group]\nname = "crm"\nbase_url = "http://127.0.0.1:9"\n\n'
@@ -253,30 +253,30 @@ def test_http_mcp_sse_secret_header_and_tool_session_reuse(driver, isolated_home
         sess = driver.cli("session", "start", "--json")
         assert sess.exit_code == 0, sess.stderr
         session_token = sess.json()["session_token"]
-        assert sess.json()["env"] == f"COFFER_TOOL_SESSION={session_token}"
+        assert sess.json()["env"] == f"AXREL_TOOL_SESSION={session_token}"
         shim_env = {
             "HOME": str(isolated_home),
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-            "COFFER_TOOL_SESSION": session_token,
+            "AXREL_TOOL_SESSION": session_token,
             "LANG": "en_US.UTF-8",
         }
         messages = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
             {
                 "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                "params": {"name": "coffer__call_tool", "arguments": {"name": "remote:read_remote", "args": {"id": "s1"}}},
+                "params": {"name": "axrel__call_tool", "arguments": {"name": "remote:read_remote", "args": {"id": "s1"}}},
             },
         ]
         payload = "\n".join(json.dumps(m) for m in messages) + "\n"
         first = subprocess.run(
-            [str(REPO_ROOT / "target" / "debug" / "coffer"), "mcp-shim"],
+            [str(REPO_ROOT / "target" / "debug" / "axrel"), "mcp-shim"],
             input=payload, capture_output=True, text=True, timeout=20, env=shim_env, check=False,
         )
         assert first.returncode == 0, first.stderr
         assert "r-1" in first.stdout
         initializes_after_first = len([e for e in _read_log(log_path) if e["method"] == "initialize"])
         second = subprocess.run(
-            [str(REPO_ROOT / "target" / "debug" / "coffer"), "mcp-shim"],
+            [str(REPO_ROOT / "target" / "debug" / "axrel"), "mcp-shim"],
             input=payload, capture_output=True, text=True, timeout=20, env=shim_env, check=False,
         )
         assert second.returncode == 0, second.stderr

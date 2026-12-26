@@ -3,10 +3,10 @@
 ## Requirements
 
 ### Requirement: Round engine with explicit guards and history
-`coffer sync now` SHALL run a locked round: settle local changes into an SSH-signed commit with `Coffer-Machine`/`Coffer-Round`/`Coffer-Actor` trailers, scan staged blobs, hold tripped deletions, fetch, refuse rewritten history or mismatched `vault_id`/newer format, verify signatures, merge via `merge-tree`, CAS-apply, push without force (3 retries), and log rounds in `runs.db`.
+`axrel sync now` SHALL run a locked round: settle local changes into an SSH-signed commit with `Axrel-Machine`/`Axrel-Round`/`Axrel-Actor` trailers, scan staged blobs, hold tripped deletions, fetch, refuse rewritten history or mismatched `vault_id`/newer format, verify signatures, merge via `merge-tree`, CAS-apply, push without force (3 retries), and log rounds in `runs.db`.
 
 ### Requirement: Non-blocking newer-wins conflicts and resolution
-When both machines change a file, Coffer SHALL keep the newer side by author time (`machine_id`/commit tiebreak), continue syncing other files, and write a synced `.coffer/conflicts/<id>.toml` record. Detail previews text only (never binary or `.enc` bytes); resolution supports `keep`, `other`, `edited`, `delete`, `export-other`, and `--undo`; secrets allow only `keep`/`other`.
+When both machines change a file, Axrel SHALL keep the newer side by author time (`machine_id`/commit tiebreak), continue syncing other files, and write a synced `.axrel/conflicts/<id>.toml` record. Detail previews text only (never binary or `.enc` bytes); resolution supports `keep`, `other`, `edited`, `delete`, `export-other`, and `--undo`; secrets allow only `keep`/`other`.
 
 ### Requirement: Structured TOML config merge
 Sync SHALL three-way merge non-conflicting entry edits in `vault/mcp.toml`, `providers.toml`, and `skills.toml` with `toml_edit` keyed by entry name (`[[server]]`/`[[provider]]`/`[[skill]]`) and validate merged TOML. Same-key, edit/delete, or invalid-TOML clashes SHALL fall back to newer-wins whole-file resolution with a conflict record.
@@ -18,16 +18,16 @@ Pre-commit scans SHALL check staged blobs for plaintext secret patterns and know
 Deletion breakers SHALL trip at `>= 20` files or `>= 5` files exceeding `50%` of a vault area, counting same-blob renames as moves. Outbound holds allow `restore` or `apply`; inbound holds pause the round and allow `apply` deletions or `keep-local` upload.
 
 ### Requirement: Ed25519 commit signing and trusted-machine verification
-Each Mac SHALL generate `local/sync/device.seed` (`0600`) deriving an Ed25519 SSH signing key (`gpg.format=ssh`, `commit.gpgsign=true`) and publish its public key in `.coffer/machines/<id>.toml`. Before merging, Coffer SHALL verify incoming commits against `local/sync/trusted.toml`, halting with `unverified_changes` on unsigned, tampered, or unknown-machine commits.
+Each Mac SHALL generate `local/sync/device.seed` (`0600`) deriving an Ed25519 SSH signing key (`gpg.format=ssh`, `commit.gpgsign=true`) and publish its public key in `.axrel/machines/<id>.toml`. Before merging, Axrel SHALL verify incoming commits against `local/sync/trusted.toml`, halting with `unverified_changes` on unsigned, tampered, or unknown-machine commits.
 
 ### Requirement: X25519/HPKE device pairing with 6-digit SAS
-New Macs SHALL pair via `.coffer/keyshares/<machine>.request.json` and a 6-digit SAS code binding `vault_id`, both machine IDs, and device/pairing keys. Approving Macs SHALL verify presence, trust the peer, and seal the master key via Auth-mode HPKE (`X25519HkdfSha256`/`HkdfSha256`/`ChaCha20Poly1305`) into `.coffer/keyshares/<machine>.bin`, deleted after consumption.
+New Macs SHALL pair via `.axrel/keyshares/<machine>.request.json` and a 6-digit SAS code binding `vault_id`, both machine IDs, and device/pairing keys. Approving Macs SHALL verify presence, trust the peer, and seal the master key via Auth-mode HPKE (`X25519HkdfSha256`/`HkdfSha256`/`ChaCha20Poly1305`) into `.axrel/keyshares/<machine>.bin`, deleted after consumption.
 
 ### Requirement: Vault master-key rotation
-`coffer sync rotate-key` SHALL gate on human presence, generate a new 32-byte master key, re-encrypt all `vault/secrets/*.enc` files, update `vault.toml` and self machine fingerprints, clear stale keyshares, reseal local policy and bindings, and push a signed follow-up round.
+`axrel sync rotate-key` SHALL gate on human presence, generate a new 32-byte master key, re-encrypt all `vault/secrets/*.enc` files, update `vault.toml` and self machine fingerprints, clear stale keyshares, reseal local policy and bindings, and push a signed follow-up round.
 
 ### Requirement: Join, backups, local-only excludes, and machine descriptors
-Join SHALL require a Coffer vault remote (rejecting v1 `manifest.json` repos or mismatched `vault_id`), preview diffs and `> 10 MB` skips, save a local backup, and create a join commit. Untracked paths MAY stay local via `.git/info/exclude` (tracked paths return `sync_path_tracked`); `backup/*.sql` dumps are ignored by default. Machines support rename-self and forget-other.
+Join SHALL require a Axrel vault remote (rejecting v1 `manifest.json` repos or mismatched `vault_id`), preview diffs and `> 10 MB` skips, save a local backup, and create a join commit. Untracked paths MAY stay local via `.git/info/exclude` (tracked paths return `sync_path_tracked`); `backup/*.sql` dumps are ignored by default. Machines support rename-self and forget-other.
 
 ### Requirement: Sync scheduling, remotes, CLI parity, and doctor
-Auto sync SHALL default on after setup (30s debounce + 10m fetch), pausable with backoff; remotes SHALL reject credential URLs and sanitize output. CLI SHALL offer `coffer sync status|now|pause|resume|history|show|conflicts|resolve|holds|hold|restore|machines|machine|remote|join|scan|pair|approve|rotate-key` (`--json`), and `/v1/doctor` SHALL surface sync issues.
+Auto sync SHALL default on after setup (30s debounce + 10m fetch), pausable with backoff; remotes SHALL reject credential URLs and sanitize output. CLI SHALL offer `axrel sync status|now|pause|resume|history|show|conflicts|resolve|holds|hold|restore|machines|machine|remote|join|scan|pair|approve|rotate-key` (`--json`), and `/v1/doctor` SHALL surface sync issues.

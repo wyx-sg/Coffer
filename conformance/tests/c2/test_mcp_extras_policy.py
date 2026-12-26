@@ -87,12 +87,12 @@ def test_mcp_prompts_resources_and_tool_policy(driver, isolated_home) -> None:
             assert reach.json()["policy"]["tool_reach"]["extra:read_item"] == ["claude"]
             claude_search = http.post(
                 "/v1/tools/search",
-                headers={"x-coffer-agent": "claude"},
+                headers={"x-axrel-agent": "claude"},
                 json={"query": "read_item", "limit": 5},
             )
             codex_search = http.post(
                 "/v1/tools/search",
-                headers={"x-coffer-agent": "codex"},
+                headers={"x-axrel-agent": "codex"},
                 json={"query": "read_item", "limit": 5},
             )
             assert any(
@@ -103,14 +103,14 @@ def test_mcp_prompts_resources_and_tool_policy(driver, isolated_home) -> None:
             )
             denied = http.post(
                 "/v1/tools/call",
-                headers={"x-coffer-agent": "codex"},
+                headers={"x-axrel-agent": "codex"},
                 json={"name": "extra:read_item", "args": {}, "dry_run": True},
             )
             assert denied.status_code == 403, denied.text
             assert denied.json()["error_code"] == "tool_not_allowed_for_agent"
             allowed = http.post(
                 "/v1/tools/call",
-                headers={"x-coffer-agent": "claude"},
+                headers={"x-axrel-agent": "claude"},
                 json={"name": "extra:read_item", "args": {}, "dry_run": True},
             )
             assert allowed.status_code == 200, allowed.text
@@ -129,7 +129,7 @@ def test_mcp_prompts_resources_and_tool_policy(driver, isolated_home) -> None:
             )
             hidden = http.post(
                 "/v1/tools/search",
-                headers={"x-coffer-agent": "claude"},
+                headers={"x-axrel-agent": "claude"},
                 json={"query": "read_item", "limit": 5},
             )
             assert all(h["name"] != "extra:read_item" for h in hidden.json()["hits"])

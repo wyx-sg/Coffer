@@ -1,7 +1,7 @@
-# Copy into ~/.coffer/vault/http-tools/github.toml
+# Copy into ~/.axrel/vault/http-tools/github.toml
 # Store secrets first:
-#   coffer secret set github_test_token --stdin
-#   coffer secret set github_live_token --stdin
+#   axrel secret set github_test_token --stdin
+#   axrel secret set github_live_token --stdin
 
 [group]
 name = "github"

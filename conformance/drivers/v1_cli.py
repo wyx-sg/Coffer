@@ -106,7 +106,7 @@ class V1CliTranslator:
             "",
             _envelope(
                 "unsupported_v2_cli_translation",
-                f"v1 driver does not translate `coffer {' '.join(args[:2])}` yet",
+                f"v1 driver does not translate `axrel {' '.join(args[:2])}` yet",
             ),
         )
 
@@ -137,7 +137,7 @@ class V1CliTranslator:
         daemon_running = exit_code == 0 and status in _READY_STATES
         snapshot = {
             "version": (data or {}).get("version") or self._version(),
-            "home_dir": str(self.owner.home / ".coffer"),
+            "home_dir": str(self.owner.home / ".axrel"),
             "security_tier": "file",
             "daemon_running": daemon_running,
             "secret_count": len(self._present_secret_refs()),
@@ -150,10 +150,10 @@ class V1CliTranslator:
         reachable = exit_code == 0 and status in _READY_STATES and status not in _NOT_READY_STATES
         payload = {
             "version": (data or {}).get("version") or self._version(),
-            "home_dir": str(self.owner.home / ".coffer"),
+            "home_dir": str(self.owner.home / ".axrel"),
             "security_tier": "file",
             "daemon_reachable": bool(reachable),
-            "vault_git_initialized": (self.owner.home / ".coffer" / "vault" / ".git").exists(),
+            "vault_git_initialized": (self.owner.home / ".axrel" / "vault" / ".git").exists(),
         }
         return CliResult(0, _dumps(payload), "")
 
@@ -207,8 +207,8 @@ class V1CliTranslator:
             ref = str(data.get("ref") or "")
             if not ref:
                 uri = str(data.get("uri") or "")
-                if uri.startswith("coffer://"):
-                    ref = "secret/" + uri.removeprefix("coffer://secret/")
+                if uri.startswith("axrel://"):
+                    ref = "secret/" + uri.removeprefix("axrel://secret/")
             if ref:
                 self.owner.secret_refs[name] = ref
             normalized = {"uri": f"secret://{name}", "ok": True, "v1_ref": ref}
@@ -237,7 +237,7 @@ class V1CliTranslator:
                     _envelope(
                         "secret_not_found",
                         f"secret not found: secret://{name}",
-                        next_action="Run `coffer secret list --json` to inspect existing secret references",
+                        next_action="Run `axrel secret list --json` to inspect existing secret references",
                     ),
                 )
             res = self.owner.invoke(["secret", "delete", ref, "--json"], timeout=timeout)

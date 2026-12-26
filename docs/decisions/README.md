@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADRs)
 
-Coffer uses concise, numbered [MADR](https://adr.github.io/madr/)-style records to document lasting architectural, security, and product-scope decisions.
+Axrel uses concise, numbered [MADR](https://adr.github.io/madr/)-style records to document lasting architectural, security, and product-scope decisions.
 
 ## Index
 

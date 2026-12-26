@@ -1,7 +1,7 @@
-# Copy into ~/.coffer/vault/http-tools/jira.toml
+# Copy into ~/.axrel/vault/http-tools/jira.toml
 # Store secrets first (base64 email:api_token for Jira Cloud Basic auth, or PAT):
-#   coffer secret set jira_test_token --stdin
-#   coffer secret set jira_live_token --stdin
+#   axrel secret set jira_test_token --stdin
+#   axrel secret set jira_live_token --stdin
 
 [group]
 name = "jira"

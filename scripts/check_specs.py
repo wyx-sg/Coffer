@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Coffer OpenSpec files: strict structure and <= 400 char requirement cap."""
+"""Validate Axrel OpenSpec files: strict structure and <= 400 char requirement cap."""
 
 from __future__ import annotations
 

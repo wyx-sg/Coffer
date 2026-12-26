@@ -200,8 +200,8 @@ def complete_pairing_onboarding(first: Any, second: Any, bare: Path) -> None:
         ["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"],
         cwd=bare.parent,
     )
-    assert f".coffer/keyshares/{request_id}.bin" in tree
-    assert f".coffer/keyshares/{request_id}.request.json" not in tree
+    assert f".axrel/keyshares/{request_id}.bin" in tree
+    assert f".axrel/keyshares/{request_id}.request.json" not in tree
 
     first_fp = first.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
     consumed = second.cli("sync", "pair", "--consume", "--json")

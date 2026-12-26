@@ -1,1 +1,1 @@
-"""Driver implementations for Coffer v1 (Python) and v2 (Rust)."""
+"""Driver implementations for Axrel v1 (Python) and v2 (Rust)."""

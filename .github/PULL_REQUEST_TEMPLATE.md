@@ -33,7 +33,7 @@ Examples:
 ---
 
 - [ ] `make verify-fast` is green locally
-- [ ] `make verify-desktop` is green locally (if `crates/coffer-desktop/` changed)
+- [ ] `make verify-desktop` is green locally (if `crates/axrel-desktop/` changed)
 - [ ] `make conformance-v2` passes with `--strict-capabilities` (if CLI, UDS IPC, sync, KB, or security flows changed)
 - [ ] `openspec/specs/` updated if any external contract changed (Requirement `<= 400` chars)
 - [ ] Numbered ADR added in `docs/decisions/` if a security boundary, crypto primitive, or major scope decision changed

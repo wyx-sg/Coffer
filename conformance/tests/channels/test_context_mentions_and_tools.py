@@ -62,12 +62,12 @@ def test_builtin_notify_read_thread_and_turn_token_auth(
         search = driver.cli("tool", "search", "channel", "--json")
         assert search.exit_code == 0, search.stderr
         hit_names = {hit["name"] for hit in search.json()["hits"]}
-        assert "coffer__channel_notify" in hit_names or "coffer__channel_read_thread" in hit_names
+        assert "axrel__channel_notify" in hit_names or "axrel__channel_read_thread" in hit_names
 
         notify = driver.cli(
             "tool",
             "call",
-            "coffer__channel_notify",
+            "axrel__channel_notify",
             "--args",
             json.dumps({"text": "via builtin tool"}),
             "--json",
@@ -82,7 +82,7 @@ def test_builtin_notify_read_thread_and_turn_token_auth(
         no_token_tool = driver.cli(
             "tool",
             "call",
-            "coffer__channel_read_thread",
+            "axrel__channel_read_thread",
             "--args",
             json.dumps({"chat_id": "emp-1", "chat_kind": "direct", "thread_id": ""}),
             "--json",
@@ -101,10 +101,10 @@ def test_builtin_notify_read_thread_and_turn_token_auth(
             {
                 "match_prompt_contains": "read thread tool turn",
                 "run_command": [
-                    "$COFFER_BIN",
+                    "$AXREL_BIN",
                     "tool",
                     "call",
-                    "coffer__channel_read_thread",
+                    "axrel__channel_read_thread",
                     "--args",
                     json.dumps({"chat_id": "emp-1", "chat_kind": "direct", "thread_id": "", "limit": 3}),
                     "--json",
@@ -115,7 +115,7 @@ def test_builtin_notify_read_thread_and_turn_token_auth(
             {
                 "match_prompt_contains": "read thread cli turn",
                 "run_command": [
-                    "$COFFER_BIN",
+                    "$AXREL_BIN",
                     "channel",
                     "read-thread",
                     "--limit",
@@ -174,13 +174,13 @@ def test_group_turn_token_filters_private_knowledge_collections(
         script["rules"] = [
             {
                 "match_prompt_contains": "kb group turn",
-                "run_command": ["$COFFER_BIN", "kb", "search", "secretword", "--json"],
+                "run_command": ["$AXREL_BIN", "kb", "search", "secretword", "--json"],
                 "capture_output": str(cap_group),
                 "reply": "group search done",
             },
             {
                 "match_prompt_contains": "kb direct turn",
-                "run_command": ["$COFFER_BIN", "kb", "search", "secretword", "--json"],
+                "run_command": ["$AXREL_BIN", "kb", "search", "secretword", "--json"],
                 "capture_output": str(cap_direct),
                 "reply": "direct search done",
             },

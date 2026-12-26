@@ -1,12 +1,12 @@
-# Default owner for Coffer repository
+# Default owner for Axrel repository
 * @wyx-sg
 
 # Security-critical boundaries & release pipeline
-/crates/coffer-domain/src/crypto.rs @wyx-sg
-/crates/coffer-domain/src/key_backup.rs @wyx-sg
-/crates/coffer-infra/native/ @wyx-sg
-/crates/coffer-infra/src/macos_* @wyx-sg
-/crates/coffer-desktop/entitlements/ @wyx-sg
+/crates/axrel-domain/src/crypto.rs @wyx-sg
+/crates/axrel-domain/src/key_backup.rs @wyx-sg
+/crates/axrel-infra/native/ @wyx-sg
+/crates/axrel-infra/src/macos_* @wyx-sg
+/crates/axrel-desktop/entitlements/ @wyx-sg
 /deny.toml @wyx-sg
 /scripts/package-macos.sh @wyx-sg
 /scripts/verify-macos-release.sh @wyx-sg

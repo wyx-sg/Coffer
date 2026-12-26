@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- **Brand Upgrade (`Coffer` → `Axrel`)**: Renamed the product, macOS app (`Axrel.app`, `dev.axrel.desktop`), workspace crates (`axrel-*`), binaries (`axrel`, `axrel-proxy`), state directory (`~/.axrel`, debug `~/.axrel-v2`), and specs/docs from Coffer to **Axrel** (*Axis + Relay — The local-first axis for your AI agents. Capabilities, never keys.*). See [docs/operations/migrating-from-coffer.md](./docs/operations/migrating-from-coffer.md) for upgrading from legacy `~/.coffer`.
+- **Flagship X1 Icon Pipeline & Calm Control Center Polish**: Added canonical X1 (Sculpted Relay Blades) SVG sources (`assets/brand/`), reproducible `scripts/build-icons.sh` generating `icon.icns` + 1024px `icon.png` + `@2x` macOS Menu Bar template icons, vector `AxrelMark` & adaptive `favicon.svg`, and refined Menu Bar + desktop control center surfaces.
+
 ### Documentation
 - Replaced transitional `v2-blueprint.md` with permanent [Architecture Overview](./docs/architecture/overview.md) and Mermaid runtime/crate diagrams.
 - Established numbered MADR Architecture Decision Records (`ADR-0001` through `ADR-0009`) under [`docs/decisions/`](./docs/decisions/README.md).

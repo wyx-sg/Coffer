@@ -42,7 +42,7 @@ def test_style_rewrite_preserves_media_and_does_not_loop(
         _set_rules(
             isolated_home,
             [
-                {"match_prompt_contains": "[Coffer]", "reply": "short rewritten"},
+                {"match_prompt_contains": "[Axrel]", "reply": "short rewritten"},
                 {"match_prompt_contains": "long reply please", "reply": long_reply},
             ],
         )
@@ -52,7 +52,7 @@ def test_style_rewrite_preserves_media_and_does_not_loop(
         assert len(starts) == 2, starts
         assert "DIRECT_STYLE_MARKER" in starts[0]["prompt"]
         assert "GROUP_STYLE_MARKER" not in starts[0]["prompt"]
-        assert "[Coffer]" in starts[1]["prompt"]
+        assert "[Axrel]" in starts[1]["prompt"]
         assert not any("line 25" in (m.get("text") or "") for m in tg.sent_messages)
         wait_until(lambda: any(u["filename"] == "pic.png" for u in tg.uploads), timeout=8)
         uploads = [u for u in tg.uploads if u["filename"] == "pic.png"]
@@ -60,7 +60,7 @@ def test_style_rewrite_preserves_media_and_does_not_loop(
 
         # Group turns use the group reply style.
         _set_rules(isolated_home, [])
-        tg.inject_group_message(chat_id=-100, text="@coffer_test_bot group style please", sender_id=1001)
+        tg.inject_group_message(chat_id=-100, text="@axrel_test_bot group style please", sender_id=1001)
         tg.wait_for_sent(lambda m: m["chat_id"] == -100, timeout=10)
         group_prompt = start_events(isolated_home)[-1]["prompt"]
         assert "GROUP_STYLE_MARKER" in group_prompt
@@ -88,7 +88,7 @@ def test_no_rewrite_when_queue_not_empty(driver, isolated_home: Path) -> None:
         tg.inject_message(chat_id=1001, text="queued during long", user_id=1001)
         tg.wait_for_sent(lambda m: m["chat_id"] == 1001 and "line 25" in m["text"], timeout=10)
         tg.wait_for_sent(lambda m: m["chat_id"] == 1001 and "queued during long" in m["text"], timeout=10)
-        assert not any("[Coffer]" in e["prompt"] for e in start_events(isolated_home))
+        assert not any("[Axrel]" in e["prompt"] for e in start_events(isolated_home))
 
 
 @requires("channels.reply_rewrite_chunk", "channels.telegram")
@@ -161,7 +161,7 @@ def test_inbound_media_relative_path_guard_and_voice_transcription(
             )
             prompt = start_events(isolated_home)[-1]["prompt"]
             assert "photo.jpg" in prompt and "local/media" in prompt
-            assert (isolated_home / ".coffer-v2" / "local" / "media").exists()
+            assert (isolated_home / ".axrel-v2" / "local" / "media").exists()
             assert photo_reply
 
             tg.register_file("voice-1", b"OGGDATA", "voice.ogg")

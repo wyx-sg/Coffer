@@ -13,13 +13,13 @@ on:
         default: true
 
 concurrency:
-  group: coffer-release
+  group: axrel-release
   cancel-in-progress: false
 
 jobs:
   publish:
     name: Build, sign, publish and verify
-    runs-on: ${{ vars.COFFER_RELEASE_RUNNER || 'macos-latest' }}
+    runs-on: ${{ vars.AXREL_RELEASE_RUNNER || 'macos-latest' }}
     environment: release
     permissions:
       contents: write
@@ -42,8 +42,8 @@ jobs:
           cargo = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
           match = re.search(r'^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"', cargo, re.M | re.S)
           cargo_version = match.group(1) if match else ""
-          tauri_version = json.loads(pathlib.Path("crates/coffer-desktop/src-tauri/tauri.conf.json").read_text())["version"]
-          ui_version = json.loads(pathlib.Path("crates/coffer-desktop/ui/package.json").read_text())["version"]
+          tauri_version = json.loads(pathlib.Path("crates/axrel-desktop/src-tauri/tauri.conf.json").read_text())["version"]
+          ui_version = json.loads(pathlib.Path("crates/axrel-desktop/ui/package.json").read_text())["version"]
           if not version or version != cargo_version or version != tauri_version or version != ui_version:
               raise SystemExit(f"version mismatch: input={version} Cargo.toml={cargo_version} tauri.conf.json={tauri_version} ui/package.json={ui_version}")
           print(f"release version: {version}")
@@ -51,7 +51,7 @@ jobs:
       - name: Install cargo-tauri
         run: cargo install tauri-cli --version '^2' --locked
       - name: Install desktop UI dependencies
-        run: npm --prefix crates/coffer-desktop/ui ci --prefer-offline --no-audit --no-fund
+        run: npm --prefix crates/axrel-desktop/ui ci --prefer-offline --no-audit --no-fund
       - name: Import Apple signing certificate (when configured)
         env:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
@@ -61,9 +61,9 @@ jobs:
             echo "No APPLE_CERTIFICATE_BASE64 configured; assuming a runner with the signing identity already installed" >&2
             exit 0
           fi
-          KEYCHAIN_PATH="$RUNNER_TEMP/coffer-signing.keychain-db"
+          KEYCHAIN_PATH="$RUNNER_TEMP/axrel-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
-          CERT_PATH="$RUNNER_TEMP/coffer-signing.p12"
+          CERT_PATH="$RUNNER_TEMP/axrel-signing.p12"
           export CERT_PATH
           python3 - <<'PY'
           import base64, os
@@ -83,7 +83,7 @@ jobs:
           APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
         run: |
           if [[ -n "${APPLE_PROVISIONING_PROFILE_BASE64:-}" ]]; then
-            PROFILE_PATH="$RUNNER_TEMP/coffer.provisionprofile"
+            PROFILE_PATH="$RUNNER_TEMP/axrel.provisionprofile"
             export PROFILE_PATH
             python3 - <<'PY'
             import base64, os
@@ -97,13 +97,13 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          COFFER_UPDATER_PUBKEY: ${{ secrets.COFFER_UPDATER_PUBKEY }}
+          AXREL_UPDATER_PUBKEY: ${{ secrets.AXREL_UPDATER_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: scripts/package-macos.sh
       - name: Build Apple Silicon CLI artifact
         env:
-          COFFER_UPDATER_PUBKEY: ${{ secrets.COFFER_UPDATER_PUBKEY }}
+          AXREL_UPDATER_PUBKEY: ${{ secrets.AXREL_UPDATER_PUBKEY }}
         run: scripts/build-cli-artifacts.sh
       - name: Generate CycloneDX SBOMs (Rust + UI)
         env:
@@ -115,10 +115,10 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/Coffer_${{ inputs.version }}_aarch64-apple-darwin.dmg
-            dist/Coffer_${{ inputs.version }}_aarch64-apple-darwin.zip
-            dist/Coffer_${{ inputs.version }}_aarch64-apple-darwin.app.tar.gz
-            dist/coffer_${{ inputs.version }}_aarch64-apple-darwin.tar.gz
+            dist/Axrel_${{ inputs.version }}_aarch64-apple-darwin.dmg
+            dist/Axrel_${{ inputs.version }}_aarch64-apple-darwin.zip
+            dist/Axrel_${{ inputs.version }}_aarch64-apple-darwin.app.tar.gz
+            dist/axrel_${{ inputs.version }}_aarch64-apple-darwin.tar.gz
       - name: Publish GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,21 +137,21 @@ jobs:
         run: |
           scripts/publish-homebrew-cask.sh \
             --version "$RELEASE_VERSION" \
-            --cask dist/Casks/coffer.rb \
+            --cask dist/Casks/axrel.rb \
             --tap-repo wyx-sg/homebrew-tap
       - name: Clean up temporary signing keychain
         if: always()
         run: |
-          KEYCHAIN_PATH="$RUNNER_TEMP/coffer-signing.keychain-db"
+          KEYCHAIN_PATH="$RUNNER_TEMP/axrel-signing.keychain-db"
           if [[ -f "$KEYCHAIN_PATH" ]]; then
             security delete-keychain "$KEYCHAIN_PATH" || true
           fi
-          rm -f "$RUNNER_TEMP/coffer-signing.p12" "$RUNNER_TEMP/coffer.provisionprofile"
+          rm -f "$RUNNER_TEMP/axrel-signing.p12" "$RUNNER_TEMP/axrel.provisionprofile"
 
   post-release-verify:
     name: Post-release acceptance
     needs: publish
-    runs-on: ${{ vars.COFFER_RELEASE_RUNNER || 'macos-latest' }}
+    runs-on: ${{ vars.AXREL_RELEASE_RUNNER || 'macos-latest' }}
     environment: release
     permissions:
       contents: read
@@ -161,7 +161,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          COFFER_UPDATER_PUBKEY: ${{ secrets.COFFER_UPDATER_PUBKEY }}
+          AXREL_UPDATER_PUBKEY: ${{ secrets.AXREL_UPDATER_PUBKEY }}
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           python3 scripts/verify_published_release.py \

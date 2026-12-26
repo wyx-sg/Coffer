@@ -24,12 +24,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, help="Release version, without leading v")
     parser.add_argument("--tag", help="Release tag (default: vVERSION)")
-    parser.add_argument("--repo", default="wyx-sg/Coffer", help="GitHub repository owner/name")
+    parser.add_argument("--repo", default="wyx-sg/Axrel", help="GitHub repository owner/name")
     parser.add_argument("--release-dir", help="Verify assets already downloaded into this directory")
     parser.add_argument("--team-id", help="Apple Developer Team ID for codesign/notarization checks")
     parser.add_argument(
         "--pubkey",
-        help="Base64 minisign updater public key (defaults to COFFER_UPDATER_PUBKEY)",
+        help="Base64 minisign updater public key (defaults to AXREL_UPDATER_PUBKEY)",
     )
     parser.add_argument(
         "--skip-macos-verify",
@@ -241,13 +241,13 @@ def decode_minisign_pubkey(pubkey_b64: str) -> tuple[bytes, bytes]:
 
 def expected_names(version: str) -> dict[str, str]:
     return {
-        "dmg": f"Coffer_{version}_{TARGET}.dmg",
-        "zip": f"Coffer_{version}_{TARGET}.zip",
-        "updater": f"Coffer_{version}_{TARGET}.app.tar.gz",
-        "cli": f"coffer_{version}_{TARGET}.tar.gz",
+        "dmg": f"Axrel_{version}_{TARGET}.dmg",
+        "zip": f"Axrel_{version}_{TARGET}.zip",
+        "updater": f"Axrel_{version}_{TARGET}.app.tar.gz",
+        "cli": f"axrel_{version}_{TARGET}.tar.gz",
         "latest": "latest.json",
         "cli_manifest": "cli-artifacts.json",
-        "cask": "coffer.rb",
+        "cask": "axrel.rb",
     }
 
 
@@ -305,7 +305,7 @@ def validate_updater_signature(
     except ValueError as exc:
         fail(str(exc))
     if key_id != parsed["key_id"]:
-        fail("updater signature key id does not match COFFER_UPDATER_PUBKEY")
+        fail("updater signature key id does not match AXREL_UPDATER_PUBKEY")
     signature = bytes(parsed["signature"])
     trusted_comment = str(parsed["trusted_comment"])
     global_message = signature + trusted_comment.encode("utf-8")
@@ -337,14 +337,14 @@ def validate_cli_manifest(
         fail("cli-artifacts.json target/asset must match aarch64-apple-darwin")
     if item.get("sha256") != sha256_file(cli_tar):
         fail("cli-artifacts.json sha256 does not match the CLI tarball")
-    if item.get("binaries") != ["coffer", "coffer-proxy"]:
-        fail("cli-artifacts.json binaries must be coffer and coffer-proxy")
+    if item.get("binaries") != ["axrel", "axrel-proxy"]:
+        fail("cli-artifacts.json binaries must be axrel and axrel-proxy")
     try:
         with tarfile.open(cli_tar, "r:gz") as archive:
             members = {pathlib.PurePosixPath(m.name).name: m for m in archive.getmembers() if m.isfile()}
     except tarfile.TarError as exc:
         fail(f"CLI tarball is invalid: {exc}")
-    for binary in ("coffer", "coffer-proxy"):
+    for binary in ("axrel", "axrel-proxy"):
         member = members.get(binary)
         if member is None:
             fail(f"CLI tarball is missing {binary}")
@@ -355,10 +355,10 @@ def validate_cli_manifest(
 
 
 def validate_macos_cli_binaries(cli_tar: pathlib.Path) -> None:
-    with tempfile.TemporaryDirectory(prefix="coffer-cli-verify-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="axrel-cli-verify-") as tmp:
         with tarfile.open(cli_tar, "r:gz") as archive:
             members = {pathlib.PurePosixPath(m.name).name: m for m in archive.getmembers() if m.isfile()}
-            for binary in ("coffer", "coffer-proxy"):
+            for binary in ("axrel", "axrel-proxy"):
                 member = members.get(binary)
                 if member is None:
                     fail(f"CLI tarball is missing {binary}")
@@ -384,18 +384,18 @@ def validate_cask(path: pathlib.Path, version: str, dmg: pathlib.Path) -> None:
     text = path.read_text(encoding="utf-8")
     version_match = re.search(r'version\s+"([^"]+)"', text)
     if not version_match or version_match.group(1) != version:
-        fail("coffer.rb version does not match")
+        fail("axrel.rb version does not match")
     sha_match = re.search(r'sha256\s+"([0-9a-f]{64})"', text)
     if not sha_match:
-        fail("coffer.rb is missing a rendered sha256")
+        fail("axrel.rb is missing a rendered sha256")
     if sha_match.group(1) != sha256_file(dmg):
-        fail("coffer.rb sha256 does not match the DMG")
+        fail("axrel.rb sha256 does not match the DMG")
     if "depends_on arch: :arm64" not in text:
-        fail("coffer.rb is missing depends_on arch: :arm64")
-    if f"Coffer_#{{version}}_{TARGET}.dmg" not in text:
-        fail("coffer.rb url does not target the Apple Silicon DMG")
+        fail("axrel.rb is missing depends_on arch: :arm64")
+    if f"Axrel_#{{version}}_{TARGET}.dmg" not in text:
+        fail("axrel.rb url does not target the Apple Silicon DMG")
     if re.search(r"x86_64|linux|Linux", text):
-        fail("coffer.rb references an unsupported platform")
+        fail("axrel.rb references an unsupported platform")
 
 
 def validate_updater_archive(path: pathlib.Path) -> None:
@@ -405,13 +405,13 @@ def validate_updater_archive(path: pathlib.Path) -> None:
     except tarfile.TarError as exc:
         fail(f"updater archive is invalid: {exc}")
     required = {
-        "Coffer.app/Contents/Info.plist",
-        "Coffer.app/Contents/MacOS/Coffer",
-        "Coffer.app/Contents/MacOS/coffer",
-        "Coffer.app/Contents/MacOS/coffer-proxy",
+        "Axrel.app/Contents/Info.plist",
+        "Axrel.app/Contents/MacOS/Axrel",
+        "Axrel.app/Contents/MacOS/axrel",
+        "Axrel.app/Contents/MacOS/axrel-proxy",
     }
-    if not any(name.startswith("Coffer.app/") for name in names):
-        fail("updater archive must contain Coffer.app at the archive root")
+    if not any(name.startswith("Axrel.app/") for name in names):
+        fail("updater archive must contain Axrel.app at the archive root")
     for required_name in required:
         if required_name not in names:
             fail(f"updater archive is missing {required_name}")
@@ -422,14 +422,14 @@ def validate_macos_assets(
 ) -> None:
     if not team_id:
         fail("--team-id is required unless --skip-macos-verify is set")
-    with tempfile.TemporaryDirectory(prefix="coffer-release-verify-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="axrel-release-verify-") as tmp:
         tmp_path = pathlib.Path(tmp)
         zip_dir = tmp_path / "zip"
         zip_dir.mkdir()
         subprocess.run(["ditto", "-x", "-k", str(zip_path), str(zip_dir)], check=True)
-        apps = sorted(zip_dir.rglob("Coffer.app"))
+        apps = sorted(zip_dir.rglob("Axrel.app"))
         if len(apps) != 1:
-            fail("ZIP must contain exactly one Coffer.app")
+            fail("ZIP must contain exactly one Axrel.app")
         zip_app = apps[0]
         subprocess.run(
             [
@@ -446,12 +446,12 @@ def validate_macos_assets(
         update_dir = tmp_path / "updater"
         update_dir.mkdir()
         subprocess.run(["tar", "-xzf", str(updater_path), "-C", str(update_dir)], check=True)
-        apps = sorted(update_dir.rglob("Coffer.app"))
+        apps = sorted(update_dir.rglob("Axrel.app"))
         if len(apps) != 1:
-            fail("updater archive must contain exactly one Coffer.app")
+            fail("updater archive must contain exactly one Axrel.app")
         update_app = apps[0]
         subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(update_app)], check=True)
-        for rel in ("Contents/MacOS/Coffer", "Contents/MacOS/coffer", "Contents/MacOS/coffer-proxy"):
+        for rel in ("Contents/MacOS/Axrel", "Contents/MacOS/axrel", "Contents/MacOS/axrel-proxy"):
             if sha256_file(zip_app / rel) != sha256_file(update_app / rel):
                 fail(f"updater archive binary differs from DMG/ZIP build: {rel}")
 
@@ -468,7 +468,7 @@ def main() -> int:
         print("release verification dry-run complete")
         return 0
 
-    pubkey = (args.pubkey or os.environ.get("COFFER_UPDATER_PUBKEY") or "").strip()
+    pubkey = (args.pubkey or os.environ.get("AXREL_UPDATER_PUBKEY") or "").strip()
     verify_macos = sys.platform == "darwin" and not args.skip_macos_verify
     temp_ctx = None
     if args.release_dir:
@@ -476,7 +476,7 @@ def main() -> int:
     else:
         if not subprocess.run(["sh", "-c", "command -v gh"], capture_output=True).returncode == 0:
             fail("gh CLI is required to download release assets")
-        temp_ctx = tempfile.TemporaryDirectory(prefix="coffer-release-assets-")
+        temp_ctx = tempfile.TemporaryDirectory(prefix="axrel-release-assets-")
         directory = pathlib.Path(temp_ctx.name)
         subprocess.run(
             ["gh", "release", "download", tag, "--repo", args.repo, "--dir", str(directory), "--clobber"],

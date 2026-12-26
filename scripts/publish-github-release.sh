@@ -8,7 +8,7 @@ cd "$ROOT"
 VERSION=""
 TAG=""
 DIST="$ROOT/dist"
-REPO="wyx-sg/Coffer"
+REPO="wyx-sg/Axrel"
 NOTES_FILE=""
 PRERELEASE=0
 DRY_RUN=0
@@ -42,15 +42,15 @@ if [[ -n "$NOTES_FILE" && ! -f "$NOTES_FILE" && "$DRY_RUN" -eq 0 ]]; then
 fi
 
 TARGET="aarch64-apple-darwin"
-DMG="$DIST/Coffer_${VERSION}_${TARGET}.dmg"
-ZIP="$DIST/Coffer_${VERSION}_${TARGET}.zip"
-UPDATER="$DIST/Coffer_${VERSION}_${TARGET}.app.tar.gz"
+DMG="$DIST/Axrel_${VERSION}_${TARGET}.dmg"
+ZIP="$DIST/Axrel_${VERSION}_${TARGET}.zip"
+UPDATER="$DIST/Axrel_${VERSION}_${TARGET}.app.tar.gz"
 LATEST="$DIST/latest.json"
-CLI_TAR="$DIST/coffer_${VERSION}_${TARGET}.tar.gz"
+CLI_TAR="$DIST/axrel_${VERSION}_${TARGET}.tar.gz"
 CLI_MANIFEST="$DIST/cli-artifacts.json"
-CASK="$DIST/Casks/coffer.rb"
-SBOM_RUST="$DIST/coffer_${VERSION}_sbom-rust.cdx.json"
-SBOM_UI="$DIST/coffer_${VERSION}_sbom-ui.cdx.json"
+CASK="$DIST/Casks/axrel.rb"
+SBOM_RUST="$DIST/axrel_${VERSION}_sbom-rust.cdx.json"
+SBOM_UI="$DIST/axrel_${VERSION}_sbom-ui.cdx.json"
 ASSETS=("$DMG" "$ZIP" "$UPDATER" "$LATEST" "$CLI_TAR" "$CLI_MANIFEST" "$CASK")
 if [[ "$DRY_RUN" -eq 1 || -s "$SBOM_RUST" ]]; then
   ASSETS+=("$SBOM_RUST")
@@ -81,7 +81,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   fi
 fi
 
-TITLE="Coffer ${VERSION}"
+TITLE="Axrel ${VERSION}"
 CREATE_ARGS=(gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" --title "$TITLE")
 if [[ "$PRERELEASE" -eq 1 ]]; then
   CREATE_ARGS+=(--prerelease)

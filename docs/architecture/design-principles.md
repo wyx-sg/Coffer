@@ -1,6 +1,6 @@
 # Design Principles
 
-Coffer's UI/UX bar matches flagship native macOS developer tools: **Linear, Things 3, Raycast, and OrbStack**. Minimal and restrained never means bare or utilitarian — every surface must feel calm, high-craft, and unmistakable.
+Axrel's UI/UX bar matches flagship native macOS developer tools: **Linear, Things 3, Raycast, and OrbStack**. Minimal and restrained never means bare or utilitarian — every surface must feel calm, high-craft, and unmistakable.
 
 ## 1. Calm Control Center (Menu Bar First)
 
@@ -9,7 +9,7 @@ Coffer's UI/UX bar matches flagship native macOS developer tools: **Linear, Thin
 
 ## 2. Trust Surface Over CRUD Forms
 
-- The highest-craft UI in Coffer is the **Approval Card**. It displays the daemon-computed canonical target/kind/secret and parameter digest (`secret_destination_binding`, `provider:corp@https://gw.example.com:443`, `jira:delete_issue (live)`, `sha256:…`) with bank-grade clarity and zero ambiguity; it never renders client-supplied approval summaries.
+- The highest-craft UI in Axrel is the **Approval Card**. It displays the daemon-computed canonical target/kind/secret and parameter digest (`secret_destination_binding`, `provider:corp@https://gw.example.com:443`, `jira:delete_issue (live)`, `sha256:…`) with bank-grade clarity and zero ambiguity; it never renders client-supplied approval summaries.
 - Signed builds never expose a global kill-switch for approvals. Touch ID/presence gates destructive calls, new secret destinations, reveals, key export/import and risk downgrades.
 
 ## 3. Semantic Purity in Navigation
@@ -23,7 +23,7 @@ Coffer's UI/UX bar matches flagship native macOS developer tools: **Linear, Thin
   - `Secrets` — encrypted `secret://` cards with readable labels, destinations/bindings, revoke, replace, presence-gated reveal and delete
   - `Providers` — proxy telemetry bar (today's basic usage), provider cards, health probes, endpoint/model IDs and projection usage
   - `Channels` — channel cards, minimal Add dialog, Overview (owners, pairing, send test, all channel conversations) and full Settings form for `ChannelConfig`
-- The sidebar also includes `Sync` alongside the seven object destinations, and the footer pins `Settings`. `/sync` is Git transport + Coffer policy: status and needs-you queue, auto sync (default on, 30s debounce + 10m interval, pause/resume), machine cards, history, conflict detail (newer-wins temporary resolution with review), setup/join flow, restore and stop-syncing danger zone. `Settings` has `General`, `Security`, `Backup & data`, `Service`, `About`; Backup & data links to Sync instead of duplicating remote forms.
+- The sidebar also includes `Sync` alongside the seven object destinations, and the footer pins `Settings`. `/sync` is Git transport + Axrel policy: status and needs-you queue, auto sync (default on, 30s debounce + 10m interval, pause/resume), machine cards, history, conflict detail (newer-wins temporary resolution with review), setup/join flow, restore and stop-syncing danger zone. `Settings` has `General`, `Security`, `Backup & data`, `Service`, `About`; Backup & data links to Sync instead of duplicating remote forms.
 - No Overview, Conversations, Memory, Scheduled Tasks, Activity, standalone CLIs, or generic bulk-admin pages. Empty states are concise and contextual; no duplicated first-run onboarding cards.
 
 ## 4. Visual Craft, Brand Identity & Tactile Motion

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TEMPLATE="$ROOT/packaging/homebrew/Casks/coffer.rb.template"
+TEMPLATE="$ROOT/packaging/homebrew/Casks/axrel.rb.template"
 
 VERSION=""
 OUTPUT=""

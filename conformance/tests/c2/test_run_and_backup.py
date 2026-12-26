@@ -1,4 +1,4 @@
-"""C2: `coffer run` controlled injection/masking and encrypted master key backup/import."""
+"""C2: `axrel run` controlled injection/masking and encrypted master key backup/import."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def test_run_binding_gate_stream_masking_and_exit_codes(driver, isolated_home: P
     assert listed.exit_code == 0, listed.stderr
     pending_item = next(i for i in listed.json()["pending"] if i["id"] == approval_id)
     assert "local process" in pending_item["summary"]
-    assert "coffer run" in pending_item["summary"]
+    assert "axrel run" in pending_item["summary"]
     with _uds(driver) as http:
         resolved = http.post(
             f"/v1/approvals/{approval_id}/resolve",
@@ -97,7 +97,7 @@ def test_master_key_backup_preview_and_cross_machine_import(
 
     secret_value = "cross-machine-secret-value-987654"
     assert driver.cli("secret", "set", "backup_token", "--stdin", "--json", stdin=secret_value).exit_code == 0
-    backup_file = isolated_home / "coffer-master-key.cfk"
+    backup_file = isolated_home / "axrel-master-key.cfk"
     exported = driver.cli(
         "--json", "secret", "key", "export",
         "--out", str(backup_file), "--passphrase-stdin",
@@ -110,7 +110,7 @@ def test_master_key_backup_preview_and_cross_machine_import(
     assert stat.S_IMODE(os.stat(backup_file).st_mode) == 0o600
     backup_text = backup_file.read_text()
     parsed = json.loads(backup_text)
-    assert parsed["coffer_master_key_backup"] == 2
+    assert parsed["axrel_master_key_backup"] == 2
     assert parsed["kdf"]["name"] == "argon2id"
     assert parsed["cipher"] == "xchacha20-poly1305"
     assert parsed["fingerprint"] == fp1
@@ -167,7 +167,7 @@ def test_master_key_backup_preview_and_cross_machine_import(
             assert second.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"] == fp1
             assert "secret://backup_token" in second.cli("secret", "list", "--json").json()["secrets"]
             # Previous key is preserved under a fingerprint-suffixed backup item/file.
-            prev = list((second_home / ".coffer-v2" / "local").glob(f"master.key.prev.{fp2}"))
+            prev = list((second_home / ".axrel-v2" / "local").glob(f"master.key.prev.{fp2}"))
             assert len(prev) == 1
     finally:
         shutil.rmtree(second_home, ignore_errors=True)

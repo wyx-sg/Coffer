@@ -126,7 +126,7 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
         assert claude["model"] == "deepseek-v3"
         helper = claude["apiKeyHelper"]
         assert "proxy token --agent claude" in helper
-        assert "coffer" in helper
+        assert "axrel" in helper
         env = claude["env"]
         assert env["FOO" if "FOO" in env else "USER_FLAG"] == "1"
         assert env["ANTHROPIC_BASE_URL"].startswith("http://127.0.0.1:")
@@ -135,7 +135,7 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
         assert env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "claude-haiku-4-5"
         assert "127.0.0.1,localhost" in env["NO_PROXY"]
         picker_models = claude["modelPicker"]["models"]
-        assert all(item["description"] == "via Coffer" for item in picker_models)
+        assert all(item["description"] == "via Axrel" for item in picker_models)
 
         codex_dir = isolated_home / ".codex"
         codex_dir.mkdir(parents=True, exist_ok=True)
@@ -150,14 +150,14 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
         assert "# keep this comment" in codex_text
         assert 'approval_policy = "on-request"' in codex_text
         assert 'model = "deepseek-v3"' in codex_text
-        assert 'model_provider = "coffer"' in codex_text
-        assert "[model_providers.coffer]" in codex_text
+        assert 'model_provider = "axrel"' in codex_text
+        assert "[model_providers.axrel]" in codex_text
         assert 'wire_api = "responses"' in codex_text
         assert "supports_websockets = false" in codex_text
         assert "requires_openai_auth = false" in codex_text
         assert "proxy" in codex_text and "token" in codex_text and "--agent" in codex_text
         assert "timeout_ms = 30000" in codex_text
-        catalog = codex_dir / "coffer-model-catalog.json"
+        catalog = codex_dir / "axrel-model-catalog.json"
         assert catalog.exists()
         catalog_json = json.loads(catalog.read_text())
         assert [m["slug"] for m in catalog_json["models"]] == ["deepseek-v3", "deepseek-lite"]
@@ -176,15 +176,15 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
         assert jsonc.read_text().startswith("// user comment")
         oc_path = opencode_dir / "opencode.json"
         oc = json.loads(oc_path.read_text())
-        assert oc["model"] == "coffer/deepseek-v3"
-        coffer_provider = oc["provider"]["coffer"]
-        assert coffer_provider["npm"] == "@ai-sdk/openai"
-        assert coffer_provider["name"] == "Coffer (corp)"
-        assert coffer_provider["options"]["baseURL"].endswith("/corp")
-        token_file = isolated_home / ".coffer-v2" / "local" / "proxy-tokens" / "opencode"
+        assert oc["model"] == "axrel/deepseek-v3"
+        axrel_provider = oc["provider"]["axrel"]
+        assert axrel_provider["npm"] == "@ai-sdk/openai"
+        assert axrel_provider["name"] == "Axrel (corp)"
+        assert axrel_provider["options"]["baseURL"].endswith("/corp")
+        token_file = isolated_home / ".axrel-v2" / "local" / "proxy-tokens" / "opencode"
         assert token_file.exists()
         assert stat.S_IMODE(os.stat(token_file).st_mode) == 0o600
-        assert coffer_provider["options"]["apiKey"] == f"{{file:{token_file}}}"
+        assert axrel_provider["options"]["apiKey"] == f"{{file:{token_file}}}"
         assert token_file.read_text() == driver.cli("proxy", "token", "--agent", "opencode").stdout.strip()
 
         # Unsupported hosts fail with an explicit structured error code.
@@ -208,11 +208,11 @@ def test_non_invasive_provider_projection_and_deprojection(driver, isolated_home
         assert claude_after["env"]["USER_FLAG"] == "1"
         codex_after = codex_config.read_text()
         assert "# keep this comment" in codex_after
-        assert "[model_providers.coffer]" not in codex_after
+        assert "[model_providers.axrel]" not in codex_after
         assert "model_provider" not in codex_after
         assert not catalog.exists()
         oc_after = json.loads(oc_path.read_text())
-        assert "coffer" not in oc_after.get("provider", {})
+        assert "axrel" not in oc_after.get("provider", {})
         assert "model" not in oc_after
         assert not token_file.exists()
 

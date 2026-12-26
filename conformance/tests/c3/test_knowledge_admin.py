@@ -122,7 +122,7 @@ def test_knowledge_create_only_trash_metadata_and_lint_groups(
         groups = {g["kind"]: g for g in lint_data["groups"]}
         assert "dead_link" in groups
         assert groups["dead_link"]["count"] >= 2
-        assert "coffer kb lint acct --json" in groups["dead_link"]["agent_prompt"]
+        assert "axrel kb lint acct --json" in groups["dead_link"]["agent_prompt"]
         filtered = http.post("/v1/knowledge/lint", json={"collection": "acct", "path": "acct/pages/broken.md"})
         assert filtered.status_code == 200
         assert all(f["path"] == "acct/pages/broken.md" for f in filtered.json()["findings"])

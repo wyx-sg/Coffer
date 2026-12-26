@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce platform-specific #[cfg(target_os = ...)] whitelist (coffer-infra and coffer-desktop only)."""
+"""Enforce platform-specific #[cfg(target_os = ...)] whitelist (axrel-infra and axrel-desktop only)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CRATES_DIR = ROOT / "crates"
-ALLOWED_CRATES = frozenset({"coffer-infra", "coffer-desktop"})
+ALLOWED_CRATES = frozenset({"axrel-infra", "axrel-desktop"})
 PATTERN = re.compile(r"cfg\s*\([^)]*target_os")
 
 

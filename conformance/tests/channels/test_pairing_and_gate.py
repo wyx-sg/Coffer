@@ -102,12 +102,12 @@ def test_group_mention_others_can_ask_and_unpair(driver) -> None:
         tg.inject_group_message(chat_id=-100, text="no mention", sender_id=1001, username="owner")
         time.sleep(0.3)
         assert not tg.sent_messages or all(m["chat_id"] != -100 for m in tg.sent_messages)
-        tg.inject_group_message(chat_id=-100, text="@coffer_test_bot hello group", sender_id=1001, username="owner")
+        tg.inject_group_message(chat_id=-100, text="@axrel_test_bot hello group", sender_id=1001, username="owner")
         reply = tg.wait_for_sent(lambda m: m["chat_id"] == -100, timeout=10)
         assert "tg://user?id=1001" in reply["text"] or "@owner" in reply["text"]
 
         # Non-owner in a known group is read-only; origin says not an owner.
-        tg.inject_group_message(chat_id=-100, text="@coffer_test_bot read only q", sender_id=3003, username="carol")
+        tg.inject_group_message(chat_id=-100, text="@axrel_test_bot read only q", sender_id=3003, username="carol")
         reply = tg.wait_for_sent(lambda m: m["chat_id"] == -100 and "tg://user?id=3003" in m["text"], timeout=10)
         assert "tg://user?id=3003" in reply["text"] or "@carol" in reply["text"]
         log_path = Path(driver._env["HOME"]) / "fake-agent.jsonl"
@@ -115,13 +115,13 @@ def test_group_mention_others_can_ask_and_unpair(driver) -> None:
         assert any("asker: not an owner (read-only)" in line for line in events)
 
         # Non-owner command in a group is rejected explicitly.
-        tg.inject_group_message(chat_id=-100, text="/new@coffer_test_bot", sender_id=3003, username="carol")
+        tg.inject_group_message(chat_id=-100, text="/new@axrel_test_bot", sender_id=3003, username="carol")
         tg.wait_for_sent(lambda m: m["chat_id"] == -100 and "Commands are for" in m["text"])
 
         # Unpairing the owner removes group access as well.
         unpair = driver.cli("channel", "unpair", "tg", "1001", "--json")
         assert unpair.exit_code == 0, unpair.stderr
         before = len(tg.sent_messages)
-        tg.inject_group_message(chat_id=-100, text="@coffer_test_bot still here?", sender_id=3003, username="carol")
+        tg.inject_group_message(chat_id=-100, text="@axrel_test_bot still here?", sender_id=3003, username="carol")
         time.sleep(0.4)
         assert len(tg.sent_messages) == before

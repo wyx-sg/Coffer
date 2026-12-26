@@ -40,7 +40,7 @@ def test_sync_signed_commits_and_unverified_stop(
     _write(driver.vault() / "knowledge" / "team" / "README.md", "# Team\n")
     res = driver.cli("sync", "now", "--json")
     assert res.exit_code == 0, res.stderr
-    descriptor_dir = driver.vault() / ".coffer" / "machines"
+    descriptor_dir = driver.vault() / ".axrel" / "machines"
     descriptors = list(descriptor_dir.glob("*.toml"))
     assert descriptors
     descriptor_text = descriptors[0].read_text()
@@ -148,7 +148,7 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         assert approved.exit_code == 0, approved.stderr + approved.stdout
         approved_json = approved.json()
         assert approved_json["code"] == expected_code
-        keyshare_rel = f".coffer/keyshares/{request_id}.bin"
+        keyshare_rel = f".axrel/keyshares/{request_id}.bin"
         assert keyshare_rel in approved_json["keyshare_path"] or Path(
             approved_json["keyshare_path"]
         ).name == f"{request_id}.bin"
@@ -157,7 +157,7 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
             cwd=isolated_home,
         )
         assert keyshare_rel in tree
-        assert f".coffer/keyshares/{request_id}.request.json" not in tree
+        assert f".axrel/keyshares/{request_id}.request.json" not in tree
         trusted_first = (driver.vault().parent / "local" / "sync" / "trusted.toml").read_text()
         assert request_id in trusted_first
 
@@ -178,7 +178,7 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         status = second.cli("sync", "status", "--json").json()
         assert status["key_state"] == "same"
         assert not any(item["kind"] == "key_differs" for item in status["needs_you"])
-        assert not (second.vault() / ".coffer" / "keyshares" / f"{request_id}.bin").exists()
+        assert not (second.vault() / ".axrel" / "keyshares" / f"{request_id}.bin").exists()
         tree = run_git(
             ["--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main"],
             cwd=isolated_home,
@@ -217,9 +217,9 @@ def test_sync_rotate_key_reencrypts_secrets_and_updates_metadata(
     assert data["secrets_reencrypted"] >= 1
     new_fp = data["fingerprint"]
     assert driver.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"] == new_fp
-    meta_text = (driver.vault() / ".coffer" / "vault.toml").read_text()
+    meta_text = (driver.vault() / ".axrel" / "vault.toml").read_text()
     assert f'key_fingerprint = "{new_fp}"' in meta_text
-    machine_text = next((driver.vault() / ".coffer" / "machines").glob("*.toml")).read_text()
+    machine_text = next((driver.vault() / ".axrel" / "machines").glob("*.toml")).read_text()
     assert f'key_fingerprint = "{new_fp}"' in machine_text
     status = driver.cli("sync", "status", "--json").json()
     assert status["key_state"] == "same"
@@ -229,6 +229,6 @@ def test_sync_rotate_key_reencrypts_secrets_and_updates_metadata(
         assert revealed.json()["value"] == secret_value
     # The follow-up round pushed the rotated metadata.
     remote_meta = run_git(
-        ["--git-dir", str(bare), "show", "main:.coffer/vault.toml"], cwd=isolated_home
+        ["--git-dir", str(bare), "show", "main:.axrel/vault.toml"], cwd=isolated_home
     )
     assert f'key_fingerprint = "{new_fp}"' in remote_meta
