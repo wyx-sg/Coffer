@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axrel_infra::agent_manifest::manifest_by_id;
 use axrel_infra::agent_mcp_scan::scan_host_mcp_servers;
-use axrel_infra::mcp_config::{load_all_mcp_servers, save_mcp_servers};
+use axrel_infra::mcp_config::{load_all_mcp_servers, update_mcp_servers};
 use axrel_infra::reconciler::user_home_dir;
 use axrel_infra::sqlite::AuditRecord;
 use axum::Json;
@@ -96,32 +96,36 @@ pub async fn handle_adopt_mcp(
         Err(resp) => return resp,
     };
     let vault_dir = state.paths.vault_dir();
-    let mut managed = load_all_mcp_servers(&vault_dir).unwrap_or_default();
-    let mut adopted = Vec::new();
-    let mut skipped = Vec::new();
-    for server in detected {
-        if let Some(wanted) = &req.names
-            && !wanted.iter().any(|name| name == &server.name)
-        {
-            continue;
+    let (adopted, skipped) = match update_mcp_servers(&vault_dir, |managed| {
+        let mut adopted = Vec::new();
+        let mut skipped = Vec::new();
+        for server in detected {
+            if let Some(wanted) = &req.names
+                && !wanted.iter().any(|name| name == &server.name)
+            {
+                continue;
+            }
+            if managed.iter().any(|existing| existing.name == server.name) {
+                skipped.push(server.name);
+                continue;
+            }
+            adopted.push(server.name.clone());
+            managed.push(server);
         }
-        if managed.iter().any(|existing| existing.name == server.name) {
-            skipped.push(server.name);
-            continue;
+        Ok((adopted, skipped))
+    }) {
+        Ok(res) => res,
+        Err(err) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "mcp_save_failed",
+                err.to_string(),
+                "Check permissions on ~/.axrel/vault/mcp.toml",
+            );
         }
-        adopted.push(server.name.clone());
-        managed.push(server);
-    }
+    };
     if adopted.is_empty() {
         return Json(json!({"adopted": adopted, "skipped": skipped})).into_response();
-    }
-    if let Err(err) = save_mcp_servers(&vault_dir, &managed) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "mcp_save_failed",
-            err.to_string(),
-            "Check permissions on ~/.axrel/vault/mcp.toml",
-        );
     }
     for name in &adopted {
         state.mcp_cache.invalidate(name);

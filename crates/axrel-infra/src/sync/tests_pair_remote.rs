@@ -219,3 +219,56 @@ fn remove_local_request_only_removes_regular_file() {
     assert!(!request_path.exists());
     assert!(!pair::remove_local_request(&paths, "../escape").unwrap());
 }
+
+#[test]
+fn reseal_keyshares_detects_missing_pubkeys_and_seals_trusted_peers() {
+    let temp = TempDir::new("rotate-reseal-peers");
+    let paths = init_vault_repo(&temp, "home");
+    let old_key = [31u8; 32];
+    let new_key = [42u8; 32];
+    let old_fp = axrel_domain::master_key_fingerprint(&old_key);
+    let new_fp = axrel_domain::master_key_fingerprint(&new_key);
+    let mut local = state::load_state(&paths);
+    let self_machine = state::ensure_self_machine(&paths, &mut local, &old_fp).unwrap();
+    let (meta, _) = state::ensure_vault_meta(&paths.vault_dir(), &new_fp).unwrap();
+    state::write_vault_meta(
+        &paths.vault_dir(),
+        &state::VaultMeta {
+            key_fingerprint: new_fp.clone(),
+            ..meta
+        },
+    )
+    .unwrap();
+
+    let peer1_id = "m_peer1".to_owned();
+    let peer2_id = "m_peer2".to_owned();
+    let peer1_pub = self_machine.pairing_pubkey.clone();
+    for (id, pubkey) in [(&peer1_id, peer1_pub), (&peer2_id, String::new())] {
+        state::write_machine(
+            &paths.vault_dir(),
+            &state::MachineFile {
+                machine_id: id.clone(),
+                name: id.clone(),
+                platform: "macos-aarch64".to_owned(),
+                axrel_version: "1.0.0".to_owned(),
+                key_fingerprint: old_fp.clone(),
+                last_sync_at: 0,
+                device_pubkey: OTHER_PUBKEY.to_owned(),
+                pairing_pubkey: pubkey,
+            },
+        )
+        .unwrap();
+        trust::trust_machine(&paths, id, OTHER_PUBKEY).unwrap();
+    }
+    let missing = pair::missing_pairing_pubkeys_for_trusted_peers(&paths);
+    assert_eq!(missing, vec![peer2_id]);
+    let sealed = pair::reseal_keyshares_for_trusted_peers(&paths, &new_key).unwrap();
+    assert_eq!(sealed, 1);
+    assert!(
+        paths
+            .vault_dir()
+            .join(".axrel/keyshares")
+            .join(format!("{peer1_id}.bin"))
+            .is_file()
+    );
+}

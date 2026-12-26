@@ -120,9 +120,15 @@ export async function api<T>(path: string, init?: RequestInit): Promise<ApiResul
         path,
         body: body ?? null,
         traceId,
-      })) as { status?: number; body?: string } | undefined;
+      })) as { status?: number; body?: string; body_base64?: string | null } | undefined;
       const status = raw?.status ?? 0;
-      const text = raw?.body ?? "";
+      let text = raw?.body ?? "";
+      if (!text && raw?.body_base64) {
+        const bin = atob(raw.body_base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+      }
       const parsed = parseJsonBody(text);
       if (!parsed.ok) {
         return { ok: false, status, error: nonJsonError(status, parsed.raw) };

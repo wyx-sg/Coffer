@@ -85,6 +85,25 @@ pub fn save_providers(
     Ok(())
 }
 
+/// Atomically read-modify-write `vault/providers.toml` under `PROVIDERS_LOCK`.
+pub fn update_providers<T, F>(vault_dir: &Path, mutate: F) -> Result<T, ProviderConfigError>
+where
+    F: FnOnce(&mut Vec<ProviderEntry>) -> Result<T, ProviderConfigError>,
+{
+    let _guard = PROVIDERS_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut providers = load_all_providers(vault_dir)?;
+    let out = mutate(&mut providers)?;
+    let doc = ProvidersFile {
+        provider: providers,
+    };
+    let rendered =
+        toml::to_string_pretty(&doc).map_err(|e| ProviderConfigError::Parse(e.to_string()))?;
+    crate::fs_atomic::write_0600_atomic(&vault_dir.join("providers.toml"), rendered.as_bytes())?;
+    Ok(out)
+}
+
 pub fn load_provider_routes(
     vault_dir: &Path,
     secrets: &SecretStore,

@@ -129,6 +129,23 @@ pub fn join(
             downloaded += 1;
         }
     }
+    // Second-pass chained symlink verification once all remote entries are materialized.
+    for entry in &entries {
+        if entry.mode == "120000" {
+            let full = crate::sync::safe_path::safe_join(&vault, &entry.path)?;
+            if let Ok(target) = std::fs::read_link(&full) {
+                let target_str = target.to_string_lossy();
+                if let Err(err) = crate::sync::safe_path::validate_symlink_chain_in_vault(
+                    &vault,
+                    &entry.path,
+                    &target_str,
+                ) {
+                    let _ = std::fs::remove_file(&full);
+                    return Err(err);
+                }
+            }
+        }
+    }
     let uploaded = local_files
         .iter()
         .filter(|file| {

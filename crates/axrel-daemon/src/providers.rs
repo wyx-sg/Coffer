@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use axrel_domain::SecretRef;
-use axrel_infra::providers::{ProviderEntry, ProviderKind, load_all_providers, save_providers};
+use axrel_infra::providers::{ProviderEntry, ProviderKind, load_all_providers, update_providers};
 use axrel_infra::sqlite::AuditRecord;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -106,17 +106,6 @@ pub async fn handle_upsert_provider(
     }
 
     let vault_dir = state.paths.vault_dir();
-    let mut providers = match load_all_providers(&vault_dir) {
-        Ok(p) => p,
-        Err(err) => {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "providers_load_failed",
-                err.to_string(),
-                "Check ~/.axrel/vault/providers.toml",
-            );
-        }
-    };
     let entry = ProviderEntry {
         name: name.clone(),
         kind: req.kind,
@@ -127,12 +116,16 @@ pub async fn handle_upsert_provider(
         model_windows: req.model_windows.unwrap_or_default(),
         allow_insecure_http: req.allow_insecure_http,
     };
-    if let Some(existing) = providers.iter_mut().find(|p| p.name == name) {
-        *existing = entry.clone();
-    } else {
-        providers.push(entry.clone());
-    }
-    if let Err(err) = save_providers(&vault_dir, &providers) {
+    let entry_for_save = entry.clone();
+    let name_for_save = name.clone();
+    if let Err(err) = update_providers(&vault_dir, |providers| {
+        if let Some(existing) = providers.iter_mut().find(|p| p.name == name_for_save) {
+            *existing = entry_for_save;
+        } else {
+            providers.push(entry_for_save);
+        }
+        Ok(())
+    }) {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "providers_save_failed",
@@ -176,35 +169,31 @@ pub async fn handle_toggle_provider(
     Path(name): Path<String>,
 ) -> Response {
     let vault_dir = state.paths.vault_dir();
-    let mut providers = match load_all_providers(&vault_dir) {
-        Ok(p) => p,
+    let updated = match update_providers(&vault_dir, |providers| {
+        let Some(target) = providers.iter_mut().find(|p| p.name == name) else {
+            return Ok(None);
+        };
+        target.enabled = Some(!target.enabled.unwrap_or(true));
+        Ok(Some(target.clone()))
+    }) {
+        Ok(Some(updated)) => updated,
+        Ok(None) => {
+            return api_error(
+                StatusCode::NOT_FOUND,
+                "provider_not_found",
+                format!("Provider not found: {name}"),
+                "Refresh the provider list",
+            );
+        }
         Err(err) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "providers_load_failed",
+                "providers_save_failed",
                 err.to_string(),
-                "Check ~/.axrel/vault/providers.toml",
+                "Check vault permissions",
             );
         }
     };
-    let Some(target) = providers.iter_mut().find(|p| p.name == name) else {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            "provider_not_found",
-            format!("Provider not found: {name}"),
-            "Refresh the provider list",
-        );
-    };
-    target.enabled = Some(!target.enabled.unwrap_or(true));
-    let updated = target.clone();
-    if let Err(err) = save_providers(&vault_dir, &providers) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "providers_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
-    }
     crate::proxy_runtime::refresh_proxy_config(&state);
     Json(updated).into_response()
 }
@@ -214,34 +203,28 @@ pub async fn handle_delete_provider(
     Path(name): Path<String>,
 ) -> Response {
     let vault_dir = state.paths.vault_dir();
-    let mut providers = match load_all_providers(&vault_dir) {
-        Ok(p) => p,
+    match update_providers(&vault_dir, |providers| {
+        let before = providers.len();
+        providers.retain(|p| p.name != name);
+        Ok(providers.len() < before)
+    }) {
+        Ok(true) => {}
+        Ok(false) => {
+            return api_error(
+                StatusCode::NOT_FOUND,
+                "provider_not_found",
+                format!("Provider not found: {name}"),
+                "Refresh the provider list",
+            );
+        }
         Err(err) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "providers_load_failed",
+                "providers_save_failed",
                 err.to_string(),
-                "Check ~/.axrel/vault/providers.toml",
+                "Check vault permissions",
             );
         }
-    };
-    let before = providers.len();
-    providers.retain(|p| p.name != name);
-    if providers.len() == before {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            "provider_not_found",
-            format!("Provider not found: {name}"),
-            "Refresh the provider list",
-        );
-    }
-    if let Err(err) = save_providers(&vault_dir, &providers) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "providers_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
     }
     let _ = state.db.record_audit(AuditRecord {
         actor: "ui".to_owned(),

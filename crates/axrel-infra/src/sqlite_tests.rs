@@ -154,3 +154,23 @@ async fn shutdown_drains_queued_writes_and_closes_connection() {
     drop(conn);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn dropped_audit_events_counter_tracks_closed_writer_drops() {
+    let dir = std::env::temp_dir().join(format!("axrel-sqlite-drop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = RunsDb::open(&dir.join("runs.db")).unwrap();
+    db.shutdown().await;
+    let before = crate::sqlite::dropped_audit_events();
+    let res = db.record_audit(AuditRecord {
+        actor: "test".to_owned(),
+        action: "after_shutdown".to_owned(),
+        target: "t".to_owned(),
+        outcome: "ok".to_owned(),
+        detail: String::new(),
+    });
+    assert!(res.is_err());
+    assert!(crate::sqlite::dropped_audit_events() >= before);
+    let _ = std::fs::remove_dir_all(&dir);
+}

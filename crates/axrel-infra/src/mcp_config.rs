@@ -40,6 +40,22 @@ pub fn save_mcp_servers(
     Ok(())
 }
 
+/// Atomically read-modify-write `vault/mcp.toml` under `MCP_CONFIG_LOCK`.
+pub fn update_mcp_servers<T, F>(vault_dir: &Path, mutate: F) -> Result<T, McpConfigError>
+where
+    F: FnOnce(&mut Vec<McpServerConfig>) -> Result<T, McpConfigError>,
+{
+    let _guard = MCP_CONFIG_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut servers = load_all_mcp_servers(vault_dir)?;
+    let out = mutate(&mut servers)?;
+    let rendered =
+        axrel_app::mcp_config::render_mcp_config(&servers).map_err(McpConfigError::Parse)?;
+    crate::fs_atomic::write_0600_atomic(&vault_dir.join("mcp.toml"), rendered.as_bytes())?;
+    Ok(out)
+}
+
 pub fn load_mcp_servers(vault_dir: &Path) -> Result<Vec<McpServerConfig>, McpConfigError> {
     Ok(load_all_mcp_servers(vault_dir)?
         .into_iter()

@@ -6,7 +6,7 @@ use std::fs;
 use std::sync::Arc;
 
 use axrel_infra::channels::load_channels_config;
-use axrel_infra::mcp_config::{McpServerConfig, load_all_mcp_servers, save_mcp_servers};
+use axrel_infra::mcp_config::{McpServerConfig, load_all_mcp_servers, update_mcp_servers};
 use axrel_infra::providers::load_all_providers;
 use axrel_infra::sqlite::AuditRecord;
 use axum::Json;
@@ -73,27 +73,20 @@ pub async fn handle_upsert_mcp(
         );
     }
     let vault_dir = state.paths.vault_dir();
-    let mut servers = match load_all_mcp_servers(&vault_dir) {
-        Ok(s) => s,
-        Err(err) => {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "mcp_load_failed",
-                err.to_string(),
-                "Check ~/.axrel/vault/mcp.toml",
-            );
-        }
-    };
     let entry = McpServerConfig {
         name: name.clone(),
         ..req
     };
-    if let Some(existing) = servers.iter_mut().find(|s| s.name == name) {
-        *existing = entry.clone();
-    } else {
-        servers.push(entry.clone());
-    }
-    if let Err(err) = save_mcp_servers(&vault_dir, &servers) {
+    let entry_for_save = entry.clone();
+    let name_for_save = name.clone();
+    if let Err(err) = update_mcp_servers(&vault_dir, |servers| {
+        if let Some(existing) = servers.iter_mut().find(|s| s.name == name_for_save) {
+            *existing = entry_for_save;
+        } else {
+            servers.push(entry_for_save);
+        }
+        Ok(())
+    }) {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "mcp_save_failed",
@@ -119,35 +112,31 @@ pub async fn handle_toggle_mcp(
     Path(name): Path<String>,
 ) -> Response {
     let vault_dir = state.paths.vault_dir();
-    let mut servers = match load_all_mcp_servers(&vault_dir) {
-        Ok(s) => s,
+    let updated = match update_mcp_servers(&vault_dir, |servers| {
+        let Some(target) = servers.iter_mut().find(|s| s.name == name) else {
+            return Ok(None);
+        };
+        target.enabled = Some(!target.is_enabled());
+        Ok(Some(target.clone()))
+    }) {
+        Ok(Some(updated)) => updated,
+        Ok(None) => {
+            return api_error(
+                StatusCode::NOT_FOUND,
+                "mcp_not_found",
+                format!("MCP server not found: {name}"),
+                "Refresh the MCP server list",
+            );
+        }
         Err(err) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "mcp_load_failed",
+                "mcp_save_failed",
                 err.to_string(),
-                "Check ~/.axrel/vault/mcp.toml",
+                "Check vault permissions",
             );
         }
     };
-    let Some(target) = servers.iter_mut().find(|s| s.name == name) else {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            "mcp_not_found",
-            format!("MCP server not found: {name}"),
-            "Refresh the MCP server list",
-        );
-    };
-    target.enabled = Some(!target.is_enabled());
-    let updated = target.clone();
-    if let Err(err) = save_mcp_servers(&vault_dir, &servers) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "mcp_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
-    }
     state.mcp_cache.invalidate(&name);
     state.mcp_stdio_pool.evict_server(&name).await;
     state.mcp_http_pool.invalidate_server(&name).await;
@@ -159,34 +148,28 @@ pub async fn handle_delete_mcp(
     Path(name): Path<String>,
 ) -> Response {
     let vault_dir = state.paths.vault_dir();
-    let mut servers = match load_all_mcp_servers(&vault_dir) {
-        Ok(s) => s,
+    match update_mcp_servers(&vault_dir, |servers| {
+        let before = servers.len();
+        servers.retain(|s| s.name != name);
+        Ok(servers.len() < before)
+    }) {
+        Ok(true) => {}
+        Ok(false) => {
+            return api_error(
+                StatusCode::NOT_FOUND,
+                "mcp_not_found",
+                format!("MCP server not found: {name}"),
+                "Refresh the MCP server list",
+            );
+        }
         Err(err) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "mcp_load_failed",
+                "mcp_save_failed",
                 err.to_string(),
-                "Check ~/.axrel/vault/mcp.toml",
+                "Check vault permissions",
             );
         }
-    };
-    let before = servers.len();
-    servers.retain(|s| s.name != name);
-    if servers.len() == before {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            "mcp_not_found",
-            format!("MCP server not found: {name}"),
-            "Refresh the MCP server list",
-        );
-    }
-    if let Err(err) = save_mcp_servers(&vault_dir, &servers) {
-        return api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "mcp_save_failed",
-            err.to_string(),
-            "Check vault permissions",
-        );
     }
     state.mcp_cache.invalidate(&name);
     state.mcp_stdio_pool.evict_server(&name).await;

@@ -249,7 +249,7 @@ impl ChannelManager {
             axrel_app::outbound_url::validate_outbound_url(url, true, false, None)
                 .map_err(|e| e.to_string())?;
         }
-        let mut channels =
+        let channels =
             channel_store::load_channels(&self.paths.local_dir()).map_err(|e| e.to_string())?;
         if config.uid.trim().is_empty() {
             if let Some(existing) = channels
@@ -279,13 +279,16 @@ impl ChannelManager {
                     .map_err(|e| e.to_string())?;
             }
         }
-        if let Some(existing) = channels.iter_mut().find(|c| c.uid == config.uid) {
-            *existing = config.clone();
-        } else {
-            channels.push(config.clone());
-        }
-        channel_store::save_channels(&self.paths.local_dir(), &channels)
-            .map_err(|e| e.to_string())?;
+        let cfg_for_save = config.clone();
+        channel_store::update_channels(&self.paths.local_dir(), |channels| {
+            if let Some(existing) = channels.iter_mut().find(|c| c.uid == cfg_for_save.uid) {
+                *existing = cfg_for_save;
+            } else {
+                channels.push(cfg_for_save);
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
         self.reload().await?;
         let control = self.find_control(&config.uid).await?;
         Ok(summary_of(&control, &self.paths))
@@ -294,11 +297,11 @@ impl ChannelManager {
     pub async fn remove_channel(&self, reference: &str) -> Result<ChannelActionResponse, String> {
         let control = self.find_control(reference).await?;
         let uid = control.config.uid.clone();
-        let mut channels =
-            channel_store::load_channels(&self.paths.local_dir()).map_err(|e| e.to_string())?;
-        channels.retain(|c| c.uid != uid);
-        channel_store::save_channels(&self.paths.local_dir(), &channels)
-            .map_err(|e| e.to_string())?;
+        channel_store::update_channels(&self.paths.local_dir(), |channels| {
+            channels.retain(|c| c.uid != uid);
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
         let _ = self.db.delete_channel_data(&uid);
         let _ = channel_store::remove_channel_peers(&self.paths.local_dir(), &uid);
         self.reload().await?;

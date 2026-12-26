@@ -7,7 +7,10 @@ mod send;
 mod transport;
 mod ws_supervisor;
 
+use std::io;
+use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axrel_app::channel::ports::{
@@ -15,10 +18,36 @@ use axrel_app::channel::ports::{
 };
 use axrel_domain::channel::{ChoiceButton, SentMessage};
 use axrel_ipc::channel::ChannelConfig;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
 pub use ws_supervisor::bridge_command;
+
+struct SeaTalkSafeDns;
+
+impl Resolve for SeaTalkSafeDns {
+    fn resolve(&self, name: Name) -> Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 443))
+                .await
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?
+                .collect();
+            for addr in &addrs {
+                axrel_app::outbound_url::validate_resolved_ip(addr.ip(), None, None).map_err(
+                    |e| {
+                        Box::new(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            e.to_string(),
+                        )) as Box<dyn std::error::Error + Send + Sync>
+                    },
+                )?;
+            }
+            Ok(Box::new(addrs.into_iter()) as Addrs)
+        })
+    }
+}
 
 pub struct SeaTalkAdapter {
     pub(crate) config: ChannelConfig,
@@ -42,6 +71,7 @@ impl SeaTalkAdapter {
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(Arc::new(SeaTalkSafeDns))
             .build()
             .map_err(|e| format!("seatalk client init failed: {e}"))?;
         let base_url = config

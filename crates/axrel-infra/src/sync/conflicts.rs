@@ -135,6 +135,13 @@ fn write_target(vault: &Path, rel: &str, blob: &str) -> Result<(), SyncError> {
 
 fn delete_target(vault: &Path, rel: &str) -> Result<(), SyncError> {
     let full = safe_join(vault, rel)?;
+    crate::sync::safe_path::check_parent_components(vault, rel).map_err(|detail| {
+        SyncError::new(
+            "sync_unsafe_path",
+            format!("Unsafe conflict delete path {rel}: {detail}"),
+            "Inspect ~/.axrel/vault with Git",
+        )
+    })?;
     match fs::remove_file(&full) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),

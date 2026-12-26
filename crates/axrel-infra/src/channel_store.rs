@@ -66,6 +66,26 @@ pub fn save_channels(
     atomic_write(&local_dir.join("channels.toml"), rendered.as_bytes())
 }
 
+/// Atomically read-modify-write `local/channels.toml` under `CHANNEL_STORE_LOCK`.
+pub fn update_channels<T, F>(local_dir: &Path, mutate: F) -> Result<T, ChannelStoreError>
+where
+    F: FnOnce(&mut Vec<ChannelConfig>) -> Result<T, ChannelStoreError>,
+{
+    let _guard = CHANNEL_STORE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut channels = load_channels(local_dir)?;
+    let out = mutate(&mut channels)?;
+    for cfg in &channels {
+        cfg.validate().map_err(ChannelStoreError::Invalid)?;
+    }
+    let doc = ChannelsConfigFile { channel: channels };
+    let rendered =
+        toml::to_string_pretty(&doc).map_err(|e| ChannelStoreError::Parse(e.to_string()))?;
+    atomic_write(&local_dir.join("channels.toml"), rendered.as_bytes())?;
+    Ok(out)
+}
+
 /// Revision token for optimistic concurrency on `local/channels.toml`.
 #[must_use]
 pub fn channels_revision(local_dir: &Path) -> String {

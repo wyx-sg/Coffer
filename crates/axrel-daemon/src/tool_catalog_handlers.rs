@@ -303,7 +303,7 @@ pub async fn handle_search_tools(
                 if hits.len() >= limit {
                     break;
                 }
-                if !hits.iter().any(|h| h.name == builtin.name) {
+                if visible_policy(&builtin.name) && !hits.iter().any(|h| h.name == builtin.name) {
                     hits.push(builtin);
                 }
             }

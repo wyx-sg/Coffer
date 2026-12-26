@@ -211,6 +211,20 @@ async fn group_socket_blocks_private_kb_doc_and_builtins_enforce_policy_and_noti
         "tool_disabled"
     );
 
+    // 3b. Disabled builtin is also hidden from `/v1/tools/search`.
+    let (search_code, search_body) = uds_req(
+        &paths.agent_sock(),
+        "POST",
+        "/v1/tools/search",
+        Some(json!({"query": "channel notify"}).to_string()),
+    )
+    .await;
+    assert_eq!(search_code, 200, "{search_body}");
+    assert!(
+        !search_body.contains("axrel__channel_notify"),
+        "disabled builtin leaked in search: {search_body}"
+    );
+
     // 4. Deleting PolicyStore after init blocks tools AND search fail-closed (`policy_tampered`).
     std::fs::remove_file(paths.policy_dir().join("tools.sealed.json")).unwrap();
     let (del_code, del_body) = uds_req(

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
 use crate::skill_import::SkillImportError;
 
-pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, SkillImportError> {
+fn build_git_command(args: &[&str], cwd: Option<&Path>) -> Command {
     let mut cmd = Command::new("git");
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
@@ -34,6 +34,11 @@ pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, Skill
         "fetch.fsckObjects=true",
     ]);
     cmd.args(args);
+    cmd
+}
+
+pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, SkillImportError> {
+    let mut cmd = build_git_command(args, cwd);
     let mut child = cmd
         .spawn()
         .map_err(|e| SkillImportError::SourceUnreachable(e.to_string()))?;
@@ -152,5 +157,26 @@ mod tests {
         }
         let err = clone_git_source("file:///tmp/axrel-no-repo", None, guard.path()).unwrap_err();
         assert!(matches!(err, SkillImportError::SourceUnreachable(_)));
+    }
+
+    #[test]
+    fn build_git_command_enforces_fsck_objects_and_disables_hooks() {
+        let cmd = build_git_command(&["clone", "--", "https://example.invalid/repo.git"], None);
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            args.windows(2)
+                .any(|w| w[0] == "-c" && w[1] == "transfer.fsckObjects=true")
+        );
+        assert!(
+            args.windows(2)
+                .any(|w| w[0] == "-c" && w[1] == "fetch.fsckObjects=true")
+        );
+        assert!(
+            args.windows(2)
+                .any(|w| w[0] == "-c" && w[1] == "core.hooksPath=/dev/null")
+        );
     }
 }
