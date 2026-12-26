@@ -118,7 +118,9 @@ pub(super) async fn handle_builtin_call(
     let args = &req.args;
     match req.name.as_str() {
         "axrel__channel_notify" => {
-            if token.is_some_and(|value| state.turn_registry.is_read_only(value) == Some(true)) {
+            if group_socket
+                || token.is_some_and(|value| state.turn_registry.is_read_only(value) == Some(true))
+            {
                 return tool_error(
                     StatusCode::FORBIDDEN,
                     "channel_notify_read_only",
@@ -198,6 +200,7 @@ pub(super) async fn handle_builtin_call(
                     .and_then(serde_json::Value::as_str)
                     .map(str::to_owned),
                 key: None,
+                approval_id: req.approval_id.clone(),
                 channel: args
                     .get("channel")
                     .and_then(serde_json::Value::as_str)

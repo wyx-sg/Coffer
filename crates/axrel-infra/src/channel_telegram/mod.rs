@@ -52,6 +52,10 @@ impl TelegramAdapter {
     ) -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(Arc::new(crate::outbound_dns::SafeDnsResolver::new(
+                None, None,
+            )))
             .build()
             .map_err(|e| format!("telegram client init failed: {e}"))?;
         let base_url = config

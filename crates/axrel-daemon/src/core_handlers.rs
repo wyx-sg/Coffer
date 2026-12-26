@@ -51,6 +51,8 @@ pub(crate) async fn handle_set_secret(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<SecretSetRequest>,
 ) -> Response {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     if crate::sync_doctor::vault_key_differs(&state) {
         return api_error(
             StatusCode::CONFLICT,
@@ -96,6 +98,8 @@ pub(crate) async fn handle_delete_secret(
     State(state): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     if crate::sync_doctor::vault_key_differs(&state) {
         return api_error(
             StatusCode::CONFLICT,

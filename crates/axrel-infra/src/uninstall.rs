@@ -101,30 +101,32 @@ fn request_daemon_shutdown(paths: &AxrelPaths) -> Result<(), String> {
         }
         if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&sock) {
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
-            let request = "POST /v1/admin/shutdown HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            if let Err(err) = stream.write_all(request.as_bytes()) {
-                return Err(format!("failed to send shutdown request to daemon: {err}"));
-            }
+            let req = "POST /v1/admin/shutdown HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            stream
+                .write_all(req.as_bytes())
+                .map_err(|err| format!("failed to send shutdown request to daemon: {err}"))?;
             let mut buf = [0u8; 512];
             let n = stream.read(&mut buf).unwrap_or(0);
+            if n == 0 {
+                return Err(
+                    "daemon did not acknowledge shutdown request; stop Axrel daemon first"
+                        .to_owned(),
+                );
+            }
             let head = String::from_utf8_lossy(buf.get(..n).unwrap_or(&[]));
-            if let Some(status_line) = head.lines().next() {
-                let code = status_line
-                    .split_whitespace()
-                    .nth(1)
-                    .and_then(|s| s.parse::<u16>().ok())
-                    .unwrap_or(0);
-                if code == 403 {
-                    return Err(
-                        "daemon refused shutdown from unsigned CLI; quit Axrel.app or run Uninstall from Axrel.app Settings first"
-                            .to_owned(),
-                    );
-                }
-                if code != 0 && !(200..300).contains(&code) {
-                    return Err(format!(
-                        "daemon shutdown returned HTTP {code}; stop Axrel daemon before uninstalling"
-                    ));
-                }
+            let code = head
+                .lines()
+                .next()
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(0);
+            if code == 403 {
+                return Err("daemon refused shutdown from unsigned CLI; quit Axrel.app or uninstall from Axrel.app Settings first".to_owned());
+            }
+            if code != 0 && !(200..300).contains(&code) {
+                return Err(format!(
+                    "daemon shutdown returned HTTP {code}; stop Axrel daemon first"
+                ));
             }
         }
         for _ in 0..20 {
@@ -132,6 +134,12 @@ fn request_daemon_shutdown(paths: &AxrelPaths) -> Result<(), String> {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        if sock.exists() && std::os::unix::net::UnixStream::connect(&sock).is_ok() {
+            return Err(
+                "daemon is still running after shutdown request; stop Axrel daemon first"
+                    .to_owned(),
+            );
         }
         Ok(())
     }
@@ -309,6 +317,17 @@ fn purge_keychain_master_key(actions: &mut Vec<String>) -> Result<(), String> {
     }
 }
 
+fn preflight_purge_keychain() -> Result<(), String> {
+    if cfg!(all(
+        target_os = "macos",
+        not(feature = "macos-privileged"),
+        not(any(debug_assertions, feature = "e2e"))
+    )) {
+        return Err("zero-Keychain `axrel` CLI cannot delete the macOS Data Protection Keychain master key; run Uninstall with Purge Vault from Axrel.app".to_owned());
+    }
+    Ok(())
+}
+
 pub fn execute(
     paths: &AxrelPaths,
     user_home: &Path,
@@ -317,6 +336,9 @@ pub fn execute(
     let mut report = plan_actions(paths, user_home, opts);
     if opts.dry_run {
         return Ok(report);
+    }
+    if opts.purge_vault {
+        preflight_purge_keychain()?;
     }
     request_daemon_shutdown(paths)?;
     let _ = crate::launch_agent::uninstall(paths, user_home);

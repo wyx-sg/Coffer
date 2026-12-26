@@ -62,6 +62,16 @@ fn make_command_blocks_hooks_fsmonitor_helpers_and_commit_verify() {
             .windows(2)
             .any(|w| w[0] == "--" && w[1] == "origin")
     );
+    assert!(
+        fetch_args
+            .windows(2)
+            .any(|w| w[0] == "-c" && w[1] == "transfer.fsckObjects=true")
+    );
+    assert!(
+        fetch_args
+            .windows(2)
+            .any(|w| w[0] == "-c" && w[1] == "fetch.fsckObjects=true")
+    );
 }
 
 #[test]

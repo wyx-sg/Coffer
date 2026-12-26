@@ -7,9 +7,10 @@
 
    The values are the Foundations boards' tokens (ds/axrel/tokens.json on the
    design canvas), defined once per theme. This file is the ONLY place in
-   frontend/src where a colour literal may appear; scripts/check_frontend_colors.py
-   fails the build on one anywhere else. Components ask for a role
-   (`bg-surface-raised`, `text-text-muted`, `border-border-subtle`), never a hex.
+   crates/axrel-desktop/ui/src where a colour literal may appear;
+   scripts/check_ui_hygiene.py fails the build on one anywhere else. Components
+   ask for a role (`bg-surface-raised`, `text-text-muted`, `border-border-subtle`),
+   never a hex.
 
    Colours are RGB channels ("67 83 216") so Tailwind's `/opacity` modifiers
    work; tailwind.config.js wraps each as rgb(var(--x) / <alpha-value>). The

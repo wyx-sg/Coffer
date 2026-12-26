@@ -134,3 +134,64 @@ impl ChannelManager {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bindings_store::BindingsStore;
+    use crate::paths::AxrelPaths;
+    use crate::secret_store::SecretStore;
+    use crate::sqlite::RunsDb;
+
+    #[test]
+    fn resolve_bound_secret_rejects_unbound_secret_and_insecure_http_url() {
+        let dir = std::env::temp_dir().join(format!("axrel-ch-bind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let paths = AxrelPaths::new(dir.clone());
+        paths.ensure_layout().unwrap();
+        let key = [0x33u8; 32];
+        let secrets = Arc::new(SecretStore::new(paths.secrets_dir(), &key).unwrap());
+        secrets.set("tg_tok", b"bot-token-value-1234").unwrap();
+        let bindings = Arc::new(BindingsStore::new(paths.policy_dir(), &key).unwrap());
+        let db = RunsDb::open(&paths.runs_db()).unwrap();
+        let mgr = ChannelManager::new(
+            paths,
+            secrets,
+            Arc::clone(&bindings),
+            db,
+            axrel_app::channel::tools::TurnRegistry::default(),
+        );
+
+        let mut cfg: ChannelConfig = serde_json::from_value(serde_json::json!({
+            "uid": "tg-1",
+            "name": "tg",
+            "channel_type": "telegram",
+            "agent": "claude",
+            "bot_token_secret": "secret://tg_tok",
+        }))
+        .unwrap();
+        cfg.api_base_url = Some("http://evil.example.com".to_owned());
+        let err = mgr
+            .resolve_bound_secret(&cfg, "secret://tg_tok")
+            .unwrap_err();
+        assert_eq!(err.0, ChannelHealthState::Rejected);
+
+        cfg.api_base_url = Some("https://api.telegram.org".to_owned());
+        let err2 = mgr
+            .resolve_bound_secret(&cfg, "secret://tg_tok")
+            .unwrap_err();
+        assert_eq!(err2.0, ChannelHealthState::SecretRefused);
+
+        let target = axrel_app::secret_policy::channel_target(
+            &cfg.uid,
+            &cfg.channel_type,
+            cfg.api_base_url.as_deref(),
+        );
+        bindings.grant("tg_tok", &target).unwrap();
+        assert_eq!(
+            mgr.resolve_bound_secret(&cfg, "secret://tg_tok").unwrap(),
+            "bot-token-value-1234"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

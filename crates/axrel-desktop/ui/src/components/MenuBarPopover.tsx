@@ -23,6 +23,27 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
+function formatDigest(digest: string): string {
+  return digest.startsWith("sha256:") ? digest : `sha256:${digest}`;
+}
+
+function approvalKindLabel(kind: string): string {
+  switch (kind) {
+    case "destructive_tool_call":
+      return tr("Destructive call");
+    case "secret_binding":
+      return tr("Secret binding");
+    case "policy_downgrade":
+      return tr("Policy downgrade");
+    case "secret_reveal":
+      return tr("Secret reveal");
+    case "external_r3":
+      return tr("External approval");
+    default:
+      return kind;
+  }
+}
+
 function openConsole(route?: string, onClose?: () => void) {
   if (isTauriRuntime()) {
     void invokeTauri("open_main_window", { route: route ?? null }).catch(() => {});
@@ -87,7 +108,7 @@ export function ApprovalInbox({
                   {item.env ? <StatusPill tone={isLive ? "error" : "pending"} label={item.env.toUpperCase()} /> : null}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.04em] text-text-subtle">
-                  <span>{item.kind}</span>
+                  <span>{approvalKindLabel(item.kind)}</span>
                   <span aria-hidden>·</span>
                   <span>{item.kind === "external_r3" ? tr("Caller-supplied summary") : tr("Summary")}</span>
                 </div>
@@ -105,7 +126,7 @@ export function ApprovalInbox({
               <div className="mt-1.5 flex items-center gap-1.5 border-t border-border-subtle/80 pt-1.5">
                 <div className="mono-wrap tnum min-w-0 flex-1 truncate text-[10.5px] text-text-subtle">
                   <span className="text-text-muted">{tr("Digest")}: </span>
-                  {item.target_digest}
+                  {formatDigest(item.target_digest)}
                 </div>
                 <button
                   type="button"

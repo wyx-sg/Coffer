@@ -20,46 +20,22 @@ import type { AgentError } from "@/types";
 
 export type StatusTone = "ok" | "info" | "pending" | "warn" | "error" | "off" | "absent";
 
+const OK_A = ["connected", "healthy", "reachable", "synced", "enabled", "ready", "ok"];
+const OK_B = ["linked", "inline", "valid", "running", "active", "completed"];
+const INFO_TOKENS = ["connecting", "checking", "starting", "syncing", "loading"];
+const WARN_TOKENS = ["warn", "attention", "stale", "drift", "malformed", "unreachable", "degraded", "missing", "needs"];
+const ERR_TOKENS = ["error", "failed", "invalid", "rejected", "offline", "refused", "kicked", "stopped"];
+const OFF_TOKENS = ["disabled", "off", "paused", "unused", "detected", "stopped", "unknown", "unsupported"];
+
 export function toneForStatus(status: string | undefined | null): StatusTone {
   const value = (status ?? "").toLowerCase();
-  if (
-    [
-      "connected",
-      "healthy",
-      "reachable",
-      "synced",
-      "enabled",
-      "ready",
-      "ok",
-      "linked",
-      "inline",
-      "valid",
-      "running",
-      "active",
-      "completed",
-    ].some((s) => value.includes(s))
-  )
-    return "ok";
-  if (["connecting", "checking", "starting", "syncing", "loading"].some((s) => value.includes(s))) return "info";
-  if (["pending", "approval"].some((s) => value.includes(s))) return "pending";
-  if (
-    ["warn", "attention", "stale", "drift", "malformed", "unreachable", "degraded", "missing", "needs"].some((s) =>
-      value.includes(s),
-    )
-  )
-    return "warn";
-  if (
-    ["error", "failed", "invalid", "rejected", "offline", "refused", "kicked", "stopped"].some((s) => value.includes(s))
-  )
-    return "error";
-  if (
-    ["disabled", "off", "paused", "unused", "detected", "stopped", "unknown", "unsupported"].some((s) =>
-      value.includes(s),
-    )
-  )
-    return "off";
-  if (!value) return "off";
-  return "info";
+  if (OK_A.some((s) => value.includes(s)) || OK_B.some((s) => value.includes(s))) return "ok";
+  if (INFO_TOKENS.some((s) => value.includes(s))) return "info";
+  if (value.includes("pending") || value.includes("approval")) return "pending";
+  if (WARN_TOKENS.some((s) => value.includes(s))) return "warn";
+  if (ERR_TOKENS.some((s) => value.includes(s))) return "error";
+  if (OFF_TOKENS.some((s) => value.includes(s))) return "off";
+  return value ? "info" : "off";
 }
 
 const toneClasses: Record<StatusTone, string> = {
@@ -202,18 +178,30 @@ export function EntityCard({
             rows.length === 3 ? "grid-cols-3" : "grid-cols-2",
           )}
         >
-          {rows.slice(0, 4).map((row) => (
-            <div
-              key={row.label}
-              className={cn(
-                "flex min-w-0 leading-[17px]",
-                rows.length === 3 ? "flex-col items-start gap-0.5" : "items-baseline justify-between gap-2",
-              )}
-            >
-              <span className="shrink-0 truncate text-[10.5px] text-text-subtle">{row.label}</span>
-              <span className="tnum min-w-0 truncate text-right text-[11.5px] font-medium text-text">{row.value}</span>
-            </div>
-          ))}
+          {rows.slice(0, 4).map((row) => {
+            const tri = rows.length === 3;
+            return (
+              <div
+                key={row.label}
+                className={cn(
+                  "flex min-w-0 leading-[17px]",
+                  tri ? "flex-col items-start gap-0.5" : "items-baseline justify-between gap-2",
+                )}
+              >
+                <span className={cn("shrink-0 truncate text-[10.5px] text-text-subtle", tri && "max-w-full")}>
+                  {row.label}
+                </span>
+                <span
+                  className={cn(
+                    "tnum min-w-0 truncate text-[11.5px] font-medium text-text",
+                    tri ? "w-full text-left" : "text-right",
+                  )}
+                >
+                  {row.value}
+                </span>
+              </div>
+            );
+          })}
         </div>
       ) : null}
       {secondary ? <div className="mt-2 truncate text-[11.5px] text-text-muted">{secondary}</div> : null}

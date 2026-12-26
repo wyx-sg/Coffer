@@ -46,6 +46,10 @@ impl EngineRuntime {
     ) -> Self {
         let http_client = reqwest::Client::builder()
             .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(Arc::new(crate::outbound_dns::SafeDnsResolver::new(
+                None, None,
+            )))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {

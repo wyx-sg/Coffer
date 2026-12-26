@@ -18,7 +18,7 @@ MAX_LINES = 500
 LINE_RATCHET: dict[str, int] = {
     "crates/axrel-desktop/ui/src/pages/ToolsPage.tsx": 1199,
     "crates/axrel-desktop/ui/src/pages/SyncPage.tsx": 1030,
-    "crates/axrel-desktop/ui/src/pages/SettingsPage.tsx": 883,
+    "crates/axrel-desktop/ui/src/pages/SettingsPage.tsx": 670,
     "crates/axrel-desktop/ui/src/pages/ChannelsPage.tsx": 848,
     "crates/axrel-desktop/ui/src/components/AppUi.tsx": 755,
     "crates/axrel-desktop/ui/src/pages/ProvidersPage.tsx": 703,

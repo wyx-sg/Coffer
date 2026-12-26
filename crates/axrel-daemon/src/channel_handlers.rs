@@ -168,10 +168,13 @@ pub async fn handle_restart_channel(
 pub async fn handle_channel_notify(
     State(state): State<Arc<DaemonState>>,
     headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(request): Json<ChannelNotifyRequest>,
 ) -> Response {
-    if let Some(token) = turn_token_header(&headers)
-        && state.turn_registry.is_read_only(token) == Some(true)
+    let group_socket = group_ctx.is_some_and(|ctx| ctx.0.group_turn);
+    if group_socket
+        || turn_token_header(&headers)
+            .is_some_and(|token| state.turn_registry.is_read_only(token) == Some(true))
     {
         return channel_error(
             StatusCode::FORBIDDEN,
@@ -179,6 +182,61 @@ pub async fn handle_channel_notify(
             "Read-only turns cannot send channel notifications.".to_owned(),
             "Ask the bot's owner to send the notification",
         );
+    }
+    if !request.files.is_empty() {
+        let digest = axrel_domain::canonical_call_digest(
+            "axrel__channel_notify",
+            "builtin",
+            &serde_json::json!({
+                "text": request.text,
+                "title": request.title,
+                "channel": request.channel,
+                "files": request.files,
+            }),
+        );
+        let Some(approval_id) = request.approval_id.as_deref() else {
+            let summary = format!(
+                "Send {} local file(s) via channel notify",
+                request.files.len()
+            );
+            let queued = state
+                .approvals
+                .enqueue(crate::approvals::NewApproval {
+                    kind: axrel_domain::ApprovalKind::DestructiveToolCall,
+                    business_key: Some(format!("channel:notify:{digest}")),
+                    actor: "agent".to_owned(),
+                    tool: "axrel__channel_notify".to_owned(),
+                    env: "builtin".to_owned(),
+                    summary,
+                    target_digest: digest,
+                    nonce: None,
+                    ttl_secs: 600,
+                })
+                .await;
+            let id = queued
+                .map(|(row, _)| row.id)
+                .unwrap_or_else(|_| "apr-pending".to_owned());
+            return channel_error(
+                StatusCode::FORBIDDEN,
+                "approval_required",
+                format!(
+                    "Sending local files via channel notify requires Touch ID approval (id={id})"
+                ),
+                "Approve the request in Axrel and retry with approval_id",
+            );
+        };
+        if let Err(message) = state
+            .approvals
+            .check_and_consume_for_call(approval_id, &digest)
+            .await
+        {
+            return channel_error(
+                StatusCode::FORBIDDEN,
+                "approval_invalid",
+                message,
+                "Approve a fresh request and retry with its approval_id",
+            );
+        }
     }
     match state.channels.notify(request).await {
         Ok(response) => Json(response).into_response(),

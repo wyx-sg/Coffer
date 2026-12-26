@@ -77,7 +77,7 @@ channel `/status`. Target: under 5 minutes.
 ## 5. Rollback (if any core smoke fails)
 
 1. Run v2 `axrel agents unsync` first so the four hosts are restored cleanly.
-2. Quit v2, `launchctl bootout gui/$(id -u)/dev.axrel.daemon`, confirm no v2
+2. Quit v2, `launchctl bootout gui/$(id -u)/dev.axrel.desktop.daemon`, confirm no v2
    processes remain.
 3. Save v2 delta (git diff/patch or temporary branch) so post-cutover vault changes
    are not lost.

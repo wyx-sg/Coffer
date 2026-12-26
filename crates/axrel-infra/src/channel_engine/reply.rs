@@ -292,7 +292,7 @@ mod tests {
         let root = temp_root("basic");
         let user_home = root.join("home");
         let allowed = root.join("workspace");
-        let media_dir = root.join("cofffer").join("local/media/ch");
+        let media_dir = root.join("axrel").join("local/media/ch");
         let outside = root.join("outside.txt");
         let ssh_file = user_home.join(".ssh/id_rsa");
         for dir in [&allowed, &media_dir, &user_home.join(".ssh")] {
@@ -302,66 +302,29 @@ mod tests {
         std::fs::write(&ssh_file, "secret").unwrap();
         let allowed_file = allowed.join("ok.txt");
         std::fs::write(&allowed_file, "hello").unwrap();
+        let dotfile = allowed.join(".env");
+        std::fs::write(&dotfile, "SECRET=1").unwrap();
         let media_file = media_dir.join("received.txt");
         std::fs::write(&media_file, "hello").unwrap();
         let allowed_dirs = vec![allowed.display().to_string()];
-        assert!(
+        let axrel_home = root.join("axrel");
+        let check = |p: &Path, ro: bool, dirs: &[String]| {
             validate_media_target(
-                allowed_file.to_str().unwrap(),
-                true,
-                &allowed_dirs,
+                p.to_str().unwrap(),
+                ro,
+                dirs,
                 &media_dir,
-                &root.join("cofffer"),
+                &axrel_home,
                 &user_home,
             )
-            .is_err()
-        );
-        assert!(
-            validate_media_target(
-                allowed_file.to_str().unwrap(),
-                false,
-                &allowed_dirs,
-                &media_dir,
-                &root.join("cofffer"),
-                &user_home,
-            )
-            .is_ok()
-        );
-        assert!(
-            validate_media_target(
-                media_file.to_str().unwrap(),
-                false,
-                &allowed_dirs,
-                &media_dir,
-                &root.join("cofffer"),
-                &user_home,
-            )
-            .is_ok()
-        );
-        assert!(
-            validate_media_target(
-                outside.to_str().unwrap(),
-                false,
-                &allowed_dirs,
-                &media_dir,
-                &root.join("cofffer"),
-                &user_home,
-            )
-            .is_err()
-        );
+        };
+        assert!(check(&allowed_file, true, &allowed_dirs).is_err());
+        assert!(check(&allowed_file, false, &allowed_dirs).is_ok());
+        assert!(check(&dotfile, false, &allowed_dirs).is_err());
+        assert!(check(&media_file, false, &allowed_dirs).is_ok());
+        assert!(check(&outside, false, &allowed_dirs).is_err());
         // Even when the home directory itself is allowed, protected dirs stay blocked.
-        let home_dirs = vec![user_home.display().to_string()];
-        assert!(
-            validate_media_target(
-                ssh_file.to_str().unwrap(),
-                false,
-                &home_dirs,
-                &media_dir,
-                &root.join("cofffer"),
-                &user_home,
-            )
-            .is_err()
-        );
+        assert!(check(&ssh_file, false, &[user_home.display().to_string()]).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

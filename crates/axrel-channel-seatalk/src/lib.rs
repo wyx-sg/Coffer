@@ -41,6 +41,7 @@ impl SeaTalkAdapter {
     ) -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| format!("seatalk client init failed: {e}"))?;
         let base_url = config

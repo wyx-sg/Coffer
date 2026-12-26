@@ -40,3 +40,30 @@ fn path_cleanup_only_removes_its_own_marker_pair() {
     assert!(!text.contains(PATH_MARKER), "{text}");
     let _ = fs::remove_dir_all(&base);
 }
+
+#[cfg(unix)]
+#[test]
+fn request_daemon_shutdown_rejects_http_403_from_admin_sock() {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+
+    let base = std::env::temp_dir().join(format!("axrel-uninst-403-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let paths = AxrelPaths::new(base.clone());
+    paths.ensure_layout().unwrap();
+    let listener = UnixListener::bind(paths.admin_sock()).unwrap();
+    let srv = std::thread::spawn(move || {
+        if let Ok((mut conn, _)) = listener.accept() {
+            let mut req = [0u8; 256];
+            let _ = conn.read(&mut req);
+            let _ = conn.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+        }
+    });
+    let err = request_daemon_shutdown(&paths).unwrap_err();
+    assert!(
+        err.contains("403") || err.contains("refused shutdown"),
+        "{err}"
+    );
+    let _ = srv.join();
+    let _ = fs::remove_dir_all(&base);
+}

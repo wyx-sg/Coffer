@@ -114,6 +114,10 @@ async fn consume_system_events(app: tauri::AppHandle, wake_notify: Arc<Notify>) 
             paths.daemon_sock()
         };
         if let Ok(stream) = UnixStream::connect(&sock).await {
+            if axrel_infra::uds_auth::verify_daemon_peer(&stream).is_err() {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
             let io = TokioIo::new(stream);
             if let Ok((mut sender, conn)) = hyper::client::conn::http1::handshake(io).await {
                 let conn_task = tauri::async_runtime::spawn(async move {

@@ -53,6 +53,10 @@ export const zhSettings: Record<string, string> = {
   "Fingerprint copied": "指纹已复制",
   "Export backup… (.cfk)": "导出备份…（.cfk）",
   "Import backup…": "导入备份…",
+  "Recover rotation": "恢复密钥轮换",
+  "Rotation recovered": "密钥轮换已恢复",
+  "No interrupted rotation found": "未发现中断的密钥轮换",
+  "Rotation recovery failed": "恢复密钥轮换失败",
   "Exports are bound to the 12-hex fingerprint and protected by an Argon2id-derived passphrase. Store the file and passphrase separately.":
     "导出文件绑定 12 位十六进制指纹，并由 Argon2id 派生的口令保护。请将文件和口令分开保存。",
   "Local process access": "本机进程访问",

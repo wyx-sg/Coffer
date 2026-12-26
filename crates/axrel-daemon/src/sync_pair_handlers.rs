@@ -172,6 +172,8 @@ async fn consume_keyshare_inner(
     state: &Arc<DaemonState>,
     explicit_trust: bool,
 ) -> Result<Option<SyncRunResponse>, Response> {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.write().await;
     let old_key = state.master_key_copy();
     let consumed = blocking(state, move |paths, _secrets, fp| {
         let fetched = if explicit_trust {

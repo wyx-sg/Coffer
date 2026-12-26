@@ -227,6 +227,8 @@ pub async fn handle_key_import(
             "Use a backup exported by Axrel v2",
         );
     };
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.write().await;
     let new_key_vec = Zeroizing::new(new_key_arr);
     let old_key = state.master_key_copy();
     let replaced = *old_key != *new_key_vec;
@@ -301,6 +303,8 @@ pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> R
     {
         return resp;
     }
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.write().await;
     let paths = state.paths.clone();
     let current_key = state.master_key_copy();
     let recovered = tokio::task::spawn_blocking(move || {

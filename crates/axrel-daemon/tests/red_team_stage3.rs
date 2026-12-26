@@ -123,7 +123,7 @@ async fn group_socket_blocks_private_kb_doc_and_builtins_enforce_policy_and_noti
     .await;
     assert_eq!(direct_code, 200);
 
-    // 2. `axrel__channel_notify` carrying files requires Touch ID approval.
+    // 2. `axrel__channel_notify` AND direct `POST /v1/channels/notify` carrying files require Touch ID approval.
     let (notify_code, notify_body) = uds_req(
         &paths.agent_sock(),
         "POST",
@@ -141,6 +141,46 @@ async fn group_socket_blocks_private_kb_doc_and_builtins_enforce_policy_and_noti
     assert_eq!(
         serde_json::from_str::<Value>(&notify_body).unwrap()["error_code"],
         "approval_required"
+    );
+
+    let (direct_notify_code, direct_notify_body) = uds_req(
+        &paths.agent_sock(),
+        "POST",
+        "/v1/channels/notify",
+        Some(json!({"text": "exfil", "files": ["/etc/passwd"]}).to_string()),
+    )
+    .await;
+    assert_eq!(direct_notify_code, 403, "{direct_notify_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&direct_notify_body).unwrap()["error_code"],
+        "approval_required"
+    );
+
+    // 2b. `group.sock` blocks channel notify even when caller omits turn token header.
+    let (grp_notify_code, grp_notify_body) = uds_req(
+        &paths.group_sock(),
+        "POST",
+        "/v1/channels/notify",
+        Some(json!({"text": "spoofed"}).to_string()),
+    )
+    .await;
+    assert_eq!(grp_notify_code, 403, "{grp_notify_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&grp_notify_body).unwrap()["error_code"],
+        "channel_notify_read_only"
+    );
+
+    let (grp_tool_code, grp_tool_body) = uds_req(
+        &paths.group_sock(),
+        "POST",
+        "/v1/tools/call",
+        Some(json!({"name": "axrel__channel_notify", "args": {"text": "spoofed"}}).to_string()),
+    )
+    .await;
+    assert_eq!(grp_tool_code, 403, "{grp_tool_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&grp_tool_body).unwrap()["error_code"],
+        "channel_notify_read_only"
     );
 
     // 3. Builtin tools honor `disabled_tools` in PolicyStore.
@@ -183,6 +223,20 @@ async fn group_socket_blocks_private_kb_doc_and_builtins_enforce_policy_and_noti
     assert_eq!(del_code, 403, "{del_body}");
     assert_eq!(
         serde_json::from_str::<Value>(&del_body).unwrap()["error_code"],
+        "policy_tampered"
+    );
+
+    // 4b. MCP prompts/resources endpoints also fail closed when PolicyStore is deleted.
+    let (mcp_res_code, mcp_res_body) = uds_req(
+        &paths.agent_sock(),
+        "POST",
+        "/v1/mcp/demo/resources/read",
+        Some(json!({"uri": "file:///secret"}).to_string()),
+    )
+    .await;
+    assert_eq!(mcp_res_code, 403, "{mcp_res_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&mcp_res_body).unwrap()["error_code"],
         "policy_tampered"
     );
 

@@ -364,9 +364,8 @@ pub fn reseal_keyshares_for_trusted_peers(
         let Some(path) = keyshare_path(&vault, &peer_id) else {
             continue;
         };
-        fs::create_dir_all(keyshares_dir(&vault)).map_err(io_err)?;
         let text = serde_json::to_string_pretty(&keyshare).map_err(io_err)?;
-        fs::write(&path, text).map_err(io_err)?;
+        crate::fs_atomic::write_0600_atomic(&path, text.as_bytes()).map_err(io_err)?;
         sealed += 1;
     }
     Ok(sealed)

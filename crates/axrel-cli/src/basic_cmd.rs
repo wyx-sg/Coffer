@@ -128,7 +128,7 @@ pub async fn cmd_daemon(
             make_err(
                 "daemon_failed",
                 err.to_string(),
-                "Check permissions on ~/.axrel-v2/run and retry",
+                &format!("Check permissions on {} and retry", paths.run_dir().display()),
             )
         }
     })

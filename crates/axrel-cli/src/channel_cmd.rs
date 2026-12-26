@@ -246,6 +246,7 @@ pub async fn run_channel_cmd(
                 key,
                 channel,
                 files,
+                approval_id: None,
             })
             .map_err(|e| envelope("encode_failed", e.to_string(), "Retry command"))?;
             let body = call(paths, "POST", "/v1/channels/notify", Some(payload), &[]).await?;

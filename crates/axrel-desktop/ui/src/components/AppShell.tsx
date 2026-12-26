@@ -275,7 +275,6 @@ export function AppShell() {
       },
     },
     ...NAV.map((item) => ({ label: tr(`nav.${item.key}`), sub: tr("Page"), run: async () => navigate(item.to) })),
-    { label: tr("Open Sync"), sub: tr("Page"), run: async () => navigate("/sync") },
     { label: tr("Settings"), sub: tr("Page"), run: async () => navigate("/settings/general") },
   ];
   const q = paletteQuery.trim().toLowerCase();

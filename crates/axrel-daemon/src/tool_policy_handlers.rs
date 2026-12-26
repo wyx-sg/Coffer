@@ -62,6 +62,8 @@ pub async fn handle_update_tool_policy(
     Path(name): Path<String>,
     Json(req): Json<ToolPolicyUpdate>,
 ) -> Response {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     let (tool_uid, declared_risk) = if let Some(builtin) =
         crate::tools_builtins::builtin_summaries()
             .into_iter()

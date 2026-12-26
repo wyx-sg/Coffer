@@ -96,6 +96,10 @@ impl TelegramClient {
     pub fn new(token: String) -> Result<Self, ChannelError> {
         let client = reqwest::Client::builder()
             .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(std::sync::Arc::new(
+                crate::outbound_dns::SafeDnsResolver::new(None, None),
+            ))
             .build()
             .map_err(|e| ChannelError::Transport(e.to_string()))?;
         Ok(Self { token, client })
