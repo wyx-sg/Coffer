@@ -104,6 +104,7 @@ export const zhSettings: Record<string, string> = {
   "Service update failed": "服务更新失败",
   Daemon: "守护进程",
   "Running · v{version}": "运行中 · v{version}",
+  "Stopped · v{version}": "已停止 · v{version}",
   Running: "运行中",
   Stopped: "已停止",
   "Start at login": "登录时启动",
@@ -136,7 +137,7 @@ export const zhSettings: Record<string, string> = {
   Source: "源码",
   "Source code": "源码",
   Updates: "更新",
-  "Not checked": "尚未检查",
+  "Not checked": "未检查",
   "{version} is available": "{version} 已可用",
   "Signed in-app updates verify archives with the compile-time public key.":
     "已签名的应用内更新使用编译时公钥校验归档。",

@@ -90,7 +90,7 @@ function ProvidersListPage() {
   const totalTokens =
     (usage.data?.input_tokens ?? 0) + (usage.data?.output_tokens ?? 0) + (usage.data?.cache_read_tokens ?? 0);
 
-  async function rotateToken() {
+  async function rotateToken(): Promise<boolean> {
     setBusy(true);
     const res = await api<{ warning?: string | null }>("/v1/proxy/token/rotate", { method: "POST", body: "{}" });
     setBusy(false);
@@ -101,10 +101,12 @@ function ProvidersListPage() {
           description: res.data.warning,
         });
       await status.reload();
-    } else
-      toast.error(res.error?.message ?? tr("Rotate failed"), {
-        description: res.error?.next_action,
-      });
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Rotate failed"), {
+      description: res.error?.next_action,
+    });
+    return false;
   }
 
   return (
@@ -192,7 +194,7 @@ function ProvidersListPage() {
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover"
                   onClick={() =>
                     void copyText(`http://${proxyAddr}`).then((ok) =>
-                      toast.success(ok ? tr("Proxy URL copied") : tr("Copy failed")),
+                      ok ? toast.success(tr("Proxy URL copied")) : toast.error(tr("Copy failed")),
                     )
                   }
                 >
@@ -210,7 +212,7 @@ function ProvidersListPage() {
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover"
                   onClick={() =>
                     void copyText("axrel usage --json").then((ok) =>
-                      toast.success(ok ? tr("Command copied") : tr("Copy failed")),
+                      ok ? toast.success(tr("Command copied")) : toast.error(tr("Copy failed")),
                     )
                   }
                 >
@@ -345,7 +347,7 @@ function ProvidersListPage() {
           "Every stored agent proxy token is replaced and bound agents are re-projected. Running agent sessions may need restart.",
         )}
         confirmLabel={tr("Rotate token")}
-        onConfirm={() => void rotateToken()}
+        onConfirm={rotateToken}
       />
     </div>
   );
@@ -377,7 +379,7 @@ function ProviderDetailPage({ name }: { name: string }) {
     if (res.ok && res.data) {
       toast.success(
         tr("Health: {status}", {
-          status: tr(res.data.status.replace(/_/g, " ")),
+          status: localizeStatusLabel(res.data.status),
         }),
         {
           description: res.data.message,
@@ -419,17 +421,19 @@ function ProviderDetailPage({ name }: { name: string }) {
     else toast.error(res.error?.message ?? tr("Toggle failed"));
   }
 
-  async function removeProvider() {
+  async function removeProvider(): Promise<boolean> {
     const res = await api(`/v1/providers/${encodeURIComponent(name)}`, {
       method: "DELETE",
     });
     if (res.ok) {
       toast.success(tr("Provider deleted"));
       navigate("/providers");
-    } else
-      toast.error(res.error?.message ?? tr("Delete failed"), {
-        description: res.error?.next_action,
-      });
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Delete failed"), {
+      description: res.error?.next_action,
+    });
+    return false;
   }
 
   if (providers.loading && !provider) return <SkeletonCards count={2} />;
@@ -497,6 +501,7 @@ function ProviderDetailPage({ name }: { name: string }) {
                 label: tr("Secret"),
                 value: (
                   <button
+                    type="button"
                     className="font-mono text-[11.5px] text-accent-text hover:underline"
                     onClick={() =>
                       navigate(`/secrets/${encodeURIComponent(provider.secret.replace(/^secret:\/\//, ""))}`)
@@ -523,7 +528,7 @@ function ProviderDetailPage({ name }: { name: string }) {
               items={[
                 {
                   label: tr("Status"),
-                  value: tr(healthItem.status.replace(/_/g, " ")),
+                  value: localizeStatusLabel(healthItem.status),
                 },
                 {
                   label: tr("Latency"),
@@ -637,7 +642,7 @@ function ProviderDetailPage({ name }: { name: string }) {
             : tr("This provider will be removed from providers.toml.")
         }
         confirmLabel={tr("Delete provider")}
-        onConfirm={() => void removeProvider()}
+        onConfirm={removeProvider}
       />
     </div>
   );

@@ -14,6 +14,23 @@ use tauri_plugin_notification::NotificationExt;
 
 static RESTART_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
+struct RestartGuard;
+
+impl RestartGuard {
+    fn try_acquire() -> Option<Self> {
+        RESTART_IN_FLIGHT
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for RestartGuard {
+    fn drop(&mut self) {
+        RESTART_IN_FLIGHT.store(false, Ordering::Release);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestartStrategy {
     LaunchAgent,
@@ -70,14 +87,18 @@ async fn wait_for_ready(paths: &AxrelPaths, timeout: Duration) -> bool {
 }
 
 fn spawn_detached_daemon(program: &PathBuf) -> Result<(), String> {
-    Command::new(program)
+    let mut child = Command::new(program)
         .arg("--daemon")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map(|_| ())
-        .map_err(|err| format!("failed to spawn {} --daemon: {err}", program.display()))
+        .map_err(|err| format!("failed to spawn {} --daemon: {err}", program.display()))?;
+    // Reap the spawned child when it eventually exits so Axrel.app leaves zero zombies.
+    tokio::task::spawn_blocking(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 async fn perform_restart() -> Result<(), String> {
@@ -126,7 +147,11 @@ async fn perform_restart() -> Result<(), String> {
 }
 
 pub fn spawn_ensure_running(app: tauri::AppHandle) {
+    let Some(guard) = RestartGuard::try_acquire() else {
+        return;
+    };
     tauri::async_runtime::spawn(async move {
+        let _guard = guard;
         let paths = AxrelPaths::default_for_build();
         if status_ready(&paths).await {
             return;
@@ -162,15 +187,12 @@ pub fn spawn_ensure_running(app: tauri::AppHandle) {
 }
 
 pub fn spawn_restart(app: tauri::AppHandle) {
-    if RESTART_IN_FLIGHT
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
+    let Some(guard) = RestartGuard::try_acquire() else {
         return;
-    }
+    };
     tauri::async_runtime::spawn(async move {
+        let _guard = guard;
         let result = perform_restart().await;
-        RESTART_IN_FLIGHT.store(false, Ordering::Release);
         match result {
             Ok(()) => {
                 crate::tray::set_alert_state(&app, false);

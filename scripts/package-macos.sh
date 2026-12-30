@@ -176,7 +176,7 @@ run xcrun stapler staple "$DMG"
 # release version, and generate the Tauri latest.json manifest.
 UPDATE_ARCHIVE="$DIST/Axrel_${VERSION}_${TARGET}.app.tar.gz"
 UPDATE_SIG="$UPDATE_ARCHIVE.sig"
-run env COPYFILE_DISABLE=1 tar -czf "$UPDATE_ARCHIVE" -C "$(dirname "$APP")" "Axrel.app"
+run bash -c 'COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname "" --gname "" -cf - -C "$1" "Axrel.app" | gzip -n > "$2"' _ "$(dirname "$APP")" "$UPDATE_ARCHIVE"
 run cargo tauri signer sign --app-version "$VERSION" "$UPDATE_ARCHIVE"
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -s "$UPDATE_SIG"

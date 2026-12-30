@@ -291,13 +291,27 @@ for name in ("axrel_1.0.0_sbom-rust.cdx.json", "axrel_1.0.0_sbom-ui.cdx.json"):
     assert len(doc.get("components", [])) > 0, f"empty components in {name}"
 PYSBOM
 
-echo "release workflow SLSA & SBOM wiring check"
+echo "release workflow SLSA, SBOM & 40-char Action SHA pinning check"
 for expected in \
   "id-token: write" \
   "attestations: write" \
   "actions/attest-build-provenance" \
+  "SOURCE_DATE_EPOCH" \
   "scripts/generate-sbom.sh"; do
   grep -qF -- "$expected" .github/workflows/release.yml
 done
+python3 - <<'PYSHA'
+import pathlib, re
+for wf in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+    for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+        m = re.search(r"uses:\s*([^@\s]+)@([^\s#]+)", line)
+        if not m:
+            continue
+        action, ref = m.group(1), m.group(2)
+        if not re.fullmatch(r"[0-9a-f]{40}", ref):
+            raise SystemExit(
+                f"{wf}:{lineno}: action {action}@{ref} must be pinned to a full 40-char commit SHA"
+            )
+PYSHA
 
 echo "release ops dry-run checks passed"

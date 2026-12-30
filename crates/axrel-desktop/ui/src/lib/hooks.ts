@@ -47,19 +47,20 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): ApiState<T
   return useMemo(() => ({ data, error, loading, reload }), [data, error, loading, reload]);
 }
 
-export function useHashLocation(): { pathname: string; search: URLSearchParams; hash: string } {
-  const read = () => {
-    const raw = window.location.hash.replace(/^#/, "") || "/agents";
-    const [pathname, query = ""] = raw.split("?");
-    return {
-      pathname: pathname || "/agents",
-      search: new URLSearchParams(query),
-      hash: raw,
-    };
+function readHashLocation(): { pathname: string; search: URLSearchParams; hash: string } {
+  const raw = window.location.hash.replace(/^#/, "") || "/agents";
+  const [pathname, query = ""] = raw.split("?");
+  return {
+    pathname: pathname || "/agents",
+    search: new URLSearchParams(query),
+    hash: raw,
   };
-  const [state, setState] = useState(read);
+}
+
+export function useHashLocation(): { pathname: string; search: URLSearchParams; hash: string } {
+  const [state, setState] = useState(readHashLocation);
   useEffect(() => {
-    const onChange = () => setState(read());
+    const onChange = () => setState(readHashLocation());
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);

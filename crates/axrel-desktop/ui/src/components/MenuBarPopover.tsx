@@ -102,8 +102,10 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
     if (ok) {
       setCopiedSessionId(session.id);
       setTimeout(() => setCopiedSessionId((cur) => (cur === session.id ? null : cur)), 1600);
+      toast.success(tr("Resume command copied"));
+    } else {
+      toast.error(tr("Copy failed"));
     }
-    toast.success(ok ? tr("Resume command copied") : tr("Copy failed"));
   }
 
   return (
@@ -200,7 +202,9 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-text-subtle transition-colors hover:bg-surface-hover hover:text-text"
                 onClick={() => {
                   const text = sessions.map((s) => `${s.id}  ${s.title}  (${s.cwd})`).join("\n");
-                  void copyText(text).then((ok) => toast.success(ok ? tr("Sessions copied") : tr("Copy failed")));
+                  void copyText(text).then((ok) =>
+                    ok ? toast.success(tr("Sessions copied")) : toast.error(tr("Copy failed")),
+                  );
                 }}
               >
                 <Copy className="size-3" /> {tr("Copy")}

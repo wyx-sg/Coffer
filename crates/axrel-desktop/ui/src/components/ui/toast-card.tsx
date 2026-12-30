@@ -109,9 +109,8 @@ function ToastCard({ toast, onDismiss, onPause, onResume }: CardProps) {
     }
   };
 
-  // An error always offers a next step: its action if it has one, and the
-  // Details toggle when there is more to read — or when there is no action.
-  const showDetails = Boolean(toast.details) || (isError && !toast.action);
+  // Offer the Details toggle only when expandable details are actually present.
+  const showDetails = Boolean(toast.details);
 
   return (
     <div

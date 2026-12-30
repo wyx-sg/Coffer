@@ -4,7 +4,7 @@
 // invisible for the first 300ms, so a fast load never flickers; then a soft
 // highlight sweeps it (animate-shimmer), and under reduced motion it holds
 // still (animate-appear keeps the 300ms wait).
-import * as React from "react";
+import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 

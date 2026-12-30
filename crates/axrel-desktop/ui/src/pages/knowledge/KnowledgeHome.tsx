@@ -229,7 +229,9 @@ export function KnowledgeHome() {
                         : lintResult.groups;
                     const text = targets.map((group) => group.agent_prompt).join("\n\n");
                     if (!text) return;
-                    void copyText(text).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")));
+                    void copyText(text).then((ok) =>
+                      ok ? toast.success(tr("Fix prompt copied")) : toast.error(tr("Copy failed")),
+                    );
                   }}
                 >
                   <Copy /> {tr("Copy fix prompt")}
@@ -257,7 +259,9 @@ export function KnowledgeHome() {
           size="sm"
           variant="ghost"
           onClick={() =>
-            void copyText(tidyPrompt).then((ok) => toast.success(ok ? tr("Tidy prompt copied") : tr("Copy failed")))
+            void copyText(tidyPrompt).then((ok) =>
+              ok ? toast.success(tr("Tidy prompt copied")) : toast.error(tr("Copy failed")),
+            )
           }
         >
           <Copy /> {tr("Copy tidy prompt")}
@@ -328,7 +332,9 @@ export function KnowledgeHome() {
                   variant="outline"
                   onClick={() =>
                     void copyText(tidyPrompt).then((ok) =>
-                      toast.success(ok ? tr("Prompt copied — paste it into your agent") : tr("Copy failed")),
+                      ok
+                        ? toast.success(tr("Prompt copied — paste it into your agent"))
+                        : toast.error(tr("Copy failed")),
                     )
                   }
                 >

@@ -4,22 +4,17 @@ import {
   Database,
   Download,
   ExternalLink,
-  FileText,
   Info,
-  KeyRound,
-  Lock,
   Monitor,
   RefreshCw,
   Server,
   ShieldCheck,
   Trash2,
-  Upload,
 } from "lucide-react";
 import { api, invokeTauri } from "@/api";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PasswordInput } from "@/components/ui/password-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -30,7 +25,6 @@ import {
   FormRow,
   InfoGrid,
   PageHeader,
-  Panel,
   PathLine,
   SectionCard,
   SettingRow,
@@ -42,15 +36,8 @@ import { syncStateLabel, syncStateTone } from "@/lib/sync";
 import { setLanguage, tr, useTranslation, type Language } from "@/i18n";
 import { useSetThemePreference, useThemePreference, type ThemePreference } from "@/theme";
 import { SecuritySettings } from "./settings/SecuritySettings";
-import type {
-  DbStatus,
-  ProviderEntry,
-  SecretSummaryItem,
-  ServiceStatus,
-  StatusSnapshot,
-  SyncStatusResponse,
-  UsageSummary,
-} from "@/types";
+import { ServiceSettings } from "./settings/ServiceSettings";
+import type { DbStatus, StatusSnapshot, SyncStatusResponse } from "@/types";
 
 const SECTIONS = [
   { id: "general", label: "General", icon: Monitor },
@@ -76,6 +63,7 @@ export function SettingsPage({ section }: { section?: string }) {
           <button
             key={item.id}
             type="button"
+            aria-current={active === item.id ? "page" : undefined}
             onClick={() => navigate(`/settings/${item.id}`)}
             className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-left text-[12.5px] transition-[background-color,color,box-shadow,transform] duration-base ease-out active:scale-[0.98] ${
               active === item.id
@@ -299,95 +287,6 @@ function BackupSettings() {
   );
 }
 
-function ServiceSettings() {
-  const { toast } = useToast();
-  const status = useApi<StatusSnapshot>("/v1/status");
-  const service = useApi<ServiceStatus>("/v1/service/login");
-  const [busy, setBusy] = useState(false);
-  async function toggleLogin(enabled: boolean) {
-    setBusy(true);
-    const res = await api<ServiceStatus>("/v1/service/login", { method: "POST", body: JSON.stringify({ enabled }) });
-    setBusy(false);
-    if (res.ok) {
-      toast.success(enabled ? tr("Start at login enabled") : tr("Start at login disabled"));
-      await service.reload();
-    } else toast.error(res.error?.message ?? tr("Service update failed"), { description: res.error?.next_action });
-  }
-  return (
-    <div>
-      <ErrorCallout error={status.error ?? service.error} onRetry={() => void service.reload()} />
-      <Card title={tr("Daemon")}>
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <div>
-            <div className="font-label">{tr("Running · v{version}", { version: status.data?.version ?? "—" })}</div>
-            <div className="mono-wrap text-text-muted">{`${status.data?.home_dir ?? "~/.axrel"}/run/agent.sock · admin.sock`}</div>
-          </div>
-          <StatusPill
-            tone={status.data?.daemon_running ? "ok" : "error"}
-            label={status.data?.daemon_running ? tr("Running") : tr("Stopped")}
-          />
-        </div>
-      </Card>
-      <Card title={tr("Start at login")}>
-        <SettingRow
-          title={service.data?.label ?? "LaunchAgent"}
-          hint={
-            <>
-              {tr("Installed: {installed} · Loaded: {loaded}", {
-                installed: service.data?.installed ? tr("Yes") : tr("No"),
-                loaded: service.data?.loaded ? tr("Yes") : tr("No"),
-              })}
-              <span className="mono-wrap mt-1 block text-[11px] text-text-subtle">{service.data?.plist_path}</span>
-            </>
-          }
-        >
-          <Switch
-            checked={service.data?.installed ?? false}
-            disabled={busy}
-            onCheckedChange={(checked) => void toggleLogin(checked)}
-          />
-        </SettingRow>
-      </Card>
-      <Card title={tr("Proxy")}>
-        <SettingRow
-          title={<span className="font-mono text-[12px]">{status.data?.proxy?.bound_addr ?? "127.0.0.1"}</span>}
-          hint={tr("Managed proxy routes provider keys without exposing them to agents.")}
-        >
-          <Button size="sm" variant="outline" onClick={() => navigate("/providers")}>
-            {tr("Providers")}
-          </Button>
-        </SettingRow>
-      </Card>
-      <Card title={tr("Logs")}>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              void copyText(service.data?.log_path ?? "~/.axrel/logs/daemon.log").then((ok) =>
-                toast.success(ok ? tr("Log path copied") : tr("Copy failed")),
-              )
-            }
-          >
-            <FileText /> {tr("Copy daemon log path")}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              void copyText("axrel log --daemon --since 1h --json").then((ok) =>
-                toast.success(ok ? tr("Command copied") : tr("Copy failed")),
-              )
-            }
-          >
-            <Copy /> {tr("Copy log command")}
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 const PURGE_CONFIRM_PHRASE = "DELETE VAULT";
 
 function AboutSettings() {
@@ -502,7 +401,9 @@ function AboutSettings() {
       null,
       2,
     );
-    void copyText(payload).then((ok) => toast.success(ok ? tr("Diagnostics copied") : tr("Copy failed")));
+    void copyText(payload).then((ok) =>
+      ok ? toast.success(tr("Diagnostics copied")) : toast.error(tr("Copy failed")),
+    );
   }
 
   return (
@@ -569,7 +470,7 @@ function AboutSettings() {
               variant="outline"
               onClick={() =>
                 void copyText("brew upgrade --cask axrel").then((ok) =>
-                  toast.success(ok ? tr("Command copied") : tr("Copy failed")),
+                  ok ? toast.success(tr("Command copied")) : toast.error(tr("Copy failed")),
                 )
               }
             >

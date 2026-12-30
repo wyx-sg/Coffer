@@ -122,11 +122,10 @@ export const zhChannels: Record<string, string> = {
   paused: "已暂停",
   unreachable: "无法连接",
   disabled: "已禁用",
-  "needs attention": "需要处理",
   "pending approval": "等待审批",
   "not checked": "未检查",
-  "Remove paired owner?": "移除已配对的拥有者？",
+  "Remove paired owner?": "移除已配对的所有者？",
   "This sender will lose owner permissions on this channel until paired again.":
-    "此发送者将失去该渠道的拥有者权限，直到重新配对。",
-  "Remove owner": "移除拥有者",
+    "此发送者将失去该渠道的所有者权限，直到重新配对。",
+  "Remove owner": "移除所有者",
 };

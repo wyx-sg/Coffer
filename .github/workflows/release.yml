@@ -50,8 +50,12 @@ jobs:
           cargo_version = match.group(1) if match else ""
           tauri_version = json.loads(pathlib.Path("crates/axrel-desktop/src-tauri/tauri.conf.json").read_text())["version"]
           ui_version = json.loads(pathlib.Path("crates/axrel-desktop/ui/package.json").read_text())["version"]
-          if not version or version != cargo_version or version != tauri_version or version != ui_version:
-              raise SystemExit(f"version mismatch: input={version} Cargo.toml={cargo_version} tauri.conf.json={tauri_version} ui/package.json={ui_version}")
+          e2e_version = json.loads(pathlib.Path("crates/axrel-desktop/ui/e2e/package.json").read_text())["version"]
+          if not version or len({version, cargo_version, tauri_version, ui_version, e2e_version}) != 1:
+              raise SystemExit(
+                  f"version mismatch: input={version} Cargo.toml={cargo_version} "
+                  f"tauri.conf.json={tauri_version} ui/package.json={ui_version} e2e/package.json={e2e_version}"
+              )
           print(f"release version: {version}")
           PY
       - name: Install cargo-deny
@@ -130,9 +134,11 @@ jobs:
       - name: Generate CycloneDX SBOMs (Rust + UI)
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-        run: scripts/generate-sbom.sh --version "$RELEASE_VERSION" --dist dist
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            scripts/generate-sbom.sh --version "$RELEASE_VERSION" --dist dist
       - name: Attest build provenance (SLSA)
-        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d929409be # v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             dist/Axrel_${{ inputs.version }}_aarch64-apple-darwin.dmg

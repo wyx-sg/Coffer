@@ -169,8 +169,10 @@ export function ApprovalInbox({
                       if (ok) {
                         setCopiedDigestId(item.id);
                         setTimeout(() => setCopiedDigestId((cur) => (cur === item.id ? null : cur)), 1600);
+                        toast.success(tr("Digest copied"));
+                      } else {
+                        toast.error(tr("Copy failed"));
                       }
-                      toast.success(ok ? tr("Digest copied") : tr("Copy failed"));
                     })
                   }
                 >

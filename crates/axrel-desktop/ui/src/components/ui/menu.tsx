@@ -113,7 +113,7 @@ export function ActionMenu({ label, actions, align = "end", className, trigger }
             return (
               <React.Fragment key={action.key}>
                 {action.separated && index > 0 ? (
-                  <div role="separator" className={cn("h-px bg-border-subtle", described ? "mx-1.5 my-1" : "my-1")} />
+                  <hr className={cn("h-px border-0 bg-border-subtle", described ? "mx-1.5 my-1" : "my-1")} />
                 ) : null}
                 <button
                   type="button"

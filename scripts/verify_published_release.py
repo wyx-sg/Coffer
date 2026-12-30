@@ -386,6 +386,23 @@ def validate_macos_cli_binaries(cli_tar: pathlib.Path, team_id: str = "") -> Non
                 )
                 if "Security.framework" in otool.stdout:
                     fail(f"CLI binary must not link Security.framework: {binary}")
+                load_cmds = subprocess.run(
+                    ["otool", "-l", str(target)], check=True, capture_output=True, text=True
+                )
+                minos_match = re.search(r"cmd LC_BUILD_VERSION[\s\S]*?\bminos\s+([0-9.]+)", load_cmds.stdout)
+                if not minos_match:
+                    fail(f"CLI binary is missing LC_BUILD_VERSION minos: {binary}")
+                minos_ver = tuple(int(p) for p in minos_match.group(1).split("."))
+                if minos_ver > (13, 0):
+                    fail(f"CLI binary {binary} minos {minos_match.group(1)} exceeds 13.0")
+                ent = subprocess.run(
+                    ["codesign", "-d", "--entitlements", ":-", str(target)],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                if "keychain-access-groups" in (ent.stdout + ent.stderr):
+                    fail(f"CLI binary must not carry keychain-access-groups entitlement: {binary}")
                 subprocess.run(
                     ["codesign", "--verify", "--strict", "--verbose=2", str(target)],
                     check=True,
@@ -400,6 +417,8 @@ def validate_macos_cli_binaries(cli_tar: pathlib.Path, team_id: str = "") -> Non
                     combined = info.stdout + "\n" + info.stderr
                     if f"TeamIdentifier={team_id}" not in combined:
                         fail(f"CLI binary {binary} TeamIdentifier does not match {team_id}")
+                    if "Authority=Developer ID Application" not in combined:
+                        fail(f"CLI binary {binary} missing Developer ID Application authority")
 
 
 def validate_cask(path: pathlib.Path, version: str, dmg: pathlib.Path) -> None:
@@ -485,7 +504,7 @@ def main() -> int:
     names = expected_names(version)
     if args.dry_run:
         print(f"+ gh release download {tag} --repo {args.repo} --dir <temp-dir>")
-        for key in ("dmg", "zip", "updater", "latest", "cli", "cli_manifest", "cask"):
+        for key in ("dmg", "zip", "updater", "latest", "cli", "cli_manifest", "cask", "sbom_rust", "sbom_ui"):
             print(f"verify {names[key]}")
         print("release verification dry-run complete")
         return 0

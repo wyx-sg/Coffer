@@ -1,26 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Bot, Boxes, Copy, FileCode2, Play, Plus, Plug, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BookOpen, Bot, Boxes, FileCode2, Play, Plus, Plug, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { McpServerDialog } from "@/pages/tools/McpServerDialog";
 import { TestToolDialog } from "@/pages/tools/TestToolDialog";
 import { tr } from "@/i18n";
 import { api } from "@/api";
-import { errorMessage } from "@/lib/api/errors";
+import { localizeStatusLabel } from "@/components/statusTone";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   ConfirmDialog,
   DangerZone,
@@ -49,24 +41,6 @@ const AGENT_IDS = ["claude", "codex", "antigravity", "opencode"] as const;
 
 function riskLabel(risk: string): string {
   return tr(risk);
-}
-
-function parseKeyValues(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const index = trimmed.indexOf("=");
-    if (index <= 0) continue;
-    out[trimmed.slice(0, index).trim()] = trimmed.slice(index + 1).trim();
-  }
-  return out;
-}
-
-function keyValuesText(map: Record<string, string>): string {
-  return Object.entries(map)
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n");
 }
 
 export function ToolsPage({
@@ -128,25 +102,12 @@ function ToolsListPage() {
     matches(q, [group, ...list.flatMap((t) => [t.name, t.description, t.risk])]),
   );
 
-  async function switchEnv(group: string, env: string) {
-    const res = await api(`/v1/tools/${encodeURIComponent(group)}/env`, {
-      method: "POST",
-      body: JSON.stringify({ env }),
-    });
-    if (res.ok) {
-      toast.success(tr("Switched {group} to {env}", { group, env }));
-      await tools.reload();
-    } else {
-      toast.error(res.error?.message ?? tr("Switch failed"), { description: res.error?.next_action });
-    }
-  }
-
-  async function createGroup() {
+  async function createGroup(): Promise<boolean> {
     const name = newGroupName
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "");
-    if (!name) return;
+    if (!name) return false;
     const skeleton =
       newGroupTemplate === "blank"
         ? `[group]\nname = "${name}"\ndefault_env = "test"\n\n[env.test]\nbase_url = "https://api.example.com"\n\n[[tool]]\nname = "ping"\nmethod = "GET"\npath = "/"\ndescription = "Check connectivity"\nrisk = "read"\n`
@@ -160,14 +121,14 @@ function ToolsListPage() {
     });
     setBusy(false);
     if (res.ok) {
-      setNewGroupOpen(false);
       setNewGroupName("");
       toast.success(tr("Created HTTP tool group {name}", { name }));
       await tools.reload();
       navigate(`/tools/http/${encodeURIComponent(name)}`);
-    } else {
-      toast.error(res.error?.message ?? tr("Create failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Create failed"), { description: res.error?.next_action });
+    return false;
   }
 
   return (
@@ -238,19 +199,32 @@ function ToolsListPage() {
           );
         })}
         {visibleMcp.length === 0 && !servers.loading ? (
-          <EmptyState
-            className="entity-grid-span"
-            icon={<Plug className="size-5" />}
-            title={tr("Connect an MCP server")}
-            description={tr(
-              "Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically.",
-            )}
-            action={
-              <Button size="sm" onClick={() => setAddOpen(true)}>
-                <Plus /> {tr("Add MCP server")}
-              </Button>
-            }
-          />
+          q.trim() ? (
+            <EmptyState
+              className="entity-grid-span"
+              icon={<Plug className="size-5" />}
+              title={tr('No tools match "{q}"', { q: q.trim() })}
+              action={
+                <Button size="sm" variant="outline" onClick={() => setQ("")}>
+                  {tr("Clear search")}
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              className="entity-grid-span"
+              icon={<Plug className="size-5" />}
+              title={tr("Connect an MCP server")}
+              description={tr(
+                "Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically.",
+              )}
+              action={
+                <Button size="sm" onClick={() => setAddOpen(true)}>
+                  <Plus /> {tr("Add MCP server")}
+                </Button>
+              }
+            />
+          )
         ) : null}
       </EntityGrid>
 
@@ -288,17 +262,30 @@ function ToolsListPage() {
           );
         })}
         {visibleHttp.length === 0 && !tools.loading ? (
-          <EmptyState
-            className="entity-grid-span"
-            icon={<FileCode2 className="size-5" />}
-            title={tr("Define HTTP tools in TOML")}
-            description={tr("Create a group from a small template, then refine its tool definitions in your editor.")}
-            action={
-              <Button size="sm" onClick={() => setNewGroupOpen(true)}>
-                <Plus /> {tr("New HTTP tool group")}
-              </Button>
-            }
-          />
+          q.trim() ? (
+            <EmptyState
+              className="entity-grid-span"
+              icon={<FileCode2 className="size-5" />}
+              title={tr('No tools match "{q}"', { q: q.trim() })}
+              action={
+                <Button size="sm" variant="outline" onClick={() => setQ("")}>
+                  {tr("Clear search")}
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              className="entity-grid-span"
+              icon={<FileCode2 className="size-5" />}
+              title={tr("Define HTTP tools in TOML")}
+              description={tr("Create a group from a small template, then refine its tool definitions in your editor.")}
+              action={
+                <Button size="sm" onClick={() => setNewGroupOpen(true)}>
+                  <Plus /> {tr("New HTTP tool group")}
+                </Button>
+              }
+            />
+          )
         ) : null}
       </EntityGrid>
 
@@ -331,7 +318,8 @@ function ToolsListPage() {
         description={tr("Creates a declarative TOML file under vault/http-tools/.")}
         confirmLabel={tr("Create group")}
         destructive={false}
-        onConfirm={() => void createGroup()}
+        confirmDisabled={!newGroupName.trim() || busy}
+        onConfirm={createGroup}
       >
         <div className="grid gap-3">
           <FormRow label={tr("Group name (slug)")}>
@@ -421,14 +409,15 @@ function McpDetailPage({ name }: { name: string }) {
     else toast.error(res.error?.message ?? tr("Resource read failed"));
   }
 
-  async function removeServer() {
+  async function removeServer(): Promise<boolean> {
     const res = await api(`/v1/mcp/${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success(tr("MCP server removed"));
       navigate("/tools");
-    } else {
-      toast.error(res.error?.message ?? tr("Delete failed"));
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+    return false;
   }
 
   if (servers.loading && !server) return <SkeletonCards count={2} />;
@@ -445,7 +434,8 @@ function McpDetailPage({ name }: { name: string }) {
     );
   }
   const enabled = server.enabled !== false;
-  const missingScript = /approval_required/.test((prompts.error?.message ?? "") + (tools.error?.message ?? ""));
+  const missingScript =
+    prompts.error?.error_code === "approval_required" || tools.error?.error_code === "approval_required";
 
   return (
     <div>
@@ -583,7 +573,7 @@ function McpDetailPage({ name }: { name: string }) {
           ) : (
             (logs.data?.entries ?? []).slice(0, 30).map((entry, index) => (
               <div
-                key={index}
+                key={`${entry.created_at ?? 0}-${entry.tool}-${index}`}
                 className="list-row flex items-center gap-3 border-b border-border-subtle px-3.5 py-1.5 font-mono text-[11px] last:border-0"
               >
                 <span className="text-text-muted">{entry.created_at ? formatRelative(entry.created_at) : "—"}</span>
@@ -591,7 +581,7 @@ function McpDetailPage({ name }: { name: string }) {
                 {entry.latency_ms != null ? (
                   <span className="ml-auto tabular-nums text-text-subtle">{entry.latency_ms}ms</span>
                 ) : null}
-                <span className={entry.latency_ms == null ? "ml-auto" : ""}>{entry.outcome}</span>
+                <span className={entry.latency_ms == null ? "ml-auto" : ""}>{localizeStatusLabel(entry.outcome)}</span>
               </div>
             ))
           )}
@@ -623,7 +613,7 @@ function McpDetailPage({ name }: { name: string }) {
           "Agents using this server through Axrel lose its tools. Skills that require them may need setup.",
         )}
         confirmLabel={tr("Delete server")}
-        onConfirm={() => void removeServer()}
+        onConfirm={removeServer}
       />
       <Dialog
         open={!!resultOpen}
@@ -699,24 +689,26 @@ function ToolPolicyRow({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button size="sm" variant="ghost" disabled={busy}>
-            <Bot />{" "}
-            {reach.length
-              ? tr("Reach: {reach}", {
-                  reach: reach
-                    .map((id) =>
-                      id === "claude"
-                        ? "Claude Code"
-                        : id === "codex"
-                          ? "Codex"
-                          : id === "antigravity"
-                            ? "Antigravity"
-                            : id === "opencode"
-                              ? "OpenCode"
-                              : id,
-                    )
-                    .join(", "),
-                })
-              : tr("All agents")}
+            <Bot className="shrink-0" />{" "}
+            <span className="max-w-[180px] truncate">
+              {reach.length
+                ? tr("Reach: {reach}", {
+                    reach: reach
+                      .map((id) =>
+                        id === "claude"
+                          ? "Claude Code"
+                          : id === "codex"
+                            ? "Codex"
+                            : id === "antigravity"
+                              ? "Antigravity"
+                              : id === "opencode"
+                                ? "OpenCode"
+                                : id,
+                      )
+                      .join(", "),
+                  })
+                : tr("All agents")}
+            </span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[232px] p-2" align="end">
@@ -809,7 +801,7 @@ function HttpGroupDetailPage({ group }: { group: string }) {
   const live = first?.active_env?.toLowerCase() === "live" || first?.active_env?.toLowerCase() === "prod";
   const destructiveCount = related.filter((tool) => tool.risk === "destructive").length;
 
-  async function switchEnv(env: string) {
+  async function switchEnv(env: string): Promise<boolean> {
     const res = await api(`/v1/tools/${encodeURIComponent(group)}/env`, {
       method: "POST",
       body: JSON.stringify({ env }),
@@ -817,9 +809,10 @@ function HttpGroupDetailPage({ group }: { group: string }) {
     if (res.ok) {
       toast.success(tr("Environment: {env}", { env }));
       await tools.reload();
-    } else {
-      toast.error(res.error?.message ?? tr("Switch failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Switch failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function openToml() {
@@ -832,14 +825,15 @@ function HttpGroupDetailPage({ group }: { group: string }) {
     }
   }
 
-  async function removeGroup() {
+  async function removeGroup(): Promise<boolean> {
     const res = await api(`/v1/tools/group/${encodeURIComponent(group)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success(tr("HTTP tool group removed"));
       navigate("/tools");
-    } else {
-      toast.error(res.error?.message ?? tr("Delete failed"));
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+    return false;
   }
 
   if (tools.loading && !tools.data) return <SkeletonCards count={2} />;
@@ -971,9 +965,10 @@ function HttpGroupDetailPage({ group }: { group: string }) {
         })}
         confirmLabel={tr("Switch to LIVE")}
         onConfirm={async () => {
-          if (!pendingLiveEnv) return;
-          await switchEnv(pendingLiveEnv);
-          setPendingLiveEnv(null);
+          if (!pendingLiveEnv) return false;
+          const ok = await switchEnv(pendingLiveEnv);
+          if (ok) setPendingLiveEnv(null);
+          return ok;
         }}
       />
 
@@ -985,212 +980,8 @@ function HttpGroupDetailPage({ group }: { group: string }) {
           "The group file is removed from vault/http-tools/. Skills that require its tools may need setup.",
         )}
         confirmLabel={tr("Delete group")}
-        onConfirm={() => void removeGroup()}
+        onConfirm={removeGroup}
       />
     </div>
-  );
-}
-
-function McpServerDialog({
-  open,
-  onOpenChange,
-  initial,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  initial?: McpServerConfig;
-  onSaved: () => void;
-}) {
-  const { toast } = useToast();
-  const [name, setName] = useState(initial?.name ?? "");
-  const [transport, setTransport] = useState<"stdio" | "http">(initial?.transport ?? "stdio");
-  const [command, setCommand] = useState(initial?.transport === "stdio" ? initial.command : "");
-  const [argsText, setArgsText] = useState(initial?.transport === "stdio" ? initial.args.join("\n") : "");
-  const [envText, setEnvText] = useState(initial?.transport === "stdio" ? keyValuesText(initial.env) : "");
-  const [url, setUrl] = useState(initial?.transport === "http" ? initial.url : "");
-  const [headersText, setHeadersText] = useState(initial?.transport === "http" ? keyValuesText(initial.headers) : "");
-  const [paste, setPaste] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setName(initial?.name ?? "");
-    setTransport(initial?.transport ?? "stdio");
-    setCommand(initial?.transport === "stdio" ? initial.command : "");
-    setArgsText(initial?.transport === "stdio" ? initial.args.join("\n") : "");
-    setEnvText(initial?.transport === "stdio" ? keyValuesText(initial.env) : "");
-    setUrl(initial?.transport === "http" ? initial.url : "");
-    setHeadersText(initial?.transport === "http" ? keyValuesText(initial.headers) : "");
-    setPaste("");
-    setBusy(false);
-  }, [open, initial]);
-
-  function loadPaste() {
-    try {
-      const parsed = JSON.parse(paste);
-      const root = parsed.mcpServers ?? parsed;
-      const key = parsed.mcpServers ? Object.keys(parsed.mcpServers)[0] : parsed.name;
-      const entry = parsed.mcpServers ? parsed.mcpServers[key] : parsed;
-      if (!key || !entry) throw new Error(tr("No MCP server entry found"));
-      setName(key);
-      if (entry.url) {
-        setTransport("http");
-        setUrl(entry.url);
-        setHeadersText(keyValuesText(entry.headers ?? {}));
-      } else {
-        setTransport("stdio");
-        setCommand(entry.command ?? "");
-        setArgsText((entry.args ?? []).join("\n"));
-        setEnvText(keyValuesText(entry.env ?? {}));
-      }
-      toast.success(tr("Parsed MCP config"));
-    } catch (err) {
-      toast.error(tr("Could not parse JSON"), { description: errorMessage(err, tr("Could not parse JSON")) });
-    }
-  }
-
-  async function save() {
-    if (!name.trim()) {
-      toast.error(tr("Name is required"));
-      return;
-    }
-    const payload: McpServerConfig =
-      transport === "stdio"
-        ? {
-            name: name.trim(),
-            transport: "stdio",
-            command: command.trim(),
-            args: argsText
-              .split(/\r?\n/)
-              .map((v) => v.trim())
-              .filter(Boolean),
-            env: parseKeyValues(envText),
-          }
-        : { name: name.trim(), transport: "http", url: url.trim(), headers: parseKeyValues(headersText) };
-    setBusy(true);
-    const res = await api("/v1/mcp", { method: "POST", body: JSON.stringify(payload) });
-    setBusy(false);
-    if (res.ok) {
-      toast.success(tr("MCP server saved"));
-      onOpenChange(false);
-      onSaved();
-    } else {
-      toast.error(res.error?.message ?? tr("Save failed"), { description: res.error?.next_action });
-    }
-  }
-
-  return (
-    <DialogPrimitive
-      open={open}
-      onOpenChange={onOpenChange}
-      title={initial ? tr("Edit {name}", { name: initial.name }) : tr("Add MCP server")}
-      onSave={() => void save()}
-      busy={busy}
-    >
-      <div className="grid gap-3">
-        <FormRow label={tr("Paste MCP JSON config (optional)")}>
-          <Textarea
-            value={paste}
-            onChange={(e) => setPaste(e.target.value)}
-            placeholder='{"mcpServers":{"github":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]}}}'
-            className="min-h-[72px] font-mono text-xs"
-          />
-          <Button size="sm" variant="outline" type="button" onClick={loadPaste}>
-            {tr("Fill form")}
-          </Button>
-        </FormRow>
-        <FormRow label={tr("Name")}>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="github"
-            disabled={Boolean(initial)}
-          />
-        </FormRow>
-        <FormRow label={tr("Transport")}>
-          <Segmented
-            label={tr("Transport")}
-            value={transport}
-            options={[
-              { value: "stdio", label: "stdio" },
-              { value: "http", label: "Streamable HTTP" },
-            ]}
-            onChange={(value) => setTransport(value as "stdio" | "http")}
-          />
-        </FormRow>
-        {transport === "stdio" ? (
-          <>
-            <FormRow label={tr("Command")}>
-              <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" />
-            </FormRow>
-            <FormRow label={tr("Args (one per line)")}>
-              <Textarea
-                value={argsText}
-                onChange={(e) => setArgsText(e.target.value)}
-                className="min-h-[70px] font-mono text-xs"
-              />
-            </FormRow>
-            <FormRow label={tr("Environment (KEY=VALUE per line)")}>
-              <Textarea
-                value={envText}
-                onChange={(e) => setEnvText(e.target.value)}
-                placeholder="GITHUB_TOKEN=secret://GITHUB_TOKEN"
-                className="min-h-[70px] font-mono text-xs"
-              />
-            </FormRow>
-          </>
-        ) : (
-          <>
-            <FormRow label={tr("URL")}>
-              <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
-            </FormRow>
-            <FormRow label={tr("Headers (KEY=VALUE per line)")}>
-              <Textarea
-                value={headersText}
-                onChange={(e) => setHeadersText(e.target.value)}
-                placeholder="Authorization=Bearer secret://TOKEN"
-                className="min-h-[70px] font-mono text-xs"
-              />
-            </FormRow>
-          </>
-        )}
-      </div>
-    </DialogPrimitive>
-  );
-}
-
-function DialogPrimitive({
-  open,
-  onOpenChange,
-  title,
-  onSave,
-  busy,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  onSave: () => void;
-  busy?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[560px] max-h-[86vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        {children}
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            {tr("Cancel")}
-          </Button>
-          <Button loading={busy} onClick={onSave}>
-            {tr("Save")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -127,8 +127,8 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
     };
   }, [restoreTarget]);
 
-  async function confirmRestore() {
-    if (!restoreTarget) return;
+  async function confirmRestore(): Promise<boolean> {
+    if (!restoreTarget) return false;
     setRestoring(true);
     const res = await api<SyncRestoreResponse>("/v1/sync/restore", {
       method: "POST",
@@ -151,9 +151,10 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
       });
       setRestoreTarget(null);
       navigate("/sync");
-    } else {
-      toast.error(res.error?.message ?? tr("Restore failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Restore failed"), { description: res.error?.next_action });
+    return false;
   }
 
   const data = detail.data;
@@ -176,7 +177,7 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
               variant="outline"
               onClick={() =>
                 void copyText(entry?.sha ?? sha).then((ok) =>
-                  toast.success(ok ? tr("Commit copied") : tr("Copy failed")),
+                  ok ? toast.success(tr("Commit copied")) : toast.error(tr("Copy failed")),
                 )
               }
             >
@@ -330,7 +331,7 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
           "Creates a new forward commit (history is never rewritten) and syncs it like a normal change. L2 confirmation.",
         )}
         confirmLabel={restoring ? tr("Restoring…") : tr("Restore and sync")}
-        onConfirm={() => void confirmRestore()}
+        onConfirm={confirmRestore}
       >
         <div className="grid gap-2 text-xs">
           <ErrorCallout error={previewError} />

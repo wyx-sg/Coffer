@@ -292,7 +292,7 @@ export function CollectionProblemsTab({
                   .filter((group) => group.severity === "error")
                   .map((group) => group.agent_prompt)
                   .join("\n\n"),
-              ).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
+              ).then((ok) => (ok ? toast.success(tr("Fix prompt copied")) : toast.error(tr("Copy failed"))))
             }
           >
             <Copy /> {tr("Copy fix prompt")}
@@ -339,7 +339,9 @@ export function CollectionProblemsTab({
                   }
                   onOpenDoc={(path, line) => void openVault(`knowledge/${path}`, { line })}
                   onCopyPrompt={(prompt) =>
-                    void copyText(prompt).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
+                    void copyText(prompt).then((ok) =>
+                      ok ? toast.success(tr("Fix prompt copied")) : toast.error(tr("Copy failed")),
+                    )
                   }
                 />
               ))}

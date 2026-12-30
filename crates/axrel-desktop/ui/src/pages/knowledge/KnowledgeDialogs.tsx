@@ -413,7 +413,7 @@ export function TestSearchDialog({
                   variant="ghost"
                   onClick={() =>
                     void copyText(cliCommand).then((ok) =>
-                      toast.success(ok ? tr("CLI command copied") : tr("Copy failed")),
+                      ok ? toast.success(tr("CLI command copied")) : toast.error(tr("Copy failed")),
                     )
                   }
                 >

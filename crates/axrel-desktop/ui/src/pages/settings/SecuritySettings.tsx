@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Copy, Download, RefreshCw, Upload } from "lucide-react";
-import { invokeTauri } from "@/api";
+import {
+  exportKeyWithPresence,
+  importKeyWithPresence,
+  recoverRotationWithPresence,
+  rotateKeyWithPresence,
+} from "@/api";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +13,6 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog, ErrorCallout, FormRow, Panel, SectionCard, SettingRow, StatusPill } from "@/components/AppUi";
 import { copyText, navigate, useApi, useHashLocation } from "@/lib/hooks";
-import { errorMessage } from "@/lib/api/errors";
 import { tr } from "@/i18n";
 import type { SecretSummaryItem, StatusSnapshot } from "@/types";
 
@@ -39,33 +43,24 @@ export function SecuritySettings() {
       return false;
     }
     setBusy(true);
-    try {
-      const res = await invokeTauri<{
-        ok?: boolean;
-        backup?: string;
-        fingerprint?: string;
-        written_path?: string;
-      }>("export_key_with_presence", {
-        passphrase,
-        out: outPath.trim() || null,
-        force: false,
-      });
-      if (res?.written_path) toast.success(tr("Backup written to {path}", { path: res.written_path }));
-      else if (res?.backup) {
-        await copyText(res.backup);
-        toast.success(tr("Encrypted backup copied to clipboard — store it safely"));
-      } else toast.success(tr("Backup exported"));
-      setPassphrase("");
-      setPassphrase2("");
-      return true;
-    } catch (err) {
-      toast.error(tr("Export failed"), {
-        description: errorMessage(err, tr("Export failed")),
+    const res = await exportKeyWithPresence(passphrase, outPath.trim() || null, false);
+    setBusy(false);
+    if (!res.ok) {
+      toast.error(res.error?.message ?? tr("Export failed"), {
+        description: res.error?.next_action,
+        details: res.error?.error_code,
       });
       return false;
-    } finally {
-      setBusy(false);
     }
+    if (res.data?.written_path) toast.success(tr("Backup written to {path}", { path: res.data.written_path }));
+    else if (res.data?.backup) {
+      const copied = await copyText(res.data.backup);
+      if (copied) toast.success(tr("Encrypted backup copied to clipboard — store it safely"));
+      else toast.error(tr("Copy failed"));
+    } else toast.success(tr("Backup exported"));
+    setPassphrase("");
+    setPassphrase2("");
+    return true;
   }
 
   async function importBackup(): Promise<boolean> {
@@ -74,35 +69,26 @@ export function SecuritySettings() {
       return false;
     }
     setBusy(true);
-    try {
-      const res = await invokeTauri<{
-        fingerprint?: string;
-        replaced?: boolean;
-        readable_count?: number;
-        locked_refs?: string[];
-      }>("import_key_with_presence", {
-        passphrase: importPass,
-        backup: backupText.trim(),
-      });
-      toast.success(tr("Master key imported"), {
-        description:
-          tr("fingerprint {fingerprint} · {count} secrets readable", {
-            fingerprint: res?.fingerprint ?? "",
-            count: res?.readable_count ?? 0,
-          }) + (res?.locked_refs?.length ? tr(" · {count} locked", { count: res.locked_refs.length }) : ""),
-      });
-      setBackupText("");
-      setImportPass("");
-      await Promise.all([fingerprint.reload(), details.reload()]);
-      return true;
-    } catch (err) {
-      toast.error(tr("Import failed"), {
-        description: errorMessage(err, tr("Import failed")),
+    const res = await importKeyWithPresence(importPass, backupText.trim());
+    setBusy(false);
+    if (!res.ok) {
+      toast.error(res.error?.message ?? tr("Import failed"), {
+        description: res.error?.next_action,
+        details: res.error?.error_code,
       });
       return false;
-    } finally {
-      setBusy(false);
     }
+    toast.success(tr("Master key imported"), {
+      description:
+        tr("fingerprint {fingerprint} · {count} secrets readable", {
+          fingerprint: res.data?.fingerprint ?? "",
+          count: res.data?.readable_count ?? 0,
+        }) + (res.data?.locked_refs?.length ? tr(" · {count} locked", { count: res.data.locked_refs.length }) : ""),
+    });
+    setBackupText("");
+    setImportPass("");
+    await Promise.all([fingerprint.reload(), details.reload()]);
+    return true;
   }
 
   return (
@@ -142,7 +128,7 @@ export function SecuritySettings() {
             variant="outline"
             onClick={() =>
               void copyText(fingerprint.data?.fingerprint ?? "").then((ok) =>
-                toast.success(ok ? tr("Fingerprint copied") : tr("Copy failed")),
+                ok ? toast.success(tr("Fingerprint copied")) : toast.error(tr("Copy failed")),
               )
             }
           >
@@ -165,22 +151,19 @@ export function SecuritySettings() {
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              try {
-                const res = await invokeTauri<{
-                  recovered?: boolean;
-                  detail?: string;
-                }>("recover_rotation_with_presence", {});
-                toast.success(res?.recovered ? tr("Rotation recovered") : tr("No interrupted rotation found"), {
-                  description: res?.detail,
+              const res = await recoverRotationWithPresence();
+              setBusy(false);
+              if (!res.ok) {
+                toast.error(res.error?.message ?? tr("Rotation recovery failed"), {
+                  description: res.error?.next_action,
+                  details: res.error?.error_code,
                 });
-                await fingerprint.reload();
-              } catch (err) {
-                toast.error(tr("Rotation recovery failed"), {
-                  description: errorMessage(err, tr("Rotation recovery failed")),
-                });
-              } finally {
-                setBusy(false);
+                return;
               }
+              toast.success(res.data?.recovered ? tr("Rotation recovered") : tr("No interrupted rotation found"), {
+                description: res.data?.detail,
+              });
+              await fingerprint.reload();
             }}
           >
             <RefreshCw /> {tr("Recover rotation")}
@@ -216,28 +199,24 @@ export function SecuritySettings() {
         confirmDisabled={busy}
         onConfirm={async () => {
           setBusy(true);
-          try {
-            const res = await invokeTauri<{
-              fingerprint?: string;
-              reencrypted_count?: number;
-            }>("rotate_key_with_presence", { allowPeerRePair: false });
-            toast.success(tr("Master key rotated"), {
-              description: res?.fingerprint
-                ? tr("New fingerprint: {fingerprint}", {
-                    fingerprint: res.fingerprint,
-                  })
-                : undefined,
-            });
-            await fingerprint.reload();
-            return true;
-          } catch (err) {
-            toast.error(tr("Key rotation failed"), {
-              description: errorMessage(err, tr("Key rotation failed")),
+          const res = await rotateKeyWithPresence(false);
+          setBusy(false);
+          if (!res.ok) {
+            toast.error(res.error?.message ?? tr("Key rotation failed"), {
+              description: res.error?.next_action,
+              details: res.error?.error_code,
             });
             return false;
-          } finally {
-            setBusy(false);
           }
+          toast.success(tr("Master key rotated"), {
+            description: res.data?.fingerprint
+              ? tr("New fingerprint: {fingerprint}", {
+                  fingerprint: res.data.fingerprint,
+                })
+              : undefined,
+          });
+          await fingerprint.reload();
+          return true;
         }}
       />
       <ConfirmDialog

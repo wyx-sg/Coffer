@@ -157,6 +157,7 @@ export function hostStatusLabel(status: string): string {
   if (status === "outdated") return tr("Outdated");
   if (status === "missing") return tr("Missing");
   if (status === "malformed") return tr("Malformed");
+  if (status === "unsupported") return tr("Unsupported");
   return status;
 }
 

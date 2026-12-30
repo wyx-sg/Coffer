@@ -6,7 +6,6 @@ import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -24,7 +23,6 @@ import {
   SearchField,
   SkeletonCards,
   StatusPill,
-  toneForStatus,
 } from "@/components/AppUi";
 import { copyText, errorText, formatRelative, navigate, useApi, useFilter, useQueryState } from "@/lib/hooks";
 import type {
@@ -484,16 +482,19 @@ function SkillDetailPage({ name }: { name: string }) {
     }
   }
 
-  async function deleteSkill() {
+  async function deleteSkill(): Promise<boolean> {
     const res = await api(`/v1/skills/${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success(tr("Skill deleted"));
       navigate("/skills");
-    } else toast.error(res.error?.message ?? tr("Delete failed"));
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+    return false;
   }
 
-  async function rollback() {
-    if (!rollbackRev.trim()) return;
+  async function rollback(): Promise<boolean> {
+    if (!rollbackRev.trim()) return false;
     setBusy(true);
     const res = await api(`/v1/skills/${encodeURIComponent(name)}/rollback`, {
       method: "POST",
@@ -505,7 +506,10 @@ function SkillDetailPage({ name }: { name: string }) {
       setRollbackRev("");
       await history.reload();
       await skills.reload();
-    } else toast.error(res.error?.message ?? tr("Rollback failed"), { description: res.error?.next_action });
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Rollback failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function repair() {
@@ -554,7 +558,7 @@ function SkillDetailPage({ name }: { name: string }) {
               variant="outline"
               onClick={() =>
                 void copyText(`axrel skill check ${name} --json`).then((ok) =>
-                  toast.success(ok ? tr("CLI command copied") : tr("Copy failed")),
+                  ok ? toast.success(tr("CLI command copied")) : toast.error(tr("Copy failed")),
                 )
               }
             >
@@ -682,10 +686,7 @@ function SkillDetailPage({ name }: { name: string }) {
         title={tr("Roll back")}
         description={`${tr("commit to roll back to")}: ${rollbackRev}`}
         confirmLabel={tr("Roll back")}
-        onConfirm={async () => {
-          await rollback();
-          setConfirmRollback(false);
-        }}
+        onConfirm={rollback}
       />
       <ConfirmDialog
         open={deleteOpen}
@@ -693,7 +694,7 @@ function SkillDetailPage({ name }: { name: string }) {
         title={tr('Delete skill "{name}"?', { name })}
         description={deleteDesc}
         confirmLabel={tr("Delete skill")}
-        onConfirm={() => void deleteSkill()}
+        onConfirm={deleteSkill}
       />
     </div>
   );

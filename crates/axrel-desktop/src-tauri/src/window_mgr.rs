@@ -1,6 +1,6 @@
 //! Lazy main-window lifecycle and anchored native macOS Menu Bar popover positioning.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{
@@ -22,27 +22,29 @@ const MENUBAR_MARGIN_LOGICAL: f64 = 8.0;
 const BLUR_DEBOUNCE_MS: u64 = 180;
 
 static LAST_MENUBAR_BLUR_MS: AtomicU64 = AtomicU64::new(0);
-static PRESENCE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+static PRESENCE_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 
 pub struct PresenceFlightGuard;
 
 impl PresenceFlightGuard {
     #[must_use]
     pub fn enter() -> Self {
-        PRESENCE_IN_FLIGHT.store(true, Ordering::SeqCst);
+        PRESENCE_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
         Self
     }
 }
 
 impl Drop for PresenceFlightGuard {
     fn drop(&mut self) {
-        PRESENCE_IN_FLIGHT.store(false, Ordering::SeqCst);
+        let _ = PRESENCE_IN_FLIGHT.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+            Some(v.saturating_sub(1))
+        });
     }
 }
 
 #[must_use]
 pub fn is_presence_in_flight() -> bool {
-    PRESENCE_IN_FLIGHT.load(Ordering::SeqCst)
+    PRESENCE_IN_FLIGHT.load(Ordering::SeqCst) > 0
 }
 
 pub fn refocus_menubar_if_visible(app: &tauri::AppHandle) {

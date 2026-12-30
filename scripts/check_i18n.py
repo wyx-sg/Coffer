@@ -20,8 +20,8 @@ LOCALE_DIR = UI_SRC / "locales"
 ZH_DIR = LOCALE_DIR / "zh"
 
 # Strictly non-increasing ratchets for pre-existing orphan keys and hardcoded JSX English text.
-MAX_ORPHAN_ZH = 53
-MAX_ORPHAN_EN = 26
+MAX_ORPHAN_ZH = 11
+MAX_ORPHAN_EN = 8
 MAX_UNLOCALIZED_JSX = 0
 
 KEY_RE = re.compile(

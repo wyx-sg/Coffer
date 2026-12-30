@@ -80,20 +80,20 @@ ALLOWED_TAURI_SPAWN: dict[str, tuple[int, str]] = {
 }
 
 TRACKED_ALLOWS = {
-    "cognitive_complexity": re.compile(r"#\[allow\([^)]*cognitive_complexity"),
-    "too_many_arguments": re.compile(r"#\[allow\([^)]*too_many_arguments"),
-    "dead_code": re.compile(r"#\[allow\([^)]*\bdead_code\b"),
+    "cognitive_complexity": re.compile(r"#\[(?:allow|expect)\([^)]*cognitive_complexity"),
+    "too_many_arguments": re.compile(r"#\[(?:allow|expect)\([^)]*too_many_arguments"),
+    "dead_code": re.compile(r"#\[(?:allow|expect)\([^)]*\bdead_code\b"),
 }
 FORBIDDEN_SAFETY_ALLOW_RE = re.compile(
     r"#\[(?:allow|expect)\([^)]*(?:unwrap_used|expect_used|\bpanic\b|indexing_slicing|await_holding_lock)"
 )
-UNSAFE_ALLOW_RE = re.compile(r"#\[allow\([^)]*\bunsafe_code\b")
+UNSAFE_ALLOW_RE = re.compile(r"#\[(?:allow|expect)\([^)]*\bunsafe_code\b")
 UNSAFE_BLOCK_RE = re.compile(r"\bunsafe\s*\{")
 SAFETY_COMMENT_RE = re.compile(r"//\s*safety:", re.IGNORECASE)
 TOKIO_SPAWN_RE = re.compile(r"\btokio::spawn\s*\(")
 THREAD_SPAWN_RE = re.compile(r"\b(?:std::)?thread::spawn\s*\(")
 TAURI_SPAWN_RE = re.compile(r"\btauri::async_runtime::spawn\s*\(")
-CFG_TEST_RE = re.compile(r"^\s*#\[cfg\(test\)\]")
+CFG_TEST_RE = re.compile(r"^\s*#\[cfg\((?:test|all\(\s*test\b)")
 
 
 def is_test_file(rel: str) -> bool:
@@ -237,6 +237,11 @@ def main() -> int:
             errors.append(
                 f"{rel}: bare tauri::async_runtime::spawn count {len(tauri_spawns)} (lines {tauri_spawns}) exceeds allowlist budget {max_tauri_spawns}"
             )
+
+    # 6. Verify deny.toml contains no unreviewed advisory ignores.
+    deny_toml = (ROOT / "deny.toml").read_text(encoding="utf-8")
+    if not re.search(r"(?m)^\s*ignore\s*=\s*\[\s*\]\s*$", deny_toml):
+        errors.append("deny.toml: [advisories] ignore must remain empty (`ignore = []`)")
 
     if errors:
         for err in errors:

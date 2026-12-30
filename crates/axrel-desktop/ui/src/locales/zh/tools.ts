@@ -1,5 +1,4 @@
 export const zhTools: Record<string, string> = {
-  Access: "访问范围",
   "Active env": "当前环境",
   "Add MCP server": "添加 MCP 服务器",
   "Add a stdio command or Streamable HTTP endpoint; tools, prompts and resources are discovered automatically.":
@@ -67,13 +66,13 @@ export const zhTools: Record<string, string> = {
   "MCP server saved": "MCP 服务器已保存",
   "MCP servers": "MCP 服务器",
   "MCP tools refreshed": "MCP 工具已刷新",
-  Managed: "管理方式",
   Name: "名称",
-  "Name is required": "名称不能为空",
+  "Name is required": "名称为必填项",
   "New HTTP group": "新建 HTTP 工具组",
   "New HTTP tool group": "新建 HTTP 工具组",
   "No MCP server entry found": "未找到 MCP 服务器条目",
   "No recent calls.": "暂无最近调用。",
+  'No tools match "{q}"': "没有与“{q}”匹配的工具",
   "No tools discovered yet.": "尚未发现工具。",
   "No tools loaded from this group.": "此工具组未加载任何工具。",
   None: "无",
@@ -91,7 +90,6 @@ export const zhTools: Record<string, string> = {
   "REST + Bearer secret": "REST + Bearer 密钥",
   "Reach: {reach}": "可用范围：{reach}",
   Read: "读取",
-  "Read-only": "只读",
   Ready: "就绪",
   "Refresh failed": "刷新失败",
   "Refresh tools": "刷新工具",
@@ -113,7 +111,6 @@ export const zhTools: Record<string, string> = {
   "Source of truth: declarative TOML edited in your editor or by an agent.":
     "唯一事实来源：由你在编辑器或智能体维护的声明式 TOML。",
   "Switch failed": "切换失败",
-  "Switched {group} to {env}": "已将 {group} 切换到 {env}",
   Template: "模板",
   Test: "测试",
   "The group file is removed from vault/http-tools/. Skills that require its tools may need setup.":

@@ -172,6 +172,12 @@ async function main() {
     );
     await page.getByRole("link").filter({ hasText: "secret://UI_E2E_SECRET" }).first().click();
     await textVisible(page, "Destinations");
+    await page.getByRole("button", { name: "Reveal…", exact: true }).click();
+    await textVisible(page, "Reveal requires the signed Axrel.app with Touch ID");
+    assert(
+      !(await page.locator("body").innerText()).includes("plain-secret-value-12345"),
+      "secret plaintext leaked after blocked reveal",
+    );
     await page.getByRole("button", { name: /Delete secret/ }).click();
     await page.getByPlaceholder("UI_E2E_SECRET").fill("UI_E2E_SECRET");
     await page.getByRole("button", { name: "Delete secret", exact: true }).click();
@@ -251,6 +257,12 @@ async function main() {
 
     step = "Command palette";
     await go(page, "/agents");
+    await page.keyboard.press("Meta+k");
+    await page.getByPlaceholder("Search pages, objects and actions…").waitFor({ state: "visible" });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Escape");
+    await page.getByPlaceholder("Search pages, objects and actions…").waitFor({ state: "hidden" });
     await page.keyboard.press("Meta+k");
     await page.getByPlaceholder("Search pages, objects and actions…").waitFor({ state: "visible" });
     await page.getByPlaceholder("Search pages, objects and actions…").fill("zzzz-no-such-item");
@@ -390,7 +402,7 @@ async function main() {
 
     await go(page, "/menubar");
     await textVisible(page, "审批收件箱");
-    await textVisible(page, "今日 Tokens");
+    await textVisible(page, "今日 Token");
     await textVisible(page, "打开主控台");
 
     await go(page, "/agents");

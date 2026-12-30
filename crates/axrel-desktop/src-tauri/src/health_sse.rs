@@ -2,11 +2,14 @@
 
 use serde_json::Value;
 
+const MAX_SSE_DATA_BYTES: usize = 256 * 1024;
+
 #[derive(Debug, Default)]
 pub(crate) struct SseParser {
     pending: Vec<u8>,
     event: String,
     data_lines: Vec<String>,
+    data_bytes: usize,
 }
 
 impl SseParser {
@@ -22,6 +25,7 @@ impl SseParser {
                     let event_name = std::mem::take(&mut self.event);
                     let data = self.data_lines.join("\n");
                     self.data_lines.clear();
+                    self.data_bytes = 0;
                     events.push((event_name, data));
                 } else {
                     self.event.clear();
@@ -37,13 +41,21 @@ impl SseParser {
             }
             if let Some(rest) = line.strip_prefix("data:") {
                 let value = rest.strip_prefix(' ').unwrap_or(rest);
-                self.data_lines.push(value.to_owned());
+                self.data_bytes = self.data_bytes.saturating_add(value.len());
+                if self.data_bytes > MAX_SSE_DATA_BYTES {
+                    self.event.clear();
+                    self.data_lines.clear();
+                    self.data_bytes = 0;
+                } else {
+                    self.data_lines.push(value.to_owned());
+                }
             }
         }
         if self.pending.len() > 64 * 1024 {
             self.pending.clear();
             self.event.clear();
             self.data_lines.clear();
+            self.data_bytes = 0;
         }
         events
     }

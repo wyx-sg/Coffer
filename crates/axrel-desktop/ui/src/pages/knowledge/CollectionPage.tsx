@@ -78,14 +78,17 @@ export function CollectionPage({ collection }: { collection: string }) {
   const errorCount = lintData?.error_count ?? findings.filter((f) => f.severity === "error").length;
   const warningCount = lintData?.warning_count ?? findings.filter((f) => f.severity === "warning").length;
 
-  const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  function matchesQuery(doc: KnowledgeDocItem): boolean {
-    if (terms.length === 0) return true;
-    const haystack = [doc.title, doc.path, doc.description ?? "", doc.aliases.join(" "), doc.type ?? ""]
-      .join(" ")
-      .toLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  }
+  const terms = useMemo(() => q.trim().toLowerCase().split(/\s+/).filter(Boolean), [q]);
+  const matchesQuery = useMemo(
+    () => (doc: KnowledgeDocItem) => {
+      if (terms.length === 0) return true;
+      const haystack = [doc.title, doc.path, doc.description ?? "", doc.aliases.join(" "), doc.type ?? ""]
+        .join(" ")
+        .toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    },
+    [terms],
+  );
 
   const folders = useMemo(() => {
     const counts = new Map<string, number>();
@@ -133,7 +136,7 @@ export function CollectionPage({ collection }: { collection: string }) {
       }
       return b.mtime - a.mtime;
     });
-  }, [docItems, terms, folder, statusFilter, typeFilter, sortBy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [docItems, matchesQuery, folder, statusFilter, typeFilter, sortBy]);
 
   const visibleSources = useMemo(
     () =>
@@ -142,17 +145,17 @@ export function CollectionPage({ collection }: { collection: string }) {
         if (uncitedOnly && doc.in_links.length > 0) return false;
         return true;
       }),
-    [sourceItems, terms, uncitedOnly], // eslint-disable-line react-hooks/exhaustive-deps
+    [sourceItems, matchesQuery, uncitedOnly],
   );
 
-  async function deleteDoc() {
-    if (!deletePath) return;
+  async function deleteDoc(): Promise<boolean> {
+    if (!deletePath) return false;
     const target = deletePath;
     const res = await api<{ ok: boolean; trash_id: string }>(`/v1/knowledge?path=${encodeURIComponent(target)}`, {
       method: "DELETE",
     });
-    setDeletePath(null);
     if (res.ok && res.data) {
+      setDeletePath(null);
       const trashId = res.data.trash_id;
       toast.success(tr("Moved {path} to trash", { path: target }), {
         description: tr("Recoverable from vault/.trash for 30 days"),
@@ -178,9 +181,10 @@ export function CollectionPage({ collection }: { collection: string }) {
       await docsApi.reload();
       await collections.reload();
       await runLint();
-    } else {
-      toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+    return false;
   }
 
   const tidyPrompt = `Tidy the Axrel knowledge collection "${collection}" under ~/.axrel/vault/knowledge/${collection}: fix stale docs and broken links, keep frontmatter consistent with README rules, and do not delete content. Finish by running \`axrel kb lint ${collection} --json\`.`;
@@ -211,7 +215,7 @@ export function CollectionPage({ collection }: { collection: string }) {
               variant="outline"
               onClick={() => {
                 void copyText(tidyPrompt).then((ok) =>
-                  toast.success(ok ? tr("Tidy prompt copied") : tr("Copy failed")),
+                  ok ? toast.success(tr("Tidy prompt copied")) : toast.error(tr("Copy failed")),
                 );
               }}
             >
@@ -239,7 +243,7 @@ export function CollectionPage({ collection }: { collection: string }) {
               onClick={() =>
                 void copyText(
                   `Fix the YAML frontmatter in ~/.axrel/vault/knowledge/${collection}/README.md. Parse error: ${info.config_error}. Keep existing rules/entry/visibility keys; run \`axrel kb lint ${collection} --json\` afterwards.`,
-                ).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
+                ).then((ok) => (ok ? toast.success(tr("Fix prompt copied")) : toast.error(tr("Copy failed"))))
               }
             >
               <Copy /> {tr("Copy prompt for agent")}
@@ -446,7 +450,7 @@ export function CollectionPage({ collection }: { collection: string }) {
           "The file moves to vault/.trash and can be restored within 30 days from the Undo toast or `vault/.trash`.",
         )}
         confirmLabel={tr("Move to trash")}
-        onConfirm={() => void deleteDoc()}
+        onConfirm={deleteDoc}
       />
       <NewDocumentDialog
         open={newDocOpen}

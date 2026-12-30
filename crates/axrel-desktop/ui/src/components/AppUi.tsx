@@ -2,14 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, ChevronRight, Copy, ExternalLink, Search, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -380,6 +372,7 @@ export function ErrorCallout({
   onRetry?: () => void;
   extra?: ReactNode;
 }) {
+  const [copied, setCopied] = useState(false);
   if (!error) return null;
   const diagnostics = JSON.stringify(
     {
@@ -417,8 +410,19 @@ export function ErrorCallout({
             </Button>
           ) : null}
           {extra}
-          <Button size="sm" variant="ghost" onClick={() => void copyText(diagnostics)} title={tr("Copy diagnostics")}>
-            <Copy /> {tr("Diagnostics")}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void copyText(diagnostics).then((ok) => {
+                if (!ok) return;
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1500);
+              })
+            }
+            title={tr("Copy diagnostics")}
+          >
+            {copied ? <Check className="text-success" /> : <Copy />} {copied ? tr("Copied") : tr("Diagnostics")}
           </Button>
         </div>
       </div>
@@ -648,65 +652,7 @@ export function PathLine({ value, className }: { value: string; className?: stri
   );
 }
 
-export function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel,
-  destructive = true,
-  confirmDisabled = false,
-  keepOpen = false,
-  onConfirm,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description?: string;
-  confirmLabel: string;
-  destructive?: boolean;
-  confirmDisabled?: boolean;
-  keepOpen?: boolean;
-  onConfirm: () => Promise<boolean | void> | boolean | void;
-  children?: ReactNode;
-}) {
-  const [pending, setPending] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={(next) => (!pending ? onOpenChange(next) : undefined)}>
-      <DialogContent className="max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
-        </DialogHeader>
-        {children}
-        <DialogFooter>
-          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
-            {tr("Cancel")}
-          </Button>
-          <Button
-            variant={destructive ? "danger-solid" : "default"}
-            disabled={confirmDisabled || pending}
-            loading={pending}
-            onClick={() => {
-              if (pending) return;
-              setPending(true);
-              void Promise.resolve(onConfirm())
-                .then((result) => {
-                  if (result === false || keepOpen) return;
-                  onOpenChange(false);
-                })
-                .catch(() => {})
-                .finally(() => setPending(false));
-            }}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
+export { ConfirmDialog } from "@/components/ConfirmDialog";
 
 export function FormRow({
   label,
@@ -720,11 +666,11 @@ export function FormRow({
   className?: string;
 }) {
   return (
-    <label className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid gap-1.5", className)}>
       <span className="text-xs font-label text-text">{label}</span>
       {children}
       {hint ? <span className="text-2xs text-text-muted">{hint}</span> : null}
-    </label>
+    </div>
   );
 }
 

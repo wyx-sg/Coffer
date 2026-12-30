@@ -24,7 +24,7 @@ import {
   SettingRow,
   SkeletonCards,
   StatusPill,
-  toneForStatus,
+  type toneForStatus,
 } from "@/components/AppUi";
 import { AgentBrandIcon } from "@/components/BrandIcons";
 import { copyText, errorText, formatRelative, navigate, useApi, useFilter } from "@/lib/hooks";
@@ -179,11 +179,9 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
   const selectedProvider = providers.data?.providers.find((p) => p.name === provider);
 
   useEffect(() => {
-    if (binding) {
-      setProvider(binding.provider);
-      setModel(binding.model);
-    }
-  }, [binding?.provider, binding?.model]);
+    setProvider(binding?.provider ?? "");
+    setModel(binding?.model ?? "");
+  }, [binding]);
 
   const channelSessions = useMemo(
     () => (sessions.data?.sessions ?? []).filter((s) => s.agent === agentId && s.place),
@@ -210,7 +208,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     }
   }
 
-  async function toggleEnabled(enabled: boolean) {
+  async function toggleEnabled(enabled: boolean): Promise<boolean> {
     setBusy(true);
     const res = await api(`/v1/agents/${agentId}/toggle`, {
       method: "POST",
@@ -221,9 +219,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
       toast.success(enabled ? tr("Agent enabled") : tr("Agent disabled and unsynced"));
       await agents.reload();
       await bindings.reload();
-    } else {
-      toast.error(res.error?.message ?? tr("Failed to update agent"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Failed to update agent"), { description: res.error?.next_action });
+    return false;
   }
 
   async function projectModel() {
@@ -657,7 +656,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                           title={tr("Copy resume command")}
                           onClick={() =>
                             void copyText(buildResumeCommand(session)).then((ok) =>
-                              toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
+                              ok ? toast.success(tr("Resume command copied")) : toast.error(tr("Copy failed")),
                             )
                           }
                         >

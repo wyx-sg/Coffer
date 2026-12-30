@@ -334,7 +334,8 @@ export function AppShell() {
       sub: tr("Action"),
       run: async () => {
         const ok = await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38471"}`);
-        toast.success(ok ? tr("Copied") : tr("Copy failed"));
+        if (ok) toast.success(tr("Copied"));
+        else toast.error(tr("Copy failed"));
       },
     },
     {
@@ -342,7 +343,8 @@ export function AppShell() {
       sub: tr("Action"),
       run: async () => {
         const ok = await copyText(JSON.stringify(status ?? {}, null, 2));
-        toast.success(ok ? tr("Diagnostics copied") : tr("Copy failed"));
+        if (ok) toast.success(tr("Diagnostics copied"));
+        else toast.error(tr("Copy failed"));
       },
     },
     {

@@ -77,7 +77,7 @@ PY
     echo "+ target/${target}/release/axrel completions zsh > <stage>/completions/_axrel"
     echo "+ target/${target}/release/axrel completions bash > <stage>/completions/axrel.bash"
     echo "+ target/${target}/release/axrel completions fish > <stage>/completions/axrel.fish"
-    echo "+ env COPYFILE_DISABLE=1 tar -czf dist/axrel_${VERSION}_${target}.tar.gz -C <stage> axrel axrel-proxy completions"
+    echo "+ env COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname '' --gname '' -cf - -C <stage> axrel axrel-proxy completions | gzip -n > dist/axrel_${VERSION}_${target}.tar.gz"
   done
   exit 0
 fi
@@ -167,7 +167,7 @@ PYMINOS
   "$bin_dir/axrel" completions zsh >"$stage_dir/completions/_axrel"
   "$bin_dir/axrel" completions bash >"$stage_dir/completions/axrel.bash"
   "$bin_dir/axrel" completions fish >"$stage_dir/completions/axrel.fish"
-  run env COPYFILE_DISABLE=1 tar -czf "$archive" -C "$stage_dir" axrel axrel-proxy completions
+  run bash -c 'COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname "" --gname "" -cf - -C "$1" axrel axrel-proxy completions | gzip -n > "$2"' _ "$stage_dir" "$archive"
   rm -rf "$stage_dir"
   hash="$(sha256_file "$archive")"
   python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["axrel", "axrel-proxy"]}))' \

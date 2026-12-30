@@ -63,7 +63,9 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   test -x "$APP/Contents/MacOS/Axrel"
   test -x "$APP/Contents/MacOS/axrel"
   test -x "$APP/Contents/MacOS/axrel-proxy"
-  [[ "$(lipo -archs "$APP/Contents/MacOS/Axrel")" == "arm64" ]]
+  for arch_bin in "$APP/Contents/MacOS/Axrel" "$APP/Contents/MacOS/axrel" "$APP/Contents/MacOS/axrel-proxy"; do
+    [[ "$(lipo -archs "$arch_bin")" == "arm64" ]]
+  done
 fi
 
 run codesign --verify --deep --strict --verbose=2 "$APP"

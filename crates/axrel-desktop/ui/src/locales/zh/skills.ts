@@ -20,7 +20,6 @@ export const zhSkills: Record<string, string> = {
   "Review →": "查看 →",
   "{count} skill link(s) drifted": "{count} 个技能链接发生漂移",
   "Repair →": "修复 →",
-  "{count} skills in agent folders aren't managed by Axrel": "智能体文件夹中有 {count} 个技能未由 Axrel 接管",
   Invalid: "无效",
   "Needs setup": "需要配置",
   Enabled: "已启用",
@@ -32,13 +31,8 @@ export const zhSkills: Record<string, string> = {
   "{count} declared · missing": "{count} 项已声明 · 缺失",
   "{count} declared": "{count} 项已声明",
   Delivery: "下发",
-  "Enabled hosts": "已启用的宿主",
   Off: "未启用",
   Updated: "更新",
-  "Last updated": "最后更新",
-  "Not enabled": "未启用",
-  Disable: "停用",
-  Enable: "启用",
   'No skills match "{query}"': "没有与“{query}”匹配的技能",
   "Clear search": "清除搜索",
   "No skills yet": "还没有技能",
@@ -90,7 +84,7 @@ export const zhSkills: Record<string, string> = {
   Repair: "修复",
   "All enabled hosts are linked.": "所有已启用的宿主均已关联。",
   "Built-in generated skill": "内置生成的技能",
-  "Vault history": "vault 历史",
+  "Vault history": "保管库历史",
   "commit to roll back to": "要回滚到的提交",
   "Roll back": "回滚",
   "Uncommitted changes in this skill — commit or discard first in your editor.":
@@ -98,6 +92,6 @@ export const zhSkills: Record<string, string> = {
   "No history yet.": "还没有历史记录。",
   'Delete skill "{name}"?': "删除技能“{name}”？",
   "Removes vault/skills/{name} and all host links. Recoverable from vault git history while committed.":
-    "删除 vault/skills/{name} 及所有宿主链接。已提交的内容可从 vault git 历史恢复。",
+    "删除 vault/skills/{name} 及所有宿主链接。已提交的内容可从保管库 git 历史恢复。",
   "Delete skill": "删除技能",
 };

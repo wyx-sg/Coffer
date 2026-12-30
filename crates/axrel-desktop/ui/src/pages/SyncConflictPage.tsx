@@ -52,7 +52,7 @@ export function SyncConflictPage({ id }: { id: string }) {
     }
   }
 
-  async function resolve(choice: string) {
+  async function resolve(choice: string): Promise<boolean> {
     setBusy(choice);
     const res = await api(`/v1/sync/conflicts/${encodeURIComponent(id)}/resolve`, {
       method: "POST",
@@ -72,9 +72,10 @@ export function SyncConflictPage({ id }: { id: string }) {
         );
       }
       navigate("/sync");
-    } else {
-      toast.error(res.error?.message ?? tr("Resolve failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Resolve failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function exportOther() {
@@ -157,7 +158,9 @@ export function SyncConflictPage({ id }: { id: string }) {
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    void copyText(promptText).then((ok) => toast.success(ok ? tr("Prompt copied") : tr("Copy failed")))
+                    void copyText(promptText).then((ok) =>
+                      ok ? toast.success(tr("Prompt copied")) : toast.error(tr("Copy failed")),
+                    )
                   }
                 >
                   <Copy /> {tr("Copy prompt for agent")}
@@ -321,7 +324,7 @@ export function SyncConflictPage({ id }: { id: string }) {
             }
             confirmLabel={tr("Use other version")}
             destructive={false}
-            onConfirm={() => void resolve("other")}
+            onConfirm={() => resolve("other")}
           />
           <ConfirmDialog
             open={deleteConfirm}
@@ -331,7 +334,7 @@ export function SyncConflictPage({ id }: { id: string }) {
               "Removes the file and closes the edit-vs-delete conflict. The deletion syncs on the next round.",
             )}
             confirmLabel={tr("Delete everywhere")}
-            onConfirm={() => void resolve("delete")}
+            onConfirm={() => resolve("delete")}
           />
         </>
       ) : null}

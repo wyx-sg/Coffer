@@ -67,6 +67,13 @@ impl HealthDeduper {
             _ => Transition::None,
         }
     }
+
+    pub fn prune_deleted_channels(&mut self, live_uids: &HashSet<String>) {
+        self.active.retain(|key, _| {
+            key.strip_prefix("channel:")
+                .is_none_or(|uid| live_uids.contains(uid))
+        });
+    }
 }
 
 fn emit_transition(app: &tauri::AppHandle, transition: Transition) {
@@ -105,50 +112,68 @@ fn feed_event_chunk(app: &tauri::AppHandle, parser: &mut SseParser, chunk: &[u8]
     }
 }
 
-async fn consume_system_events(app: tauri::AppHandle, wake_notify: Arc<Notify>) {
-    loop {
-        let paths = AxrelPaths::default_for_build();
-        let sock = if paths.admin_sock().exists() {
-            paths.admin_sock()
-        } else {
-            paths.daemon_sock()
-        };
-        if let Ok(stream) = UnixStream::connect(&sock).await {
-            if axrel_infra::uds_auth::verify_daemon_peer(&stream).is_err() {
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                continue;
-            }
-            let io = TokioIo::new(stream);
-            if let Ok((mut sender, conn)) = hyper::client::conn::http1::handshake(io).await {
-                let conn_task = tauri::async_runtime::spawn(async move {
-                    let _ = conn.await;
-                });
-                let request = Request::builder()
-                    .method("GET")
-                    .uri("/v1/events")
-                    .header("host", "localhost")
-                    .header("accept", "text/event-stream")
-                    .body(Full::new(Bytes::new()));
-                if let Ok(request) = request
-                    && let Ok(response) = sender.send_request(request).await
-                {
-                    let mut body = response.into_body();
-                    let mut parser = SseParser::default();
-                    loop {
-                        tokio::select! {
-                            () = wake_notify.notified() => break,
-                            next = body.frame() => {
-                                let Some(Ok(frame)) = next else { break; };
-                                if let Some(data) = frame.data_ref() {
-                                    feed_event_chunk(&app, &mut parser, data);
-                                }
-                            }
-                        }
+async fn pump_sse_connection(app: &tauri::AppHandle, wake_notify: &Notify) {
+    let paths = AxrelPaths::default_for_build();
+    let sock = if paths.admin_sock().exists() {
+        paths.admin_sock()
+    } else {
+        paths.daemon_sock()
+    };
+    let Ok(Ok(stream)) = (tokio::select! {
+        () = wake_notify.notified() => return,
+        res = tokio::time::timeout(Duration::from_secs(5), UnixStream::connect(&sock)) => res,
+    }) else {
+        return;
+    };
+    if axrel_infra::uds_auth::verify_daemon_peer(&stream).is_err() {
+        return;
+    }
+    let Ok(Ok((mut sender, conn))) = (tokio::select! {
+        () = wake_notify.notified() => return,
+        res = tokio::time::timeout(Duration::from_secs(5), hyper::client::conn::http1::handshake(TokioIo::new(stream))) => res,
+    }) else {
+        return;
+    };
+    let conn_task = tauri::async_runtime::spawn(async move {
+        let _ = conn.await;
+    });
+    let Ok(request) = Request::builder()
+        .method("GET")
+        .uri("/v1/events")
+        .header("host", "localhost")
+        .header("accept", "text/event-stream")
+        .body(Full::new(Bytes::new()))
+    else {
+        conn_task.abort();
+        return;
+    };
+    let response = tokio::select! {
+        () = wake_notify.notified() => None,
+        res = tokio::time::timeout(Duration::from_secs(10), sender.send_request(request)) => {
+            res.ok().and_then(Result::ok)
+        }
+    };
+    if let Some(response) = response {
+        let mut body = response.into_body();
+        let mut parser = SseParser::default();
+        loop {
+            tokio::select! {
+                () = wake_notify.notified() => break,
+                next = tokio::time::timeout(Duration::from_secs(90), body.frame()) => {
+                    let Ok(Some(Ok(frame))) = next else { break; };
+                    if let Some(data) = frame.data_ref() {
+                        feed_event_chunk(app, &mut parser, data);
                     }
                 }
-                conn_task.abort();
             }
         }
+    }
+    conn_task.abort();
+}
+
+async fn consume_system_events(app: tauri::AppHandle, wake_notify: Arc<Notify>) {
+    loop {
+        pump_sse_connection(&app, &wake_notify).await;
         tokio::select! {
             () = wake_notify.notified() => {},
             () = tokio::time::sleep(Duration::from_secs(2)) => {},
@@ -192,11 +217,13 @@ pub fn spawn(app: tauri::AppHandle) {
                     && let Ok(value) = serde_json::from_str::<Value>(&resp.body)
                     && let Some(channels) = value.get("channels").and_then(Value::as_array)
                 {
+                    let mut live_uids: HashSet<String> = HashSet::new();
                     for channel in channels {
                         let uid = channel
                             .get("uid")
                             .and_then(Value::as_str)
                             .unwrap_or("channel");
+                        live_uids.insert(uid.to_owned());
                         let enabled = channel
                             .get("enabled")
                             .and_then(Value::as_bool)
@@ -220,6 +247,7 @@ pub fn spawn(app: tauri::AppHandle) {
                         }
                         emit_transition(&app, deduper.observe(&format!("channel:{uid}"), degraded));
                     }
+                    deduper.prune_deleted_channels(&live_uids);
                 }
                 if let Ok(resp) =
                     crate::uds_bridge::request_on_socket(&sock, "GET", "/v1/approvals", None, None)

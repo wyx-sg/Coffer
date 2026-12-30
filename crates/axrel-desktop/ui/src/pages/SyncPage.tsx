@@ -142,7 +142,7 @@ export function SyncPage() {
     }
   }
 
-  async function holdAction(id: string, action: string) {
+  async function holdAction(id: string, action: string): Promise<boolean> {
     setBusy(`hold:${id}:${action}`);
     const res = await api(`/v1/sync/holds/${encodeURIComponent(id)}/${action}`, {
       method: "POST",
@@ -158,12 +158,13 @@ export function SyncPage() {
             : tr("Hold confirmed"),
       );
       await reloadAll();
-    } else {
-      toast.error(res.error?.message ?? tr("Hold action failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Hold action failed"), { description: res.error?.next_action });
+    return false;
   }
 
-  async function stopSyncing() {
+  async function stopSyncing(): Promise<boolean> {
     setBusy("stop");
     const res = await api("/v1/sync/remote", { method: "DELETE" });
     setBusy(null);
@@ -172,9 +173,10 @@ export function SyncPage() {
         description: tr("Vault files and Git history are preserved."),
       });
       await reloadAll();
-    } else {
-      toast.error(res.error?.message ?? tr("Stop syncing failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Stop syncing failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function renameSelf() {
@@ -198,10 +200,9 @@ export function SyncPage() {
     }
   }
 
-  async function forgetMachine() {
-    if (!forgetName) return;
+  async function forgetMachine(): Promise<boolean> {
+    if (!forgetName) return false;
     const target = forgetName;
-    setForgetName(null);
     setBusy(`forget:${target}`);
     const res = await api(`/v1/sync/machines/${encodeURIComponent(target)}/forget`, {
       method: "POST",
@@ -209,13 +210,15 @@ export function SyncPage() {
     });
     setBusy(null);
     if (res.ok) {
+      setForgetName(null);
       toast.success(tr("Machine forgotten"), {
         description: tr("Its descriptor was removed; rotate secrets if the machine was lost."),
       });
       await reloadAll();
-    } else {
-      toast.error(res.error?.message ?? tr("Forget failed"), { description: res.error?.next_action });
+      return true;
     }
+    toast.error(res.error?.message ?? tr("Forget failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function excludedAction(path: string, action: "allow_large" | "keep_local") {
@@ -334,7 +337,7 @@ export function SyncPage() {
             variant="ghost"
             onClick={() =>
               void copyText("axrel sync --help").then((ok) =>
-                toast.success(ok ? tr("CLI hint copied") : tr("Copy failed")),
+                ok ? toast.success(tr("CLI hint copied")) : toast.error(tr("Copy failed")),
               )
             }
           >
@@ -383,7 +386,9 @@ export function SyncPage() {
         }
       />
       <ErrorCallout error={status.error ?? machines.error} onRetry={() => void reloadAll()} />
-      {lastError ? <ErrorCallout error={lastError} title={tr("Sync error")} onRetry={() => void syncNow()} /> : null}
+      {lastError && !needs.some((item) => item.kind === "last_error") ? (
+        <ErrorCallout error={lastError} title={tr("Sync error")} onRetry={() => void syncNow()} />
+      ) : null}
       {statusData?.paused ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs text-text-muted">
           <span>
@@ -589,7 +594,7 @@ export function SyncPage() {
                         variant="outline"
                         onClick={() =>
                           void copyText(JSON.stringify(statusData, null, 2)).then((ok) =>
-                            toast.success(ok ? tr("Diagnostics copied") : tr("Copy failed")),
+                            ok ? toast.success(tr("Diagnostics copied")) : toast.error(tr("Copy failed")),
                           )
                         }
                       >
@@ -674,6 +679,7 @@ export function SyncPage() {
           </div>
         }
       />
+      <ErrorCallout error={historyApi.error} onRetry={() => void historyApi.reload()} />
       <div className="list-panel">
         {(historyApi.data?.entries ?? []).map((entry) => (
           <button
@@ -800,7 +806,7 @@ export function SyncPage() {
               variant="outline"
               onClick={() =>
                 void copyText((statusData?.not_synced ?? []).map((f) => f.path).join("\n")).then((ok) =>
-                  toast.success(ok ? tr("Paths copied") : tr("Copy failed")),
+                  ok ? toast.success(tr("Paths copied")) : toast.error(tr("Copy failed")),
                 )
               }
             >
@@ -823,9 +829,9 @@ export function SyncPage() {
         confirmLabel={pendingDeletionHold?.label ?? tr("Apply deletions")}
         onConfirm={async () => {
           if (!pendingDeletionHold) return false;
-          await holdAction(pendingDeletionHold.id, "apply");
-          setPendingDeletionHold(null);
-          return true;
+          const ok = await holdAction(pendingDeletionHold.id, "apply");
+          if (ok) setPendingDeletionHold(null);
+          return ok;
         }}
       />
 
@@ -844,7 +850,7 @@ export function SyncPage() {
           "Axrel removes the remote configuration from local sync state. Your vault files, .git history and machine descriptor remain; other machines keep syncing.",
         )}
         confirmLabel={tr("Stop syncing")}
-        onConfirm={() => void stopSyncing()}
+        onConfirm={stopSyncing}
       />
 
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
@@ -880,7 +886,7 @@ export function SyncPage() {
           "Removes its descriptor from the vault. That machine still holds the vault key and encrypted secrets — rotate credentials if it was lost.",
         )}
         confirmLabel={tr("Forget machine")}
-        onConfirm={() => void forgetMachine()}
+        onConfirm={forgetMachine}
       />
 
       <Dialog

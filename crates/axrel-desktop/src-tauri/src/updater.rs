@@ -182,7 +182,17 @@ pub fn spawn_post_upgrade_selfcheck(app: tauri::AppHandle) {
             .and_then(|exe| app_bundle_from_executable(&exe));
         let axrel_program =
             axrel_program_path(bundle.as_deref(), AxrelPaths::default_for_build().home());
-        if run_json_doctor(&axrel_program, &["doctor", "--json"]) != Some(true) {
+        let doctor_ok = tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            tokio::task::spawn_blocking(move || {
+                run_json_doctor(&axrel_program, &["doctor", "--json"])
+            }),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten();
+        if doctor_ok != Some(true) {
             failures.push("axrel doctor".to_owned());
         }
         if !failures.is_empty() {

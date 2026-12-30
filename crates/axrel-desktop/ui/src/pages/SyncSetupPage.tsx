@@ -345,7 +345,7 @@ export function SyncSetupPage() {
               variant="ghost"
               onClick={() =>
                 void copyText("axrel sync remote set <url>").then((ok) =>
-                  toast.success(ok ? tr("CLI hint copied") : tr("Copy failed")),
+                  ok ? toast.success(tr("CLI hint copied")) : toast.error(tr("Copy failed")),
                 )
               }
             >

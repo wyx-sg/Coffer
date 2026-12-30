@@ -145,23 +145,32 @@ function ChannelDetailPage({ uid }: { uid: string }) {
     }
   }, [config.data]);
 
+  const previousPeopleCount = status.data?.people.length ?? 0;
   useEffect(() => {
     if (!pairOpen || !pairCode) return;
+    let cancelled = false;
+    let inFlight = false;
     const timer = setInterval(async () => {
-      const res = await api<ChannelStatus>(`/v1/channels/${encodeURIComponent(uid)}/status`);
-      if (res.ok && res.data) {
-        const current = res.data.people.length;
-        const previous = status.data?.people.length ?? 0;
-        if (current > previous) {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await api<ChannelStatus>(`/v1/channels/${encodeURIComponent(uid)}/status`);
+        if (cancelled) return;
+        if (res.ok && res.data && res.data.people.length > previousPeopleCount) {
           toast.success(tr("Owner paired"));
           setPairOpen(false);
           setPairCode(null);
           await status.reload();
         }
+      } finally {
+        inFlight = false;
       }
     }, 2000);
-    return () => clearInterval(timer);
-  }, [pairOpen, pairCode, status.data]);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [pairOpen, pairCode, uid, previousPeopleCount, status.reload, toast]);
 
   const summary = channels.data?.channels.find((channel) => channel.uid === uid);
   const channel = status.data;
@@ -183,7 +192,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
     } else toast.error(res.error?.message ?? tr("Pairing failed"));
   }
 
-  async function unpair(senderId: string) {
+  async function unpair(senderId: string): Promise<boolean> {
     const res = await api(`/v1/channels/${encodeURIComponent(uid)}/unpair`, {
       method: "POST",
       body: JSON.stringify({ sender_id: senderId }),
@@ -191,7 +200,10 @@ function ChannelDetailPage({ uid }: { uid: string }) {
     if (res.ok) {
       toast.success(tr("Owner removed"));
       await status.reload();
-    } else toast.error(res.error?.message ?? tr("Unpair failed"));
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Unpair failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function sendTest() {
@@ -241,12 +253,15 @@ function ChannelDetailPage({ uid }: { uid: string }) {
     }
   }
 
-  async function removeChannel() {
+  async function removeChannel(): Promise<boolean> {
     const res = await api(`/v1/channels/${encodeURIComponent(uid)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success(tr("Channel removed"));
       navigate("/channels");
-    } else toast.error(res.error?.message ?? tr("Delete failed"));
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+    return false;
   }
 
   const [unpairTarget, setUnpairTarget] = useState<string | null>(null);
@@ -352,6 +367,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
               <SearchField value={sessionQuery} onChange={setSessionQuery} placeholder={tr("Search sessions…")} />
             }
           >
+            <ErrorCallout error={sessions.error} onRetry={() => void sessions.reload()} />
             {visibleSessions.length === 0 ? (
               <EmptyState
                 icon={<MessageSquare className="size-5" />}
@@ -378,7 +394,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                       title={tr("Copy resume command")}
                       onClick={() =>
                         void copyText(buildResumeCommand(session)).then((ok) =>
-                          toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
+                          ok ? toast.success(tr("Resume command copied")) : toast.error(tr("Copy failed")),
                         )
                       }
                     >
@@ -681,8 +697,10 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         description={tr("This sender will lose owner permissions on this channel until paired again.")}
         confirmLabel={tr("Remove owner")}
         onConfirm={async () => {
-          if (unpairTarget) await unpair(unpairTarget);
-          setUnpairTarget(null);
+          if (!unpairTarget) return false;
+          const ok = await unpair(unpairTarget);
+          if (ok) setUnpairTarget(null);
+          return ok;
         }}
       />
       <ConfirmDialog
@@ -693,7 +711,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
           "Stops its runtime, removes local config and pairing. Historical conversations stay resumable from runs.db.",
         )}
         confirmLabel={tr("Delete channel")}
-        onConfirm={() => void removeChannel()}
+        onConfirm={removeChannel}
       />
     </div>
   );

@@ -223,8 +223,8 @@ function SecretDetailPage({ name }: { name: string }) {
     }
   }
 
-  async function revoke() {
-    if (!revokeTarget) return;
+  async function revoke(): Promise<boolean> {
+    if (!revokeTarget) return false;
     const res = await api(`/v1/secrets/${encodeURIComponent(name)}/bindings/${encodeURIComponent(revokeTarget.id)}`, {
       method: "DELETE",
     });
@@ -232,7 +232,10 @@ function SecretDetailPage({ name }: { name: string }) {
       toast.success(tr("Binding revoked"));
       setRevokeTarget(null);
       await detail.reload();
-    } else toast.error(res.error?.message ?? tr("Revoke failed"));
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Revoke failed"), { description: res.error?.next_action });
+    return false;
   }
 
   async function deleteSecret() {
@@ -277,7 +280,9 @@ function SecretDetailPage({ name }: { name: string }) {
               size="sm"
               variant="outline"
               onClick={() =>
-                void copyText(data.uri).then((ok) => toast.success(ok ? tr("Reference copied") : tr("Copy failed")))
+                void copyText(data.uri).then((ok) =>
+                  ok ? toast.success(tr("Reference copied")) : toast.error(tr("Copy failed")),
+                )
               }
             >
               <Copy /> {tr("Copy reference")}
@@ -329,7 +334,8 @@ function SecretDetailPage({ name }: { name: string }) {
       </DetailSection>
 
       <DetailSection title={tr("Used by · {count}", { count: usage.data?.used_by?.length ?? 0 })}>
-        {(usage.data?.used_by ?? []).length === 0 ? (
+        <ErrorCallout error={usage.error} onRetry={() => void usage.reload()} />
+        {!usage.error && (usage.data?.used_by ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
             {tr("Not referenced by any configured object.")}
           </div>
@@ -425,7 +431,9 @@ function SecretDetailPage({ name }: { name: string }) {
             <Button
               variant="outline"
               onClick={() =>
-                void copyText(revealed ?? "").then((ok) => toast.success(ok ? tr("Copied") : tr("Copy failed")))
+                void copyText(revealed ?? "").then((ok) =>
+                  ok ? toast.success(tr("Copied")) : toast.error(tr("Copy failed")),
+                )
               }
             >
               <Copy /> {tr("Copy")}
@@ -450,7 +458,7 @@ function SecretDetailPage({ name }: { name: string }) {
         title={tr("Revoke destination binding?")}
         description={tr("{target} will need approval again next time.", { target: revokeTarget?.target ?? "" })}
         confirmLabel={tr("Revoke binding")}
-        onConfirm={() => void revoke()}
+        onConfirm={revoke}
       />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>

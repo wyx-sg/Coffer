@@ -32,6 +32,11 @@ const ZH_DYNAMIC_STATUS: Record<string, string> = {
   "sdk missing": "缺少 SDK",
   "secret pending approval": "密钥等待审批",
   "secret refused": "密钥被拒",
+  "key rejected": "密钥被拒",
+  "pending approval": "待审批",
+  denied: "已拒绝",
+  timeout: "超时",
+  unsupported: "不支持",
 };
 
 export function localizeStatusLabel(raw: string | undefined | null): string {

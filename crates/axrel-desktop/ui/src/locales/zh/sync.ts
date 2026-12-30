@@ -122,7 +122,6 @@ export const zhSync: Record<string, string> = {
   "Kept current version": "已保留当前版本",
   "Kept for now": "当前保留",
   "Kept on this Mac only": "已仅保留在本机",
-  Key: "密钥",
   "Key differs": "密钥不一致",
   "Key differs — secrets stay locked here": "密钥不一致 — 密钥在此处保持锁定",
   "Key differs: secrets stay locked on this Mac until you import your key backup (.cfk).":
@@ -238,7 +237,6 @@ export const zhSync: Record<string, string> = {
   "Secret name is required": "密钥名称为必填项",
   "Secrets and destination approvals are per-machine: review pending approvals on this Mac in the Menu Bar before tools can use secrets. Host projections can be re-applied from Agents.":
     "密钥和目标审批是按机器独立的：在工具使用密钥前，请先在本机的菜单栏中查看待处理的审批。宿主投影可从“智能体”重新应用。",
-  Self: "自身",
   "Set up Sync": "设置同步",
   "Show base": "显示基线",
   "Show fewer": "收起",
@@ -327,7 +325,6 @@ export const zhSync: Record<string, string> = {
   "Apply these deletions across your synced vault?": "确定在所有已同步的保管库中应用这些删除吗？",
   "{modified} modified · {added} added · {deleted} deleted": "{modified} 个修改 · {added} 个新增 · {deleted} 个删除",
   "· branch {branch}": "· 分支 {branch}",
-  "✓ same": "✓ 相同",
   "Kept {machine}'s version. {detail}": "保留了 {machine} 的版本。{detail}",
   "Already up to date": "已是最新",
   "Synced: {in} in, {out} out{pushed}": "已同步：入 {in} 个，出 {out} 个{pushed}",
@@ -355,5 +352,4 @@ export const zhSync: Record<string, string> = {
   "chore(sync): merge remote changes": "chore(sync): 合并远端改动",
   "chore(sync): join vault": "chore(sync): 加入保管库",
   "Unverified changes": "未验证的改动",
-  "Remote commits are not signed by a trusted machine.": "远端提交未由受信任的机器签名。",
 };
