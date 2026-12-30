@@ -97,19 +97,54 @@ fn parse_section_header(trimmed: &str) -> Option<String> {
     Some(name)
 }
 
-/// Strictly allowlist `<vault>/.git/config` sections/keys and reject non-empty
-/// `.git/info/attributes` so same-UID tampering cannot execute hooks/filters/includes.
+fn reject_symlink(path: &Path) -> Result<(), GitError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(config_err(path, "symlink rejected")),
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(config_err(path, format!("unreadable metadata: {err}"))),
+    }
+}
+
+fn read_regular_if_exists(path: &Path) -> Result<Option<String>, GitError> {
+    reject_symlink(path)?;
+    match std::fs::read_to_string(path) {
+        Ok(raw) => Ok(Some(raw)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(config_err(path, format!("unreadable file: {err}"))),
+    }
+}
+
+/// Strictly allowlist `<vault>/.git/config` sections/keys and reject gitfiles, symlinks,
+/// `.git/config.worktree`, and non-empty `.git/info/attributes` so same-UID tampering
+/// cannot execute hooks/filters/includes.
 pub(crate) fn validate_repo_config(cwd: &Path) -> Result<(), GitError> {
-    let info_attrs = cwd.join(".git").join("info").join("attributes");
-    if let Ok(raw) = std::fs::read_to_string(&info_attrs)
+    let dot_git = cwd.join(".git");
+    match std::fs::symlink_metadata(&dot_git) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(config_err(&dot_git, format!("unreadable .git: {err}"))),
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            return Err(config_err(&dot_git, "gitfile or symlink .git is forbidden"));
+        }
+        Ok(_) => {}
+    }
+    let worktree_cfg = dot_git.join("config.worktree");
+    match std::fs::symlink_metadata(&worktree_cfg) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err(config_err(&worktree_cfg, "config.worktree is forbidden")),
+    }
+    let info_dir = dot_git.join("info");
+    reject_symlink(&info_dir)?;
+    let info_attrs = info_dir.join("attributes");
+    if let Some(raw) = read_regular_if_exists(&info_attrs)?
         && raw
             .lines()
             .any(|l| !l.trim().is_empty() && !l.trim().starts_with('#'))
     {
         return Err(config_err(&info_attrs, "non-empty .git/info/attributes"));
     }
-    let config_path = cwd.join(".git").join("config");
-    let Ok(raw) = std::fs::read_to_string(&config_path) else {
+    let config_path = dot_git.join("config");
+    let Some(raw) = read_regular_if_exists(&config_path)? else {
         return Ok(());
     };
     let mut current_section: Option<String> = None;

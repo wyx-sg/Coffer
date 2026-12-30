@@ -115,3 +115,25 @@ impl Default for TaskSupervisor {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[tokio::test]
+    async fn spawn_cooperative_drains_cleanly_on_shutdown() {
+        let sup = TaskSupervisor::new();
+        let drained = Arc::new(AtomicBool::new(false));
+        let drained_task = Arc::clone(&drained);
+        sup.spawn_cooperative(move |mut rx| async move {
+            let _ = rx.changed().await;
+            tokio::time::sleep(tokio::time::Duration::from_millis(20)).await;
+            drained_task.store(true, Ordering::SeqCst);
+        });
+        tokio::task::yield_now().await;
+        sup.shutdown_all().await;
+        assert!(drained.load(Ordering::SeqCst));
+    }
+}

@@ -15,6 +15,7 @@ pub fn evaluate_presence(reason: &str) -> PresenceOutcome {
     match crate::macos_native::touchid_evaluate(reason, presence_timeout_secs()) {
         0 => PresenceOutcome::Approved,
         1 => PresenceOutcome::Denied,
+        3 => PresenceOutcome::TimedOut,
         _ => PresenceOutcome::Unavailable(
             "Touch ID/system password authentication unavailable in this session".to_owned(),
         ),

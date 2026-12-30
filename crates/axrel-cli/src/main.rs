@@ -14,6 +14,7 @@ mod kb_cmd;
 mod kb_cmd_util;
 mod mcp_cmd;
 mod mcp_shim;
+mod mcp_shim_schema;
 mod migrate_cmd;
 mod ops_cmd;
 mod ops_view_cmd;

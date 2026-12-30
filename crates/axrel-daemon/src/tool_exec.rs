@@ -123,15 +123,7 @@ async fn handle_call_tool_inner(
             let (env_name, preview, risk) =
                 match http_preview_and_risk(&loaded, req.env.as_deref(), &req.args) {
                     Ok(values) => values,
-                    Err(err) => {
-                        return tool_error(
-                            StatusCode::BAD_REQUEST,
-                            "invalid_tool_args",
-                            err.to_string(),
-                            RequestState::NotSent,
-                            "Check required path/body parameters in `axrel tool search` schema",
-                        );
-                    }
+                    Err(err) => return http_preview_error(err),
                 };
             declared_risk = risk;
             let target = preview.url.clone();
@@ -320,6 +312,22 @@ async fn binding_block_response(
         RequestState::NotSent,
         "Approve the SecretDestinationBinding request in Axrel, then retry",
     ))
+}
+
+fn http_preview_error(err: impl std::fmt::Display) -> Response {
+    let msg = err.to_string();
+    let code = if msg.to_ascii_lowercase().contains("unknown env") {
+        "unknown_env"
+    } else {
+        "invalid_tool_args"
+    };
+    tool_error(
+        StatusCode::BAD_REQUEST,
+        code,
+        msg,
+        RequestState::NotSent,
+        "Check required path/body parameters or environment name in `axrel tool search`",
+    )
 }
 
 #[cfg(test)]

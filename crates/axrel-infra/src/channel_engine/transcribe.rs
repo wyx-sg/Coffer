@@ -132,12 +132,22 @@ async fn transcribe_audio(
     bytes: &[u8],
 ) -> Result<String, String> {
     let url = format!("{}/v1/audio/transcriptions", base_url.trim_end_matches('/'));
-    axrel_app::outbound_url::validate_outbound_url(&url, true, allow_insecure_http, None)
-        .map_err(|e| e.to_string())?;
+    let listen_addr = crate::proxy_tokens::default_listen_addr();
+    axrel_app::outbound_url::validate_outbound_url(
+        &url,
+        true,
+        allow_insecure_http,
+        Some(listen_addr.as_str()),
+    )
+    .map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30))
-        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(&url, None))
+        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(
+            &url,
+            Some(listen_addr.as_str()),
+        ))
         .build()
         .map_err(|e| e.to_string())?;
     let boundary = format!(

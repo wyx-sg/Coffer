@@ -135,6 +135,13 @@ fn harden_args(args: &[String]) -> Vec<String> {
 pub(crate) fn make_command(cwd: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(cwd);
+    let dot_git = cwd.join(".git");
+    if dot_git.is_dir() && !args.iter().any(|a| a == "--git-dir" || a == "ls-remote") {
+        cmd.arg("--git-dir")
+            .arg(&dot_git)
+            .arg("--work-tree")
+            .arg(cwd);
+    }
     cmd.args(harden_args(args));
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);

@@ -82,7 +82,11 @@ fn emit(body: &str, json_output: bool) -> Result<(), AgentErrorEnvelope> {
     }
     match serde_json::from_str::<Value>(body) {
         Ok(value) => {
-            if let Some(items) = value.get("approvals").and_then(Value::as_array) {
+            if let Some(items) = value
+                .get("pending")
+                .or_else(|| value.get("approvals"))
+                .and_then(Value::as_array)
+            {
                 if items.is_empty() {
                     println!("No pending approvals.");
                 } else {
@@ -90,7 +94,10 @@ fn emit(body: &str, json_output: bool) -> Result<(), AgentErrorEnvelope> {
                         println!(
                             "{}  [{}]  {}  {}",
                             item.get("id").and_then(Value::as_str).unwrap_or(""),
-                            item.get("status").and_then(Value::as_str).unwrap_or(""),
+                            item.get("kind")
+                                .or_else(|| item.get("status"))
+                                .and_then(Value::as_str)
+                                .unwrap_or("pending"),
                             item.get("tool").and_then(Value::as_str).unwrap_or(""),
                             item.get("summary").and_then(Value::as_str).unwrap_or("")
                         );
@@ -172,13 +179,20 @@ pub async fn run_approval_cmd(
                         "Retry the request",
                     )
                 })?;
-            let (wait_status, waited) = call(
-                paths,
+            let wait_secs = ttl.unwrap_or(300).clamp(1, 1800) as u64;
+            let (wait_status, waited) = uds_client::send_json_with_timeout(
+                &paths.agent_sock(),
                 "GET",
-                &format!("/v1/approvals/{}/wait?timeout_secs=1800", url_escape(&id)),
+                &format!(
+                    "/v1/approvals/{}/wait?timeout_secs={wait_secs}",
+                    url_escape(&id)
+                ),
                 None,
+                &[],
+                std::time::Duration::from_secs(wait_secs.saturating_add(15)),
             )
-            .await?;
+            .await
+            .map_err(crate::uds_error_envelope)?;
             if !(200..300).contains(&wait_status) {
                 return Err(error_from_response(
                     "approval_wait_failed",

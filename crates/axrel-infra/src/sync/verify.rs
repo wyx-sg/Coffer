@@ -36,6 +36,45 @@ fn parse_single_machine(raw: &str) -> Option<String> {
     Some(first.to_owned())
 }
 
+/// Verify a single commit (`rev`, e.g. `"HEAD"`) is SSH-signed by a locally trusted machine key.
+pub fn verify_single_commit(paths: &AxrelPaths, rev: &str) -> Result<(), SyncError> {
+    let vault = paths.vault_dir();
+    let trusted = trust::load_machines_verified(paths)?;
+    let allowed = trust::write_allowed_signers(paths, &trusted)?;
+    let args = vec![
+        "-c".to_owned(),
+        format!("gpg.ssh.allowedSignersFile={}", allowed.display()),
+        "log".to_owned(),
+        "-1".to_owned(),
+        "-z".to_owned(),
+        "--format=%H\u{1f}%G?\u{1f}%GK\u{1f}%(trailers:key=Axrel-Machine,valueonly)".to_owned(),
+        rev.to_owned(),
+    ];
+    let out = git::run_args(&vault, &args).map_err(|err| {
+        SyncError::new(
+            "sync_git_failed",
+            err.message(),
+            "Check Git 2.40+ is installed and retry sync",
+        )
+    })?;
+    if !out.success {
+        return Err(unverified(format!("could not verify commit {rev}")));
+    }
+    let record = out
+        .stdout
+        .split(RECORD_SEP)
+        .find(|r| !r.trim().is_empty())
+        .ok_or_else(|| unverified(format!("commit {rev} not found")))?;
+    let fields: Vec<&str> = record.splitn(4, FIELD_SEP).collect();
+    let status = fields.get(1).copied().unwrap_or("").trim();
+    if status != "G" {
+        return Err(unverified(format!(
+            "commit {rev} is not signed by a trusted machine key"
+        )));
+    }
+    Ok(())
+}
+
 /// Verify every commit in `from..to` (or all reachable from `to` when `from`
 /// is `None`) is SSH-signed by a locally trusted device key. Verification is
 /// read-only: it never writes `trusted.toml` or adds untrusted descriptors to

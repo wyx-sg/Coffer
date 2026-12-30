@@ -85,7 +85,7 @@ fn resolve_explicit_sender(
             "Ask the other Mac to approve pairing again",
         ));
     }
-    let trusted = trust::load_machines(paths);
+    let trusted = trust::load_machines_verified(paths)?;
     if let Some(trusted_key) = trusted.get(from_machine)
         && trusted_key.trim() != sender.device_pubkey.trim()
     {
@@ -95,7 +95,24 @@ fn resolve_explicit_sender(
             "Trust the updated machine descriptor before consuming the pairing keyshare",
         ));
     }
+    let sealed_pairing = trust::load_pairing_keys_verified(paths)?;
+    if let Some(trusted_pairing) = sealed_pairing.get(from_machine)
+        && trusted_pairing.trim() != sender.pairing_pubkey.trim()
+    {
+        return Err(SyncError::new(
+            "pair_keyshare_untrusted",
+            format!("Machine {from_machine} pairing key does not match trusted.toml"),
+            "Inspect ~/.axrel/vault/.axrel/machines and re-pair devices",
+        ));
+    }
     Ok(sender)
+}
+
+fn read_head_file_utf8(vault: &std::path::Path, rel: &str) -> Option<String> {
+    let entries = crate::sync::git::ls_tree(vault, "HEAD").ok()?;
+    let entry = entries.into_iter().find(|e| e.path == rel)?;
+    let bytes = crate::sync::git::cat_blob(vault, &entry.sha).ok()?;
+    String::from_utf8(bytes).ok()
 }
 
 fn consume_own_keyshare_inner(
@@ -114,15 +131,37 @@ fn consume_own_keyshare_inner(
     let Some(path) = keyshare_path(&vault, &local_state.machine_id) else {
         return Ok(None);
     };
-    let raw = if path.is_file() {
-        fs::read_to_string(&path).map_err(io_err)?
-    } else if allow_explicit_trust {
-        match pair_remote::read_remote_keyshare(&vault, &local_state.machine_id) {
-            Some(remote_raw) => remote_raw,
-            None => return Ok(None),
-        }
+    let (raw, meta) = if allow_explicit_trust {
+        let raw = if path.is_file() {
+            fs::read_to_string(&path).map_err(io_err)?
+        } else {
+            match pair_remote::read_remote_keyshare(&vault, &local_state.machine_id) {
+                Some(remote_raw) => remote_raw,
+                None => return Ok(None),
+            }
+        };
+        (raw, meta(paths, local_key_fingerprint)?)
     } else {
-        return Ok(None);
+        let rel = format!(".axrel/keyshares/{}.bin", local_state.machine_id);
+        let Some(head_raw) = read_head_file_utf8(&vault, &rel) else {
+            return Ok(None);
+        };
+        crate::sync::verify::verify_single_commit(paths, "HEAD")?;
+        let head_meta_raw = read_head_file_utf8(&vault, ".axrel/vault.toml").ok_or_else(|| {
+            SyncError::new(
+                "pair_keyshare_invalid",
+                "Verified HEAD commit is missing .axrel/vault.toml",
+                "Run Sync now or import key backup in Settings",
+            )
+        })?;
+        let head_meta = toml::from_str::<state::VaultMeta>(&head_meta_raw).map_err(|err| {
+            SyncError::new(
+                "pair_keyshare_invalid",
+                format!("Verified HEAD vault.toml is invalid: {err}"),
+                "Inspect remote vault history before retrying",
+            )
+        })?;
+        (head_raw, head_meta)
     };
     let keyshare: KeyshareFile = serde_json::from_str(&raw).map_err(|err| {
         SyncError::new(
@@ -131,7 +170,6 @@ fn consume_own_keyshare_inner(
             "Ask the other Mac to approve pairing again",
         )
     })?;
-    let meta = meta(paths, local_key_fingerprint)?;
     if keyshare.machine_id != local_state.machine_id || keyshare.request_id != keyshare.machine_id {
         return Err(SyncError::new(
             "pair_keyshare_mismatch",
@@ -212,6 +250,16 @@ fn consume_own_keyshare_inner(
             "pair_key_fingerprint_mismatch",
             "Keyshare fingerprint does not match this vault",
             "Ask the other Mac to approve pairing again",
+        ));
+    }
+    if fingerprint == local_key_fingerprint {
+        return Ok(None);
+    }
+    if trust::is_fingerprint_retired(paths, &fingerprint)? {
+        return Err(SyncError::new(
+            "pair_keyshare_replayed",
+            "Keyshare refers to a master key fingerprint that was already retired on this Mac",
+            "Ask a trusted peer to rotate/re-seal a fresh keyshare or inspect remote history",
         ));
     }
     if allow_explicit_trust {

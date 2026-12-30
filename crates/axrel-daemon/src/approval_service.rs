@@ -89,7 +89,7 @@ impl ApprovalService {
         if row.status != "pending" {
             return Err(ApprovalError::AlreadyResolved);
         }
-        if now > row.expires_at {
+        if now >= row.expires_at {
             let _ = self.db.list_pending_approvals(now).await;
             return Err(ApprovalError::Expired);
         }
@@ -126,8 +126,19 @@ impl ApprovalService {
             .await
             .map_err(|e| ApprovalError::Storage(e.to_string()))?;
         let Some(updated) = updated else {
-            return Err(ApprovalError::Expired);
+            return match self.db.get_approval(id).await {
+                Ok(Some(current)) if current.status == "expired" || now >= current.expires_at => {
+                    Err(ApprovalError::Expired)
+                }
+                Ok(Some(_)) => Err(ApprovalError::AlreadyResolved),
+                Ok(None) => Err(ApprovalError::NotFound(id.to_owned())),
+                Err(err) => Err(ApprovalError::Storage(err.to_string())),
+            };
         };
+        let expected_status = if approved { "approved" } else { "denied" };
+        if updated.status != expected_status {
+            return Err(ApprovalError::AlreadyResolved);
+        }
         self.seal.clear_pending(id, now);
         if approved {
             self.seal

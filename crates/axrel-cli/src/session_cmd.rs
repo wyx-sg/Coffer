@@ -9,7 +9,7 @@ use crate::uds_client;
 
 #[derive(Subcommand)]
 pub enum SessionCommand {
-    /// Start a tool session lease and print `AXREL_TOOL_SESSION=<token>`
+    /// Start a tool session lease and print `export AXREL_TOOL_SESSION=<token>`
     Start,
 }
 
@@ -29,7 +29,7 @@ pub async fn run_session_cmd(
                 println!("{body}");
             } else if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
                 println!(
-                    "AXREL_TOOL_SESSION={}",
+                    "export AXREL_TOOL_SESSION={}",
                     parsed
                         .get("session_token")
                         .and_then(Value::as_str)

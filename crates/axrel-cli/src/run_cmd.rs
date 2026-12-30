@@ -148,55 +148,57 @@ pub fn collect_bindings(
 
 pub async fn run(options: RunOptions, paths: &AxrelPaths) -> Result<i32, AgentErrorEnvelope> {
     let bindings = collect_bindings(&options)?;
-    let names: Vec<String> = bindings.values().cloned().collect();
-    let argv0 = options.command.first().cloned().unwrap_or_default();
-    let cwd = std::env::current_dir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
-    let payload = json!({ "names": names, "argv0": argv0, "cwd": cwd }).to_string();
-    let (code, body) = uds_client::send_json(
-        &paths.agent_sock(),
-        "POST",
-        "/v1/secrets/resolve",
-        Some(payload),
-    )
-    .await
-    .map_err(crate::uds_error_envelope)?;
-    if !(200..300).contains(&code) {
-        if let Ok(env) = serde_json::from_str::<AgentErrorEnvelope>(&body) {
-            return Err(env);
-        }
-        return Err(err(
-            "secret_resolve_failed",
-            format!("HTTP {code}: {body}"),
-            "Check the secret references",
-        ));
-    }
-    let parsed: Value = serde_json::from_str(&body)
-        .map_err(|e| err("invalid_daemon_response", e.to_string(), "Retry"))?;
-    let values_obj = parsed
-        .get("values")
-        .and_then(Value::as_object)
-        .ok_or_else(|| {
-            err(
-                "invalid_daemon_response",
-                "missing values".to_owned(),
-                "Retry",
-            )
-        })?;
     let mut secret_values: Vec<(String, Zeroizing<String>)> = Vec::new();
-    for (env_name, secret_name) in &bindings {
-        let plain = values_obj
-            .get(secret_name)
-            .and_then(Value::as_str)
+    if !bindings.is_empty() {
+        let names: Vec<String> = bindings.values().cloned().collect();
+        let argv0 = options.command.first().cloned().unwrap_or_default();
+        let cwd = std::env::current_dir()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let payload = json!({ "names": names, "argv0": argv0, "cwd": cwd }).to_string();
+        let (code, body) = uds_client::send_json(
+            &paths.agent_sock(),
+            "POST",
+            "/v1/secrets/resolve",
+            Some(payload),
+        )
+        .await
+        .map_err(crate::uds_error_envelope)?;
+        if !(200..300).contains(&code) {
+            if let Ok(env) = serde_json::from_str::<AgentErrorEnvelope>(&body) {
+                return Err(env);
+            }
+            return Err(err(
+                "secret_resolve_failed",
+                format!("HTTP {code}: {body}"),
+                "Check the secret references",
+            ));
+        }
+        let parsed: Value = serde_json::from_str(&body)
+            .map_err(|e| err("invalid_daemon_response", e.to_string(), "Retry"))?;
+        let values_obj = parsed
+            .get("values")
+            .and_then(Value::as_object)
             .ok_or_else(|| {
                 err(
-                    "secret_missing",
-                    format!("daemon response omitted secret://{secret_name}"),
-                    "Store the secret and retry",
+                    "invalid_daemon_response",
+                    "missing values".to_owned(),
+                    "Retry",
                 )
             })?;
-        secret_values.push((env_name.clone(), Zeroizing::new(plain.to_owned())));
+        for (env_name, secret_name) in &bindings {
+            let plain = values_obj
+                .get(secret_name)
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    err(
+                        "secret_missing",
+                        format!("daemon response omitted secret://{secret_name}"),
+                        "Store the secret and retry",
+                    )
+                })?;
+            secret_values.push((env_name.clone(), Zeroizing::new(plain.to_owned())));
+        }
     }
 
     let patterns: Vec<Vec<u8>> = secret_values

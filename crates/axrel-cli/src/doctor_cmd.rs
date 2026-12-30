@@ -15,10 +15,6 @@ pub async fn cmd_doctor(
     if fix {
         return crate::doctor_fix::cmd_doctor_fix(paths, dry_run, json);
     }
-    let daemon_ok = matches!(
-        crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None).await,
-        Ok((200, _))
-    );
     if let Ok((200, body)) =
         crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/doctor", None).await
         && let Ok(report) = serde_json::from_str::<serde_json::Value>(&body)
@@ -75,7 +71,7 @@ pub async fn cmd_doctor(
         }
         return Ok(());
     }
-    let proxy_status = crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None)
+    let status_snap = crate::uds_client::send_json(&paths.agent_sock(), "GET", "/v1/status", None)
         .await
         .ok()
         .and_then(|(code, body)| {
@@ -84,8 +80,9 @@ pub async fn cmd_doctor(
             } else {
                 None
             }
-        })
-        .and_then(|s| s.proxy);
+        });
+    let daemon_ok = status_snap.is_some();
+    let proxy_status = status_snap.and_then(|s| s.proxy);
     let untrusted_env = detect_untrusted_proxy_env();
     let tier = axrel_infra::detect_security_tier().as_str();
     let git_ok = paths.vault_dir().join(".git").exists();
@@ -95,28 +92,47 @@ pub async fn cmd_doctor(
         None,
     )
     .ok();
+    let mut checks = Vec::new();
+    if !daemon_ok {
+        checks.push(serde_json::json!({
+            "id": "daemon_unreachable",
+            "category": "daemon",
+            "severity": "error",
+            "status": "error",
+            "message": "Axrel daemon is not running",
+            "next_action": "Open Axrel.app or run `axrel daemon`"
+        }));
+    } else {
+        checks.push(serde_json::json!({
+            "id": "daemon_doctor_unavailable",
+            "category": "daemon",
+            "severity": "error",
+            "status": "error",
+            "message": "Daemon responded on /v1/status but /v1/doctor failed",
+            "next_action": "Inspect `axrel log --daemon --since 1h` and restart the daemon"
+        }));
+    }
+    if axrel_infra::sync::rotate::rotation_marker_path(paths).exists() {
+        checks.push(serde_json::json!({
+            "id": "secrets.rotation_in_progress",
+            "category": "secrets",
+            "severity": "error",
+            "status": "error",
+            "message": "Interrupted master-key rotation detected",
+            "next_action": "Recover in Axrel.app Settings › Security"
+        }));
+    }
+    if !untrusted_env.is_empty() {
+        checks.push(serde_json::json!({
+            "id": "security.untrusted_proxy_env",
+            "category": "security",
+            "severity": "warn",
+            "status": "warn",
+            "message": format!("Untrusted proxy/CA env vars set: {}", untrusted_env.join(", ")),
+            "next_action": "Unset untrusted proxy/CA variables before launching agents"
+        }));
+    }
     if json {
-        let mut checks = Vec::new();
-        if !daemon_ok {
-            checks.push(serde_json::json!({
-                "id": "daemon_unreachable",
-                "category": "daemon",
-                "severity": "error",
-                "status": "error",
-                "message": "Axrel daemon is not running",
-                "next_action": "Open Axrel.app or run `axrel daemon`"
-            }));
-        }
-        if !untrusted_env.is_empty() {
-            checks.push(serde_json::json!({
-                "id": "security.untrusted_proxy_env",
-                "category": "security",
-                "severity": "warn",
-                "status": "warn",
-                "message": format!("Untrusted proxy/CA env vars set: {}", untrusted_env.join(", ")),
-                "next_action": "Unset untrusted proxy/CA variables before launching agents"
-            }));
-        }
         println!(
             "{}",
             serde_json::json!({
@@ -130,7 +146,7 @@ pub async fn cmd_doctor(
                 "agents": agents.as_ref().map(|a| &a.agents),
                 "skill_drift": agents.as_ref().map(|a| &a.skill_drift),
                 "global_md": agents.as_ref().map(|a| &a.global_md),
-                "ok": daemon_ok,
+                "ok": false,
                 "checks": checks,
             })
         );
@@ -142,14 +158,19 @@ pub async fn cmd_doctor(
             if daemon_ok { "reachable" } else { "stopped" },
             if git_ok { "ok" } else { "uninitialized" }
         );
-        if !daemon_ok {
-            println!("hint: start Axrel.app or run `axrel daemon`");
-        }
-        if !untrusted_env.is_empty() {
+        for check in &checks {
+            let severity = check
+                .get("severity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("warn");
             println!(
-                "warning: untrusted proxy/CA env vars set: {}",
-                untrusted_env.join(", ")
+                "[{severity}] {}: {}",
+                check.get("id").and_then(|v| v.as_str()).unwrap_or(""),
+                check.get("message").and_then(|v| v.as_str()).unwrap_or("")
             );
+            if let Some(next) = check.get("next_action").and_then(|v| v.as_str()) {
+                println!("       next: {next}");
+            }
         }
         if let Some(proxy) = proxy_status
             && proxy.status == "degraded"

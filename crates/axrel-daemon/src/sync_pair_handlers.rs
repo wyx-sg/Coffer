@@ -205,6 +205,7 @@ async fn consume_keyshare_inner(
         })?;
         sync_pair::cleanup_own_files(&paths)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
+        axrel_infra::sync::trust::record_retired_fingerprint(&paths, &old_fp)?;
         sync_rotate::clear_rotation_marker(&paths);
         axrel_infra::master_key::delete_backup_master_key(&paths, &old_fp);
         Ok(Some((new_key, fingerprint)))
@@ -338,6 +339,7 @@ pub async fn handle_rotate_key(
         sync_rotate::update_vault_fingerprint(&paths, &new_fp)?;
         sync_rotate::update_self_machine_fingerprint(&paths, &new_fp)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
+        axrel_infra::sync::trust::record_retired_fingerprint(&paths, &previous_for_cleanup)?;
         sync_rotate::clear_rotation_marker(&paths);
         axrel_infra::master_key::delete_backup_master_key(&paths, &previous_for_cleanup);
         let cleared = sync_rotate::clear_key_shares(&paths);

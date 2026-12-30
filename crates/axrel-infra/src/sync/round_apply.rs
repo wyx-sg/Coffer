@@ -141,13 +141,9 @@ pub(crate) fn write_regular_atomic(
     let temp = fs_util::unique_temp_path(&tmp_dir.join("apply-file"));
     let result = (|| -> Result<(), String> {
         use std::io::Write as _;
-        let mut file = fs::File::create(&temp).map_err(|e| e.to_string())?;
-        file.write_all(bytes).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
-        drop(file);
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
+        let mut file = {
+            use std::os::unix::fs::OpenOptionsExt as _;
             let perms = if private_mode {
                 0o600
             } else if mode == "100755" {
@@ -155,10 +151,25 @@ pub(crate) fn write_regular_atomic(
             } else {
                 0o644
             };
-            let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(perms));
-        }
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(perms)
+                .open(&temp)
+                .map_err(|e| e.to_string())?
+        };
         #[cfg(not(unix))]
-        let _ = (mode, private_mode);
+        let mut file = {
+            let _ = (mode, private_mode);
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
+                .map_err(|e| e.to_string())?
+        };
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
         fs::rename(&temp, full).map_err(|e| e.to_string())
     })();
     if result.is_err() {

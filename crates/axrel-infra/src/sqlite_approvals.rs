@@ -279,12 +279,15 @@ fn resolve(
 ) -> Result<Option<ApprovalRow>, DbError> {
     expire_due(conn, now)?;
     let status = if approved { "approved" } else { "denied" };
-    conn.execute(
+    let changed = conn.execute(
         "UPDATE approvals
          SET status = ?1, resolved_at = ?2, resolved_by = ?3, grant_json = ?4
          WHERE id = ?5 AND status = 'pending' AND expires_at > ?2",
         params![status, now, resolved_by, grant_json, id],
     )?;
+    if changed == 0 {
+        return Ok(None);
+    }
     get(conn, id)
 }
 

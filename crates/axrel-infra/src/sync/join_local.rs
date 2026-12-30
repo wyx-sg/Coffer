@@ -175,6 +175,10 @@ pub fn write_remote_entry(vault: &Path, entry: &TreeEntry) -> Result<(), SyncErr
                 SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
             })?;
         }
+    } else if entry.path.starts_with("secrets/") {
+        crate::fs_atomic::write_0600_atomic(&full, &bytes).map_err(|err| {
+            SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")
+        })?;
     } else {
         fs::write(&full, bytes).map_err(|err| {
             SyncError::new("sync_io_failed", err.to_string(), "Check vault permissions")

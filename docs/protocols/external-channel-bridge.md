@@ -26,7 +26,7 @@ Each message is a single UTF-8 JSON object terminated by `\n` (flush after every
 Write one JSON object per line to `stdout`:
 
 ```json
-{"sender_id":"u_alice","text":"Check the latest build","chat_id":"dm_alice","thread_id":"thr_1"}
+{"sender_id":"u_alice","chat_id":"dm_alice","chat_kind":"direct","thread_id":"thr_1","text":"Check the latest build"}
 ```
 
 | Field | Type | Required | Behavior |
@@ -34,11 +34,15 @@ Write one JSON object per line to `stdout`:
 | `text` | `string` | Yes | Message body; lines without a string `text` are ignored |
 | `sender_id` | `string` | Yes | Non-empty sender identifier; whitespace-only or missing `sender_id` is dropped |
 | `chat_id` | `string` | No | Conversation container ID; defaults to `thread_id` if non-empty, otherwise `sender_id` |
+| `chat_kind` | `string` | No | `"direct"` or `"group"`. If omitted, inferred as `"direct"` when `chat_id == sender_id` and `"group"` when `chat_id != sender_id` |
+| `group_id` | `string` | No | Optional group identifier when `chat_kind` is `"group"` |
+| `addressed` | `boolean` | No | Whether the bot was explicitly addressed/mentioned; defaults to `true` for `"direct"` and `false` for `"group"` |
+| `sender_display` | `string` | No | Optional human-readable sender display name |
 | `thread_id` | `string` | No | Optional thread identifier (defaults to `""`) |
 
 Notes:
 - Malformed JSON lines are silently skipped.
-- Every inbound event is normalized into `InboundMessage` with `chat_kind = "direct"` and `addressed = true`.
+- When `chat_kind` is omitted and `chat_id != sender_id`, Axrel treats the message as a group message with `addressed = false` (so channels with `require_mention = true` will ignore unaddressed messages unless `"chat_kind": "direct"` or `"addressed": true` is sent).
 - Standard Axrel owner pairing applies: an unpaired `sender_id` must claim an 8-character single-use pairing code before executing commands or turns.
 
 ### 2.2 Outbound Replies (Axrel → Bridge `stdin`)
@@ -97,6 +101,7 @@ threading.Thread(target=read_outbound, daemon=True).start()
 event = {
     "sender_id": "owner-1",
     "chat_id": "chat-1",
+    "chat_kind": "direct",
     "thread_id": "",
     "text": "/status",
 }

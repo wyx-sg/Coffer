@@ -164,7 +164,7 @@ pub(crate) fn verified_sender(
             "Ask the other Mac to approve pairing again",
         ));
     }
-    let trusted = trust::load_machines(paths);
+    let trusted = trust::load_machines_verified(paths)?;
     let Some(trusted_key) = trusted.get(from_machine) else {
         return Err(SyncError::new(
             "pair_keyshare_untrusted",
@@ -177,6 +177,21 @@ pub(crate) fn verified_sender(
             "pair_keyshare_untrusted",
             format!("Machine {from_machine} device key does not match trusted.toml"),
             "Trust the updated machine descriptor before consuming the pairing keyshare",
+        ));
+    }
+    let sealed_pairing = trust::load_pairing_keys_verified(paths)?;
+    let Some(trusted_pairing_key) = sealed_pairing.get(from_machine) else {
+        return Err(SyncError::new(
+            "pair_keyshare_untrusted",
+            format!("Machine {from_machine} pairing key is not sealed in trusted.toml"),
+            "Re-pair or consume explicitly with Touch ID to pin the peer pairing key",
+        ));
+    };
+    if trusted_pairing_key.trim() != sender.pairing_pubkey.trim() {
+        return Err(SyncError::new(
+            "pair_keyshare_untrusted",
+            format!("Machine {from_machine} pairing key does not match trusted.toml"),
+            "Inspect ~/.axrel/vault/.axrel/machines and re-pair devices",
         ));
     }
     Ok(sender)

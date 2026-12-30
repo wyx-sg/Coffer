@@ -90,8 +90,14 @@ pub struct ApprovalService {
 
 impl ApprovalService {
     fn next_id(&self) -> String {
-        let n = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        format!("apr-{n}")
+        let _ = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let bytes = axrel_infra::sync::rotate::generate_key();
+        let mut buf = [0u8; 8];
+        for (dst, src) in buf.iter_mut().zip(bytes.iter()) {
+            *dst = *src;
+        }
+        let rand_num = (u64::from_le_bytes(buf) % 9_000_000_000_000_000) + 1_000_000_000_000_000;
+        format!("apr-{rand_num}")
     }
 
     #[must_use]

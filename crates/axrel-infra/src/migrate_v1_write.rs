@@ -139,6 +139,11 @@ pub fn write_master_key(
                                 "human presence verification denied".to_owned(),
                             ));
                         }
+                        crate::platform_security::PresenceOutcome::TimedOut => {
+                            return Err(MigrateError::Failed(
+                                "human presence verification timed out".to_owned(),
+                            ));
+                        }
                         crate::platform_security::PresenceOutcome::Unavailable(reason) => {
                             return Err(MigrateError::Failed(format!(
                                 "human presence unavailable: {reason}"

@@ -46,16 +46,35 @@ pub fn spawn(state: &Arc<DaemonState>) {
     }
     let supervisor = Arc::clone(&state.supervisor);
     let state = Arc::clone(state);
-    supervisor.spawn(async move {
-        run_loop(state, Duration::from_secs(tick_secs)).await;
+    supervisor.spawn_cooperative(move |shutdown_rx| async move {
+        run_loop(state, Duration::from_secs(tick_secs), shutdown_rx).await;
     });
 }
 
-async fn run_loop(state: Arc<DaemonState>, tick: Duration) {
+async fn sleep_or_shutdown(
+    duration: Duration,
+    shutdown_rx: &mut tokio::sync::watch::Receiver<bool>,
+) -> bool {
+    if *shutdown_rx.borrow() {
+        return true;
+    }
+    tokio::select! {
+        _ = shutdown_rx.changed() => *shutdown_rx.borrow(),
+        () = tokio::time::sleep(duration) => *shutdown_rx.borrow(),
+    }
+}
+
+async fn run_loop(
+    state: Arc<DaemonState>,
+    tick: Duration,
+    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+) {
     let mut prev_mono = Instant::now();
     let mut prev_wall = SystemTime::now();
     loop {
-        tokio::time::sleep(tick).await;
+        if sleep_or_shutdown(tick, &mut shutdown_rx).await {
+            break;
+        }
         let now_mono = Instant::now();
         let now_wall = SystemTime::now();
         let mono_delta = now_mono.saturating_duration_since(prev_mono);
@@ -78,21 +97,29 @@ async fn run_loop(state: Arc<DaemonState>, tick: Duration) {
             }),
             "wake-recovery",
         );
-        recover_after_wake(&state).await;
+        recover_after_wake(&state, &mut shutdown_rx).await;
+        if *shutdown_rx.borrow() {
+            break;
+        }
         // Re-anchor clocks after recovery so recovery duration is not mistaken for another sleep.
         prev_mono = Instant::now();
         prev_wall = SystemTime::now();
     }
 }
 
-async fn recover_after_wake(state: &Arc<DaemonState>) {
+async fn recover_after_wake(
+    state: &Arc<DaemonState>,
+    shutdown_rx: &mut tokio::sync::watch::Receiver<bool>,
+) {
     // 1. Refresh potentially half-open upstream pools & managed proxy config.
     state.mcp_http_pool.invalidate_all().await;
     let _ = state.mcp_stdio_pool.reclaim_idle().await;
     crate::proxy_runtime::refresh_proxy_config(state);
 
     // 2. Allow network stack a brief moment to settle, then run lightweight provider probes.
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    if sleep_or_shutdown(Duration::from_secs(2), shutdown_rx).await {
+        return;
+    }
     let enabled_providers: Vec<String> = load_all_providers(&state.paths.vault_dir())
         .map(|list| {
             list.into_iter()
@@ -102,11 +129,16 @@ async fn recover_after_wake(state: &Arc<DaemonState>) {
         })
         .unwrap_or_default();
     for name in enabled_providers {
+        if *shutdown_rx.borrow() {
+            return;
+        }
         let _ = crate::proxy_runtime::probe_provider_by_name(state, &name).await;
     }
 
     // 3. Debounced Sync check when auto-sync is configured and not paused.
-    tokio::time::sleep(POST_WAKE_SYNC_DEBOUNCE).await;
+    if sleep_or_shutdown(POST_WAKE_SYNC_DEBOUNCE, shutdown_rx).await {
+        return;
+    }
     let paths = state.paths.clone();
     let local = tokio::task::spawn_blocking(move || sync_state::load_state(&paths))
         .await

@@ -277,6 +277,13 @@ impl ChannelManager {
                 config.uid = random_id("ch");
             }
         }
+        #[cfg(not(feature = "seatalk"))]
+        if config.channel_type == "seatalk" {
+            return Err(
+                "SeaTalk channel adapter is not enabled in this build (rebuild with `--features seatalk`)"
+                    .to_owned(),
+            );
+        }
         let target = axrel_app::secret_policy::channel_target_for_bridge(
             &config.uid,
             &config.channel_type,

@@ -128,6 +128,8 @@ pub async fn handle_create_approval(
         nonce: req.nonce,
         ttl_secs: req.ttl_secs.unwrap_or(300),
     };
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     match state.approvals.enqueue(input).await {
         Ok((row, created)) => {
             let view = ApprovalService::to_detail(&row);
@@ -184,11 +186,19 @@ pub async fn handle_wait_approval(
     loop {
         let mut notified = std::pin::pin!(state.approvals.notify.notified());
         notified.as_mut().enable();
-        match state.approvals.get(&id).await {
+        let expiry_remaining = match state.approvals.get(&id).await {
             Ok(Some(row)) => {
+                let now = now_unix();
+                if row.status == "pending" && now >= row.expires_at {
+                    let _ = state.db.list_pending_approvals(now).await;
+                    let final_row = state.approvals.get(&id).await.ok().flatten().unwrap_or(row);
+                    return Json(ApprovalService::to_detail(&final_row)).into_response();
+                }
                 if row.status != "pending" || std::time::Instant::now() >= deadline {
                     return Json(ApprovalService::to_detail(&row)).into_response();
                 }
+                let secs = row.expires_at.saturating_sub(now).max(1) as u64;
+                std::time::Duration::from_secs(secs)
             }
             Ok(None) => {
                 return api_error(
@@ -206,8 +216,10 @@ pub async fn handle_wait_approval(
                     "Retry",
                 );
             }
-        }
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        };
+        let remaining = deadline
+            .saturating_duration_since(std::time::Instant::now())
+            .min(expiry_remaining);
         tokio::select! {
             () = &mut notified => {}
             () = tokio::time::sleep(remaining) => {}
@@ -249,7 +261,7 @@ pub async fn handle_resolve_approval(
                 "Query the approval status",
             );
         }
-        if now_unix() > pending.expires_at {
+        if now_unix() >= pending.expires_at {
             return api_error(
                 StatusCode::GONE,
                 "approval_expired",
@@ -368,6 +380,8 @@ pub async fn handle_verify_approval(
         })
         .into_response();
     };
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     Json(
         state
             .approvals

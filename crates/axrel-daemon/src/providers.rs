@@ -93,16 +93,27 @@ pub async fn handle_upsert_provider(
             );
         }
     };
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     if let Some(val) = req.secret_value.as_deref()
         && !val.trim().is_empty()
-        && let Err(err) = state.secrets.set(parsed_ref.name(), val.trim().as_bytes())
     {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "secret_set_failed",
-            err.to_string(),
-            "Verify secret name and vault permissions",
-        );
+        if crate::sync_doctor::vault_key_differs(&state) {
+            return api_error(
+                StatusCode::CONFLICT,
+                "vault_key_differs",
+                "This Mac holds a different master key than the synced vault".to_owned(),
+                "Import your master key backup in Settings › Security before writing secrets",
+            );
+        }
+        if let Err(err) = state.secrets.set(parsed_ref.name(), val.trim().as_bytes()) {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "secret_set_failed",
+                err.to_string(),
+                "Verify secret name and vault permissions",
+            );
+        }
     }
 
     let vault_dir = state.paths.vault_dir();

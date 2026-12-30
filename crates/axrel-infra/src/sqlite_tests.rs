@@ -171,6 +171,6 @@ async fn dropped_audit_events_counter_tracks_closed_writer_drops() {
         detail: String::new(),
     });
     assert!(res.is_err());
-    assert!(crate::sqlite::dropped_audit_events() >= before);
+    assert_eq!(crate::sqlite::dropped_audit_events(), before + 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

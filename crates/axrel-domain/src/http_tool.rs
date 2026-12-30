@@ -217,11 +217,25 @@ impl HttpToolGroup {
     }
 }
 
-/// Resolve effective risk for a tool in an environment (fail-closed: `env.require_confirm` upgrades to `Destructive`).
+/// Resolve effective risk for a tool in an environment (fail-closed):
+/// - `DELETE` can never be downgraded below `Destructive` by unsealed TOML.
+/// - `PUT`/`PATCH` can never be downgraded below `Write` by unsealed TOML.
+/// - `POST` defaults to `Write`, allows explicit `risk = "read"` for GraphQL/RPC
+///   queries on non-confirm envs, and is upgraded to `Destructive` when `env.require_confirm` is set.
 #[must_use]
 pub fn effective_tool_risk(tool: &HttpToolDef, env: &HttpEnvConfig) -> RiskLevel {
-    let base = tool.risk.unwrap_or_else(|| tool.method.default_risk());
-    if env.require_confirm && matches!(base, RiskLevel::Write | RiskLevel::Destructive) {
+    let default_risk = tool.method.default_risk();
+    let method_floor = match tool.method {
+        HttpMethod::Delete => RiskLevel::Destructive,
+        HttpMethod::Put | HttpMethod::Patch => RiskLevel::Write,
+        HttpMethod::Get | HttpMethod::Head | HttpMethod::Post => RiskLevel::Read,
+    };
+    let declared = tool.risk.unwrap_or(default_risk);
+    let base = crate::stricter_risk(declared, method_floor);
+    if env.require_confirm
+        && (matches!(base, RiskLevel::Write | RiskLevel::Destructive)
+            || matches!(tool.method, HttpMethod::Post))
+    {
         RiskLevel::Destructive
     } else {
         base
@@ -277,6 +291,53 @@ description = "Update Jira issue"
         assert_eq!(
             render_path_template(&group.tool[0].path, &args).unwrap(),
             "/rest/api/2/issue/PROD-402"
+        );
+    }
+
+    #[test]
+    fn effective_tool_risk_never_downgrades_below_http_method_default() {
+        let raw = r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "https://api.example.com"
+
+[[tool]]
+name = "cleanup"
+method = "DELETE"
+path = "/items/{id}"
+description = "delete"
+risk = "read"
+
+[[tool]]
+name = "update"
+method = "PUT"
+path = "/items/{id}"
+description = "update"
+risk = "read"
+
+[[tool]]
+name = "gql_search"
+method = "POST"
+path = "/graphql"
+description = "graphql query"
+risk = "read"
+"#;
+        let group = HttpToolGroup::parse_toml(raw).unwrap();
+        let (_, env) = group.resolve_env(Some("test")).unwrap();
+        assert_eq!(
+            effective_tool_risk(&group.tool[0], &env),
+            RiskLevel::Destructive
+        );
+        assert_eq!(effective_tool_risk(&group.tool[1], &env), RiskLevel::Write);
+        assert_eq!(effective_tool_risk(&group.tool[2], &env), RiskLevel::Read);
+        let mut live_env = env;
+        live_env.require_confirm = true;
+        assert_eq!(
+            effective_tool_risk(&group.tool[2], &live_env),
+            RiskLevel::Destructive
         );
     }
 }

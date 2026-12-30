@@ -145,10 +145,13 @@ description = "删除 Jira 工单"
     let (code, body) = uds_request(&sock, "GET", "/v1/approvals", None).await;
     assert_eq!(code, 200);
     assert!(body.contains("jira:delete_issue"));
+    let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let approval_id = parsed["pending"][0]["id"].as_str().unwrap();
+    assert!(approval_id.starts_with("apr-"));
     let (code, _) = uds_request(
         &sock,
         "POST",
-        "/v1/approvals/apr-1/resolve",
+        &format!("/v1/approvals/{approval_id}/resolve"),
         Some("{\"approved\":false}".to_owned()),
     )
     .await;

@@ -191,32 +191,51 @@ pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(60);
     let backup_state = Arc::clone(state);
-    state.supervisor.spawn(async move {
-        tokio::time::sleep(Duration::from_secs(backup_initial_secs)).await;
-        loop {
-            let db_path = backup_state.paths.runs_db();
-            let backup_dir = backup_state.paths.home().join("backups");
-            let logs_dir = backup_state.paths.home().join("logs");
-            let _ = tokio::task::spawn_blocking(move || {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
-                    .unwrap_or(0);
-                let today = now / 86_400;
-                let already_backed_up = axrel_infra::sqlite_backup::list_backups(&backup_dir)
-                    .first()
-                    .is_some_and(|latest| latest.created_at / 86_400 == today);
-                if db_path.exists() && !already_backed_up {
-                    let _ = axrel_infra::sqlite_backup::backup_runs_db(&db_path, &backup_dir);
+    state
+        .supervisor
+        .spawn_cooperative(move |mut shutdown_rx| async move {
+            tokio::select! {
+                _ = shutdown_rx.changed() => {
+                    if *shutdown_rx.borrow() {
+                        return;
+                    }
                 }
-                axrel_infra::sqlite_backup::prune_log_dir(&logs_dir);
-            })
-            .await;
-            let retention_cutoff = now_unix().saturating_sub(90 * 86_400);
-            let _ = backup_state.db.prune_older_than(retention_cutoff).await;
-            tokio::time::sleep(Duration::from_secs(86_400)).await;
-        }
-    });
+                () = tokio::time::sleep(Duration::from_secs(backup_initial_secs)) => {}
+            }
+            loop {
+                if *shutdown_rx.borrow() {
+                    break;
+                }
+                let db_path = backup_state.paths.runs_db();
+                let backup_dir = backup_state.paths.home().join("backups");
+                let logs_dir = backup_state.paths.home().join("logs");
+                let _ = tokio::task::spawn_blocking(move || {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+                        .unwrap_or(0);
+                    let today = now / 86_400;
+                    let already_backed_up = axrel_infra::sqlite_backup::list_backups(&backup_dir)
+                        .first()
+                        .is_some_and(|latest| latest.created_at / 86_400 == today);
+                    if db_path.exists() && !already_backed_up {
+                        let _ = axrel_infra::sqlite_backup::backup_runs_db(&db_path, &backup_dir);
+                    }
+                    axrel_infra::sqlite_backup::prune_log_dir(&logs_dir);
+                })
+                .await;
+                let retention_cutoff = now_unix().saturating_sub(90 * 86_400);
+                let _ = backup_state.db.prune_older_than(retention_cutoff).await;
+                tokio::select! {
+                    _ = shutdown_rx.changed() => {
+                        if *shutdown_rx.borrow() {
+                            break;
+                        }
+                    }
+                    () = tokio::time::sleep(Duration::from_secs(86_400)) => {}
+                }
+            }
+        });
 
     let reclaim_secs = std::env::var("AXREL_MCP_RECLAIM_SECS")
         .ok()

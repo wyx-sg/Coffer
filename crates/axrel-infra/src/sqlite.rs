@@ -262,11 +262,11 @@ impl RunsDb {
             trace_id,
             reply,
         });
-        if matches!(result, Err(DbError::QueueFull)) {
+        if matches!(result, Err(DbError::QueueFull | DbError::WriterClosed)) {
             let dropped = DROPPED_AUDIT_EVENTS.fetch_add(1, Ordering::Relaxed) + 1;
             if dropped == 1 || dropped.is_multiple_of(100) {
                 eprintln!(
-                    "axrel-sqlite: audit queue full; dropped {dropped} event(s) (latest action={action})"
+                    "axrel-sqlite: audit write dropped; dropped {dropped} event(s) (latest action={action})"
                 );
             }
         }

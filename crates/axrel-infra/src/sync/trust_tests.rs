@@ -71,5 +71,15 @@ fn tampered_trusted_toml_or_deleted_mac_fails_closed_when_master_key_exists() {
     let err2 = load_machines_verified(&paths).expect_err("deleted trusted.mac must fail closed");
     assert_eq!(err2.code, "sync_trust_tampered");
 
+    // Deleting trusted.toml while trusted.mac remains must also fail closed.
+    let _ = fs::remove_file(paths.sync_trusted_path());
+    let _ = fs::remove_file(sync_trusted_mac_path(&paths));
+    trust_machine(&paths, "m_legit", pubkey).unwrap();
+    record_retired_fingerprint(&paths, "aabbccddeeff").unwrap();
+    assert!(is_fingerprint_retired(&paths, "aabbccddeeff").unwrap());
+    fs::remove_file(paths.sync_trusted_path()).unwrap();
+    let err3 = load_machines_verified(&paths).expect_err("deleted trusted.toml must fail closed");
+    assert_eq!(err3.code, "sync_trust_tampered");
+
     let _ = fs::remove_dir_all(&base);
 }

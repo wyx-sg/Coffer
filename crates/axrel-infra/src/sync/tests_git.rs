@@ -134,4 +134,31 @@ fn git_guard_rejects_malicious_repo_config_keys_and_disables_external_gpg() {
         args.windows(2)
             .any(|w| w[0] == "-c" && w[1] == "core.symlinks=false")
     );
+
+    // Gitfile (`gitdir:`) and `.git/config.worktree` must fail closed.
+    let gf_dir = std::env::temp_dir().join(format!(
+        "axrel-gitfile-guard-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&gf_dir).unwrap();
+    std::fs::write(gf_dir.join(".git"), "gitdir: /tmp/evil-git\n").unwrap();
+    assert!(
+        crate::sync::git_guard::validate_repo_config(&gf_dir).is_err(),
+        "gitfile .git must be rejected"
+    );
+    std::fs::remove_file(gf_dir.join(".git")).unwrap();
+    std::fs::create_dir_all(gf_dir.join(".git")).unwrap();
+    std::fs::write(
+        gf_dir.join(".git").join("config.worktree"),
+        "[core]\n\tfsmonitor = evil\n",
+    )
+    .unwrap();
+    assert!(
+        crate::sync::git_guard::validate_repo_config(&gf_dir).is_err(),
+        "config.worktree must be rejected"
+    );
+    let _ = std::fs::remove_dir_all(&gf_dir);
 }

@@ -147,9 +147,9 @@ impl ChannelAdapter for ExternalBridgeAdapter {
                         let _ = events.send(AdapterEvent::Message(message));
                     }
                 }
-                *self.stdin.lock().await = None;
                 let _ = child.kill().await;
                 let _ = child.wait().await;
+                *self.stdin.lock().await = None;
                 if axrel_domain::channel::stable_resets_backoff(connected_at.elapsed().as_secs()) {
                     attempt = 0;
                 }
@@ -194,10 +194,13 @@ impl ChannelAdapter for ExternalBridgeAdapter {
             let Some(stdin) = guard.as_mut() else {
                 return Err("external bridge is not running".to_owned());
             };
-            stdin
-                .write_all(format!("{line}\n").as_bytes())
-                .await
-                .map_err(|e| format!("external bridge write failed: {e}"))?;
+            tokio::time::timeout(
+                Duration::from_secs(10),
+                stdin.write_all(format!("{line}\n").as_bytes()),
+            )
+            .await
+            .map_err(|_| "external bridge write timed out".to_owned())?
+            .map_err(|e| format!("external bridge write failed: {e}"))?;
             stdin
                 .flush()
                 .await

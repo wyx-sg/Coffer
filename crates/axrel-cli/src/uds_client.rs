@@ -84,6 +84,17 @@ pub async fn send_json_with_headers(
     body: Option<String>,
     headers: &[(&str, String)],
 ) -> Result<(u16, String), UdsClientError> {
+    send_json_with_timeout(sock_path, method, uri, body, headers, REQUEST_TIMEOUT).await
+}
+
+pub async fn send_json_with_timeout(
+    sock_path: &Path,
+    method: &str,
+    uri: &str,
+    body: Option<String>,
+    headers: &[(&str, String)],
+    timeout: Duration,
+) -> Result<(u16, String), UdsClientError> {
     let effective_path = if sock_path.file_name().and_then(|n| n.to_str()) == Some("agent.sock") {
         std::env::var("AXREL_AGENT_SOCK")
             .ok()
@@ -126,12 +137,12 @@ pub async fn send_json_with_headers(
         .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(|e| UdsClientError::Http(e.to_string()))?;
 
-    let resp = tokio::time::timeout(REQUEST_TIMEOUT, sender.send_request(req))
+    let resp = tokio::time::timeout(timeout, sender.send_request(req))
         .await
         .map_err(|_| UdsClientError::Http("daemon request timed out".to_owned()))?
         .map_err(|e| UdsClientError::Http(e.to_string()))?;
     let status = resp.status().as_u16();
-    let collected = tokio::time::timeout(REQUEST_TIMEOUT, resp.into_body().collect())
+    let collected = tokio::time::timeout(timeout, resp.into_body().collect())
         .await
         .map_err(|_| UdsClientError::Http("daemon response timed out".to_owned()))?
         .map_err(|e| UdsClientError::Http(e.to_string()))?;

@@ -25,6 +25,8 @@ struct TrustedFile {
     machines: BTreeMap<String, String>,
     #[serde(default)]
     pairing_keys: BTreeMap<String, String>,
+    #[serde(default)]
+    retired_fingerprints: Vec<String>,
 }
 
 fn default_version() -> u32 {
@@ -80,10 +82,16 @@ fn write_mac_with_key(paths: &AxrelPaths, raw: &str, keys: &KeySet) -> Result<()
 fn read_file_verified(paths: &AxrelPaths) -> Result<TrustedFile, SyncError> {
     let path = paths.sync_trusted_path();
     if !path.exists() {
+        if sync_trusted_mac_path(paths).exists() {
+            return Err(tampered_err(
+                "trusted.toml missing while trusted.mac exists",
+            ));
+        }
         return Ok(TrustedFile {
             version: 1,
             machines: BTreeMap::new(),
             pairing_keys: BTreeMap::new(),
+            retired_fingerprints: Vec::new(),
         });
     }
     let raw = fs::read_to_string(&path).map_err(io_err)?;
@@ -115,6 +123,30 @@ fn write_file(paths: &AxrelPaths, file: &TrustedFile) -> Result<(), SyncError> {
 /// seal was tampered with or deleted.
 pub fn load_machines_verified(paths: &AxrelPaths) -> Result<BTreeMap<String, String>, SyncError> {
     Ok(read_file_verified(paths)?.machines)
+}
+
+/// Check whether a master-key fingerprint was previously retired/rotated on this machine.
+pub fn is_fingerprint_retired(paths: &AxrelPaths, fp: &str) -> Result<bool, SyncError> {
+    let file = read_file_verified(paths)?;
+    Ok(file.retired_fingerprints.iter().any(|item| item == fp))
+}
+
+/// Persist a retired master-key fingerprint into HMAC-sealed `trusted.toml` to block rollback replay.
+pub fn record_retired_fingerprint(paths: &AxrelPaths, fp: &str) -> Result<(), SyncError> {
+    let trimmed = fp.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let mut file = read_file_verified(paths)?;
+    if !file.retired_fingerprints.iter().any(|item| item == trimmed) {
+        file.retired_fingerprints.push(trimmed.to_owned());
+        if file.retired_fingerprints.len() > 256 {
+            let excess = file.retired_fingerprints.len() - 256;
+            file.retired_fingerprints.drain(0..excess);
+        }
+        write_file(paths, &file)?;
+    }
+    Ok(())
 }
 
 /// Load HMAC-sealed peer HPKE `pairing_pubkey` values alongside trusted device keys.

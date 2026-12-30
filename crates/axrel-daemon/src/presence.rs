@@ -58,7 +58,12 @@ pub async fn presence_gate(reason: &str) -> Result<(), Response> {
     if !required {
         return Ok(());
     }
-    presence_gate_with(reason, presence_timeout(), evaluate_hardware_presence).await
+    presence_gate_with(
+        reason,
+        presence_timeout().saturating_add(Duration::from_secs(2)),
+        evaluate_hardware_presence,
+    )
+    .await
 }
 
 async fn presence_gate_with<F>(
@@ -80,7 +85,7 @@ where
             "Finish or dismiss the existing Touch ID prompt, then retry",
         ));
     }
-    let _guard = BusyGuard;
+    let guard = BusyGuard;
     if !rate_limit_ok() {
         return Err(api_error(
             StatusCode::TOO_MANY_REQUESTS,
@@ -90,18 +95,14 @@ where
         ));
     }
     let reason = reason.to_owned();
-    let task = tokio::task::spawn_blocking(move || evaluator(&reason));
+    let task = tokio::task::spawn_blocking(move || {
+        let _busy = guard;
+        evaluator(&reason)
+    });
     let outcome = match tokio::time::timeout(timeout, task).await {
         Ok(Ok(outcome)) => outcome,
         Ok(Err(_)) => PresenceOutcome::Unavailable("presence check task failed".to_owned()),
-        Err(_) => {
-            return Err(api_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "presence_timeout",
-                "human presence verification timed out".to_owned(),
-                "Retry and complete Touch ID or system authentication",
-            ));
-        }
+        Err(_) => PresenceOutcome::TimedOut,
     };
     match outcome {
         PresenceOutcome::Approved => Ok(()),
@@ -109,6 +110,12 @@ where
             StatusCode::FORBIDDEN,
             "presence_denied",
             "human presence verification was denied".to_owned(),
+            "Retry and complete Touch ID or system authentication",
+        )),
+        PresenceOutcome::TimedOut => Err(api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "presence_timeout",
+            "human presence verification timed out".to_owned(),
             "Retry and complete Touch ID or system authentication",
         )),
         PresenceOutcome::Unavailable(message) => Err(api_error(
@@ -176,6 +183,11 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(timed_out.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            PRESENCE_BUSY.load(Ordering::SeqCst),
+            "BusyGuard must stay held until the blocking prompt thread exits"
+        );
+        tokio::time::sleep(Duration::from_millis(120)).await;
         assert!(!PRESENCE_BUSY.load(Ordering::SeqCst));
 
         // 5th attempt succeeds; 6th within window hits 429 Too Many Requests.

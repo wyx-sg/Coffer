@@ -23,6 +23,7 @@ pub enum PlatformSecurityError {
 pub enum PresenceOutcome {
     Approved,
     Denied,
+    TimedOut,
     Unavailable(String),
 }
 

@@ -34,6 +34,8 @@ pub async fn handle_upsert_channel(
     State(state): State<Arc<DaemonState>>,
     Json(config): Json<ChannelConfig>,
 ) -> Response {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     match state.channels.upsert_channel(config).await {
         Ok(summary) => Json(summary).into_response(),
         Err(message) => channel_error(
@@ -89,6 +91,8 @@ pub async fn handle_toggle_channel(
     };
     cfg.enabled = !cfg.enabled;
     let updated = cfg.clone();
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     match state.channels.upsert_channel(updated).await {
         Ok(summary) => Json(summary).into_response(),
         Err(message) => channel_error(
@@ -184,6 +188,8 @@ pub async fn handle_channel_notify(
         );
     }
     if !request.files.is_empty() {
+        let rot_lock = Arc::clone(&state.rotation_lock);
+        let _rot_guard = rot_lock.read().await;
         let digest = axrel_domain::canonical_call_digest(
             "axrel__channel_notify",
             "builtin",

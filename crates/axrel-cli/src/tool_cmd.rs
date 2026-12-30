@@ -30,7 +30,7 @@ pub enum ToolCommand {
     /// Execute a tool (`--stdin` reads JSON args from stdin)
     Call {
         name: String,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "args")]
         stdin: bool,
         #[arg(long)]
         args: Option<String>,
@@ -150,6 +150,12 @@ pub async fn run_tool_cmd(
                     );
                     for (k, v) in preview.headers {
                         println!("  {k}: {v}");
+                    }
+                    if let Some(body) = preview.body {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&body).unwrap_or_default()
+                        );
                     }
                 } else {
                     println!(

@@ -51,6 +51,11 @@ pub fn exit_code_for_error(err: &AgentErrorEnvelope) -> u8 {
         | "unknown_experiment"
         | "invalid_since"
         | "invalid_limit" => EXIT_USAGE,
+        code if code.starts_with("invalid_")
+            && !matches!(code, "invalid_daemon_response" | "invalid_remote_url") =>
+        {
+            EXIT_USAGE
+        }
         _ => EXIT_ERROR,
     }
 }

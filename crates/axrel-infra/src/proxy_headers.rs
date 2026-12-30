@@ -137,6 +137,7 @@ pub(crate) fn build_route_clients(
             let resolver =
                 crate::outbound_dns::SafeDnsResolver::for_url(&r.upstream_base, listen_addr);
             let client = reqwest::Client::builder()
+                .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(std::time::Duration::from_secs(15))
                 .read_timeout(std::time::Duration::from_secs(300))

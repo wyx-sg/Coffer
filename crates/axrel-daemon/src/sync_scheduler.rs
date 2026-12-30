@@ -31,8 +31,8 @@ fn backoff_seconds(failures: u32) -> i64 {
 pub fn spawn(state: &Arc<DaemonState>) {
     let supervisor = Arc::clone(&state.supervisor);
     let state = Arc::clone(state);
-    supervisor.spawn(async move {
-        run_loop(state).await;
+    supervisor.spawn_cooperative(move |shutdown_rx| async move {
+        run_loop(state, shutdown_rx).await;
     });
 }
 
@@ -48,14 +48,25 @@ async fn vault_mtime_blocking(paths: AxrelPaths) -> u128 {
         .unwrap_or(0)
 }
 
-async fn run_loop(state: Arc<DaemonState>) {
+async fn run_loop(state: Arc<DaemonState>, mut shutdown_rx: tokio::sync::watch::Receiver<bool>) {
     let mut ticker = tokio::time::interval(Duration::from_secs(TICK_SECONDS));
     let paths = state.paths.clone();
     let mut last_mtime = 0u128;
     let mut last_change_at = 0i64;
     let mut last_auto_run = state::now_epoch();
     loop {
-        ticker.tick().await;
+        tokio::select! {
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    break;
+                }
+                continue;
+            }
+            _ = ticker.tick() => {}
+        }
+        if *shutdown_rx.borrow() {
+            break;
+        }
         let local = load_state_blocking(paths.clone()).await;
         let now = state::now_epoch();
         let active = local

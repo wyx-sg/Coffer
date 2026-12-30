@@ -49,9 +49,17 @@ fn git_cmd(cwd: &Path) -> Command {
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_SSH_COMMAND", "/usr/bin/false")
         .env("LC_ALL", "C");
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);
+    }
+    let dot_git = cwd.join(".git");
+    if dot_git.is_dir() {
+        cmd.arg("--git-dir")
+            .arg(&dot_git)
+            .arg("--work-tree")
+            .arg(cwd);
     }
     cmd.args([
         "-c",
@@ -72,6 +80,10 @@ fn git_cmd(cwd: &Path) -> Command {
         "diff.external=",
         "-c",
         "gpg.program=/usr/bin/false",
+        "-c",
+        "gpg.openpgp.program=/usr/bin/false",
+        "-c",
+        "gpg.ssh.program=ssh-keygen",
         "-c",
         "http.proxy=",
         "-c",
