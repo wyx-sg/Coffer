@@ -3,7 +3,7 @@
 ## Requirements
 
 ### Requirement: Full non-Touch-ID capability parity
-Every non-Touch-ID action in `Axrel.app` SHALL exist in the zero-Keychain `axrel` CLI across `status`, `doctor`, `daemon`, `tool`/`tools`, `mcp`, `secret`, `provider`, `proxy`, `run`, `session`, `approval`, `skill`, `kb`, `agents`, `sync`, `usage`, `log`, `resume`, `channel`, `db`, `service`, `update`, `uninstall`, `notify`, `config`, `migrate`, `completions`, and `support-bundle`.
+`axrel` CLI SHALL mirror non-Touch-ID actions across `status`, `doctor`, `daemon`, `tool`/`tools`, `mcp`, `secret`, `provider`, `proxy`, `run`, `session`, `approval`, `skill`, `kb`, `agents`, `sync`, `usage`, `log`, `resume`, `channel`, `db`, `service`, `update`, `uninstall`, `notify`, `config`, `migrate`, `completions`, and `support-bundle` (signed Tier-1 admin writes require `Axrel.app`).
 
 ### Requirement: Semantic exit codes, completions, and NO_COLOR
 `axrel` SHALL exit `0` on success, `1` on generic failure, `2` on argument/usage errors, `3` on `approval_required`, and `4` on `daemon_unreachable`. `axrel completions <zsh|bash|fish>` SHALL emit shell completions; human output SHALL honor `NO_COLOR` and TTY detection while `--json` stays ANSI-free.

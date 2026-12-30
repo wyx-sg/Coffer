@@ -11,7 +11,7 @@
 <p align="center">
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Platform: macOS (Apple Silicon)" src="https://img.shields.io/badge/platform-macOS%20%28Apple%20Silicon%29-555">
-  <img alt="Status: v1.0.0-alpha.1 (Rust)" src="https://img.shields.io/badge/status-v1.0.0--alpha.1-4353D8">
+  <img alt="Status: v1.0.0 (Rust)" src="https://img.shields.io/badge/status-v1.0.0-4353D8">
 </p>
 
 > Built in Rust for **Claude Code**, **OpenAI Codex**, **Antigravity**, and **OpenCode**. Official releases target macOS on Apple Silicon (`arm64`, macOS 13.0+).
@@ -43,7 +43,7 @@ Or download the signed, notarized `Axrel_<version>_aarch64-apple-darwin.dmg` (or
 flowchart TB
   subgraph privileged["Privileged Domain (Signed Axrel.app)"]
     APP["Axrel.app<br/>Menu Bar · 7 Object Pages + Sync + Settings · LAContext Touch ID"]
-    DAEMON["Axrel.app --daemon<br/>HTTP/1.1 + SSE over UDS (~/.axrel/run/daemon.sock)"]
+    DAEMON["Axrel.app --daemon<br/>HTTP/1.1 + SSE over UDS (~/.axrel/run/{agent,group,admin}.sock)"]
   end
 
   subgraph unprivileged["Zero-Keychain Domain (Native Rust)"]

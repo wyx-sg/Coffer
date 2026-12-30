@@ -4,7 +4,7 @@ Axrel's lasting constitution. When a spec, a doc, or an implementation disagrees
 
 ## 1. Local-First, Always
 
-- Your vault (`~/.axrel/vault/`), encrypted secrets, audit trail, and LLM proxy live on your machine — never on a Axrel cloud.
+- Your vault (`~/.axrel/vault/`), encrypted secrets, audit trail, and LLM proxy live on your machine — never on an Axrel cloud.
 - No account, no mandatory telemetry, no remote control plane. Multi-machine sync uses your own private Git repository as transport, with Axrel enforcing conflict, plaintext-secret, deletion-breaker and rollback-safety policy (`axrel sync ...`).
 - Axrel is single-user personal infrastructure. Features that only make sense for multi-tenant enterprise SaaS do not belong here.
 

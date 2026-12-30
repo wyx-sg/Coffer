@@ -23,6 +23,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             presence::import_key_with_presence,
             presence::approve_pair_with_presence,
             presence::recover_rotation_with_presence,
+            presence::rotate_key_with_presence,
             updater::update_check,
             updater::update_install,
             uninstall::uninstall_axrel,
@@ -43,7 +44,9 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            (window_mgr::MENUBAR_LABEL, tauri::WindowEvent::Focused(false)) => {
+            (window_mgr::MENUBAR_LABEL, tauri::WindowEvent::Focused(false))
+                if !window_mgr::is_presence_in_flight() =>
+            {
                 window_mgr::record_menubar_blur();
                 let _ = window.hide();
             }

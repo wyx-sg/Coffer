@@ -82,10 +82,38 @@ fn emit(body: &str, json_output: bool) -> Result<(), AgentErrorEnvelope> {
     }
     match serde_json::from_str::<Value>(body) {
         Ok(value) => {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&value).unwrap_or_default()
-            );
+            if let Some(items) = value.get("approvals").and_then(Value::as_array) {
+                if items.is_empty() {
+                    println!("No pending approvals.");
+                } else {
+                    for item in items {
+                        println!(
+                            "{}  [{}]  {}  {}",
+                            item.get("id").and_then(Value::as_str).unwrap_or(""),
+                            item.get("status").and_then(Value::as_str).unwrap_or(""),
+                            item.get("tool").and_then(Value::as_str).unwrap_or(""),
+                            item.get("summary").and_then(Value::as_str).unwrap_or("")
+                        );
+                    }
+                }
+            } else if let Some(valid) = value.get("valid").and_then(Value::as_bool) {
+                println!(
+                    "valid={valid}  reason={}",
+                    value.get("reason").and_then(Value::as_str).unwrap_or("ok")
+                );
+            } else if let Some(id) = value.get("id").and_then(Value::as_str) {
+                println!(
+                    "{id}  status={}  tool={}  {}",
+                    value.get("status").and_then(Value::as_str).unwrap_or(""),
+                    value.get("tool").and_then(Value::as_str).unwrap_or(""),
+                    value.get("summary").and_then(Value::as_str).unwrap_or("")
+                );
+            } else {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&value).unwrap_or_default()
+                );
+            }
             Ok(())
         }
         Err(_) => {

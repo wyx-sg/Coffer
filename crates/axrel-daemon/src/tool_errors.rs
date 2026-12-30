@@ -23,6 +23,50 @@ pub(crate) async fn approval_required_response(
     approval_required_impl(state, tool, env_name, method_url, digest).await
 }
 
+pub(crate) async fn enqueue_policy_downgrade(
+    state: &Arc<DaemonState>,
+    uid: &str,
+    baseline: RiskLevel,
+    requested: RiskLevel,
+) {
+    let digest = axrel_domain::canonical_call_digest(
+        uid,
+        "risk_baseline",
+        &serde_json::json!({ "baseline": baseline.as_str(), "requested": requested.as_str() }),
+    );
+    let summary = format!(
+        "Tool risk downgraded for {uid} ({} -> {}); preserving {} until confirmed",
+        baseline.as_str(),
+        requested.as_str(),
+        baseline.as_str()
+    );
+    let result = state
+        .approvals
+        .enqueue(NewApproval {
+            kind: ApprovalKind::PolicyDowngrade,
+            business_key: Some(format!("downgrade:{uid}:{}", baseline.as_str())),
+            actor: "gateway".to_owned(),
+            tool: uid.to_owned(),
+            env: requested.as_str().to_owned(),
+            summary,
+            target_digest: digest,
+            nonce: None,
+            ttl_secs: 1800,
+        })
+        .await;
+    if let Ok((row, created)) = result
+        && created
+    {
+        let _ = state.db.record_audit(AuditRecord {
+            actor: "gateway".to_owned(),
+            action: "policy.downgrade_blocked".to_owned(),
+            target: uid.to_owned(),
+            outcome: format!("approval:{}", row.id),
+            detail: baseline.as_str().to_owned(),
+        });
+    }
+}
+
 pub(crate) fn mcp_error_response(err: McpTransportError, risk: RiskLevel) -> Response {
     mcp_error_impl(err, risk)
 }

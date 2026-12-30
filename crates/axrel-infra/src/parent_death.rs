@@ -84,7 +84,7 @@ fn macos_watch_loop(expected_ppid: i32, tx: &watch::Sender<bool>) {
                 let _ = tx.send(true);
                 break;
             }
-            if *tx.borrow() {
+            if tx.is_closed() {
                 break;
             }
         }

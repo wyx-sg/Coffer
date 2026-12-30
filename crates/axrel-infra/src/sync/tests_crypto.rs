@@ -335,7 +335,7 @@ fn recover_interrupted_rotation_reencrypts_remaining_secrets_and_clears_marker()
         started_at: 1_700_000_000,
         secrets: vec!["alpha".to_owned(), "beta".to_owned()],
     };
-    rotate::write_rotation_marker(&paths, &marker).unwrap();
+    rotate::write_rotation_marker(&paths, &marker, &old_key, &new_key).unwrap();
     assert!(rotate::read_rotation_marker(&paths).is_some());
 
     let outcome = rotate::recover_interrupted_rotation(&paths, &new_key).unwrap();

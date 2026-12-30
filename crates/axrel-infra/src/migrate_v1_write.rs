@@ -91,6 +91,15 @@ pub fn write_master_key(
     target: &Path,
     opts: &MigrateOptions,
 ) -> Result<Zeroizing<[u8; 32]>, MigrateError> {
+    if opts.target_key_mode == "keychain"
+        && opts.target_key_file.is_some()
+        && !cfg!(debug_assertions)
+    {
+        return Err(MigrateError::Failed(
+            "--target-key-file is forbidden with --target-key-mode keychain in release builds"
+                .to_owned(),
+        ));
+    }
     let key = if let Some(path) = opts.target_key_file.as_ref() {
         let raw = fs::read_to_string(path)
             .map_err(|e| MigrateError::InvalidSourceKey(format!("read target key file: {e}")))?;
@@ -108,6 +117,35 @@ pub fn write_master_key(
         "keychain" => {
             #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
             {
+                if !cfg!(debug_assertions) {
+                    let expected = crate::paths::AxrelPaths::default_for_build()
+                        .home()
+                        .to_path_buf();
+                    let target_canon =
+                        fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+                    let expected_canon = fs::canonicalize(&expected).unwrap_or(expected);
+                    if target_canon != expected_canon {
+                        return Err(MigrateError::Failed(
+                            "keychain migration target must match the default Axrel home in release builds"
+                                .to_owned(),
+                        ));
+                    }
+                    match crate::platform_security::evaluate_hardware_presence(
+                        "Authorize Axrel v1 migration to store vault master key in Keychain",
+                    ) {
+                        crate::platform_security::PresenceOutcome::Approved => {}
+                        crate::platform_security::PresenceOutcome::Denied => {
+                            return Err(MigrateError::Failed(
+                                "human presence verification denied".to_owned(),
+                            ));
+                        }
+                        crate::platform_security::PresenceOutcome::Unavailable(reason) => {
+                            return Err(MigrateError::Failed(format!(
+                                "human presence unavailable: {reason}"
+                            )));
+                        }
+                    }
+                }
                 let existing = crate::macos_keychain::load_master_key_optional().map_err(|e| {
                     MigrateError::KeychainUnavailable(format!("keychain read failed: {e}"))
                 })?;

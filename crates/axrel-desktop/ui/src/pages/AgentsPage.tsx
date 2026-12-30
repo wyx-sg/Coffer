@@ -4,6 +4,7 @@ import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,6 +28,7 @@ import {
 } from "@/components/AppUi";
 import { AgentBrandIcon } from "@/components/BrandIcons";
 import { copyText, errorText, formatRelative, navigate, useApi, useFilter } from "@/lib/hooks";
+import { buildResumeCommand } from "@/lib/resume";
 import { useResolvedTheme } from "@/theme";
 import type {
   AgentHostStatus,
@@ -410,8 +412,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                   </Select>
                 </FormRow>
                 <FormRow label={tr("Model")} className="min-w-[180px] flex-1">
-                  <input
-                    className="h-control-md w-full rounded-lg border border-border bg-surface-raised px-2.5 text-[13px] text-text shadow-card outline-none transition-[border-color,box-shadow] hover:border-border-strong focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-accent/15"
+                  <Input
                     value={model}
                     list={`models-${agentId}`}
                     onChange={(event) => setModel(event.target.value)}
@@ -482,6 +483,11 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                       />
                     </button>
                   ))}
+                  {deliveredSkills.length > 8 ? (
+                    <Button variant="ghost" size="sm" className="col-span-full" onClick={() => navigate("/skills")}>
+                      {tr("+{count} more", { count: deliveredSkills.length - 8 })}
+                    </Button>
+                  ) : null}
                   {deliveredSkills.length === 0 ? (
                     <div className="col-span-full py-3 text-center text-xs text-text-muted">
                       {tr("No vault skills yet.")}
@@ -631,42 +637,34 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
                   />
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-border bg-surface-raised">
-                    {channelSessions.map((session) => {
-                      const cmd =
-                        session.agent === "claude"
-                          ? `claude --resume ${session.native_session_id}`
-                          : session.agent === "codex"
-                            ? `codex resume ${session.native_session_id}`
-                            : `gemini --resume ${session.native_session_id}`;
-                      return (
-                        <div
-                          key={session.id}
-                          className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-label">
-                              {session.title || session.native_session_id}
-                            </div>
-                            <div className="truncate text-2xs text-text-muted">
-                              {session.place?.channel_name} · {session.place?.chat_kind} ·{" "}
-                              {formatRelative(session.updated_at)}
-                            </div>
+                    {channelSessions.map((session) => (
+                      <div
+                        key={session.id}
+                        className="flex items-center gap-2 border-b border-border-subtle px-3 py-2 last:border-0"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-label">
+                            {session.title || session.native_session_id}
                           </div>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title={tr("Copy resume command")}
-                            onClick={() =>
-                              void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) =>
-                                toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
-                              )
-                            }
-                          >
-                            <Copy /> {tr("Resume")}
-                          </Button>
+                          <div className="truncate text-2xs text-text-muted">
+                            {session.place?.channel_name} · {session.place?.chat_kind} ·{" "}
+                            {formatRelative(session.updated_at)}
+                          </div>
                         </div>
-                      );
-                    })}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title={tr("Copy resume command")}
+                          onClick={() =>
+                            void copyText(buildResumeCommand(session)).then((ok) =>
+                              toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
+                            )
+                          }
+                        >
+                          <Copy /> {tr("Resume")}
+                        </Button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </DetailSection>

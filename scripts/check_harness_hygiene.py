@@ -31,7 +31,6 @@ ALLOW_RATCHET: dict[str, dict[str, int]] = {
         "cognitive_complexity": 10,
         "too_many_arguments": 1,
     },
-    "crates/axrel-daemon/src/approval_service.rs": {"dead_code": 1},
     "crates/axrel-daemon/src/approvals.rs": {"dead_code": 1},
     "crates/axrel-desktop/src-tauri/src/window_mgr.rs": {"too_many_arguments": 1},
     "crates/axrel-infra/src/channel_engine/engine.rs": {"too_many_arguments": 1},
@@ -64,7 +63,6 @@ ALLOWED_TOKIO_SPAWN: dict[str, tuple[int, str]] = {
     "crates/axrel-channel-seatalk/src/ws_supervisor.rs": (1, "seatalk ws supervisor loop (ratchet)"),
     "crates/axrel-infra/src/channel_engine/engine.rs": (1, "channel burst timer task (ratchet)"),
     "crates/axrel-infra/src/channel_engine/mod.rs": (2, "channel adapter/engine runtime loops (ratchet)"),
-    "crates/axrel-infra/src/channel_engine/turn.rs": (1, "channel agent turn task (ratchet)"),
     "crates/axrel-infra/src/channel_telegram/parse.rs": (1, "telegram album debounce task (ratchet)"),
 }
 
@@ -86,6 +84,9 @@ TRACKED_ALLOWS = {
     "too_many_arguments": re.compile(r"#\[allow\([^)]*too_many_arguments"),
     "dead_code": re.compile(r"#\[allow\([^)]*\bdead_code\b"),
 }
+FORBIDDEN_SAFETY_ALLOW_RE = re.compile(
+    r"#\[(?:allow|expect)\([^)]*(?:unwrap_used|expect_used|\bpanic\b|indexing_slicing|await_holding_lock)"
+)
 UNSAFE_ALLOW_RE = re.compile(r"#\[allow\([^)]*\bunsafe_code\b")
 UNSAFE_BLOCK_RE = re.compile(r"\bunsafe\s*\{")
 SAFETY_COMMENT_RE = re.compile(r"//\s*safety:", re.IGNORECASE)
@@ -193,7 +194,11 @@ def main() -> int:
 
         # 2. Ratchet forbidden #[allow(...)] escape hatches in production code.
         counts: dict[str, int] = {}
-        for _, line in prod_lines:
+        for lineno, line in prod_lines:
+            if FORBIDDEN_SAFETY_ALLOW_RE.search(line):
+                errors.append(
+                    f"{rel}:{lineno}: production code must not silence safety clippy lints ({line.strip()})"
+                )
             for name, pattern in TRACKED_ALLOWS.items():
                 if pattern.search(line):
                     counts[name] = counts.get(name, 0) + 1

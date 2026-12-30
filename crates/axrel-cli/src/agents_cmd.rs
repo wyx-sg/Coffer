@@ -8,11 +8,12 @@ use axrel_infra::reconciler::user_home_dir;
 use axrel_infra::skill_config::set_agent_enabled;
 use axrel_ipc::{
     AgentErrorEnvelope, AgentToggleRequest, AgentsStatusResponse, AgentsSyncRequest,
-    AgentsSyncResponse, AgentsUnsyncRequest,
+    AgentsSyncResponse, AgentsUnsyncRequest, AgentsUnsyncResponse,
 };
 use clap::Subcommand;
 use serde_json::json;
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 #[derive(Subcommand)]
@@ -84,7 +85,7 @@ pub async fn run_agents_cmd(
     match action {
         AgentsCommand::Status { agent } => {
             let uri = match &agent {
-                Some(a) => format!("/v1/agents?agent={a}"),
+                Some(a) => format!("/v1/agents?agent={}", url_escape(a)),
                 None => "/v1/agents".to_owned(),
             };
             match call(paths, "GET", &uri, None).await {
@@ -139,8 +140,16 @@ pub async fn run_agents_cmd(
                 .map_err(|e| envelope("encode_failed", e.to_string(), "Retry"))?;
             match call(paths, "POST", "/v1/agents/unsync", Some(payload)).await {
                 Ok(Ok(body)) => {
-                    let _ = json;
-                    println!("{body}");
+                    if json {
+                        println!("{body}");
+                    } else if let Ok(resp) = serde_json::from_str::<AgentsUnsyncResponse>(&body) {
+                        println!(
+                            "removed skills={} mcp={} global={}",
+                            resp.removed_skills.len(),
+                            resp.removed_mcp.len(),
+                            resp.removed_global_blocks.len()
+                        );
+                    }
                     Ok(())
                 }
                 Ok(Err((code, body))) => Err(from_body(code, &body)),
@@ -179,7 +188,7 @@ async fn run_toggle_agents(
     match call(
         paths,
         "POST",
-        &format!("/v1/agents/{id}/toggle"),
+        &format!("/v1/agents/{}/toggle", url_escape(id)),
         Some(payload),
     )
     .await

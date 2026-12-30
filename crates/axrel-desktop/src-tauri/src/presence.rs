@@ -25,6 +25,7 @@ pub async fn reveal_secret_with_presence(name: String) -> Result<DaemonProxyResp
 
 #[tauri::command]
 pub async fn resolve_approval_with_presence(
+    app: tauri::AppHandle,
     id: String,
     approved: bool,
 ) -> Result<DaemonProxyResponse, String> {
@@ -37,18 +38,22 @@ pub async fn resolve_approval_with_presence(
     {
         return Err("invalid approval id".to_owned());
     }
+    let _guard = crate::window_mgr::PresenceFlightGuard::enter();
     let body = serde_json::json!({
         "approved": approved,
         "resolved_by": "axrel-app"
     })
     .to_string();
-    uds_bridge::request(
+    let result = uds_bridge::request(
         "POST",
         &format!("/v1/approvals/{id}/resolve"),
         Some(body),
         None,
     )
-    .await
+    .await;
+    drop(_guard);
+    crate::window_mgr::refocus_menubar_if_visible(&app);
+    result
 }
 
 #[tauri::command]
@@ -138,6 +143,24 @@ pub async fn recover_rotation_with_presence() -> Result<Value, String> {
             .get("message")
             .and_then(Value::as_str)
             .unwrap_or("rotation recovery failed")
+            .to_owned());
+    }
+    Ok(json_body)
+}
+
+#[tauri::command]
+pub async fn rotate_key_with_presence(allow_peer_re_pair: Option<bool>) -> Result<Value, String> {
+    let body = serde_json::json!({
+        "allow_peer_re_pair": allow_peer_re_pair.unwrap_or(false),
+    })
+    .to_string();
+    let response = uds_bridge::request("POST", "/v1/sync/rotate-key", Some(body), None).await?;
+    let json_body = serde_json::from_str::<Value>(&response.body).unwrap_or(Value::Null);
+    if !(200..300).contains(&response.status) {
+        return Err(json_body
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("key rotation failed")
             .to_owned());
     }
     Ok(json_body)

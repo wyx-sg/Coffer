@@ -155,16 +155,37 @@ async fn handle_call_tool_inner(
         &canonical_target,
         &req.args,
     );
+    let effective_risk_preview = match &decision {
+        PolicyDecision::Allow { effective_risk } => *effective_risk,
+        PolicyDecision::RequireApproval { .. } => RiskLevel::Destructive,
+    };
+    let read_only_turn = headers
+        .get("x-axrel-channel-turn-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .and_then(|t| state.turn_registry.is_read_only(t))
+        .unwrap_or(false);
+    if (group_socket || read_only_turn) && !req.dry_run && effective_risk_preview != RiskLevel::Read
+    {
+        return tool_error(
+            StatusCode::FORBIDDEN,
+            "group_turn_read_only",
+            format!(
+                "tool '{}' ({}) is blocked in read-only or group-chat turns",
+                tool.uid,
+                effective_risk_preview.as_str()
+            ),
+            RequestState::NotSent,
+            "Run write or destructive tools from a direct owner session",
+        );
+    }
     if req.dry_run {
-        let effective_risk = match decision {
-            PolicyDecision::Allow { effective_risk } => effective_risk,
-            PolicyDecision::RequireApproval { .. } => RiskLevel::Destructive,
-        };
         return Json(ToolCallResponse {
             ok: true,
             name: tool.uid.clone(),
             env: env_name,
-            risk: effective_risk,
+            risk: effective_risk_preview,
             request_state: RequestState::NotSent,
             status_code: None,
             output: None,

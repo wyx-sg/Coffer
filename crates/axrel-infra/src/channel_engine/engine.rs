@@ -71,6 +71,7 @@ impl EngineRuntime {
                 chat_next_ordinal: HashMap::new(),
                 seq: 0,
             },
+            active_turns: tokio::task::JoinSet::new(),
         }
     }
 
@@ -103,6 +104,7 @@ impl EngineRuntime {
                 }
             }
         }
+        self.shutdown_active_turns().await;
     }
 
     async fn handle_adapter_event(&mut self, event: AdapterEvent) {

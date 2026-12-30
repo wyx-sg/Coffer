@@ -43,24 +43,100 @@ fn today_epoch_days() -> i64 {
     axrel_infra::kb_summary::today_epoch_days()
 }
 
-pub async fn handle_collections(State(state): State<Arc<DaemonState>>) -> Response {
-    Json(KbCollectionsResponse {
-        collections: list_collection_summaries(&state.paths),
+pub async fn handle_collections(
+    State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
+) -> Response {
+    let group_turn = is_group_turn_request(&state, &headers, group_ctx.as_ref());
+    let paths = state.paths.clone();
+    match tokio::task::spawn_blocking(move || {
+        let mut collections = list_collection_summaries(&paths);
+        if group_turn {
+            let kb_dir = paths.knowledge_dir();
+            collections.retain(|c| !collection_private_in_group(&kb_dir, &c.name));
+        }
+        collections
     })
-    .into_response()
+    .await
+    {
+        Ok(collections) => Json(KbCollectionsResponse { collections }).into_response(),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "knowledge_collections_failed",
+            err.to_string(),
+            "Retry the operation",
+        ),
+    }
 }
 
 pub async fn handle_lint(
     State(state): State<Arc<DaemonState>>,
+    headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(req): Json<LintRequest>,
 ) -> Response {
-    let result: KbLintResponse = lint_knowledge_filtered(
-        &state.paths,
-        req.collection.as_deref(),
-        req.path.as_deref().filter(|v| !v.trim().is_empty()),
-        today_epoch_days(),
-    );
-    Json(result).into_response()
+    let group_turn = is_group_turn_request(&state, &headers, group_ctx.as_ref());
+    let paths = state.paths.clone();
+    match tokio::task::spawn_blocking(move || {
+        let kb_dir = paths.knowledge_dir();
+        if group_turn
+            && let Some(coll) = req.collection.as_deref().filter(|v| !v.trim().is_empty())
+            && collection_private_in_group(&kb_dir, coll)
+        {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "knowledge_private_collection",
+                format!("Collection '{coll}' is private and not accessible in group turns"),
+                "Access private knowledge only from a direct session",
+            ));
+        }
+        let mut result: KbLintResponse = lint_knowledge_filtered(
+            &paths,
+            req.collection.as_deref(),
+            req.path.as_deref().filter(|v| !v.trim().is_empty()),
+            today_epoch_days(),
+        );
+        if group_turn {
+            result.findings.retain(|finding| {
+                finding
+                    .path
+                    .as_deref()
+                    .and_then(|p| p.split('/').next())
+                    .is_none_or(|c| !collection_private_in_group(&kb_dir, c))
+            });
+            for group in &mut result.groups {
+                group.count = result
+                    .findings
+                    .iter()
+                    .filter(|f| f.kind == group.kind)
+                    .count();
+            }
+            result.groups.retain(|g| g.count > 0);
+            result.error_count = result
+                .findings
+                .iter()
+                .filter(|f| f.severity == "error")
+                .count();
+            result.warning_count = result
+                .findings
+                .iter()
+                .filter(|f| f.severity == "warning")
+                .count();
+        }
+        Ok(result)
+    })
+    .await
+    {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err((status, code, msg, next))) => api_error(status, code, msg, next),
+        Err(err) => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "knowledge_lint_failed",
+            err.to_string(),
+            "Retry the operation",
+        ),
+    }
 }
 
 pub(crate) fn is_group_turn_request(

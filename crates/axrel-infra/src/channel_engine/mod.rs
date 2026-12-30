@@ -84,14 +84,21 @@ impl ChannelManager {
     /// Reload `local/channels.toml`, restarting every channel engine task.
     pub async fn reload(&self) -> Result<(), String> {
         let _reload_guard = self.reload_lock.lock().await;
-        {
+        let drained: Vec<JoinHandle<()>> = {
             let mut tasks = self.tasks.lock().await;
-            for (_, handles) in tasks.drain() {
-                for handle in handles {
-                    handle.abort();
-                }
-            }
+            tasks
+                .drain()
+                .flat_map(|(_, handles)| handles.into_iter())
+                .collect()
+        };
+        for handle in &drained {
+            handle.abort();
         }
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            futures_util::future::join_all(drained),
+        )
+        .await;
         let _ = channel_store::import_legacy_if_needed(
             &self.paths.vault_dir(),
             &self.paths.local_dir(),
@@ -156,12 +163,21 @@ impl ChannelManager {
 
     pub async fn shutdown(&self) {
         let _reload_guard = self.reload_lock.lock().await;
-        let mut tasks = self.tasks.lock().await;
-        for (_, handles) in tasks.drain() {
-            for handle in handles {
-                handle.abort();
-            }
+        let drained: Vec<JoinHandle<()>> = {
+            let mut tasks = self.tasks.lock().await;
+            tasks
+                .drain()
+                .flat_map(|(_, handles)| handles.into_iter())
+                .collect()
+        };
+        for handle in &drained {
+            handle.abort();
         }
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            futures_util::future::join_all(drained),
+        )
+        .await;
     }
 
     async fn find_control(&self, reference: &str) -> Result<Arc<ChannelControl>, String> {
@@ -261,11 +277,22 @@ impl ChannelManager {
                 config.uid = random_id("ch");
             }
         }
-        let target = axrel_app::secret_policy::channel_target(
+        let target = axrel_app::secret_policy::channel_target_for_bridge(
             &config.uid,
             &config.channel_type,
             config.api_base_url.as_deref(),
+            config.bridge_command.as_deref(),
+            &config.bridge_args,
+            config.sdk_dir.as_deref(),
         );
+        if config.channel_type == "external_bridge" {
+            self.bindings
+                .grant(
+                    axrel_app::secret_policy::CHANNEL_BRIDGE_EXEC_BINDING,
+                    &target,
+                )
+                .map_err(|e| e.to_string())?;
+        }
         for reference in [
             config.bot_token_secret.as_deref(),
             config.app_secret_ref.as_deref(),

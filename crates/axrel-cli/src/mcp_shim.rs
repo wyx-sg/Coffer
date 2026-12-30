@@ -174,14 +174,11 @@ fn jsonrpc_tool_reply(
                 "content": [{ "type": "text", "text": text }]
             }
         }),
-        Err(err) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "isError": true,
-                "content": [{ "type": "text", "text": err.to_string() }]
-            }
-        }),
+        Err(err) => {
+            let env = crate::uds_error_envelope(err);
+            let text = serde_json::to_string(&env).unwrap_or(env.message);
+            json!({ "jsonrpc": "2.0", "id": id, "result": { "isError": true, "content": [{ "type": "text", "text": text }] } })
+        }
     }
 }
 
@@ -337,7 +334,7 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "axrel__call_tool",
-            "description": "Invoke a Axrel tool by name with JSON arguments (enforces risk gating and secret injection).",
+            "description": "Invoke an Axrel tool by name with JSON arguments (enforces risk gating and secret injection).",
             "inputSchema": {
                 "type": "object",
                 "properties": {

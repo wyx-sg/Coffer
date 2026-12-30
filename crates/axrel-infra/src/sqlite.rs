@@ -23,11 +23,22 @@ pub use crate::sqlite_queries::{AuditRecord, McpInvocationRecord, ProxyUsageReco
 
 const DB_COMMAND_QUEUE_CAPACITY: usize = 4096;
 static DROPPED_AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
+static DROPPED_USAGE_EVENTS: AtomicU64 = AtomicU64::new(0);
+static DROPPED_MCP_EVENTS: AtomicU64 = AtomicU64::new(0);
+static DROPPED_SESSION_EVENTS: AtomicU64 = AtomicU64::new(0);
 
 /// Total audit events dropped because the SQLite writer queue was full.
 #[must_use]
 pub fn dropped_audit_events() -> u64 {
     DROPPED_AUDIT_EVENTS.load(Ordering::Relaxed)
+}
+
+/// Total non-audit telemetry writes (usage + MCP + sessions) dropped due to a full writer queue.
+#[must_use]
+pub fn dropped_telemetry_events() -> u64 {
+    DROPPED_USAGE_EVENTS.load(Ordering::Relaxed)
+        + DROPPED_MCP_EVENTS.load(Ordering::Relaxed)
+        + DROPPED_SESSION_EVENTS.load(Ordering::Relaxed)
 }
 
 pub(crate) type PlaceRow = (String, String, String, String);
@@ -282,7 +293,14 @@ impl RunsDb {
     }
 
     pub fn record_usage(&self, record: ProxyUsageRecord) -> Result<(), DbError> {
-        self.send_nowait(|reply| DbCommand::RecordUsage { record, reply })
+        let result = self.send_nowait(|reply| DbCommand::RecordUsage { record, reply });
+        if matches!(result, Err(DbError::QueueFull)) {
+            let dropped = DROPPED_USAGE_EVENTS.fetch_add(1, Ordering::Relaxed) + 1;
+            if dropped == 1 || dropped.is_multiple_of(100) {
+                eprintln!("axrel-sqlite: writer queue full; dropped {dropped} usage event(s)");
+            }
+        }
+        result
     }
 
     pub async fn usage_summary(&self, since: Option<i64>) -> Result<UsageSummary, DbError> {
@@ -304,7 +322,16 @@ impl RunsDb {
     }
 
     pub fn record_mcp_invocation(&self, record: McpInvocationRecord) -> Result<(), DbError> {
-        self.send_nowait(|reply| DbCommand::RecordMcpInvocation { record, reply })
+        let result = self.send_nowait(|reply| DbCommand::RecordMcpInvocation { record, reply });
+        if matches!(result, Err(DbError::QueueFull)) {
+            let dropped = DROPPED_MCP_EVENTS.fetch_add(1, Ordering::Relaxed) + 1;
+            if dropped == 1 || dropped.is_multiple_of(100) {
+                eprintln!(
+                    "axrel-sqlite: writer queue full; dropped {dropped} mcp invocation event(s)"
+                );
+            }
+        }
+        result
     }
 
     pub async fn list_mcp_invocations(
@@ -325,7 +352,14 @@ impl RunsDb {
     }
 
     pub fn upsert_session(&self, session: RemoteSessionItem) -> Result<(), DbError> {
-        self.send_nowait(|reply| DbCommand::UpsertSession { session, reply })
+        let result = self.send_nowait(|reply| DbCommand::UpsertSession { session, reply });
+        if matches!(result, Err(DbError::QueueFull)) {
+            let dropped = DROPPED_SESSION_EVENTS.fetch_add(1, Ordering::Relaxed) + 1;
+            if dropped == 1 || dropped.is_multiple_of(100) {
+                eprintln!("axrel-sqlite: writer queue full; dropped {dropped} session upsert(s)");
+            }
+        }
+        result
     }
 
     pub async fn list_sessions(&self, limit: i64) -> Result<Vec<RemoteSessionItem>, DbError> {

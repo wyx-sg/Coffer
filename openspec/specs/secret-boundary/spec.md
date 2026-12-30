@@ -15,7 +15,7 @@ The control plane SHALL split `run/agent.sock`, `run/group.sock`, and `run/admin
 Signed builds SHALL never expose a global disable switch for approval checks. On macOS Tier 1, Touch ID approvals (new `secret://` bindings, secret reveal, `destructive` calls, policy downgrades) SHALL originate solely from `Axrel.app`, binding `(call_id, args_sha256, nonce)`; CLI SHALL not expose `approve` or `reject`.
 
 ### Requirement: Honest security tiers
-Axrel SHALL never silently fall back to an unencrypted `~/.axrel/master.key` file. `axrel status` SHALL report `macos-hardened` for signed Tier-1 builds or `dev-unhardened` for debug builds. Official releases target macOS on Apple Silicon; non-Touch-ID headless sessions SHALL fail closed.
+Axrel SHALL never silently fall back to an unencrypted `~/.axrel/master.key` file. `axrel status` SHALL report `macos-hardened` for signed Tier-1 builds or `headless-passphrase` otherwise. Official releases target macOS on Apple Silicon; non-Touch-ID headless sessions SHALL fail closed.
 
 ### Requirement: Controlled child injection and stream masking
 `axrel run` SHALL resolve secrets over UDS only when every secret holds a sealed scoped TTL `local_process:<argv0>@<cwd>` (or legacy `local_process`) binding, inject into one child (`--secret` > `--env-file` > ambient `secret://`), propagate exit codes/signals, and mask raw/URL/Base64 variants `>= 8` bytes on stdout/stderr and MCP outputs.

@@ -27,7 +27,10 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.92.0
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
@@ -48,6 +51,12 @@ jobs:
               raise SystemExit(f"version mismatch: input={version} Cargo.toml={cargo_version} tauri.conf.json={tauri_version} ui/package.json={ui_version}")
           print(f"release version: {version}")
           PY
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Run pre-release verification gate (fmt + clippy + gates + tests + cargo-deny)
+        run: make verify
       - name: Install cargo-tauri
         run: cargo install tauri-cli --version '^2' --locked
       - name: Install desktop UI dependencies
@@ -101,16 +110,18 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: scripts/package-macos.sh
-      - name: Build Apple Silicon CLI artifact
+      - name: Build, sign and notarize Apple Silicon CLI artifact
         env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           AXREL_UPDATER_PUBKEY: ${{ secrets.AXREL_UPDATER_PUBKEY }}
         run: scripts/build-cli-artifacts.sh
       - name: Generate CycloneDX SBOMs (Rust + UI)
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-        run: |
-          cargo install cargo-cyclonedx --locked
-          scripts/generate-sbom.sh --version "$RELEASE_VERSION" --dist dist
+        run: scripts/generate-sbom.sh --version "$RELEASE_VERSION" --dist dist
       - name: Attest build provenance (SLSA)
         uses: actions/attest-build-provenance@v2
         with:

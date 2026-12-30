@@ -189,16 +189,17 @@ impl EngineRuntime {
     }
 
     fn spawn_turn(
-        &self,
+        &mut self,
         job: TurnJob,
         run_id: u64,
         key: (String, String),
         context: TurnContextData,
         cancel_rx: oneshot::Receiver<()>,
     ) {
+        while self.active_turns.try_join_next().is_some() {}
         let adapter = Arc::clone(&self.adapter);
         let tx = self.tx.clone();
-        tokio::spawn(async move {
+        self.active_turns.spawn(async move {
             let _ = adapter
                 .send_typing(
                     &context.chat_id,
@@ -223,6 +224,7 @@ impl EngineRuntime {
         run_id: u64,
         outcome: TurnOutcome,
     ) {
+        while self.active_turns.try_join_next().is_some() {}
         let key = (chat_id.clone(), thread_key.clone());
         let running = {
             let Some(session) = self.state.sessions.get_mut(&key) else {

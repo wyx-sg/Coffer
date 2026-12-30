@@ -149,15 +149,19 @@ pub(super) fn validate_media_target(
     let canonical = std::fs::canonicalize(raw_path)
         .map_err(|e| format!("Media file is missing or unreadable: {raw_path} ({e})"))?;
     let media_root = canonical_or_self(media_dir);
+    let outbound_root = canonical_or_self(&axrel_home.join("local").join("outbound"));
     let sensitive = [
         user_home.join(".axrel"),
         user_home.join(".axrel-v2"),
         user_home.join(".ssh"),
         user_home.join(".gnupg"),
         user_home.join(".aws"),
+        user_home.join("Library"),
         axrel_home.to_path_buf(),
     ];
-    if !canonical.starts_with(&media_root)
+    let in_safe_axrel_subdir =
+        canonical.starts_with(&media_root) || canonical.starts_with(&outbound_root);
+    if !in_safe_axrel_subdir
         && sensitive
             .iter()
             .any(|root| canonical.starts_with(canonical_or_self(root)))
@@ -203,13 +207,18 @@ async fn send_media_line(
     context: &TurnContextData,
     file: &MediaLine,
 ) -> Result<Vec<String>, String> {
+    if context.chat_kind == ChatKind::Group {
+        return Err("MEDIA file uploads are disabled in group chats.".to_owned());
+    }
     let allowed_dirs: Vec<String> = if runtime.config.directories.is_empty() {
-        vec![super::cwd::pick_cwd(
-            &runtime.paths,
-            None,
-            &[],
-            context.chat_kind == ChatKind::Group,
-        )]
+        vec![
+            runtime
+                .paths
+                .local_dir()
+                .join("outbound")
+                .display()
+                .to_string(),
+        ]
     } else {
         runtime.config.directories.clone()
     };

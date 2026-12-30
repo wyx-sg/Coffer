@@ -159,4 +159,11 @@ export const zhSettings: Record<string, string> = {
   "Also delete my vault (secrets, skills, knowledge) — requires type-to-confirm + Touch ID":
     "同时删除我的保管库（密钥、技能、知识）——需要输入确认并验证 Touch ID",
   "Could not save preferences": "无法保存偏好设置",
+  "Rotate master key…": "轮换主密钥…",
+  "Rotate master key": "轮换主密钥",
+  "Generates a new 32-byte master key after Touch ID confirmation, re-encrypts all vault secrets, reseals local policy and bindings, and pushes a signed sync update.":
+    "经 Touch ID 确认后生成新的 32 字节主密钥，重新加密所有保管库密钥、重封本机策略与绑定，并推送签名同步更新。",
+  "Master key rotated": "主密钥已轮换",
+  "New fingerprint: {fingerprint}": "新指纹：{fingerprint}",
+  "Key rotation failed": "主密钥轮换失败",
 };

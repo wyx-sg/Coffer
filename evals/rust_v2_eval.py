@@ -13,6 +13,7 @@ over its real Unix Domain Socket against the 285-tool catalog and computes:
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import pathlib
@@ -25,7 +26,18 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG_PATH = ROOT / "evals" / "datasets" / "tool_search_catalog.jsonl"
 SEARCH_PATH = ROOT / "evals" / "datasets" / "tool_search.jsonl"
-AXREL_BIN = ROOT / "target" / "debug" / "axrel"
+
+
+def resolve_axrel_bin(cli_bin: str | None) -> pathlib.Path:
+    if cli_bin:
+        return pathlib.Path(cli_bin).expanduser().resolve()
+    env_bin = os.environ.get("AXREL_BIN", "").strip()
+    if env_bin:
+        return pathlib.Path(env_bin).expanduser().resolve()
+    debug_bin = ROOT / "target" / "debug" / "axrel"
+    if debug_bin.exists():
+        return debug_bin
+    return ROOT / "target" / "release" / "axrel"
 
 CACHE_WRITE_MULT = 1.25
 CACHE_READ_MULT = 0.10
@@ -110,8 +122,17 @@ def equivalent_5_turn_cost(
 
 
 def main() -> int:
-    if not AXREL_BIN.exists():
-        print(f"ERROR: build `{AXREL_BIN}` first (`cargo build`)", file=sys.stderr)
+    parser = argparse.ArgumentParser(description="Black-box Axrel v2 ToolSearch eval")
+    parser.add_argument(
+        "--bin",
+        dest="bin_path",
+        default=None,
+        help="Path to axrel binary (or set AXREL_BIN)",
+    )
+    args = parser.parse_args()
+    axrel_bin = resolve_axrel_bin(args.bin_path)
+    if not axrel_bin.exists():
+        print(f"ERROR: build `{axrel_bin}` first (`cargo build`)", file=sys.stderr)
         return 1
 
     catalog = [json.loads(line) for line in CATALOG_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -128,15 +149,20 @@ def main() -> int:
         count = write_catalog_as_toml(catalog, http_tools_dir)
 
         daemon = subprocess.Popen(
-            [str(AXREL_BIN), "daemon"],
+            [str(axrel_bin), "daemon"],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         try:
-            sock = pathlib.Path(tmp) / ".axrel-v2" / "run" / "daemon.sock"
+            candidate_socks = [
+                pathlib.Path(tmp) / ".axrel-v2" / "run" / "agent.sock",
+                pathlib.Path(tmp) / ".axrel-v2" / "run" / "daemon.sock",
+                pathlib.Path(tmp) / ".axrel" / "run" / "agent.sock",
+                pathlib.Path(tmp) / ".axrel" / "run" / "daemon.sock",
+            ]
             for _ in range(80):
-                if sock.exists():
+                if any(s.exists() for s in candidate_socks):
                     break
                 time.sleep(0.025)
 
@@ -151,7 +177,7 @@ def main() -> int:
                 expected_uids = {item.replace("__", ":", 1) for item in expected_list}
                 t0 = time.perf_counter()
                 proc = subprocess.run(
-                    [str(AXREL_BIN), "tool", "search", q["query"], "--limit", "3", "--json"],
+                    [str(axrel_bin), "tool", "search", q["query"], "--limit", "3", "--json"],
                     env=env,
                     capture_output=True,
                     text=True,

@@ -7,6 +7,7 @@ import { StatusPill } from "@/components/AppUi";
 import { AgentBrandIcon } from "./BrandIcons";
 import { AxrelMark } from "./brand/AxrelMark";
 import { copyText, formatNumber, formatRelative, navigate } from "@/lib/hooks";
+import { buildResumeCommand } from "@/lib/resume";
 import { syncStateLabel, syncStateTone } from "@/lib/sync";
 import { tr, useTranslation } from "@/i18n";
 import type {
@@ -19,12 +20,16 @@ import type {
 } from "@/types";
 import { useResolvedTheme } from "@/theme";
 
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
 function formatDigest(digest: string): string {
   return digest.startsWith("sha256:") ? digest : `sha256:${digest}`;
+}
+
+function formatRemainingTtl(expiresAt: number | undefined, nowSecs: number): string | null {
+  if (!expiresAt) return null;
+  const secs = Math.max(0, Math.floor(expiresAt - nowSecs));
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return `${mins}:${String(rem).padStart(2, "0")}`;
 }
 
 function approvalKindLabel(kind: string): string {
@@ -32,6 +37,7 @@ function approvalKindLabel(kind: string): string {
     case "destructive_tool_call":
       return tr("Destructive call");
     case "secret_binding":
+    case "secret_destination_binding":
       return tr("Secret binding");
     case "policy_downgrade":
       return tr("Policy downgrade");
@@ -66,8 +72,17 @@ export function ApprovalInbox({
   useTranslation();
   const [busy, setBusy] = useState<string | null>(null);
   const [copiedDigestId, setCopiedDigestId] = useState<string | null>(null);
+  const [expandedAll, setExpandedAll] = useState(false);
+  const [nowSecs, setNowSecs] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    if (approvals.length === 0) return;
+    const id = setInterval(() => setNowSecs(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [approvals.length]);
 
   async function resolve(item: PendingApproval, approved: boolean) {
+    if (busy !== null) return;
     setBusy(item.id);
     const res = await resolveApprovalWithPresence(item.id, approved);
     setBusy(null);
@@ -89,28 +104,51 @@ export function ApprovalInbox({
       </div>
     );
   }
-  const limit = compact ? 3 : 6;
+  const limit = expandedAll ? approvals.length : compact ? 3 : 6;
   const shown = approvals.slice(0, limit);
   const remaining = approvals.length - shown.length;
   return (
     <div className="flex flex-col gap-2.5">
       {shown.map((item) => {
         const isLive = item.env?.toLowerCase() === "live";
+        const isSecretBinding = item.kind === "secret_destination_binding" || item.kind === "secret_binding";
+        const ttl = formatRemainingTtl(item.expires_at, nowSecs);
         return (
           <div key={item.id} className="approval-card-focus overflow-hidden">
-            <div className="flex items-start gap-2.5 px-3 pt-3 pb-2.5">
-              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text">
+            <div className={`h-0.5 w-full ${isLive ? "bg-danger" : "bg-accent"}`} aria-hidden />
+            <div className="flex items-start gap-2.5 px-3 pt-2.5 pb-2.5">
+              <span
+                className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg ${
+                  isLive ? "bg-danger-soft text-danger" : "bg-accent-soft text-accent-text"
+                }`}
+              >
                 <Fingerprint className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mono-wrap text-[12px] font-semibold text-text">{item.tool}</span>
-                  {item.env ? <StatusPill tone={isLive ? "error" : "pending"} label={item.env.toUpperCase()} /> : null}
+                  {isSecretBinding && item.env ? (
+                    <span className="mono-wrap text-[12px] font-semibold text-text">
+                      secret://{item.env} → {item.tool}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="mono-wrap text-[12px] font-semibold text-text">{item.tool}</span>
+                      {item.env ? (
+                        <StatusPill tone={isLive ? "error" : "pending"} label={item.env.toUpperCase()} />
+                      ) : null}
+                    </>
+                  )}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.04em] text-text-subtle">
                   <span>{approvalKindLabel(item.kind)}</span>
                   <span aria-hidden>·</span>
                   <span>{item.kind === "external_r3" ? tr("Caller-supplied summary") : tr("Summary")}</span>
+                  {ttl ? (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span className="tnum font-mono text-text-muted">{ttl}</span>
+                    </>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -149,10 +187,16 @@ export function ApprovalInbox({
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-border-subtle bg-surface-raised px-3 py-2">
-              <Button size="sm" variant="outline" disabled={busy === item.id} onClick={() => void resolve(item, false)}>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void resolve(item, false)}>
                 {tr("Deny")}
               </Button>
-              <Button size="sm" disabled={busy === item.id} onClick={() => void resolve(item, true)}>
+              <Button
+                size="sm"
+                variant={isLive ? "danger-solid" : "default"}
+                disabled={busy !== null}
+                loading={busy === item.id}
+                onClick={() => void resolve(item, true)}
+              >
                 <Fingerprint className="size-3.5" /> {tr("Approve with Touch ID")}
               </Button>
             </div>
@@ -160,9 +204,13 @@ export function ApprovalInbox({
         );
       })}
       {remaining > 0 ? (
-        <div className="rounded-lg border border-dashed border-border-subtle px-3 py-1.5 text-center text-[11px] text-text-muted">
+        <button
+          type="button"
+          onClick={() => setExpandedAll(true)}
+          className="rounded-lg border border-dashed border-border-subtle px-3 py-1.5 text-center text-[11px] text-text-muted transition-colors hover:border-border-strong hover:bg-surface-hover hover:text-text"
+        >
           {tr("+{count} more", { count: remaining })}
-        </div>
+        </button>
       ) : null}
     </div>
   );
@@ -181,6 +229,8 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [loaded, setLoaded] = useState(false);
+
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
@@ -193,6 +243,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
         api<{ agents: AgentHostStatus[] }>("/v1/agents"),
       ]);
       if (s.ok && s.data) setStatus(s.data);
+      else setStatus(null);
       if (u.ok && u.data) setUsage(u.data);
       if (a.ok && a.data) setApprovals(a.data.pending ?? []);
       if (sess.ok && sess.data) setSessions((sess.data.sessions ?? []).slice(0, 3));
@@ -202,31 +253,36 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
         setActiveHosts(count);
       }
     } finally {
+      setLoaded(true);
       setBusy(false);
     }
   }, []);
 
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), 6000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (!document.hidden && document.hasFocus()) void refresh();
+    }, 6000);
+    const onFocus = () => void refresh();
+    const onVis = () => {
+      if (!document.hidden) void refresh();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [refresh]);
 
   const totalTokens = (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0) + (usage?.cache_read_tokens ?? 0);
   const cachePct = Math.min(100, Math.max(0, usage?.cache_hit_ratio_pct ?? 0));
   const healthy = Boolean(status?.daemon_running);
+  const proxyDegraded = healthy && status?.proxy?.status === "degraded";
 
   async function resume(session: RemoteSessionItem) {
-    const nativeId = shellQuote(session.native_session_id);
-    const cmd =
-      session.agent === "claude"
-        ? `claude --resume ${nativeId}`
-        : session.agent === "codex"
-          ? `codex resume ${nativeId}`
-          : session.agent === "opencode"
-            ? `opencode --session ${nativeId}`
-            : `gemini --resume ${nativeId}`;
-    const ok = await copyText(`cd ${shellQuote(session.cwd)} && ${cmd}`);
+    const ok = await copyText(buildResumeCommand(session));
     if (ok) {
       setCopiedSessionId(session.id);
       setTimeout(() => setCopiedSessionId((cur) => (cur === session.id ? null : cur)), 1600);
@@ -236,7 +292,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
 
   return (
     <div
-      className="flex h-full w-full flex-col bg-surface/95 text-text"
+      className="flex h-full w-full flex-col bg-surface/95 text-text backdrop-blur-2xl"
       role="dialog"
       aria-label={tr("Axrel Menu Bar")}
     >
@@ -245,15 +301,30 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
         <div className="flex min-w-0 items-center gap-2">
           <AxrelMark size={20} />
           <span className="text-[14px] font-bold tracking-[-0.02em]">Axrel</span>
-          <span
-            className={`inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-[10.5px] font-medium ${
-              healthy ? "bg-success-soft text-success" : "bg-danger-soft text-danger"
-            }`}
-            title={healthy ? tr("Daemon healthy") : tr("Daemon offline")}
-          >
-            <span className={`status-dot ${healthy ? "status-dot-live bg-success" : "bg-danger"}`} aria-hidden />
-            {healthy ? tr("Healthy") : tr("Offline")}
-          </span>
+          {!loaded ? (
+            <span className="inline-flex h-5 items-center gap-1.5 rounded-full bg-neutral-soft px-2 text-[10.5px] font-medium text-text-muted">
+              <span className="status-dot bg-neutral" aria-hidden />
+              {tr("Loading…")}
+            </span>
+          ) : proxyDegraded ? (
+            <span
+              className="inline-flex h-5 items-center gap-1.5 rounded-full bg-warning-soft px-2 text-[10.5px] font-medium text-warning"
+              title={status?.proxy?.degraded_reason ?? tr("Proxy degraded")}
+            >
+              <span className="status-dot bg-warning" aria-hidden />
+              {tr("Proxy degraded")}
+            </span>
+          ) : (
+            <span
+              className={`inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-[10.5px] font-medium ${
+                healthy ? "bg-success-soft text-success" : "bg-danger-soft text-danger"
+              }`}
+              title={healthy ? tr("Daemon healthy") : tr("Daemon offline")}
+            >
+              <span className={`status-dot ${healthy ? "status-dot-live bg-success" : "bg-danger"}`} aria-hidden />
+              {healthy ? tr("Healthy") : tr("Offline")}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -377,7 +448,7 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-raised px-2.5 py-1 text-[11.5px] font-label text-text shadow-control transition-[background-color,border-color,transform] duration-fast hover:border-border-strong hover:bg-surface-hover active:scale-[0.98]"
         >
           <span>{tr("Open console")}</span>
-          <span className="font-mono text-[10px] text-text-subtle">⌘,</span>
+          <span className="font-mono text-[10px] text-text-subtle">⌘O</span>
           <ArrowUpRight className="size-3 text-text-subtle" />
         </button>
       </div>
@@ -387,13 +458,22 @@ export function MenuBarPanel({ onClose }: { onClose?: () => void }) {
 
 export function MenuBarWindow() {
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  useEffect(() => {
+    document.documentElement.dataset.window = "menubar";
+    setReady(true);
+    return () => {
+      delete document.documentElement.dataset.window;
+    };
+  }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && isTauriRuntime()) {
         event.preventDefault();
         void invokeTauri("hide_menubar").catch(() => {});
       } else if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        openConsole("/settings/general");
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "o") {
         event.preventDefault();
         openConsole();
       }
@@ -403,7 +483,7 @@ export function MenuBarWindow() {
   }, []);
   if (!ready) return null;
   return (
-    <div className="h-[100vh] w-[100vw] overflow-hidden bg-surface text-text">
+    <div className="h-[100vh] w-[100vw] overflow-hidden rounded-2xl border border-border-strong/60 bg-surface/95 text-text shadow-overlay">
       <MenuBarPanel />
     </div>
   );

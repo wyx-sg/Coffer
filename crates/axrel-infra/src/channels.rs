@@ -124,7 +124,7 @@ impl TelegramClient {
     }
 }
 
-/// Build the native terminal command (`program`, `args`) to resume a Axrel-tracked session.
+/// Build the native terminal command (`program`, `args`) to resume an Axrel-tracked session.
 pub fn build_resume_command(
     agent: &str,
     native_session_id: &str,

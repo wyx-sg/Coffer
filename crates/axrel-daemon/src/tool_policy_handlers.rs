@@ -49,7 +49,7 @@ pub async fn handle_get_tool_policy(State(state): State<Arc<DaemonState>>) -> Re
     match state.policy.load() {
         Ok(doc) => Json(ToolPolicyResponse::from(&doc)).into_response(),
         Err(err) => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::FORBIDDEN,
             "policy_tampered",
             format!("risk policy store is sealed or corrupted: {err}"),
             "Restore ~/.axrel/local/policy/tools.sealed.json from backup or re-approve risk",
@@ -96,7 +96,7 @@ pub async fn handle_update_tool_policy(
         Ok(doc) => doc,
         Err(err) => {
             return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
+                StatusCode::FORBIDDEN,
                 "policy_tampered",
                 format!("risk policy store is sealed or corrupted: {err}"),
                 "Restore the sealed policy file before changing tool policy",

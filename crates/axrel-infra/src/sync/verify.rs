@@ -49,7 +49,7 @@ pub fn verify_remote_commits(
         return Ok(());
     }
     let vault = paths.vault_dir();
-    let trusted = trust::load_machines(paths);
+    let trusted = trust::load_machines_verified(paths)?;
     let allowed = trust::write_allowed_signers(paths, &trusted)?;
     let range = match from.filter(|value| !value.trim().is_empty()) {
         Some(base) => format!("{base}..{to}"),

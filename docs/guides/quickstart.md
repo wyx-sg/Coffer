@@ -22,7 +22,7 @@ ln -sf /Applications/Axrel.app/Contents/MacOS/axrel /usr/local/bin/axrel
 
 ## 2. Launch and Verify
 
-1. Open **Axrel.app** — it starts in your macOS Menu Bar and launches the local UDS daemon (`~/.axrel/run/daemon.sock`) plus `axrel-proxy` (`127.0.0.1:38471`).
+1. Open **Axrel.app** — it starts in your macOS Menu Bar and launches the local UDS daemon (`~/.axrel/run/{agent,group,admin}.sock` + `daemon.sock` compat symlink) plus `axrel-proxy` (`127.0.0.1:38471`).
 2. Confirm health and active security tier:
 
 ```bash
@@ -30,7 +30,7 @@ axrel status
 axrel doctor --json
 ```
 
-Signed release builds report `security_tier: "macos-hardened"`. Optionally enable login autostart:
+Signed release builds report `security_tier: "macos-hardened"`. On signed macOS Tier 1, `admin.sock` default-denies mutating writes from unsigned peers (including the zero-Keychain CLI), so perform secret, provider, agent-sync, and sync administration inside **Axrel.app** (the CLI examples below work directly in dev/headless sessions and read-only queries work everywhere). Optionally enable login autostart:
 
 ```bash
 axrel service install

@@ -97,7 +97,7 @@ export const zhSkills: Record<string, string> = {
     "该技能有未提交的更改——请先在编辑器中提交或放弃。",
   "No history yet.": "还没有历史记录。",
   'Delete skill "{name}"?': "删除技能“{name}”？",
-  "Removes vault/skills/<name> and all host links. Recoverable from vault git history while committed.":
-    "删除 vault/skills/<name> 及所有宿主链接。已提交的内容可从 vault git 历史恢复。",
+  "Removes vault/skills/{name} and all host links. Recoverable from vault git history while committed.":
+    "删除 vault/skills/{name} 及所有宿主链接。已提交的内容可从 vault git 历史恢复。",
   "Delete skill": "删除技能",
 };

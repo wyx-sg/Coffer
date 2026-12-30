@@ -217,3 +217,7 @@ export function useKnowledgeChanged(onChange: () => void): void {
     };
   }, []);
 }
+
+export function openApprovalInbox(): void {
+  window.dispatchEvent(new CustomEvent("axrel:open-approvals"));
+}

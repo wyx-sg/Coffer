@@ -184,9 +184,20 @@ async fn consume_keyshare_inner(
         let Some((new_key, fingerprint)) = fetched else {
             return Ok::<_, SyncError>(None);
         };
-        store_master_key(&paths, &new_key, Some(&old_key)).map_err(master_key_error)?;
+        let marker = sync_rotate::RotationMarker {
+            old_fingerprint: master_key_fingerprint(&*old_key),
+            new_fingerprint: fingerprint.clone(),
+            started_at: crate::approvals::now_unix(),
+            secrets: Vec::new(),
+        };
+        sync_rotate::write_rotation_marker(&paths, &marker, &old_key, &new_key)?;
+        store_master_key(&paths, &new_key, Some(&old_key)).map_err(|err| {
+            sync_rotate::clear_rotation_marker(&paths);
+            master_key_error(err)
+        })?;
         sync_pair::cleanup_own_files(&paths)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
+        sync_rotate::clear_rotation_marker(&paths);
         Ok(Some((new_key, fingerprint)))
     })
     .await?;
@@ -298,9 +309,10 @@ pub async fn handle_rotate_key(
         let count = sync_rotate::reencrypt_secrets(&paths, &secrets, &old_key, &new_key)?;
         sync_rotate::update_vault_fingerprint(&paths, &new_fp)?;
         sync_rotate::update_self_machine_fingerprint(&paths, &new_fp)?;
+        sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
+        sync_rotate::clear_rotation_marker(&paths);
         let cleared = sync_rotate::clear_key_shares(&paths);
         let resealed = sync_pair::reseal_keyshares_for_trusted_peers(&paths, &new_key)?;
-        sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
         Ok::<_, SyncError>((new_key, new_fp, count, cleared, resealed))
     })
     .await;

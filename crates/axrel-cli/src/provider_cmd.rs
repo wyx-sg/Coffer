@@ -1,11 +1,16 @@
 //! CLI handlers for `axrel provider ...` and `axrel proxy token`.
 
+use std::io::Read;
+
 use axrel_domain::RequestState;
 use axrel_infra::AxrelPaths;
 use axrel_ipc::AgentErrorEnvelope;
 use clap::Subcommand;
 use serde_json::Value;
 
+pub use crate::provider_proxy_cmd::{ProxyCommand, run_proxy_cmd};
+use crate::provider_proxy_cmd::{cmd_health, set_provider_enabled};
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 #[derive(Subcommand)]
@@ -24,6 +29,9 @@ pub enum ProviderCommand {
         secret: String,
         #[arg(long = "secret-value")]
         secret_value: Option<String>,
+        /// Read the secret value from stdin instead of passing it on the command line
+        #[arg(long = "secret-stdin")]
+        secret_stdin: bool,
         #[arg(long)]
         model: Vec<String>,
         #[arg(long)]
@@ -31,6 +39,10 @@ pub enum ProviderCommand {
     },
     /// Remove a provider
     Rm { name: String },
+    /// Enable a provider
+    Enable { name: String },
+    /// Disable a provider
+    Disable { name: String },
     /// Toggle a provider enabled state
     Toggle { name: String },
     /// Probe or read cached provider health
@@ -65,19 +77,7 @@ pub enum ProviderCommand {
     Bindings,
 }
 
-#[derive(Subcommand)]
-pub enum ProxyCommand {
-    /// Print the local proxy bearer token for an agent (used by apiKeyHelper)
-    Token {
-        #[arg(long)]
-        agent: Option<String>,
-        /// Rotate every stored agent proxy token and re-project bound agents
-        #[arg(long)]
-        rotate: bool,
-    },
-}
-
-fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
+pub(crate) fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
     AgentErrorEnvelope {
         error_code: code.to_owned(),
         message,
@@ -86,7 +86,7 @@ fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
     }
 }
 
-async fn call(
+pub(crate) async fn call(
     paths: &AxrelPaths,
     method: &str,
     uri: &str,
@@ -99,16 +99,14 @@ async fn call(
     };
     uds_client::send_json(&sock, method, uri, body)
         .await
-        .map_err(|err| {
-            envelope(
-                "daemon_unreachable",
-                err.to_string(),
-                "Start Axrel.app or run `axrel daemon` first",
-            )
-        })
+        .map_err(crate::uds_error_envelope)
 }
 
-fn ok_body(code: u16, body: String, fallback_code: &str) -> Result<String, AgentErrorEnvelope> {
+pub(crate) fn ok_body(
+    code: u16,
+    body: String,
+    fallback_code: &str,
+) -> Result<String, AgentErrorEnvelope> {
     if (200..300).contains(&code) {
         return Ok(body);
     }
@@ -142,57 +140,36 @@ pub async fn run_provider_cmd(
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
     match action {
-        ProviderCommand::List => {
-            let (code, body) = call(paths, "GET", "/v1/providers", None).await?;
-            let body = ok_body(code, body, "providers_list_failed")?;
-            if json {
-                println!("{body}");
-            } else if let Ok(parsed) = serde_json::from_str::<Value>(&body)
-                && let Some(items) = parsed.get("providers").and_then(Value::as_array)
-            {
-                for item in items {
-                    println!(
-                        "{}  {}  {}  enabled={}",
-                        item.get("name").and_then(Value::as_str).unwrap_or(""),
-                        item.get("kind").and_then(Value::as_str).unwrap_or(""),
-                        item.get("base_url").and_then(Value::as_str).unwrap_or(""),
-                        item.get("enabled").and_then(Value::as_bool).unwrap_or(true)
-                    );
-                }
-            }
-            Ok(())
-        }
+        ProviderCommand::List => cmd_list(paths, json).await,
         ProviderCommand::Add {
             name,
             kind,
             base_url,
             secret,
             secret_value,
+            secret_stdin,
             model,
             disabled,
         } => {
-            let payload = serde_json::json!({
-                "name": name,
-                "kind": kind,
-                "base_url": base_url,
-                "secret": secret,
-                "secret_value": secret_value,
-                "models": model,
-                "enabled": !disabled,
-            })
-            .to_string();
-            let (code, body) = call(paths, "POST", "/v1/providers", Some(payload)).await?;
-            let body = ok_body(code, body, "provider_save_failed")?;
-            if json {
-                println!("{body}");
-            } else {
-                println!("saved provider {name}");
-            }
-            Ok(())
+            cmd_add(
+                paths,
+                json,
+                AddProviderArgs {
+                    name,
+                    kind,
+                    base_url,
+                    secret,
+                    secret_value,
+                    secret_stdin,
+                    model,
+                    disabled,
+                },
+            )
+            .await
         }
         ProviderCommand::Rm { name } => {
-            let (code, body) =
-                call(paths, "DELETE", &format!("/v1/providers/{name}"), None).await?;
+            let uri = format!("/v1/providers/{}", url_escape(&name));
+            let (code, body) = call(paths, "DELETE", &uri, None).await?;
             let body = ok_body(code, body, "provider_delete_failed")?;
             if json {
                 println!("{body}");
@@ -201,11 +178,20 @@ pub async fn run_provider_cmd(
             }
             Ok(())
         }
+        ProviderCommand::Enable { name } => set_provider_enabled(paths, &name, true, json).await,
+        ProviderCommand::Disable { name } => set_provider_enabled(paths, &name, false, json).await,
         ProviderCommand::Toggle { name } => {
-            let (code, body) =
-                call(paths, "POST", &format!("/v1/providers/{name}/toggle"), None).await?;
+            let uri = format!("/v1/providers/{}/toggle", url_escape(&name));
+            let (code, body) = call(paths, "POST", &uri, None).await?;
             let body = ok_body(code, body, "provider_toggle_failed")?;
-            print_pretty(&body, json);
+            if json {
+                println!("{body}");
+            } else if let Ok(v) = serde_json::from_str::<Value>(&body) {
+                println!(
+                    "provider {name} enabled={}",
+                    v.get("enabled").and_then(Value::as_bool).unwrap_or(true)
+                );
+            }
             Ok(())
         }
         ProviderCommand::Health { name, all, refresh } => {
@@ -225,111 +211,101 @@ pub async fn run_provider_cmd(
             let (code, body) =
                 call(paths, "POST", "/v1/providers/deproject", Some(payload)).await?;
             let body = ok_body(code, body, "provider_deproject_failed")?;
-            print_pretty(&body, json);
-            Ok(())
-        }
-        ProviderCommand::Bindings => {
-            let (code, body) = call(paths, "GET", "/v1/providers/bindings", None).await?;
-            let body = ok_body(code, body, "provider_bindings_failed")?;
-            print_pretty(&body, json);
-            Ok(())
-        }
-    }
-}
-
-pub async fn run_proxy_cmd(
-    action: ProxyCommand,
-    paths: &AxrelPaths,
-    json: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    match action {
-        ProxyCommand::Token { agent, rotate } => {
-            if rotate {
-                let (code, body) = call(
-                    paths,
-                    "POST",
-                    "/v1/proxy/token/rotate",
-                    Some("{}".to_owned()),
-                )
-                .await?;
-                let body = ok_body(code, body, "proxy_token_rotate_failed")?;
-                if json {
-                    println!("{body}");
-                } else if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
-                    let agents = parsed
-                        .get("rotated_agents")
-                        .and_then(Value::as_array)
-                        .map(|items| {
-                            items
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        })
-                        .unwrap_or_default();
-                    println!("rotated proxy tokens for: {agents}");
-                }
-                return Ok(());
-            }
-            let Some(agent) = agent.filter(|a| !a.trim().is_empty()) else {
-                return Err(envelope(
-                    "invalid_agent",
-                    "agent must not be empty".to_owned(),
-                    "Pass `--agent claude|codex|opencode` or `--rotate`",
-                ));
-            };
-            let uri = format!("/v1/proxy/token?agent={agent}");
-            let (code, body) = call(paths, "GET", &uri, None).await?;
-            let body = ok_body(code, body, "proxy_token_failed")?;
             if json {
                 println!("{body}");
-            } else if let Ok(parsed) = serde_json::from_str::<Value>(&body) {
-                println!(
-                    "{}",
-                    parsed.get("token").and_then(Value::as_str).unwrap_or("")
-                );
+            } else {
+                println!("deprojected {}", agent.as_deref().unwrap_or("all agents"));
             }
             Ok(())
         }
+        ProviderCommand::Bindings => cmd_bindings(paths, json).await,
     }
 }
 
-async fn cmd_health(
-    paths: &AxrelPaths,
-    json: bool,
-    name: Option<String>,
-    all: bool,
-    refresh: bool,
-) -> Result<(), AgentErrorEnvelope> {
-    let (method, uri) = match name {
-        Some(name) if !all => (
-            if refresh { "POST" } else { "GET" },
-            format!("/v1/providers/{name}/health"),
-        ),
-        _ => ("GET", "/v1/providers/health".to_owned()),
-    };
-    let (code, response) = call(paths, method, &uri, None).await?;
-    let response = ok_body(code, response, "provider_health_failed")?;
+struct AddProviderArgs {
+    name: String,
+    kind: String,
+    base_url: String,
+    secret: String,
+    secret_value: Option<String>,
+    secret_stdin: bool,
+    model: Vec<String>,
+    disabled: bool,
+}
+
+async fn cmd_list(paths: &AxrelPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
+    let (code, body) = call(paths, "GET", "/v1/providers", None).await?;
+    let body = ok_body(code, body, "providers_list_failed")?;
     if json {
-        println!("{response}");
-        return Ok(());
-    }
-    if let Ok(parsed) = serde_json::from_str::<Value>(&response) {
-        let items = parsed
-            .get("health")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_else(|| vec![parsed]);
+        println!("{body}");
+    } else if let Ok(parsed) = serde_json::from_str::<Value>(&body)
+        && let Some(items) = parsed.get("providers").and_then(Value::as_array)
+    {
         for item in items {
             println!(
-                "{}  {}  source={}  since={}  {}",
-                item.get("provider").and_then(Value::as_str).unwrap_or(""),
-                item.get("status").and_then(Value::as_str).unwrap_or(""),
-                item.get("source").and_then(Value::as_str).unwrap_or(""),
-                item.get("since").and_then(Value::as_i64).unwrap_or(0),
-                item.get("message").and_then(Value::as_str).unwrap_or("")
+                "{}  {}  {}  enabled={}",
+                item.get("name").and_then(Value::as_str).unwrap_or(""),
+                item.get("kind").and_then(Value::as_str).unwrap_or(""),
+                item.get("base_url").and_then(Value::as_str).unwrap_or(""),
+                item.get("enabled").and_then(Value::as_bool).unwrap_or(true)
             );
         }
+    }
+    Ok(())
+}
+
+async fn cmd_add(
+    paths: &AxrelPaths,
+    json: bool,
+    args: AddProviderArgs,
+) -> Result<(), AgentErrorEnvelope> {
+    let resolved_secret = if args.secret_stdin {
+        let mut raw = String::new();
+        std::io::stdin()
+            .read_to_string(&mut raw)
+            .map_err(|e| envelope("stdin_failed", e.to_string(), "Pipe secret via stdin"))?;
+        Some(raw.trim_end_matches(['\r', '\n']).to_owned())
+    } else {
+        args.secret_value
+    };
+    let payload = serde_json::json!({
+        "name": args.name,
+        "kind": args.kind,
+        "base_url": args.base_url,
+        "secret": args.secret,
+        "secret_value": resolved_secret,
+        "models": args.model,
+        "enabled": !args.disabled,
+    })
+    .to_string();
+    let (code, body) = call(paths, "POST", "/v1/providers", Some(payload)).await?;
+    let body = ok_body(code, body, "provider_save_failed")?;
+    if json {
+        println!("{body}");
+    } else {
+        println!("saved provider {}", args.name);
+    }
+    Ok(())
+}
+
+async fn cmd_bindings(paths: &AxrelPaths, json: bool) -> Result<(), AgentErrorEnvelope> {
+    let (code, body) = call(paths, "GET", "/v1/providers/bindings", None).await?;
+    let body = ok_body(code, body, "provider_bindings_failed")?;
+    if json {
+        println!("{body}");
+    } else if let Ok(v) = serde_json::from_str::<Value>(&body)
+        && let Some(items) = v.get("bindings").and_then(Value::as_array)
+    {
+        for b in items {
+            println!(
+                "{}  provider={}  model={}",
+                b.get("agent_id").and_then(Value::as_str).unwrap_or(""),
+                b.get("provider").and_then(Value::as_str).unwrap_or(""),
+                b.get("model").and_then(Value::as_str).unwrap_or("-")
+            );
+        }
+    } else {
+        print_pretty(&body, false);
     }
     Ok(())
 }

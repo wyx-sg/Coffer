@@ -139,7 +139,11 @@ fn write_regular_atomic(
     fs::create_dir_all(tmp_dir).map_err(|e| e.to_string())?;
     let temp = fs_util::unique_temp_path(&tmp_dir.join("apply-file"));
     let result = (|| -> Result<(), String> {
-        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+        use std::io::Write as _;
+        let mut file = fs::File::create(&temp).map_err(|e| e.to_string())?;
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -328,8 +332,20 @@ pub fn apply_to_worktree(
             return Err(err);
         }
     }
-    git::update_head(&vault, to_commit, Some(from_commit)).map_err(git_err)?;
-    git::read_tree(&vault, to_commit).map_err(git_err)?;
+    if let Err(err) = git::update_head(&vault, to_commit, Some(from_commit)) {
+        for prior in applied.iter().rev() {
+            let _ = rollback_change(prior, &vault, &tmp_dir);
+        }
+        return Err(git_err(err));
+    }
+    if let Err(err) = git::read_tree(&vault, to_commit) {
+        let _ = git::update_head(&vault, from_commit, Some(to_commit));
+        for prior in applied.iter().rev() {
+            let _ = rollback_change(prior, &vault, &tmp_dir);
+        }
+        return Err(git_err(err));
+    }
+    let _ = fs::remove_dir_all(paths.sync_dir().join("apply-stash").join(round_id));
     Ok(ApplyOutcome {
         applied: changes.len(),
         deferred: false,

@@ -58,7 +58,7 @@ pub fn preview(
             _ => {
                 return Err(SyncError::new(
                     "not_axrel_vault",
-                    "This repository is not a Axrel vault",
+                    "This repository is not an Axrel vault",
                     "Use an empty repository to start syncing from this Mac",
                 ));
             }

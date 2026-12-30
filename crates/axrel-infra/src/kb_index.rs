@@ -106,6 +106,10 @@ impl KbIndex {
 
     fn open_conn(path: &Path) -> Result<Connection, String> {
         let conn = Connection::open(path).map_err(|e| e.to_string())?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        conn.execute_batch("PRAGMA synchronous=NORMAL;")
+            .map_err(|e| e.to_string())?;
         conn.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
         Self::ensure_columns(&conn)?;
         Ok(conn)

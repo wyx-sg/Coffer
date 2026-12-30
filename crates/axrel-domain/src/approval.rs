@@ -114,6 +114,12 @@ pub fn verify_presence_grant(
     }
 }
 
+fn update_len_prefixed(mac: &mut HmacSha256, bytes: &[u8]) {
+    let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+    mac.update(&len.to_be_bytes());
+    mac.update(bytes);
+}
+
 fn compute_grant_mac(
     keys: &KeySet,
     approval_id: &str,
@@ -124,20 +130,50 @@ fn compute_grant_mac(
 ) -> Result<[u8; 32], GrantError> {
     let mut mac = <HmacSha256 as Mac>::new_from_slice(keys.grant_key())
         .map_err(|_| GrantError::InvalidSignature)?;
-    mac.update(b"axrel-grant-v2\x00");
-    mac.update(approval_id.as_bytes());
-    mac.update(b"\x00");
-    mac.update(kind.as_str().as_bytes());
-    mac.update(b"\x00");
-    mac.update(target_digest.as_bytes());
-    mac.update(b"\x00");
-    mac.update(nonce.as_bytes());
-    mac.update(b"\x00");
+    mac.update(b"axrel-grant-v2-lp\x00");
+    update_len_prefixed(&mut mac, approval_id.as_bytes());
+    update_len_prefixed(&mut mac, kind.as_str().as_bytes());
+    update_len_prefixed(&mut mac, target_digest.as_bytes());
+    update_len_prefixed(&mut mac, nonce.as_bytes());
     mac.update(&expires_at.to_be_bytes());
     let bytes = mac.finalize().into_bytes();
     let mut out = [0u8; 32];
     out.copy_from_slice(&bytes);
     Ok(out)
+}
+
+/// Immutable fields of a pending approval sealed with `K_seal_v2`.
+#[derive(Debug, Clone, Copy)]
+pub struct PendingApprovalFields<'a> {
+    pub id: &'a str,
+    pub kind: &'a str,
+    pub tool: &'a str,
+    pub env: &'a str,
+    pub summary: &'a str,
+    pub target_digest: &'a str,
+    pub nonce: &'a str,
+    pub expires_at: i64,
+}
+
+/// Compute a length-prefixed HMAC-SHA256 tag over a pending approval's immutable fields
+/// using `K_seal_v2`, defending against same-UID SQLite row forgery or tampering.
+pub fn compute_pending_approval_mac(
+    keys: &KeySet,
+    fields: &PendingApprovalFields<'_>,
+) -> Result<String, GrantError> {
+    let mut mac = <HmacSha256 as Mac>::new_from_slice(keys.seal_key())
+        .map_err(|_| GrantError::InvalidSignature)?;
+    mac.update(b"axrel-pending-approval-v1\x00");
+    update_len_prefixed(&mut mac, fields.id.as_bytes());
+    update_len_prefixed(&mut mac, fields.kind.as_bytes());
+    update_len_prefixed(&mut mac, fields.tool.as_bytes());
+    update_len_prefixed(&mut mac, fields.env.as_bytes());
+    update_len_prefixed(&mut mac, fields.summary.as_bytes());
+    update_len_prefixed(&mut mac, fields.target_digest.as_bytes());
+    update_len_prefixed(&mut mac, fields.nonce.as_bytes());
+    mac.update(&fields.expires_at.to_be_bytes());
+    let bytes = mac.finalize().into_bytes();
+    Ok(encode_hex(&bytes))
 }
 
 fn encode_hex(bytes: &[u8]) -> String {

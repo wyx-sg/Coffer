@@ -238,7 +238,7 @@ fn merge_table(
     Ok(out)
 }
 
-/// Three-way merge a Axrel configuration TOML. Returns `Invalid` if any input
+/// Three-way merge an Axrel configuration TOML. Returns `Invalid` if any input
 /// or the merged output is not valid TOML, and `Conflict` for same-key clashes,
 /// edit/delete clashes or unsupported shapes.
 #[must_use]

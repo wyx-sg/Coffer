@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Activity, Copy, KeyRound, MoreHorizontal, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
+import { ProviderDialog } from "@/pages/providers/ProviderDialog";
 import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
@@ -28,6 +29,7 @@ import {
   SearchField,
   SkeletonCards,
   StatusPill,
+  localizeStatusLabel,
   toneForStatus,
 } from "@/components/AppUi";
 import { ProviderBrandIcon } from "@/components/BrandIcons";
@@ -84,7 +86,7 @@ function ProvidersListPage() {
     ...(provider.models ?? []),
   ]);
   const proxy = status.data?.proxy;
-  const proxyAddr = proxy?.bound_addr || "127.0.0.1:38472";
+  const proxyAddr = proxy?.bound_addr || "127.0.0.1:38471";
   const totalTokens =
     (usage.data?.input_tokens ?? 0) + (usage.data?.output_tokens ?? 0) + (usage.data?.cache_read_tokens ?? 0);
 
@@ -94,9 +96,15 @@ function ProvidersListPage() {
     setBusy(false);
     if (res.ok) {
       toast.success(tr("Proxy tokens rotated"));
-      if (res.data?.warning) toast.info(tr("Some bound agents need reprojection"), { description: res.data.warning });
+      if (res.data?.warning)
+        toast.info(tr("Some bound agents need reprojection"), {
+          description: res.data.warning,
+        });
       await status.reload();
-    } else toast.error(res.error?.message ?? tr("Rotate failed"), { description: res.error?.next_action });
+    } else
+      toast.error(res.error?.message ?? tr("Rotate failed"), {
+        description: res.error?.next_action,
+      });
   }
 
   return (
@@ -128,7 +136,10 @@ function ProvidersListPage() {
               <div className="flex items-center gap-2 text-[12.5px] font-label text-text">
                 {tr("Proxy")}
                 <span className="font-mono text-[11.5px] font-normal text-text-muted">{proxyAddr}</span>
-                <StatusPill tone={toneForStatus(proxy?.status ?? "running")} label={tr(proxy?.status ?? "running")} />
+                <StatusPill
+                  tone={toneForStatus(proxy?.status ?? "running")}
+                  label={localizeStatusLabel(proxy?.status ?? "running")}
+                />
               </div>
               <div className="mt-0.5 text-[11px] text-text-subtle">{tr("Today")}</div>
             </div>
@@ -137,7 +148,9 @@ function ProvidersListPage() {
             <div className="flex items-center gap-4 rounded-lg border border-border-subtle bg-surface-sunken/60 px-3 py-2">
               <div>
                 <div className="font-mono text-[12px] font-label text-text">
-                  {tr("{count} req", { count: formatNumber(usage.data?.requests) })}
+                  {tr("{count} req", {
+                    count: formatNumber(usage.data?.requests),
+                  })}
                 </div>
                 <div className="text-[10px] text-text-subtle">{tr("Requests")}</div>
               </div>
@@ -151,14 +164,18 @@ function ProvidersListPage() {
               <div className="h-6 w-px bg-border-subtle" />
               <div>
                 <div className="font-mono text-[12px] font-label text-success">
-                  {tr("{percent}% cache", { percent: Math.round(usage.data?.cache_hit_ratio_pct ?? 0) })}
+                  {tr("{percent}% cache", {
+                    percent: Math.round(usage.data?.cache_hit_ratio_pct ?? 0),
+                  })}
                 </div>
                 <div className="text-[10px] text-text-subtle">{tr("Cache")}</div>
               </div>
               <div className="h-6 w-px bg-border-subtle" />
               <div>
                 <div className="font-mono text-[12px] font-label text-text">
-                  {tr("{ms} ms avg", { ms: Math.round(usage.data?.avg_latency_ms ?? 0) })}
+                  {tr("{ms} ms avg", {
+                    ms: Math.round(usage.data?.avg_latency_ms ?? 0),
+                  })}
                 </div>
                 <div className="text-[10px] text-text-subtle">{tr("Latency")}</div>
               </div>
@@ -226,14 +243,22 @@ function ProvidersListPage() {
             return (
               <EntityCard
                 key={provider.name}
-                icon={<ProviderBrandIcon kind={provider.kind} theme={theme} size={18} />}
+                icon={
+                  <ProviderBrandIcon
+                    kind={provider.kind}
+                    theme={theme}
+                    size={18}
+                    name={provider.name}
+                    baseUrl={provider.base_url}
+                  />
+                }
                 title={provider.name}
                 subtitle={provider.base_url}
                 pill={
                   <span className="flex shrink-0 items-center gap-2">
                     <StatusPill
                       tone={!enabled ? "off" : toneForStatus(state)}
-                      label={tr(state.replace(/_/g, " "))}
+                      label={localizeStatusLabel(state)}
                       title={healthItem?.message}
                     />
                     <Switch
@@ -252,7 +277,10 @@ function ProvidersListPage() {
                 }
                 rows={[
                   { label: tr("Kind"), value: provider.kind },
-                  { label: tr("Models"), value: String(provider.models?.length ?? 0) },
+                  {
+                    label: tr("Models"),
+                    value: String(provider.models?.length ?? 0),
+                  },
                   {
                     label: tr("Used by"),
                     value: usedBy.length
@@ -323,137 +351,6 @@ function ProvidersListPage() {
   );
 }
 
-function ProviderDialog({
-  open,
-  onOpenChange,
-  initial,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  initial: ProviderEntry | null;
-  onSaved: () => void;
-}) {
-  const { toast } = useToast();
-  const [name, setName] = useState(initial?.name ?? "");
-  const [kind, setKind] = useState(initial?.kind ?? "anthropic");
-  const [baseUrl, setBaseUrl] = useState(initial?.base_url ?? "");
-  const [secret, setSecret] = useState(initial?.secret ?? "");
-  const [secretValue, setSecretValue] = useState("");
-  const [models, setModels] = useState((initial?.models ?? []).join(", "));
-  const [busy, setBusy] = useState(false);
-  const [confirmBaseUrl, setConfirmBaseUrl] = useState(false);
-
-  async function save() {
-    const payload = {
-      name: name.trim(),
-      kind,
-      base_url: baseUrl.trim(),
-      secret: secret.trim().startsWith("secret://") ? secret.trim() : `secret://${secret.trim()}`,
-      models: models
-        .split(",")
-        .map((v) => v.trim())
-        .filter(Boolean),
-      secret_value: secretValue.trim() || undefined,
-    };
-    if (!payload.name || !payload.base_url || !secret.trim()) {
-      toast.error(tr("Name, base URL and secret name are required"));
-      return;
-    }
-    if (initial && initial.base_url !== payload.base_url && !confirmBaseUrl) {
-      setConfirmBaseUrl(true);
-      return;
-    }
-    setBusy(true);
-    const res = await api("/v1/providers", { method: "POST", body: JSON.stringify(payload) });
-    setBusy(false);
-    if (res.ok) {
-      toast.success(tr("Provider saved"), {
-        description: tr("If this uses a new secret destination, approve it in the menu bar."),
-      });
-      setConfirmBaseUrl(false);
-      onOpenChange(false);
-      onSaved();
-    } else toast.error(res.error?.message ?? tr("Save failed"), { description: res.error?.next_action });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[540px]">
-        <DialogHeader>
-          <DialogTitle>{initial ? tr("Edit {name}", { name: initial.name }) : tr("Add provider")}</DialogTitle>
-        </DialogHeader>
-        <div className="grid gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <FormRow label={tr("Name")}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="anthropic" />
-            </FormRow>
-            <FormRow label={tr("Kind")}>
-              <Select value={kind} onValueChange={(value) => setKind(value as ProviderEntry["kind"])}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="anthropic">Anthropic</SelectItem>
-                  <SelectItem value="openai">OpenAI</SelectItem>
-                  <SelectItem value="gemini">Gemini</SelectItem>
-                </SelectContent>
-              </Select>
-            </FormRow>
-          </div>
-          <FormRow label={tr("Base URL")}>
-            <Input
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.anthropic.com"
-            />
-          </FormRow>
-          <div className="grid grid-cols-2 gap-3">
-            <FormRow label={tr("Key secret name")}>
-              <Input
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                placeholder="ANTHROPIC_KEY"
-                className="font-mono"
-              />
-            </FormRow>
-            <FormRow label={initial ? tr("New key value (optional)") : tr("Key value")}>
-              <PasswordInput
-                value={secretValue}
-                onChange={(e) => setSecretValue(e.target.value)}
-                placeholder={initial ? tr("Leave blank to keep") : "sk-…"}
-              />
-            </FormRow>
-          </div>
-          <FormRow label={tr("Models")} hint={tr("Comma separated model IDs (optional)")}>
-            <Input
-              value={models}
-              onChange={(e) => setModels(e.target.value)}
-              placeholder="claude-sonnet-4-5, claude-haiku-4-5"
-            />
-          </FormRow>
-          {confirmBaseUrl ? (
-            <div className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
-              {tr("Your key secret:{secret} will be sent to", { secret })} <b>{baseUrl}</b>{" "}
-              {tr("instead of {previous}. Saving requires a new destination approval in the menu bar.", {
-                previous: initial?.base_url ?? "",
-              })}
-            </div>
-          ) : null}
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            {tr("Cancel")}
-          </Button>
-          <Button loading={busy} onClick={() => void save()}>
-            {confirmBaseUrl ? tr("Save with new endpoint") : tr("Save provider")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function ProviderDetailPage({ name }: { name: string }) {
   const { toast } = useToast();
   const theme = useResolvedTheme();
@@ -478,11 +375,19 @@ function ProviderDetailPage({ name }: { name: string }) {
     });
     setBusy(false);
     if (res.ok && res.data) {
-      toast.success(tr("Health: {status}", { status: tr(res.data.status.replace(/_/g, " ")) }), {
-        description: res.data.message,
-      });
+      toast.success(
+        tr("Health: {status}", {
+          status: tr(res.data.status.replace(/_/g, " ")),
+        }),
+        {
+          description: res.data.message,
+        },
+      );
       await health.reload();
-    } else toast.error(res.error?.message ?? tr("Health probe failed"), { description: res.error?.next_action });
+    } else
+      toast.error(res.error?.message ?? tr("Health probe failed"), {
+        description: res.error?.next_action,
+      });
   }
 
   async function replaceKey() {
@@ -499,21 +404,32 @@ function ProviderDetailPage({ name }: { name: string }) {
       setReplaceOpen(false);
       setNewKey("");
       await testHealth();
-    } else toast.error(res.error?.message ?? tr("Replace failed"), { description: res.error?.next_action });
+    } else
+      toast.error(res.error?.message ?? tr("Replace failed"), {
+        description: res.error?.next_action,
+      });
   }
 
   async function toggle(enabled: boolean) {
-    const res = await api(`/v1/providers/${encodeURIComponent(name)}/toggle`, { method: "POST", body: "{}" });
+    const res = await api(`/v1/providers/${encodeURIComponent(name)}/toggle`, {
+      method: "POST",
+      body: "{}",
+    });
     if (res.ok) await providers.reload();
     else toast.error(res.error?.message ?? tr("Toggle failed"));
   }
 
   async function removeProvider() {
-    const res = await api(`/v1/providers/${encodeURIComponent(name)}`, { method: "DELETE" });
+    const res = await api(`/v1/providers/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    });
     if (res.ok) {
       toast.success(tr("Provider deleted"));
       navigate("/providers");
-    } else toast.error(res.error?.message ?? tr("Delete failed"), { description: res.error?.next_action });
+    } else
+      toast.error(res.error?.message ?? tr("Delete failed"), {
+        description: res.error?.next_action,
+      });
   }
 
   if (providers.loading && !provider) return <SkeletonCards count={2} />;
@@ -523,7 +439,10 @@ function ProviderDetailPage({ name }: { name: string }) {
         <DetailHeader title={tr("Provider not found")} onBack={() => navigate("/providers")} />
         <ErrorCallout
           error={
-            providers.error ?? { error_code: "provider_not_found", message: tr("Provider not found: {name}", { name }) }
+            providers.error ?? {
+              error_code: "provider_not_found",
+              message: tr("Provider not found: {name}", { name }),
+            }
           }
         />
       </div>
@@ -535,10 +454,18 @@ function ProviderDetailPage({ name }: { name: string }) {
   return (
     <div>
       <DetailHeader
-        icon={<ProviderBrandIcon kind={provider.kind} theme={theme} size={20} />}
+        icon={
+          <ProviderBrandIcon
+            kind={provider.kind}
+            theme={theme}
+            size={20}
+            name={provider.name}
+            baseUrl={provider.base_url}
+          />
+        }
         title={provider.name}
         subtitle={provider.base_url}
-        pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={tr(state.replace(/_/g, " "))} />}
+        pill={<StatusPill tone={!enabled ? "off" : toneForStatus(state)} label={localizeStatusLabel(state)} />}
         onBack={() => navigate("/providers")}
         actions={
           <>
@@ -560,7 +487,11 @@ function ProviderDetailPage({ name }: { name: string }) {
         <Panel className="p-4">
           <InfoGrid
             items={[
-              { label: tr("Base URL"), value: <PathLine value={provider.base_url} />, wide: true },
+              {
+                label: tr("Base URL"),
+                value: <PathLine value={provider.base_url} />,
+                wide: true,
+              },
               { label: tr("Kind"), value: provider.kind },
               {
                 label: tr("Secret"),
@@ -590,9 +521,19 @@ function ProviderDetailPage({ name }: { name: string }) {
           <Panel className="p-4">
             <InfoGrid
               items={[
-                { label: tr("Status"), value: tr(healthItem.status.replace(/_/g, " ")) },
-                { label: tr("Latency"), value: healthItem.latency_ms ? `${healthItem.latency_ms} ms` : "—" },
-                { label: tr("Message"), value: healthItem.message || "—", wide: true },
+                {
+                  label: tr("Status"),
+                  value: tr(healthItem.status.replace(/_/g, " ")),
+                },
+                {
+                  label: tr("Latency"),
+                  value: healthItem.latency_ms ? `${healthItem.latency_ms} ms` : "—",
+                },
+                {
+                  label: tr("Message"),
+                  value: healthItem.message || "—",
+                  wide: true,
+                },
               ]}
             />
           </Panel>

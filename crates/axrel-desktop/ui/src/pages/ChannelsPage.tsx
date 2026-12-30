@@ -29,9 +29,13 @@ import {
   SettingRow,
   SkeletonCards,
   StatusPill,
+  localizeStatusLabel,
   toneForStatus,
 } from "@/components/AppUi";
+import { ChannelBrandIcon } from "@/components/BrandIcons";
+import { PairOwnerDialog } from "@/pages/channels/PairOwnerDialog";
 import { copyText, formatRelative, navigate, useApi, useFilter, useQueryState } from "@/lib/hooks";
+import { buildResumeCommand } from "@/lib/resume";
 import { errorMessage } from "@/lib/api/errors";
 import type { ChannelConfig, ChannelStatus, ChannelSummary, ProviderEntry, RemoteSessionItem } from "@/types";
 
@@ -142,13 +146,13 @@ function ChannelsListPage() {
           {list.map((channel) => (
             <EntityCard
               key={channel.uid}
-              icon={<MessageSquare className="size-4" />}
+              icon={<ChannelBrandIcon channelType={channel.channel_type} size={18} />}
               title={channel.name}
               subtitle={`${channel.channel_type} · ${channel.uid}`}
               pill={
                 <StatusPill
                   tone={toneForStatus(channel.health_state)}
-                  label={tr(channel.health_state.replace(/_/g, " "))}
+                  label={localizeStatusLabel(channel.health_state)}
                   title={channel.health_detail}
                 />
               }
@@ -402,7 +406,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
     } else toast.error(res.error?.message ?? tr("Delete failed"));
   }
 
-  if (channels.loading && !summary) return <SkeletonCards count={2} />;
+  const [unpairTarget, setUnpairTarget] = useState<string | null>(null);
+
+  if ((channels.loading && !summary) || (config.loading && !draft)) return <SkeletonCards count={2} />;
   if (!summary || !draft) {
     return (
       <div>
@@ -424,13 +430,13 @@ function ChannelDetailPage({ uid }: { uid: string }) {
   return (
     <div>
       <DetailHeader
-        icon={<MessageSquare className="size-4" />}
+        icon={<ChannelBrandIcon channelType={summary.channel_type} size={18} />}
         title={summary.name}
         subtitle={`${summary.channel_type} · ${summary.uid}`}
         pill={
           <StatusPill
             tone={toneForStatus(healthState)}
-            label={tr(healthState.replace(/_/g, " "))}
+            label={localizeStatusLabel(healthState)}
             title={channel?.health_detail}
           />
         }
@@ -454,7 +460,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-xs text-warning">
           <span className="mt-1 size-1.5 shrink-0 rounded-full bg-current" />
           <div>
-            {channel.health_detail || tr(channel.health_state.replace(/_/g, " "))}
+            {channel.health_detail || localizeStatusLabel(channel.health_state)}
             {channel.diagnostics.length ? ` · ${channel.diagnostics.join(" · ")}` : ""}
           </div>
         </div>
@@ -487,7 +493,7 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                       size="sm"
                       variant="ghost"
                       className="text-danger hover:bg-danger-soft/60"
-                      onClick={() => void unpair(person.sender_id)}
+                      onClick={() => setUnpairTarget(person.sender_id)}
                     >
                       {tr("Remove")}
                     </Button>
@@ -511,40 +517,32 @@ function ChannelDetailPage({ uid }: { uid: string }) {
               />
             ) : (
               <div className="list-panel">
-                {visibleSessions.map((session) => {
-                  const cmd =
-                    session.agent === "claude"
-                      ? `claude --resume ${session.native_session_id}`
-                      : session.agent === "codex"
-                        ? `codex resume ${session.native_session_id}`
-                        : `gemini --resume ${session.native_session_id}`;
-                  return (
-                    <div
-                      key={session.id}
-                      className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 last:border-0"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-label">{session.title || session.native_session_id}</div>
-                        <div className="truncate text-2xs text-text-muted">
-                          {session.agent} · {session.place?.chat_kind} · {session.place?.chat_id} ·{" "}
-                          {formatRelative(session.updated_at)}
-                        </div>
+                {visibleSessions.map((session) => (
+                  <div
+                    key={session.id}
+                    className="list-row flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 last:border-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-label">{session.title || session.native_session_id}</div>
+                      <div className="truncate text-2xs text-text-muted">
+                        {session.agent} · {session.place?.chat_kind} · {session.place?.chat_id} ·{" "}
+                        {formatRelative(session.updated_at)}
                       </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title={tr("Copy resume command")}
-                        onClick={() =>
-                          void copyText(`cd ${session.cwd} && ${cmd}`).then((ok) =>
-                            toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
-                          )
-                        }
-                      >
-                        <Copy /> {tr("Resume")}
-                      </Button>
                     </div>
-                  );
-                })}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title={tr("Copy resume command")}
+                      onClick={() =>
+                        void copyText(buildResumeCommand(session)).then((ok) =>
+                          toast.success(ok ? tr("Resume command copied") : tr("Copy failed")),
+                        )
+                      }
+                    >
+                      <Copy /> {tr("Resume")}
+                    </Button>
+                  </div>
+                ))}
               </div>
             )}
           </DetailSection>
@@ -650,28 +648,6 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                   />
                 </SettingRow>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <FormRow label={tr("Wait after text message (s)")}>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={60}
-                    step={0.1}
-                    value={draft.wait_after_text_seconds}
-                    onChange={(e) => update("wait_after_text_seconds", Number(e.target.value))}
-                  />
-                </FormRow>
-                <FormRow label={tr("Wait after forwarded batch (s)")}>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={60}
-                    step={0.1}
-                    value={draft.wait_after_forward_seconds}
-                    onChange={(e) => update("wait_after_forward_seconds", Number(e.target.value))}
-                  />
-                </FormRow>
-              </div>
             </SectionCard>
 
             <SectionCard title={tr("Replies & conversations")}>
@@ -716,82 +692,112 @@ function ChannelDetailPage({ uid }: { uid: string }) {
               </div>
             </SectionCard>
 
-            <SectionCard title={tr("Working directories")}>
-              <div className="grid gap-2">
-                {draft.directories.map((dir, index) => (
-                  <div key={`${dir}:${index}`} className="flex items-center gap-2">
+            <details className="rounded-xl border border-border bg-surface-raised/60 px-3.5 py-2.5">
+              <summary className="cursor-pointer select-none text-xs font-label text-text-muted hover:text-text">
+                {tr("Advanced settings")}
+              </summary>
+              <div className="mt-3 grid gap-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <FormRow label={tr("Wait after text message (s)")}>
                     <Input
-                      value={dir}
-                      onChange={(e) => {
-                        const next = [...draft.directories];
-                        next[index] = e.target.value;
-                        update("directories", next);
-                      }}
-                      className="font-mono text-xs"
+                      type="number"
+                      min={0}
+                      max={60}
+                      step={0.1}
+                      value={draft.wait_after_text_seconds}
+                      onChange={(e) => update("wait_after_text_seconds", Number(e.target.value))}
                     />
+                  </FormRow>
+                  <FormRow label={tr("Wait after forwarded batch (s)")}>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={60}
+                      step={0.1}
+                      value={draft.wait_after_forward_seconds}
+                      onChange={(e) => update("wait_after_forward_seconds", Number(e.target.value))}
+                    />
+                  </FormRow>
+                </div>
+
+                <SectionCard title={tr("Working directories")}>
+                  <div className="grid gap-2">
+                    {draft.directories.map((dir, index) => (
+                      <div key={`${dir}:${index}`} className="flex items-center gap-2">
+                        <Input
+                          value={dir}
+                          onChange={(e) => {
+                            const next = [...draft.directories];
+                            next[index] = e.target.value;
+                            update("directories", next);
+                          }}
+                          className="font-mono text-xs"
+                        />
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={tr("Remove directory")}
+                          onClick={() =>
+                            update(
+                              "directories",
+                              draft.directories.filter((_, i) => i !== index),
+                            )
+                          }
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    ))}
                     <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={tr("Remove directory")}
-                      onClick={() =>
-                        update(
-                          "directories",
-                          draft.directories.filter((_, i) => i !== index),
-                        )
-                      }
+                      size="sm"
+                      variant="outline"
+                      className="w-fit"
+                      onClick={() => update("directories", [...draft.directories, "/"])}
+                      disabled={draft.directories.length >= 32}
                     >
-                      <Trash2 />
+                      <Plus /> {tr("Add folder")}
                     </Button>
                   </div>
-                ))}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-fit"
-                  onClick={() => update("directories", [...draft.directories, "/"])}
-                  disabled={draft.directories.length >= 32}
-                >
-                  <Plus /> {tr("Add folder")}
-                </Button>
-              </div>
-            </SectionCard>
+                </SectionCard>
 
-            <SectionCard title={tr("Voice transcription")}>
-              <div className="grid grid-cols-2 gap-3">
-                <FormRow label={tr("Provider")}>
-                  <Select
-                    value={draft.transcribe_provider ?? "off"}
-                    onValueChange={(value) => update("transcribe_provider", value === "off" ? null : value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="off">{tr("Off")}</SelectItem>
-                      {(providers.data?.providers ?? [])
-                        .filter((p) => p.enabled !== false)
-                        .map((p) => (
-                          <SelectItem key={p.name} value={p.name}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </FormRow>
-                <FormRow label={tr("Model")}>
-                  <Input
-                    value={draft.transcribe_model ?? ""}
-                    onChange={(e) => update("transcribe_model", e.target.value || null)}
-                    placeholder="gpt-4o-mini-transcribe"
-                  />
-                </FormRow>
-              </div>
-            </SectionCard>
+                <SectionCard title={tr("Voice transcription")}>
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormRow label={tr("Provider")}>
+                      <Select
+                        value={draft.transcribe_provider ?? "off"}
+                        onValueChange={(value) => update("transcribe_provider", value === "off" ? null : value)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">{tr("Off")}</SelectItem>
+                          {(providers.data?.providers ?? [])
+                            .filter((p) => p.enabled !== false)
+                            .map((p) => (
+                              <SelectItem key={p.name} value={p.name}>
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </FormRow>
+                    <FormRow label={tr("Model")}>
+                      <Input
+                        value={draft.transcribe_model ?? ""}
+                        onChange={(e) => update("transcribe_model", e.target.value || null)}
+                        placeholder="gpt-4o-mini-transcribe"
+                      />
+                    </FormRow>
+                  </div>
+                </SectionCard>
 
-            <div className="panel flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
-              <span className="text-text-muted">{tr("Advanced escape hatch (not the primary editor)")}</span>
-              <PathLine value="~/.axrel/local/channels.toml" className="max-w-[260px]" />
-            </div>
+                <div className="panel flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                  <span className="text-text-muted">{tr("Advanced escape hatch (not the primary editor)")}</span>
+                  <PathLine value="~/.axrel/local/channels.toml" className="max-w-[260px]" />
+                </div>
+              </div>
+            </details>
 
             <DangerZone
               description={tr(
@@ -807,32 +813,26 @@ function ChannelDetailPage({ uid }: { uid: string }) {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={pairOpen} onOpenChange={setPairOpen}>
-        <DialogContent className="max-w-[400px]">
-          <DialogHeader>
-            <DialogTitle>{tr("Pair an owner")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3 text-center">
-            <div className="rounded-xl border border-border bg-surface-sunken px-4 py-5 font-mono text-2xl font-bold tracking-[0.2em]">
-              {pairCode}
-            </div>
-            <p className="text-xs text-text-muted">
-              {tr("Send this code to the bot in a private chat (or")}{" "}
-              <span className="font-mono">/start {pairCode}</span>
-              {tr("). This dialog closes when a new owner pairs.")}
-            </p>
-            <Button variant="outline" onClick={() => void issuePairing()}>
-              {tr("Generate new code")}
-            </Button>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setPairOpen(false)}>
-              {tr("Close")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PairOwnerDialog
+        open={pairOpen}
+        onOpenChange={setPairOpen}
+        pairCode={pairCode}
+        onRegenerate={() => void issuePairing()}
+      />
 
+      <ConfirmDialog
+        open={unpairTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setUnpairTarget(null);
+        }}
+        title={tr("Remove paired owner?")}
+        description={tr("This sender will lose owner permissions on this channel until paired again.")}
+        confirmLabel={tr("Remove owner")}
+        onConfirm={async () => {
+          if (unpairTarget) await unpair(unpairTarget);
+          setUnpairTarget(null);
+        }}
+      />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

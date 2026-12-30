@@ -3,6 +3,7 @@
 mod agent_mcp_adopt;
 mod agents_routes;
 mod approval_handlers;
+mod approval_seal;
 mod approval_service;
 mod approvals;
 mod channel_config_handlers;
@@ -143,13 +144,19 @@ impl DaemonState {
                 err.message
             );
         }
+        let existing_install = startup_guard::existing_install_detected(&paths);
         let db = RunsDb::open(&paths.runs_db())?;
         let secrets = Arc::new(SecretStore::new(paths.secrets_dir(), master_ikm)?);
-        let policy = PolicyStore::new(paths.policy_dir(), master_ikm)?;
+        let policy = PolicyStore::new_with_existing_install(
+            paths.policy_dir(),
+            master_ikm,
+            existing_install,
+        )?;
         let _ = policy.ensure_initialized();
         let bindings = Arc::new(BindingsStore::new(paths.policy_dir(), master_ikm)?);
         let keys = Arc::new(RwLock::new(KeySet::derive(master_ikm)?));
         let approvals = approvals::ApprovalService::new(db.clone(), Arc::clone(&keys))
+            .with_policy_dir(paths.policy_dir())
             .with_bindings(Arc::clone(&bindings));
         let turn_registry = TurnRegistry::new();
         let channels = Arc::new(ChannelManager::new(
@@ -236,20 +243,15 @@ impl DaemonState {
             .reload_master_key(key)
             .map_err(|e| e.to_string())?;
         let new_keys = KeySet::derive(key).map_err(|e| e.to_string())?;
-        {
-            let mut guard = self
-                .keys
-                .write()
-                .map_err(|_| "key lock poisoned".to_owned())?;
-            *guard = new_keys;
-        }
-        {
-            let mut guard = self
-                .master_key
-                .write()
-                .map_err(|_| "master key lock poisoned".to_owned())?;
-            *guard = Zeroizing::new(*key);
-        }
+        *self
+            .keys
+            .write()
+            .map_err(|_| "key lock poisoned".to_owned())? = new_keys;
+        *self
+            .master_key
+            .write()
+            .map_err(|_| "master key lock poisoned".to_owned())? = Zeroizing::new(*key);
+        self.approvals.reseal_store();
         Ok(())
     }
 

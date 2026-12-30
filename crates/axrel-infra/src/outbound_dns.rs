@@ -33,9 +33,17 @@ impl SafeDnsResolver {
     }
     #[must_use]
     pub fn default_proxy_client() -> reqwest::Client {
+        Self::proxy_client_for_listen_addr(None)
+    }
+
+    #[must_use]
+    pub fn proxy_client_for_listen_addr(self_proxy_listen_addr: Option<&str>) -> reqwest::Client {
+        let port = self_proxy_listen_addr
+            .and_then(|addr| addr.rsplit_once(':'))
+            .and_then(|(_, p)| p.parse::<u16>().ok());
         reqwest::Client::builder()
             .no_proxy()
-            .dns_resolver(Arc::new(Self::new(None, None)))
+            .dns_resolver(Arc::new(Self::new(port, self_proxy_listen_addr)))
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(30))
             .build()
@@ -79,6 +87,22 @@ impl Resolve for SafeDnsResolver {
             Ok(iter)
         })
     }
+}
+
+/// Read an HTTP response body into UTF-8 text while enforcing a hard byte cap (`max_bytes`)
+/// to prevent memory exhaustion from malicious upstream servers.
+pub async fn read_bounded_response_text(
+    mut resp: reqwest::Response,
+    max_bytes: usize,
+) -> Result<String, String> {
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if buf.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!("response exceeded {max_bytes} byte safety limit"));
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 #[cfg(test)]

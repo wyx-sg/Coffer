@@ -137,4 +137,8 @@ export const zhTools: Record<string, string> = {
   "{count} referenced": "已引用 {count} 个",
   "{count} · {destructive} destructive": "{count} · {destructive} 个破坏性",
   "{count} · {risks}": "{count} · {risks}",
+  'Switch "{group}" to {env}?': "将“{group}”切换到 {env}？",
+  "Calls will target the live endpoint. This group contains {count} destructive tool(s).":
+    "调用将直接发送至线上环境。此工具组包含 {count} 个破坏性工具。",
+  "Switch to LIVE": "切换到 LIVE",
 };

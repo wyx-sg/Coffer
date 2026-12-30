@@ -71,9 +71,18 @@ pub struct ProxyState {
 impl ProxyState {
     #[must_use]
     pub fn new(config: ProxyConfig, usage_sink: Option<UsageSink>) -> Self {
+        Self::new_with_listen_addr(config, usage_sink, None)
+    }
+
+    #[must_use]
+    pub fn new_with_listen_addr(
+        config: ProxyConfig,
+        usage_sink: Option<UsageSink>,
+        listen_addr: Option<&str>,
+    ) -> Self {
         Self {
             config: RwLock::new(Arc::new(config)),
-            client: crate::outbound_dns::SafeDnsResolver::default_proxy_client(),
+            client: crate::outbound_dns::SafeDnsResolver::proxy_client_for_listen_addr(listen_addr),
             usage_sink,
         }
     }

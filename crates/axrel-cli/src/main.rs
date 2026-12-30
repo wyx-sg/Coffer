@@ -18,6 +18,7 @@ mod migrate_cmd;
 mod ops_cmd;
 mod ops_view_cmd;
 mod provider_cmd;
+mod provider_proxy_cmd;
 mod run_cmd;
 mod secret_key_cmd;
 mod session_cmd;
@@ -45,7 +46,33 @@ pub(crate) use cli_defs::SecretCommand;
 use cli_defs::{Cli, Command, CompletionShell, DaemonSubcommand};
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            if matches!(
+                err.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) {
+                let _ = err.print();
+                return ExitCode::from(term_style::EXIT_OK);
+            }
+            let wants_json = std::env::args().any(|a| a == "--json");
+            if wants_json {
+                let env = AgentErrorEnvelope {
+                    error_code: "usage_error".to_owned(),
+                    message: err.to_string().trim().to_owned(),
+                    request_state: RequestState::NotSent,
+                    next_action: "Run `axrel --help` to check command syntax".to_owned(),
+                };
+                if let Ok(text) = serde_json::to_string(&env) {
+                    eprintln!("{text}");
+                }
+            } else {
+                let _ = err.print();
+            }
+            return ExitCode::from(term_style::EXIT_USAGE);
+        }
+    };
     let paths = AxrelPaths::default_for_build();
     let command = cli.command.unwrap_or(Command::Status);
     if let Command::Completions { shell } = command {
@@ -60,13 +87,20 @@ fn main() -> ExitCode {
         let _ = std::io::Write::write_all(&mut std::io::stdout(), &buf);
         return ExitCode::from(term_style::EXIT_OK);
     }
-    if matches!(command, Command::Daemon { .. }) {
+    let is_daemon = matches!(command, Command::Daemon { .. });
+    if is_daemon {
         axrel_infra::env_hardening::strip_untrusted_proxy_env();
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
+    let runtime = if is_daemon {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+    } else {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+    };
+    let runtime = match runtime {
         Ok(rt) => rt,
         Err(err) => {
             eprintln!("error [runtime_init]: {err}");
@@ -116,16 +150,26 @@ async fn run(command: Command, paths: &AxrelPaths, json: bool) -> Result<i32, Ag
             .await
             .map(|()| 0),
         Command::Daemon {
+            #[cfg(debug_assertions)]
             dev_http,
+            #[cfg(feature = "e2e")]
             e2e_tcp_port,
             action,
         } => {
             if matches!(action, Some(DaemonSubcommand::Status)) {
-                basic_cmd::cmd_status(paths, json).await.map(|()| 0)
-            } else if let Some(port) = e2e_tcp_port {
-                basic_cmd::cmd_daemon_e2e(paths, port).await.map(|()| 0)
-            } else {
+                return basic_cmd::cmd_status(paths, json).await.map(|()| 0);
+            }
+            #[cfg(feature = "e2e")]
+            if let Some(port) = e2e_tcp_port {
+                return basic_cmd::cmd_daemon_e2e(paths, port).await.map(|()| 0);
+            }
+            #[cfg(debug_assertions)]
+            {
                 basic_cmd::cmd_daemon(paths, dev_http).await.map(|()| 0)
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                basic_cmd::cmd_daemon(paths, None).await.map(|()| 0)
             }
         }
         Command::Tool { action } => tool_cmd::run_tool_cmd(action, paths, json)

@@ -19,7 +19,7 @@ pub async fn cmd_resume(
     }
     let (code, body) = uds_client::send_json(&paths.agent_sock(), "GET", &uri, None)
         .await
-        .map_err(offline)?;
+        .map_err(crate::uds_error_envelope)?;
     ensure_ok(code, &body)?;
     let list: RemoteSessionListResponse = serde_json::from_str(&body)
         .map_err(|e| err("decode_failed", e.to_string(), "Retry `axrel resume`"))?;
@@ -40,7 +40,28 @@ pub async fn cmd_resume(
                     "Resume manually in your terminal",
                 )
             })?;
-        println!("cd {} && {} {}", sess.cwd, prog, args.join(" "));
+        let quoted_args: Vec<String> = args.iter().map(|a| shell_quote(a)).collect();
+        let command = format!(
+            "cd {} && {} {}",
+            shell_quote(&sess.cwd),
+            prog,
+            quoted_args.join(" ")
+        );
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "id": sess.id,
+                    "agent": sess.agent,
+                    "cwd": sess.cwd,
+                    "program": prog,
+                    "args": args,
+                    "command": command,
+                })
+            );
+        } else {
+            println!("{command}");
+        }
         return Ok(());
     }
 
@@ -59,12 +80,15 @@ pub async fn cmd_resume(
     Ok(())
 }
 
-fn offline(e: uds_client::UdsClientError) -> AgentErrorEnvelope {
-    err(
-        "daemon_unreachable",
-        e.to_string(),
-        "Start Axrel.app or run `axrel daemon` first",
-    )
+fn shell_quote(raw: &str) -> String {
+    if !raw.is_empty()
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | ':' | '='))
+    {
+        return raw.to_owned();
+    }
+    format!("'{}'", raw.replace('\'', "'\"'\"'"))
 }
 
 fn ensure_ok(status: u16, body: &str) -> Result<(), AgentErrorEnvelope> {

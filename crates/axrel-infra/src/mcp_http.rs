@@ -1,18 +1,13 @@
-//! Streamable HTTP MCP client (`2025-03-26` with `2024-11-05` compatibility),
-//! supporting JSON and SSE responses, `Mcp-Session-Id` reuse, `secret://` header
-//! expansion in memory only, and honest `RequestState` failure semantics.
-
-use std::time::{Duration, Instant};
-
-use axrel_domain::RequestState;
-use futures_util::StreamExt;
-use serde_json::{Value, json};
-
+//! Streamable HTTP MCP client (`2025-03-26` / `2024-11-05`) with `Mcp-Session-Id` & in-memory `secret://` headers.
 use crate::bindings_store::BindingsStore;
 use crate::mcp_client::{DiscoveredMcpTool, McpTransportError, parse_mcp_tool};
 use crate::secret_store::SecretStore;
 use axrel_app::secret_policy::{secret_names_in, validate_outbound_url};
-
+use axrel_domain::RequestState;
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 const PROTOCOL_VERSION: &str = "2025-03-26";
 
 fn transport_err(state: RequestState, message: impl Into<String>) -> McpTransportError {
@@ -24,7 +19,7 @@ fn transport_err(state: RequestState, message: impl Into<String>) -> McpTranspor
 
 pub struct HttpMcpSession {
     url: String,
-    raw_headers: std::collections::BTreeMap<String, String>,
+    raw_headers: BTreeMap<String, String>,
     session_id: Option<String>,
     next_id: u64,
     client: reqwest::Client,
@@ -34,7 +29,7 @@ pub struct HttpMcpSession {
 impl HttpMcpSession {
     pub async fn connect(
         url: &str,
-        headers: &std::collections::BTreeMap<String, String>,
+        headers: &BTreeMap<String, String>,
         secrets: &SecretStore,
         bindings: &BindingsStore,
         target: &str,
@@ -44,7 +39,7 @@ impl HttpMcpSession {
 
     pub async fn connect_with_policy(
         url: &str,
-        headers: &std::collections::BTreeMap<String, String>,
+        headers: &BTreeMap<String, String>,
         secrets: &SecretStore,
         bindings: &BindingsStore,
         target: &str,
@@ -166,6 +161,12 @@ impl HttpMcpSession {
             req = req.header("Mcp-Session-Id", sid);
         }
         for (name, raw) in &self.raw_headers {
+            if name.eq_ignore_ascii_case("host") {
+                return Err(transport_err(
+                    RequestState::NotSent,
+                    "Host header override is not allowed in MCP HTTP headers".to_owned(),
+                ));
+            }
             let value = resolve_secret_header(raw, secrets)?;
             req = req.header(name, value);
         }
@@ -223,7 +224,9 @@ impl HttpMcpSession {
             None
         };
         if !status.is_success() {
-            let text = resp.text().await.unwrap_or_default();
+            let text = crate::outbound_dns::read_bounded_response_text(resp, MAX_SSE_BYTES)
+                .await
+                .unwrap_or_default();
             let snippet: String = text.chars().take(300).collect();
             return Err(transport_err(
                 RequestState::SentUnknown,
@@ -239,18 +242,15 @@ impl HttpMcpSession {
         let result = if content_type.contains("text/event-stream") {
             parse_sse_response(resp, id).await?
         } else {
-            let text = resp
-                .text()
+            let text = crate::outbound_dns::read_bounded_response_text(resp, MAX_SSE_BYTES)
                 .await
-                .map_err(|e| transport_err(RequestState::SentUnknown, e.to_string()))?;
+                .map_err(|e| transport_err(RequestState::SentUnknown, e))?;
             parse_json_rpc(&text)?
         };
         Ok((result, session_id))
     }
 }
-
 const MAX_SSE_BYTES: usize = 16 * 1024 * 1024;
-
 async fn parse_sse_response(
     resp: reqwest::Response,
     target_id: u64,
@@ -260,15 +260,14 @@ async fn parse_sse_response(
     let mut event_bytes = 0usize;
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|e| McpTransportError::Transport {
-            state: RequestState::SentUnknown,
-            message: format!("sse stream error: {e}"),
+        let bytes = chunk.map_err(|e| {
+            transport_err(RequestState::SentUnknown, format!("sse stream error: {e}"))
         })?;
         if pending.len().saturating_add(bytes.len()) > MAX_SSE_BYTES {
-            return Err(McpTransportError::Transport {
-                state: RequestState::SentUnknown,
-                message: "sse response exceeded maximum buffered size".to_owned(),
-            });
+            return Err(transport_err(
+                RequestState::SentUnknown,
+                "sse response exceeded maximum buffered size",
+            ));
         }
         pending.extend_from_slice(&bytes);
         while let Some(pos) = pending.iter().position(|&b| b == b'\n') {
@@ -291,10 +290,10 @@ async fn parse_sse_response(
                 let data = rest.strip_prefix(b" ").unwrap_or(rest);
                 event_bytes = event_bytes.saturating_add(data.len().saturating_add(1));
                 if event_bytes > MAX_SSE_BYTES {
-                    return Err(McpTransportError::Transport {
-                        state: RequestState::SentUnknown,
-                        message: "sse response exceeded maximum buffered size".to_owned(),
-                    });
+                    return Err(transport_err(
+                        RequestState::SentUnknown,
+                        "sse response exceeded maximum buffered size",
+                    ));
                 }
                 data_lines.push(data.to_vec());
             }
@@ -354,41 +353,42 @@ fn parse_json_rpc(text: &str) -> Result<Value, McpTransportError> {
     Ok(value.get("result").cloned().unwrap_or(Value::Null))
 }
 
-fn resolve_secret_header(raw: &str, secrets: &SecretStore) -> Result<String, McpTransportError> {
-    let Some(idx) = raw.find("secret://") else {
-        return Ok(raw.to_owned());
-    };
-    let prefix = raw.get(..idx).unwrap_or("");
-    let rest = raw.get(idx + "secret://".len()..).unwrap_or("");
-    let name_end = rest
+fn split_secret_uri(raw: &str) -> Option<(&str, &str, &str)> {
+    let idx = raw.find("secret://")?;
+    let rest = raw.get(idx + 9..).unwrap_or("");
+    let end = rest
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(rest.len());
-    let name = rest.get(..name_end).unwrap_or("");
-    let suffix = rest.get(name_end..).unwrap_or("");
-    let bytes = secrets
-        .get(name)
-        .map_err(|e| McpTransportError::Transport {
-            state: RequestState::NotSent,
-            message: format!("secret header resolution failed: {e}"),
-        })?;
-    let value = String::from_utf8_lossy(&bytes);
-    Ok(format!("{prefix}{value}{suffix}"))
+    Some((
+        raw.get(..idx).unwrap_or(""),
+        rest.get(..end).unwrap_or(""),
+        rest.get(end..).unwrap_or(""),
+    ))
+}
+
+fn resolve_secret_header(raw: &str, secrets: &SecretStore) -> Result<String, McpTransportError> {
+    let Some((prefix, name, suffix)) = split_secret_uri(raw) else {
+        return Ok(raw.to_owned());
+    };
+    let bytes = secrets.get(name).map_err(|e| {
+        transport_err(
+            RequestState::NotSent,
+            format!("secret header resolution failed: {e}"),
+        )
+    })?;
+    Ok(format!(
+        "{prefix}{}{suffix}",
+        String::from_utf8_lossy(&bytes)
+    ))
 }
 
 /// Redact `secret://` header values for dry-run display.
 #[must_use]
 pub fn redact_header_value(raw: &str) -> String {
-    let Some(idx) = raw.find("secret://") else {
+    let Some((prefix, name, suffix)) = split_secret_uri(raw) else {
         return raw.to_owned();
     };
-    let prefix = raw.get(..idx).unwrap_or("");
-    let after_scheme = raw.get(idx + "secret://".len()..).unwrap_or("");
-    let name_len = after_scheme
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
-        .unwrap_or(after_scheme.len());
-    let end = idx + "secret://".len() + name_len;
-    let uri = raw.get(idx..end).unwrap_or("secret://");
-    format!("{prefix}[REDACTED {uri}]")
+    format!("{prefix}[REDACTED secret://{name}]{suffix}")
 }
 
 #[cfg(test)]

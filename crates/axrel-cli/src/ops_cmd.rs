@@ -14,15 +14,21 @@ use crate::uds_client;
 
 #[derive(Subcommand)]
 pub enum DbCommand {
+    /// Show SQLite runs.db schema version, WAL state, size and backups
     Status,
+    /// Create a consistent online backup of runs.db under ~/.axrel/backups
     Backup,
 }
 
 #[derive(Subcommand)]
 pub enum ServiceCommand {
+    /// Install the user-scoped macOS LaunchAgent for Axrel
     Install,
+    /// Unload and remove the macOS LaunchAgent
     Uninstall,
+    /// Show LaunchAgent installation and loaded state
     Status,
+    /// Kickstart / restart the installed LaunchAgent
     Restart,
 }
 

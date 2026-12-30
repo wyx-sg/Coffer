@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { AlertTriangle, ChevronRight, Copy, ExternalLink, Search, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, Check, ChevronRight, Copy, ExternalLink, Search, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,30 +13,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { api } from "@/api";
 import { copyText } from "@/lib/hooks";
 import { tr } from "@/i18n";
 import { localizeDaemonText } from "@/lib/api/errors";
 import type { AgentError } from "@/types";
-
-export type StatusTone = "ok" | "info" | "pending" | "warn" | "error" | "off" | "absent";
-
-const OK_A = ["connected", "healthy", "reachable", "synced", "enabled", "ready", "ok"];
-const OK_B = ["linked", "inline", "valid", "running", "active", "completed"];
-const INFO_TOKENS = ["connecting", "checking", "starting", "syncing", "loading"];
-const WARN_TOKENS = ["warn", "attention", "stale", "drift", "malformed", "unreachable", "degraded", "missing", "needs"];
-const ERR_TOKENS = ["error", "failed", "invalid", "rejected", "offline", "refused", "kicked", "stopped"];
-const OFF_TOKENS = ["disabled", "off", "paused", "unused", "detected", "stopped", "unknown", "unsupported"];
-
-export function toneForStatus(status: string | undefined | null): StatusTone {
-  const value = (status ?? "").toLowerCase();
-  if (OK_A.some((s) => value.includes(s)) || OK_B.some((s) => value.includes(s))) return "ok";
-  if (INFO_TOKENS.some((s) => value.includes(s))) return "info";
-  if (value.includes("pending") || value.includes("approval")) return "pending";
-  if (WARN_TOKENS.some((s) => value.includes(s))) return "warn";
-  if (ERR_TOKENS.some((s) => value.includes(s))) return "error";
-  if (OFF_TOKENS.some((s) => value.includes(s))) return "off";
-  return value ? "info" : "off";
-}
+export { localizeStatusLabel, toneForStatus, type StatusTone } from "@/components/statusTone";
+import type { StatusTone } from "@/components/statusTone";
 
 const toneClasses: Record<StatusTone, string> = {
   ok: "bg-success-soft text-success",
@@ -419,7 +402,9 @@ export function ErrorCallout({
             <div>{localizeDaemonText(error.message)}</div>
             {error.next_action ? (
               <div className="mt-0.5 text-text-muted">
-                {tr("Next: {next}", { next: localizeDaemonText(error.next_action) })}
+                {tr("Next: {next}", {
+                  next: localizeDaemonText(error.next_action),
+                })}
               </div>
             ) : null}
             <div className="mt-1 font-mono text-2xs text-text-subtle">{error.error_code}</div>
@@ -638,6 +623,7 @@ export function DangerZone({
 }
 
 export function PathLine({ value, className }: { value: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
   return (
     <div className={cn("group flex min-w-0 items-center gap-1.5", className)}>
       <span className="mono-wrap min-w-0 flex-1 truncate text-xs text-text-muted" title={value}>
@@ -645,12 +631,18 @@ export function PathLine({ value, className }: { value: string; className?: stri
       </span>
       <button
         type="button"
-        onClick={() => void copyText(value)}
+        onClick={() =>
+          void copyText(value).then((ok) => {
+            if (!ok) return;
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          })
+        }
         className="shrink-0 rounded p-1 text-text-subtle opacity-0 transition-opacity hover:bg-surface-hover hover:text-text group-hover:opacity-100 focus-visible:opacity-100"
         aria-label={tr("Copy path")}
-        title={tr("Copy")}
+        title={copied ? tr("Copied") : tr("Copy")}
       >
-        <Copy className="size-3" />
+        {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
       </button>
     </div>
   );
@@ -679,8 +671,9 @@ export function ConfirmDialog({
   onConfirm: () => Promise<boolean | void> | boolean | void;
   children?: ReactNode;
 }) {
+  const [pending, setPending] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => (!pending ? onOpenChange(next) : undefined)}>
       <DialogContent className="max-w-[440px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -688,19 +681,23 @@ export function ConfirmDialog({
         </DialogHeader>
         {children}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
             {tr("Cancel")}
           </Button>
           <Button
             variant={destructive ? "danger-solid" : "default"}
-            disabled={confirmDisabled}
+            disabled={confirmDisabled || pending}
+            loading={pending}
             onClick={() => {
+              if (pending) return;
+              setPending(true);
               void Promise.resolve(onConfirm())
                 .then((result) => {
                   if (result === false || keepOpen) return;
                   onOpenChange(false);
                 })
-                .catch(() => {});
+                .catch(() => {})
+                .finally(() => setPending(false));
             }}
           >
             {confirmLabel}
@@ -732,9 +729,16 @@ export function FormRow({
 }
 
 export function OpenFolderButton({ path, label }: { path: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  async function handleReveal() {
+    const res = await api("/v1/os/open-file", { method: "POST", body: JSON.stringify({ path, reveal: true }) });
+    if (!res.ok) await copyText(path);
+    setDone(true);
+    window.setTimeout(() => setDone(false), 1600);
+  }
   return (
-    <Button variant="ghost" size="sm" onClick={() => void copyText(path)} title={tr("Copy path: {path}", { path })}>
-      <ExternalLink /> {label ?? tr("Reveal")}
+    <Button variant="ghost" size="sm" onClick={() => void handleReveal()} title={path}>
+      {done ? <Check className="text-success" /> : <ExternalLink />} {label ?? tr("Reveal")}
     </Button>
   );
 }

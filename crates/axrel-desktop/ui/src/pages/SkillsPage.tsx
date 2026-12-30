@@ -529,6 +529,10 @@ function SkillDetailPage({ name }: { name: string }) {
   }
   const requirementsCount =
     skill.requires.commands.length + skill.requires.secrets.length + skill.requires.tools.length;
+  const deleteDesc = tr(
+    "Removes vault/skills/{name} and all host links. Recoverable from vault git history while committed.",
+    { name },
+  );
   return (
     <div>
       <DetailHeader
@@ -665,10 +669,7 @@ function SkillDetailPage({ name }: { name: string }) {
       </Tabs>
       <DangerZone
         title={tr("Danger zone")}
-        description={tr(
-          "Removes vault/skills/<name> and all host links. Recoverable from vault git history while committed.",
-          { name },
-        )}
+        description={deleteDesc}
         action={
           <Button size="sm" variant="danger" disabled={name === "axrel-guide"} onClick={() => setDeleteOpen(true)}>
             <Trash2 /> {tr("Delete")}
@@ -690,9 +691,7 @@ function SkillDetailPage({ name }: { name: string }) {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={tr('Delete skill "{name}"?', { name })}
-        description={tr(
-          "Removes vault/skills/<name> and all host links. Recoverable from vault git history while committed.",
-        )}
+        description={deleteDesc}
         confirmLabel={tr("Delete skill")}
         onConfirm={() => void deleteSkill()}
       />

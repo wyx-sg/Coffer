@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Coffer (`v2` Rust architecture → `v1.0.0+`) are documented in this file.
+All notable changes to Axrel (`v2` Rust architecture → `v1.0.0+`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). For legacy Python `v0.x` releases, see the frozen `v0.x` branch (`v0.x-freeze`).
 

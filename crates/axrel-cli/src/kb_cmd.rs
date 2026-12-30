@@ -15,7 +15,8 @@ use clap::Subcommand;
 use serde_json::json;
 
 use crate::kb_cmd_util::{
-    envelope, from_body, op_err, print_created, print_docs_human, print_json, url_escape,
+    envelope, from_body, is_restricted_turn_env, op_err, print_created, print_docs_human,
+    print_json, url_escape,
 };
 use crate::uds_client;
 
@@ -105,6 +106,14 @@ pub async fn run_kb_cmd(
             if code != 0 {
                 return Err(from_body(code, &body));
             }
+            if is_restricted_turn_env() {
+                return Err(envelope(
+                    "daemon_unreachable",
+                    "daemon is unreachable during an isolated channel turn; refusing local KB fallback"
+                        .to_owned(),
+                    "Ensure Axrel daemon is running",
+                ));
+            }
             let index = KbIndex::open(&paths.local_dir())
                 .map_err(|e| envelope("kb_index_failed", e, "Check ~/.axrel/local permissions"))?;
             let response = list_docs(&index, paths, collection.as_deref(), Some(&kind))
@@ -136,12 +145,21 @@ pub async fn run_kb_cmd(
                 Ok((code, body)) if (200..300).contains(&code) => serde_json::from_str(&body)
                     .map_err(|e| envelope("decode_failed", e.to_string(), "Retry"))?,
                 Ok((code, body)) => return Err(from_body(code, &body)),
-                Err(_) => lint_knowledge_filtered(
-                    paths,
-                    collection.as_deref(),
-                    path.as_deref(),
-                    today_epoch_days(),
-                ),
+                Err(_) => {
+                    if is_restricted_turn_env() {
+                        return Err(envelope(
+                            "daemon_unreachable",
+                            "daemon is unreachable during an isolated channel turn; refusing local KB fallback".to_owned(),
+                            "Ensure Axrel daemon is running",
+                        ));
+                    }
+                    lint_knowledge_filtered(
+                        paths,
+                        collection.as_deref(),
+                        path.as_deref(),
+                        today_epoch_days(),
+                    )
+                }
             };
             if json {
                 print_json(&result);
@@ -205,11 +223,18 @@ pub async fn run_kb_cmd(
                     .map_err(|e| envelope("decode_failed", e.to_string(), "Retry"))?,
                 Ok((code, body)) => return Err(from_body(code, &body)),
                 Err(_) => {
+                    if is_restricted_turn_env() {
+                        return Err(envelope(
+                            "daemon_unreachable",
+                            "daemon is unreachable during an isolated channel turn; refusing local KB fallback".to_owned(),
+                            "Ensure Axrel daemon is running",
+                        ));
+                    }
                     let index = KbIndex::open(&paths.local_dir()).map_err(|e| {
                         envelope("kb_index_failed", e, "Check ~/.axrel/local permissions")
                     })?;
                     index
-                        .search(paths, &request, false)
+                        .search(paths, &request, request.simulate_group_turn)
                         .map_err(|e| envelope("kb_search_failed", e, "Check knowledge files"))?
                 }
             };

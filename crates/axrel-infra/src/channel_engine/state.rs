@@ -138,15 +138,37 @@ pub(super) struct EngineRuntime {
     pub(super) turn_registry: TurnRegistry,
     pub(super) pairing: PairingHub,
     pub(super) state: EngineState,
+    pub(super) active_turns: tokio::task::JoinSet<()>,
+}
+
+impl EngineRuntime {
+    pub(super) async fn shutdown_active_turns(&mut self) {
+        for session in self.state.sessions.values_mut() {
+            if let Some(running) = &mut session.running
+                && let Some(cancel) = running.cancel.take()
+            {
+                let _ = cancel.send(());
+            }
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while self.active_turns.join_next().await.is_some() {}
+        })
+        .await;
+        self.active_turns.abort_all();
+    }
 }
 
 impl Drop for EngineRuntime {
     fn drop(&mut self) {
-        for session in self.state.sessions.values() {
-            if let Some(running) = &session.running {
+        for session in self.state.sessions.values_mut() {
+            if let Some(running) = &mut session.running {
+                if let Some(cancel) = running.cancel.take() {
+                    let _ = cancel.send(());
+                }
                 self.turn_registry.remove(&running.context.turn_token);
             }
         }
+        self.active_turns.abort_all();
     }
 }
 

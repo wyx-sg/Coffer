@@ -114,14 +114,32 @@ pub async fn handle_key_export(
         return resp;
     }
     let key = state.master_key_copy();
-    let backup = match create_backup(key.as_slice(), &req.passphrase, &Argon2Params::production()) {
-        Ok(b) => b,
-        Err(err) => {
+    let passphrase = req.passphrase;
+    let key_for_export = Zeroizing::new(*key);
+    let backup = match tokio::task::spawn_blocking(move || {
+        create_backup(
+            key_for_export.as_slice(),
+            &passphrase,
+            &Argon2Params::production(),
+        )
+    })
+    .await
+    {
+        Ok(Ok(b)) => b,
+        Ok(Err(err)) => {
             return api_error(
                 StatusCode::BAD_REQUEST,
                 "key_export_failed",
                 err.to_string(),
                 "Use a passphrase of at least 8 characters",
+            );
+        }
+        Err(_) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "key_export_failed",
+                "key export task failed".to_owned(),
+                "Retry",
             );
         }
     };
@@ -232,7 +250,31 @@ pub async fn handle_key_import(
     let new_key_vec = Zeroizing::new(new_key_arr);
     let old_key = state.master_key_copy();
     let replaced = *old_key != *new_key_vec;
+    if replaced {
+        let marker = axrel_infra::sync::rotate::RotationMarker {
+            old_fingerprint: master_key_fingerprint(&*old_key),
+            new_fingerprint: master_key_fingerprint(&*new_key_vec),
+            started_at: crate::approvals::now_unix(),
+            secrets: Vec::new(),
+        };
+        if let Err(err) = axrel_infra::sync::rotate::write_rotation_marker(
+            &state.paths,
+            &marker,
+            &old_key,
+            &new_key_vec,
+        ) {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "master_key_store_failed",
+                err.message,
+                "Check ~/.axrel/local/policy permissions",
+            );
+        }
+    }
     if let Err(err) = store_master_key(&state.paths, &new_key_vec, Some(&old_key)) {
+        if replaced {
+            axrel_infra::sync::rotate::clear_rotation_marker(&state.paths);
+        }
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "master_key_store_failed",
@@ -241,22 +283,28 @@ pub async fn handle_key_import(
         );
     }
     if replaced {
-        if let Err(err) = state.policy.reseal_with_key(new_key_vec.as_slice()) {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "policy_reseal_failed",
-                err.to_string(),
-                "Restore local policy files from backup and retry the import",
-            );
+        let reseal_err = state
+            .policy
+            .reseal_with_key(new_key_vec.as_slice())
+            .map_err(|e| ("policy_reseal_failed", e.to_string()))
+            .and_then(|()| {
+                state
+                    .bindings
+                    .reseal_with_key(new_key_vec.as_slice())
+                    .map_err(|e| ("bindings_reseal_failed", e.to_string()))
+            })
+            .and_then(|()| {
+                axrel_infra::sync::trust::reseal_trusted_with_master_keys(
+                    &state.paths,
+                    &old_key,
+                    &new_key_vec,
+                )
+                .map_err(|e| ("trust_reseal_failed", e.message))
+            });
+        if let Err((code, msg)) = reseal_err {
+            return api_error(StatusCode::INTERNAL_SERVER_ERROR, code, msg, "Retry import");
         }
-        if let Err(err) = state.bindings.reseal_with_key(new_key_vec.as_slice()) {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "bindings_reseal_failed",
-                err.to_string(),
-                "Restore local binding files from backup and retry the import",
-            );
-        }
+        axrel_infra::sync::rotate::clear_rotation_marker(&state.paths);
     }
     let reload = state.reload_master_key(&new_key_vec);
     let secrets_for_check = Arc::clone(&state.secrets);
@@ -313,36 +361,36 @@ pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> R
     .await;
     let outcome = match recovered {
         Ok(Ok(outcome)) => outcome,
-        Ok(Err(err)) => {
+        Ok(Err(e)) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                err.code,
-                err.message,
-                &err.next_action,
+                e.code,
+                e.message,
+                &e.next_action,
             );
         }
-        Err(err) => {
+        Err(e) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "rotation_recovery_failed",
-                err.to_string(),
+                e.to_string(),
                 "Retry `axrel secret recover-rotation`",
             );
         }
     };
     if outcome.recovered {
-        let current = state.master_key_copy();
-        let _ = state.reload_master_key(&current);
+        let _ = state.reload_master_key(&state.master_key_copy());
         refresh_proxy_config(&state);
+        let detail = format!(
+            "reencrypted={} already_current={}",
+            outcome.reencrypted_count, outcome.already_current_count
+        );
         let _ = state.db.record_audit(AuditRecord {
             actor: "uds".to_owned(),
             action: "master_key.rotation_recovered".to_owned(),
             target: outcome.new_fingerprint.clone(),
             outcome: "ok".to_owned(),
-            detail: format!(
-                "reencrypted={} already_current={}",
-                outcome.reencrypted_count, outcome.already_current_count
-            ),
+            detail,
         });
     }
     Json(outcome).into_response()

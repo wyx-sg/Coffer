@@ -218,7 +218,7 @@ pub(crate) fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
     conn.busy_timeout(Duration::from_secs(5))?;
     if table_exists(&conn, "alembic_version")? {
         return Err(DbError::Migration(format!(
-            "v1_layout_detected: runs.db {} contains an alembic_version table; run `axrel migrate` first",
+            "v1_layout_detected: runs.db {} contains an alembic_version table; run `axrel migrate from-v1 --source <v1> --target <v2>` first",
             path.display()
         )));
     }

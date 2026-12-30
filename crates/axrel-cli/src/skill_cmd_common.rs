@@ -11,6 +11,7 @@ use axrel_ipc::{
 };
 use serde_json::json;
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 pub(crate) fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
@@ -47,11 +48,7 @@ pub(crate) async fn call(
                 Ok(Err((code, body)))
             }
         }
-        Err(_) => Err(envelope(
-            "offline",
-            "daemon unavailable".to_owned(),
-            "Start Axrel.app or run `axrel daemon` first",
-        )),
+        Err(err) => Err(crate::uds_error_envelope(err)),
     }
 }
 
@@ -74,7 +71,7 @@ pub(crate) async fn run_toggle_skill(
     match call(
         paths,
         "POST",
-        &format!("/v1/skills/{name}/toggle"),
+        &format!("/v1/skills/{}/toggle", url_escape(name)),
         Some(payload),
     )
     .await
@@ -136,10 +133,16 @@ pub(crate) async fn run_history(
     name: &str,
     limit: usize,
 ) -> Result<(), AgentErrorEnvelope> {
-    let uri = format!("/v1/skills/{name}/history?limit={limit}");
+    let uri = format!("/v1/skills/{}/history?limit={limit}", url_escape(name));
     match call(paths, "GET", &uri, None).await {
         Ok(Ok(body)) => {
-            println!("{body}");
+            if json {
+                println!("{body}");
+            } else if let Ok(response) = serde_json::from_str::<SkillHistoryResponse>(&body) {
+                for e in response.entries {
+                    println!("{} {} {} {}", e.short_commit, e.date, e.author, e.subject);
+                }
+            }
             Ok(())
         }
         Ok(Err((code, body))) => Err(from_body(code, &body)),
@@ -188,13 +191,17 @@ pub(crate) async fn run_rollback(
     match call(
         paths,
         "POST",
-        &format!("/v1/skills/{name}/rollback"),
+        &format!("/v1/skills/{}/rollback", url_escape(name)),
         Some(payload),
     )
     .await
     {
         Ok(Ok(body)) => {
-            println!("{body}");
+            if json {
+                println!("{body}");
+            } else if let Ok(response) = serde_json::from_str::<SkillRollbackResponse>(&body) {
+                println!("{}", response.message);
+            }
             Ok(())
         }
         Ok(Err((code, body))) => Err(from_body(code, &body)),

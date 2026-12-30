@@ -38,8 +38,8 @@ impl fmt::Display for OutboundUrlError {
 
 impl std::error::Error for OutboundUrlError {}
 
-/// Returns true when `host` resolves syntactically to a loopback host
-/// (including IPv4-mapped IPv6 such as `::ffff:127.0.0.1`).
+/// Returns true when `host` resolves syntactically to a loopback or unspecified host
+/// (including IPv4-mapped IPv6 such as `::ffff:127.0.0.1`, `0.0.0.0`, and `::`).
 #[must_use]
 pub fn is_loopback_host(host: &str) -> bool {
     let clean = host
@@ -50,9 +50,10 @@ pub fn is_loopback_host(host: &str) -> bool {
     if clean == "localhost" || clean.ends_with(".localhost") {
         return true;
     }
-    clean
-        .parse::<IpAddr>()
-        .is_ok_and(|ip| ip.to_canonical().is_loopback())
+    clean.parse::<IpAddr>().is_ok_and(|ip| {
+        let canonical = ip.to_canonical();
+        canonical.is_loopback() || canonical.is_unspecified()
+    })
 }
 
 /// Returns true when an IP address falls into link-local (`169.254.0.0/16`, `fe80::/10`)
@@ -81,6 +82,11 @@ pub fn validate_resolved_ip(
     if is_blocked_metadata_ip(canonical) {
         return Err(OutboundUrlError::BlockedMetadataHost {
             host: canonical.to_string(),
+        });
+    }
+    if canonical.is_unspecified() {
+        return Err(OutboundUrlError::BlockedSelfLoop {
+            origin: canonical.to_string(),
         });
     }
     if let Some(proxy_addr) = self_proxy_listen_addr
@@ -157,6 +163,15 @@ pub fn validate_outbound_url(
     if is_cloud_metadata_host(host) {
         return Err(OutboundUrlError::BlockedMetadataHost {
             host: host.to_owned(),
+        });
+    }
+    let clean_host = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if clean_host
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.to_canonical().is_unspecified())
+    {
+        return Err(OutboundUrlError::BlockedSelfLoop {
+            origin: clean_host.to_owned(),
         });
     }
     let origin = match url.port_or_known_default() {

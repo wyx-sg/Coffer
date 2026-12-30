@@ -103,8 +103,6 @@ pub enum SyncCommand {
         #[arg(long)]
         consume: bool,
     },
-    /// Approve a pairing request and share the vault key with a 6-digit SAS check
-    Approve { id: String },
     /// Rotate the vault master key and re-encrypt all local secrets
     RotateKey,
 }
@@ -278,7 +276,6 @@ pub async fn run_sync_cmd(
         SyncCommand::Pair { list, consume } => {
             crate::sync_pair_cmd::pair(paths, json, list, consume).await
         }
-        SyncCommand::Approve { id } => crate::sync_pair_cmd::approve(paths, json, id).await,
         SyncCommand::RotateKey => crate::sync_pair_cmd::rotate_key(paths, json).await,
     }
 }

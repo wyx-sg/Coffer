@@ -83,6 +83,7 @@ pub struct ApprovalService {
     pub(super) db: axrel_infra::sqlite::RunsDb,
     pub(super) keys: Arc<RwLock<KeySet>>,
     pub(super) bindings: Option<Arc<BindingsStore>>,
+    pub(super) seal: crate::approval_seal::ApprovalSealStore,
     pub(super) seq: AtomicU64,
     pub(super) notify: tokio::sync::Notify,
 }
@@ -157,13 +158,18 @@ impl ApprovalService {
             expires_at: now.saturating_add(ttl),
             ..Default::default()
         };
-        self.db
+        let (saved, created) = self
+            .db
             .enqueue_approval(row)
             .await
             .map_err(|err| match err {
                 axrel_infra::sqlite::DbError::ApprovalQueueFull => ApprovalError::QueueFull,
                 other => ApprovalError::Storage(other.to_string()),
-            })
+            })?;
+        self.seal
+            .record_pending(&saved, now)
+            .map_err(ApprovalError::Storage)?;
+        Ok((saved, created))
     }
 }
 

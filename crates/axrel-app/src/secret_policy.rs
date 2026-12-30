@@ -121,9 +121,27 @@ pub fn http_tool_target(group: &str, env: &str, base_url: &str) -> String {
     format!("http:{group}:{env}@{}", canonical_origin(base_url))
 }
 
-/// Channel secret destination: channel type + uid + endpoint origin.
+/// Synthetic binding key gating local command execution for channel bridges.
+pub const CHANNEL_BRIDGE_EXEC_BINDING: &str = "__channel_bridge_exec__";
+
+/// Channel secret destination: channel type + uid + endpoint origin (and bridge digest when applicable).
 #[must_use]
 pub fn channel_target(uid: &str, channel_type: &str, api_base_url: Option<&str>) -> String {
+    channel_target_for_bridge(uid, channel_type, api_base_url, None, &[], None)
+}
+
+/// Channel destination binding including a cryptographic digest of `(bridge_command, bridge_args, sdk_dir)`
+/// for subprocess-backed channels (`seatalk`, `external_bridge`) so unsealed `channels.toml` edits cannot
+/// redirect secrets or execute arbitrary commands.
+#[must_use]
+pub fn channel_target_for_bridge(
+    uid: &str,
+    channel_type: &str,
+    api_base_url: Option<&str>,
+    bridge_command: Option<&str>,
+    bridge_args: &[String],
+    sdk_dir: Option<&str>,
+) -> String {
     let origin = match api_base_url.map(str::trim).filter(|url| !url.is_empty()) {
         Some(url) => canonical_origin(url),
         None => match channel_type {
@@ -132,7 +150,37 @@ pub fn channel_target(uid: &str, channel_type: &str, api_base_url: Option<&str>)
             _ => "default".to_owned(),
         },
     };
-    format!("channel:{channel_type}:{uid}@{origin}")
+    let has_bridge_cfg = matches!(channel_type, "seatalk" | "external_bridge")
+        || bridge_command.is_some_and(|v| !v.trim().is_empty())
+        || !bridge_args.is_empty()
+        || sdk_dir.is_some_and(|v| !v.trim().is_empty());
+    if !has_bridge_cfg {
+        return format!("channel:{channel_type}:{uid}@{origin}");
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(b"channel-bridge-v1\0");
+    let cmd = bridge_command
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .unwrap_or(if channel_type == "seatalk" {
+            "axrel-seatalk-bridge"
+        } else {
+            ""
+        });
+    hasher.update(cmd.as_bytes());
+    for arg in bridge_args {
+        hasher.update([0]);
+        hasher.update(arg.as_bytes());
+    }
+    hasher.update([0, b'S']);
+    hasher.update(sdk_dir.map(str::trim).unwrap_or("").as_bytes());
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(32);
+    for byte in digest.iter().take(16) {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    format!("channel:{channel_type}:{uid}@{origin}#bridge:{hex}")
 }
 
 /// Extract every valid `secret://<name>` reference found in a string.

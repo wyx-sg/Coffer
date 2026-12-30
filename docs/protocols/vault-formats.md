@@ -108,8 +108,8 @@ Exported with mode `0600` (overwrite refused unless `--force`):
 
 - **Fingerprint**: First 12 lowercase hex chars of `SHA-256(master_key)`.
 - **Passphrase minimum**: 8 Unicode scalar values.
-- **KDF bounds enforced on decrypt**: `1 <= m_cost_kib <= 262144` (256 MiB), `1 <= t_cost <= 10`, `1 <= p_cost <= 4`.
-- **AAD**: `"axrel-master-key-backup/v2\0" || fingerprint_ascii`. Decrypted key fingerprint is re-checked against `envelope.fingerprint`.
+- **KDF bounds enforced on decrypt**: `19456 <= m_cost_kib <= 262144` (19–256 MiB outside unit tests), `2 <= t_cost <= 10`, `1 <= p_cost <= 4`.
+- **AAD**: Full-header AAD `"axrel-master-key-backup/v2-header\0{fingerprint}\0{kdf.name}\0{salt_b64}\0{m}:{t}:{p}\0{cipher}"` (legacy `"axrel-master-key-backup/v2\0" || fingerprint_ascii` accepted as decrypt-only fallback). Decrypted key fingerprint is re-checked against `envelope.fingerprint`.
 
 ## 4. Sync Metadata (`vault/.axrel/` and `local/sync/`)
 

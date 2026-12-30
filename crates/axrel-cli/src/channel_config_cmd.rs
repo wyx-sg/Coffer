@@ -6,6 +6,7 @@ use axrel_domain::RequestState;
 use axrel_infra::AxrelPaths;
 use axrel_ipc::AgentErrorEnvelope;
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
@@ -25,13 +26,7 @@ async fn call(
 ) -> Result<(u16, String), AgentErrorEnvelope> {
     uds_client::send_json(&paths.admin_sock(), method, uri, body)
         .await
-        .map_err(|err| {
-            envelope(
-                "daemon_unreachable",
-                err.to_string(),
-                "Start Axrel.app or run `axrel daemon` first",
-            )
-        })
+        .map_err(crate::uds_error_envelope)
 }
 
 fn ok_or_err(code: u16, body: String) -> Result<String, AgentErrorEnvelope> {
@@ -52,7 +47,13 @@ async fn load_config(
     paths: &AxrelPaths,
     target: &str,
 ) -> Result<(Value, String), AgentErrorEnvelope> {
-    let (code, body) = call(paths, "GET", &format!("/v1/channels/{target}/config"), None).await?;
+    let (code, body) = call(
+        paths,
+        "GET",
+        &format!("/v1/channels/{}/config", url_escape(target)),
+        None,
+    )
+    .await?;
     let body = ok_or_err(code, body)?;
     let parsed: Value = serde_json::from_str(&body)
         .map_err(|e| envelope("decode_failed", e.to_string(), "Retry"))?;
@@ -76,7 +77,7 @@ async fn save_config(
     let (code, body) = call(
         paths,
         "POST",
-        &format!("/v1/channels/{target}/config"),
+        &format!("/v1/channels/{}/config", url_escape(target)),
         Some(payload),
     )
     .await?;
@@ -129,7 +130,7 @@ pub async fn cmd_toggle(
 
 fn parse_field_value(field: &str, raw: &str) -> Result<Value, AgentErrorEnvelope> {
     match field {
-        "require_mention" | "others_can_ask" => {
+        "enabled" | "require_mention" | "others_can_ask" => {
             raw.parse::<bool>().map(Value::Bool).map_err(|_| {
                 envelope(
                     "invalid_value",
@@ -181,6 +182,32 @@ fn parse_field_value(field: &str, raw: &str) -> Result<Value, AgentErrorEnvelope
             format!("unsupported channel field: {other}"),
             "Supported fields: name, default_agent, enabled, require_mention, others_can_ask, wait_after_text_seconds, wait_after_forward_seconds, new_conversation_after_idle_hours, directories, direct_reply_style, group_reply_style, bot_token_secret, api_base_url, app_id, app_secret_ref, sdk_dir, bridge_command, bridge_args, transcribe_provider, transcribe_model",
         )),
+    }
+}
+
+pub(crate) fn emit_human_or_json(body: &str, json: bool) {
+    if json {
+        println!("{body}");
+    } else if let Ok(val) = serde_json::from_str::<serde_json::Value>(body) {
+        if let Some(text) = val
+            .get("detail")
+            .or_else(|| val.get("message"))
+            .and_then(serde_json::Value::as_str)
+        {
+            println!("{text}");
+        } else if let Some(items) = val.get("messages").and_then(serde_json::Value::as_array) {
+            for item in items {
+                let s = item.get("sender").and_then(|v| v.as_str()).unwrap_or("?");
+                let t = item.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                println!("[{s}] {t}");
+            }
+        } else if val.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+            println!("ok");
+        } else {
+            println!("{body}");
+        }
+    } else if !body.trim().is_empty() {
+        println!("{body}");
     }
 }
 

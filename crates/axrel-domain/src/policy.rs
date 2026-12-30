@@ -63,7 +63,8 @@ pub enum PolicyDecision {
 
 /// Evaluate effective risk with fail-closed semantics:
 /// - If the sealed policy store is tampered/corrupted (`policy == None`), fail closed to `Destructive`.
-/// - Otherwise take the stricter of `declared_risk` and any sealed policy override.
+/// - If an explicit human-approved override exists, use it.
+/// - Otherwise take the stricter of `declared_risk` and any sealed `observed_risk` baseline.
 #[must_use]
 pub fn evaluate_risk(
     policy: Option<&PolicyDocument>,
@@ -74,11 +75,15 @@ pub fn evaluate_risk(
 ) -> PolicyDecision {
     let effective = match policy {
         None => RiskLevel::Destructive,
-        Some(doc) => doc
-            .overrides
-            .get(tool_uid)
-            .copied()
-            .unwrap_or(declared_risk),
+        Some(doc) => {
+            if let Some(override_risk) = doc.overrides.get(tool_uid).copied() {
+                override_risk
+            } else if let Some(observed) = doc.observed_risk.get(tool_uid).copied() {
+                stricter_risk(declared_risk, observed)
+            } else {
+                declared_risk
+            }
+        }
     };
 
     if effective.requires_human_approval() {

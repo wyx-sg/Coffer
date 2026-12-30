@@ -39,7 +39,8 @@ pub mod trace;
 pub mod types;
 
 pub use approval::{
-    ApprovalKind, GrantError, PresenceGrant, sign_presence_grant, verify_presence_grant,
+    ApprovalKind, GrantError, PendingApprovalFields, PresenceGrant, compute_pending_approval_mac,
+    sign_presence_grant, verify_presence_grant,
 };
 
 pub use bm25::{Bm25Document, Bm25Hit, TokenizerMode, rank_bm25, tokenize_cjk, tokenize_with_mode};

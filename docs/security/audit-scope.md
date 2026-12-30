@@ -29,15 +29,16 @@ For attacker models and trust boundaries, see [`threat-model.md`](./threat-model
 
 `crates/axrel-domain` enforces `#![forbid(unsafe_code)]`. All other crates enforce
 `unsafe_code = "warn"` with `-D warnings` and `scripts/check_harness_hygiene.py`
-ratcheting every `#[allow(unsafe_code)]` site. Only **8 production files** contain `unsafe`:
+ratcheting every `#[allow(unsafe_code)]` site. Only **9 production files** contain `unsafe`:
 
 | File | Sites | Exact Purpose |
 |---|---:|---|
 | [`crates/axrel-infra/src/macos_native.rs`](../../crates/axrel-infra/src/macos_native.rs) | 6 | FFI `extern "C"` declarations and calls into `native/axrel_macos.m` (Keychain load/store/delete, Touch ID evaluate, UDS peer code-signing verify). |
 | [`crates/axrel-infra/src/parent_death.rs`](../../crates/axrel-infra/src/parent_death.rs) | 5 | `libc::socketpair` + `FD_CLOEXEC`, `UnixStream::from_raw_fd`, `libc::getppid`, and macOS `kqueue`/`EVFILT_PROC` (`NOTE_EXIT`) parent-death watch for `axrel-proxy`. |
-| [`crates/axrel-infra/src/uds_auth.rs`](../../crates/axrel-infra/src/uds_auth.rs) | 3 | `libc::getpeereid`, `getsockopt(LOCAL_PEERPID)`, and `libc::geteuid` for UDS peer credential extraction. |
+| [`crates/axrel-cli/src/secret_key_cmd.rs`](../../crates/axrel-cli/src/secret_key_cmd.rs) | 3 | `libc::tcgetattr`/`tcsetattr` + `MaybeUninit::assume_init` to disable terminal echo on `/dev/tty` while reading master-key backup passphrases. |
+| [`crates/axrel-infra/src/uds_auth.rs`](../../crates/axrel-infra/src/uds_auth.rs) | 2 | `libc::getpeereid` and `libc::geteuid` for UDS peer credential extraction. |
 | [`crates/axrel-infra/src/proxy_supervisor.rs`](../../crates/axrel-infra/src/proxy_supervisor.rs) | 2 | `CommandExt::pre_exec` clearing `FD_CLOEXEC` solely on the child end of the private config `socketpair` fd. |
-| [`crates/axrel-infra/src/platform_security.rs`](../../crates/axrel-infra/src/platform_security.rs) | 1 | `libc::getuid` + `libc::getpwuid_r` to resolve the real user home directory without trusting `$HOME`. |
+| [`crates/axrel-infra/src/platform_security.rs`](../../crates/axrel-infra/src/platform_security.rs) | 2 | `libc::getuid` + `libc::getpwuid_r` to resolve the real user home directory and login shell without trusting `$HOME` / `$SHELL`. |
 | [`crates/axrel-infra/src/env_hardening.rs`](../../crates/axrel-infra/src/env_hardening.rs) | 1 | `std::env::remove_var` at daemon startup (single-threaded, before tokio runtime starts) to strip `HTTP_PROXY`/`SSL_CERT_FILE`. |
 | [`crates/axrel-infra/src/instance_lock.rs`](../../crates/axrel-infra/src/instance_lock.rs) | 1 | `libc::flock(LOCK_EX | LOCK_NB)` single-daemon advisory lock. |
 | [`crates/axrel-cli/src/run_cmd.rs`](../../crates/axrel-cli/src/run_cmd.rs) | 1 | `libc::kill` signal propagation to the supervised child process in `axrel run`. |

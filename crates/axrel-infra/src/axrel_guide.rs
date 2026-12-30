@@ -1,10 +1,23 @@
 //! Deterministic rendering of `vault/skills/axrel-guide/SKILL.md`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 use crate::reconciler::list_knowledge_docs;
+
+fn is_collection_private(knowledge_dir: &Path, collection: &str) -> bool {
+    let readme = knowledge_dir.join(collection).join("README.md");
+    let cfg = fs::read_to_string(readme)
+        .map(|content| axrel_domain::kb_frontmatter::parse_collection_config(&content))
+        .unwrap_or_default();
+    cfg.allow_group_chat == Some(false)
+        || cfg
+            .visibility
+            .as_deref()
+            .is_some_and(|v| v.eq_ignore_ascii_case("private"))
+}
 
 pub fn render_axrel_guide(knowledge_dir: &Path, vault_display: &str) -> io::Result<String> {
     let docs = list_knowledge_docs(knowledge_dir)?;
@@ -21,13 +34,24 @@ pub fn render_axrel_guide(knowledge_dir: &Path, vault_display: &str) -> io::Resu
     content.push_str(vault_display);
     content.push_str("/knowledge/`\n- Diagnostics: `axrel doctor --json`\n\n");
     content.push_str(
-        "Write safety: check `request_state` (`not_sent` | `sent_unknown` | `completed`). Never auto-retry writes.\n",
+        "Write safety: check `request_state` (`not_sent` | `sent_unknown` | `completed`). Never auto-retry writes.\n\
+         Approvals: if a call exits `3` (`approval_required`), ask the human to approve in Axrel.app, wait via `axrel approval status <id>`, then re-run with `--approval-id <id>`.\n",
     );
-    if !docs.is_empty() {
-        content.push_str("\n## Local Knowledge\n");
-        for doc in &docs {
-            content.push_str(&format!("- `{}` — {}\n", doc.path, doc.title));
+    let mut by_collection: BTreeMap<String, usize> = BTreeMap::new();
+    for doc in &docs {
+        let collection = doc.path.split('/').next().unwrap_or("root");
+        if is_collection_private(knowledge_dir, collection) {
+            continue;
         }
+        *by_collection.entry(collection.to_owned()).or_insert(0) += 1;
+    }
+    if !by_collection.is_empty() {
+        content.push_str("\n## Local Knowledge Collections\n");
+        for (collection, count) in by_collection.iter().take(24) {
+            content.push_str(&format!("- `{collection}/` ({count} docs)\n"));
+        }
+        content
+            .push_str("Use `axrel kb search \"<query>\" --json` to search documents on demand.\n");
     }
     Ok(content)
 }

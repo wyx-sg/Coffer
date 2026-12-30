@@ -2,7 +2,7 @@
 
 Axrel syncs `~/.axrel/vault/` across your Macs using **your own private Git repository** as transport, backed by Ed25519 SSH-signed commits, pre-commit plaintext secret scanning, deletion circuit breakers, and Auth-mode HPKE device pairing.
 
-> `~/.axrel/local/` (sealed policies, device seed, trusted machines) and `~/.axrel/runs.db` remain strictly machine-local and are never pushed to Git. Requires **Git 2.40+** with SSH signing support.
+> `~/.axrel/local/` (sealed policies, device seed, HMAC-sealed `trusted.toml`) and `~/.axrel/runs.db` remain strictly machine-local and are never pushed to Git. Requires **Git 2.40+** with SSH signing support. On signed macOS Tier-1 builds, mutating control-plane actions (`admin.sock` writes and Touch ID approvals) run in **Axrel.app** while the zero-Keychain `axrel` CLI provides read-only inspection and status queries.
 
 ## 1. Enable Sync on Your First Mac
 
@@ -47,11 +47,8 @@ After joining, the second Mac has a different local master key (`key_differs` pr
    axrel sync now
    axrel sync pair --list
    ```
-   Verify that the **6-digit SAS code matches** on both Macs, then approve (gates on Touch ID in `Axrel.app`):
-   ```bash
-   axrel sync approve <request_id>
-   ```
-   This adds the new Mac's Ed25519 key to `local/sync/trusted.toml` and seals the 32-byte master key into `.axrel/keyshares/<machine_id>.bin` via Auth-mode HPKE.
+   Verify that the **6-digit SAS code matches** on both Macs, then approve the pairing request in **Axrel.app → Sync** (Touch ID required; the zero-Keychain CLI intentionally omits pairing approval).
+   This adds the new Mac's Ed25519 key to HMAC-sealed `local/sync/trusted.toml` and seals the 32-byte master key into `.axrel/keyshares/<machine_id>.bin` via Auth-mode HPKE.
 3. **On the new Mac**, pull and consume the keyshare:
    ```bash
    axrel sync now

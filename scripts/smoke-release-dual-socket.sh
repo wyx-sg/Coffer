@@ -24,9 +24,16 @@ for binary in target/release/axrel target/release/axrel-proxy; do
 done
 echo "OK: release axrel and axrel-proxy link zero Security.framework"
 
-echo "==> [3/4] Verifying release axrel CLI sanity"
+echo "==> [3/4] Verifying release axrel CLI sanity & zero-Keychain daemon refusal"
 target/release/axrel --version
 target/release/axrel completions zsh >/dev/null
+tmp_home="$(mktemp -d "${TMPDIR:-/tmp}/axrel-smoke-cli.XXXXXX")"
+if HOME="$tmp_home" AXREL_HOME="$tmp_home/.axrel" AXREL_TEST_KEY_HEX="" target/release/axrel daemon --json >/dev/null 2>&1; then
+  rm -rf "$tmp_home"
+  echo "ERROR: zero-Keychain release axrel daemon unexpectedly succeeded without a master key" >&2
+  exit 1
+fi
+rm -rf "$tmp_home"
 
 echo "==> [4/4] Running --release dual-socket smoke test (isolated temp home)"
 cargo test --release -p axrel-daemon --test release_dual_socket_smoke -- --nocapture

@@ -189,9 +189,18 @@ def complete_pairing_onboarding(first: Any, second: Any, bare: Path) -> None:
     target = next(item for item in pending if item["request_id"] == request_id)
     assert target["code"] == expected_code
 
-    approved = first.cli("sync", "approve", request_id, "--json")
-    assert approved.exit_code == 0, approved.stderr + approved.stdout
-    approved_data = approved.json()
+    import httpx
+
+    admin_sock = first.vault().parent / "run" / "admin.sock"
+    sock = admin_sock if admin_sock.exists() else first.vault().parent / "run" / "daemon.sock"
+    with httpx.Client(
+        transport=httpx.HTTPTransport(uds=str(sock)),
+        base_url="http://localhost",
+        timeout=30.0,
+    ) as http:
+        approved = http.post(f"/v1/sync/pair/{request_id}/approve", json={})
+        assert approved.status_code == 200, approved.text
+        approved_data = approved.json()
     assert approved_data["ok"] is True, approved_data
     assert approved_data["code"] == expected_code
     keyshare_path = str(approved_data["keyshare_path"])

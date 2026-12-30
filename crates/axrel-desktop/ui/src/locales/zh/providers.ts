@@ -52,7 +52,7 @@ export const zhProviders: Record<string, string> = {
   "Key value": "密钥值",
   "Leave blank to keep": "留空以保留原值",
   "Comma separated model IDs (optional)": "以逗号分隔的模型 ID（可选）",
-  "Your key secret:{secret} will be sent to": "你的密钥 {secret} 将被发送到",
+  "Your key {secret} will be sent to": "你的密钥 {secret} 将被发送到",
   "instead of {previous}. Saving requires a new destination approval in the menu bar.":
     "而非 {previous}。保存需要在菜单栏中审批新的目的地。",
   Cancel: "取消",

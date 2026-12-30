@@ -4,6 +4,15 @@ use axrel_domain::RequestState;
 use axrel_infra::kb_mutations::KbOpError;
 use axrel_ipc::AgentErrorEnvelope;
 
+pub(crate) fn is_restricted_turn_env() -> bool {
+    std::env::var("AXREL_CHANNEL_TURN_TOKEN")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty())
+        || std::env::var("AXREL_AGENT_SOCK")
+            .ok()
+            .is_some_and(|v| !v.trim().is_empty())
+}
+
 pub(crate) fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
     AgentErrorEnvelope {
         error_code: code.to_owned(),

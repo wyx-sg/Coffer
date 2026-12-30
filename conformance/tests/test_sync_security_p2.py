@@ -144,9 +144,14 @@ def test_sync_pairing_sas_hpke_keyshare_consumed(
         target = next(item for item in pending if item["request_id"] == request_id)
         assert target["code"] == expected_code
 
-        approved = driver.cli("sync", "approve", request_id, "--json")
-        assert approved.exit_code == 0, approved.stderr + approved.stdout
-        approved_json = approved.json()
+        # CLI intentionally forbids `sync approve` (hardware presence / Axrel.app only).
+        cli_approve = driver.cli("sync", "approve", request_id, "--json")
+        assert cli_approve.exit_code == 2
+
+        with _uds(driver) as http:
+            approved_resp = http.post(f"/v1/sync/pair/{request_id}/approve", json={})
+            assert approved_resp.status_code == 200, approved_resp.text
+            approved_json = approved_resp.json()
         assert approved_json["code"] == expected_code
         keyshare_rel = f".axrel/keyshares/{request_id}.bin"
         assert keyshare_rel in approved_json["keyshare_path"] or Path(

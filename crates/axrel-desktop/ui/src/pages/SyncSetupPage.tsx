@@ -33,7 +33,7 @@ function repoKindLabel(kind?: string | null): string {
     case "v1_repo":
       return tr("v1 Axrel sync repository");
     case "not_axrel":
-      return tr("Not a Axrel vault");
+      return tr("Not an Axrel vault");
     default:
       return kind ?? tr("Unknown");
   }
@@ -304,7 +304,7 @@ export function SyncSetupPage() {
               {intent === "start" && checkResult?.ok && (kind === "axrel_vault" || kind === "other_vault") ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-soft p-3 text-xs text-warning">
                   <span>
-                    {tr("This repository already contains a Axrel vault. Join it instead of starting a new one.")}
+                    {tr("This repository already contains an Axrel vault. Join it instead of starting a new one.")}
                   </span>
                   <Button size="sm" variant="outline" onClick={() => chooseIntent("join")}>
                     {tr("Join this vault instead")}

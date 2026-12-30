@@ -299,10 +299,12 @@ pub async fn execute_http_tool_with_proxy(
         }
     })?;
     let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| HttpExecError::Transport {
-        state: RequestState::SentUnknown,
-        message: mask_secrets(&e.to_string(), &secret_values),
-    })?;
+    let text = crate::outbound_dns::read_bounded_response_text(resp, 16 * 1024 * 1024)
+        .await
+        .map_err(|e| HttpExecError::Transport {
+            state: RequestState::SentUnknown,
+            message: mask_secrets(&e, &secret_values),
+        })?;
     let masked = mask_secrets(&text, &secret_values);
     let mut parsed = serde_json::from_str(&masked).unwrap_or(Value::String(masked));
     if !secret_values.is_empty() {

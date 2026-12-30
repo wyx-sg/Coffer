@@ -16,13 +16,28 @@ use crate::approvals::{
 impl ApprovalService {
     #[must_use]
     pub fn new(db: axrel_infra::sqlite::RunsDb, keys: Arc<RwLock<KeySet>>) -> Self {
+        let seal = crate::approval_seal::ApprovalSealStore::new(None, Arc::clone(&keys));
         Self {
             db,
             keys,
             bindings: None,
+            seal,
             seq: AtomicU64::new(1),
             notify: tokio::sync::Notify::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_policy_dir(mut self, policy_dir: std::path::PathBuf) -> Self {
+        self.seal = crate::approval_seal::ApprovalSealStore::new(
+            Some(policy_dir.join("approvals.sealed.json")),
+            Arc::clone(&self.keys),
+        );
+        self
+    }
+
+    pub fn reseal_store(&self) {
+        self.seal.reseal();
     }
 
     #[must_use]
@@ -39,10 +54,15 @@ impl ApprovalService {
     }
 
     pub async fn list_pending(&self) -> Result<Vec<ApprovalRow>, ApprovalError> {
-        self.db
+        let rows = self
+            .db
             .list_pending_approvals(now_unix())
             .await
-            .map_err(|e| ApprovalError::Storage(e.to_string()))
+            .map_err(|e| ApprovalError::Storage(e.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .filter(|row| self.seal.verify_pending(row))
+            .collect())
     }
 
     pub async fn resolve(
@@ -73,6 +93,9 @@ impl ApprovalService {
         {
             return Err(ApprovalError::PendingChanged);
         }
+        if !self.seal.verify_pending(&row) {
+            return Err(ApprovalError::PendingChanged);
+        }
         let grant_json = if approved {
             let kind = ApprovalKind::parse(&row.kind).unwrap_or(ApprovalKind::ExternalR3);
             let keys = self
@@ -100,6 +123,7 @@ impl ApprovalService {
         let Some(updated) = updated else {
             return Err(ApprovalError::Expired);
         };
+        self.seal.clear_pending(id, now);
         self.notify.notify_waiters();
         if approved
             && updated.kind == ApprovalKind::SecretDestinationBinding.as_str()
@@ -238,6 +262,18 @@ impl ApprovalService {
             return invalid(reason, row.business_key, &status, row.expires_at, false);
         }
         if consume {
+            if !self
+                .seal
+                .try_mark_consumed(id, &grant.nonce, row.expires_at, now)
+            {
+                return invalid(
+                    "already_consumed",
+                    row.business_key,
+                    &status,
+                    row.expires_at,
+                    true,
+                );
+            }
             match self.db.consume_approval_grant(id, now).await {
                 Ok(true) => VerifyApprovalResponse {
                     valid: true,
@@ -262,25 +298,9 @@ impl ApprovalService {
                 business_key: row.business_key,
                 status,
                 expires_at: row.expires_at,
-                consumed: row.consumed_at.is_some(),
+                consumed: row.consumed_at.is_some() || self.seal.is_consumed(id, &grant.nonce),
             }
         }
-    }
-
-    #[allow(dead_code)]
-    pub async fn resolve_from_channel(
-        &self,
-        id: &str,
-        approved: bool,
-        channel_actor: &str,
-    ) -> Result<ApprovalRow, ApprovalError> {
-        let actor = if channel_actor.starts_with("seatalk") || channel_actor.starts_with("telegram")
-        {
-            channel_actor.to_owned()
-        } else {
-            format!("channel:{channel_actor}")
-        };
-        self.resolve(id, approved, &actor, None).await
     }
 
     pub async fn check_and_consume_for_call(
@@ -342,6 +362,12 @@ impl ApprovalService {
                     .to_owned()
                 },
             )?;
+        }
+        if !self
+            .seal
+            .try_mark_consumed(id, &grant.nonce, row.expires_at, now)
+        {
+            return Err("approval grant already consumed".to_owned());
         }
         match self.db.consume_approval_grant(id, now).await {
             Ok(true) => Ok(()),

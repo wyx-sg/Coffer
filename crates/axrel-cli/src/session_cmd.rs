@@ -24,12 +24,7 @@ pub async fn run_session_cmd(
             let (code, body) =
                 uds_client::send_json(&paths.agent_sock(), "POST", "/v1/sessions/tool", None)
                     .await
-                    .map_err(|err| AgentErrorEnvelope {
-                        error_code: "daemon_unreachable".to_owned(),
-                        message: err.to_string(),
-                        request_state: RequestState::NotSent,
-                        next_action: "Start Axrel.app or run `axrel daemon` first".to_owned(),
-                    })?;
+                    .map_err(crate::uds_error_envelope)?;
             if !(200..300).contains(&code) {
                 return Err(AgentErrorEnvelope {
                     error_code: "session_start_failed".to_owned(),

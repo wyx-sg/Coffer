@@ -127,6 +127,21 @@ PYMINOS
   stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/axrel-cli-stage.XXXXXX")"
   mkdir -p "$stage_dir/completions"
   cp "$bin_dir/axrel" "$bin_dir/axrel-proxy" "$stage_dir/"
+  if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+    for binary in axrel axrel-proxy; do
+      run codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$stage_dir/$binary"
+      run codesign --verify --strict --verbose=2 "$stage_dir/$binary"
+    done
+    if [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
+      notary_zip="$stage_dir/cli-notary.zip"
+      run ditto -c -k "$stage_dir/axrel" "$notary_zip"
+      run xcrun notarytool submit "$notary_zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+      rm -f "$notary_zip"
+      run ditto -c -k "$stage_dir/axrel-proxy" "$notary_zip"
+      run xcrun notarytool submit "$notary_zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+      rm -f "$notary_zip"
+    fi
+  fi
   "$bin_dir/axrel" completions zsh >"$stage_dir/completions/_axrel"
   "$bin_dir/axrel" completions bash >"$stage_dir/completions/axrel.bash"
   "$bin_dir/axrel" completions fish >"$stage_dir/completions/axrel.fish"

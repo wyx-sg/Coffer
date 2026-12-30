@@ -101,7 +101,7 @@ pub fn reencrypt_secrets(
             started_at: state::now_epoch(),
             secrets: plaintexts.iter().map(|(name, _)| name.clone()).collect(),
         };
-        write_rotation_marker(paths, &marker)?;
+        write_rotation_marker(paths, &marker, old_key, new_key)?;
         crate::master_key::store_master_key(paths, new_key, Some(old_key)).map_err(|err| {
             clear_rotation_marker(paths);
             SyncError::new(
@@ -121,7 +121,8 @@ pub fn reencrypt_secrets(
                 )
             })?;
         }
-        clear_rotation_marker(paths);
+        // Leave rotation marker intact until caller finishes resealing local stores and
+        // updating vault/machine fingerprints.
         Ok(plaintexts.len())
     })();
     if result.is_err() && key_committed {
@@ -216,6 +217,7 @@ pub fn reseal_local_stores(
             reseal_file(&path, &old_keys, &new_keys, purpose)?;
         }
     }
+    crate::sync::trust::reseal_trusted_file(paths, &old_keys, &new_keys)?;
     Ok(())
 }
 
@@ -245,6 +247,7 @@ pub(crate) fn reseal_local_stores_if_needed(
         }
         reseal_file(&path, &old_keys, &new_keys, purpose)?;
     }
+    crate::sync::trust::reseal_trusted_file_if_needed(paths, &old_keys, &new_keys)?;
     Ok(())
 }
 

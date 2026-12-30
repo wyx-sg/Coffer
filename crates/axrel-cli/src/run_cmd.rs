@@ -153,13 +153,7 @@ pub async fn run(options: RunOptions, paths: &AxrelPaths) -> Result<i32, AgentEr
         Some(payload),
     )
     .await
-    .map_err(|e| {
-        err(
-            "daemon_unreachable",
-            e.to_string(),
-            "Start Axrel.app or run `axrel daemon` first",
-        )
-    })?;
+    .map_err(crate::uds_error_envelope)?;
     if !(200..300).contains(&code) {
         if let Ok(env) = serde_json::from_str::<AgentErrorEnvelope>(&body) {
             return Err(env);

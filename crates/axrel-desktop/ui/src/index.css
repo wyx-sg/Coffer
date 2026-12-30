@@ -95,7 +95,7 @@
     --on-accent: 255 255 255; /* #ffffff */
     --accent-soft: 236 237 247; /* #ecedf7 */
     --accent-text: 53 66 143; /* #35428f */
-    --success: 46 125 85; /* #2e7d55 */
+    --success: 38 115 76; /* #26734c */
     --warning: 154 91 11; /* #9a5b0b */
     --danger: 184 58 46; /* #b83a2e */
     --neutral: 164 156 144; /* #a49c90 */
@@ -185,9 +185,9 @@
     --text: 240 235 226; /* #f0ebe2 */
     --text-muted: 177 170 156; /* #b1aa9c */
     --text-subtle: 148 140 127; /* #948c7f */
-    --accent: 103 116 232; /* #6774e8 */
-    --accent-hover: 118 130 240; /* #7682f0 */
-    --accent-active: 90 102 218; /* #5a66da */
+    --accent: 88 101 224; /* #5865e0 */
+    --accent-hover: 78 90 212; /* #4e5ad4 */
+    --accent-active: 68 80 196; /* #4450c4 */
     --on-accent: 255 255 255; /* #ffffff */
     --accent-soft: 42 44 66; /* #2a2c42 */
     --accent-text: 174 182 255; /* #aeb6ff */
@@ -228,7 +228,7 @@
      a white flash; paint the dark surface until the attribute lands. */
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) {
-      background-color: #181715;
+      background-color: #111319;
     }
   }
 }
@@ -240,6 +240,10 @@
   html {
     /* prevent jump when modal opens */
     scrollbar-gutter: stable;
+  }
+  html[data-window="menubar"],
+  html[data-window="menubar"] body {
+    background-color: transparent;
   }
   body {
     @apply bg-surface font-sans text-sm text-text antialiased;
@@ -488,15 +492,21 @@ body.split-dragging * {
   transition: border-color var(--duration-base) var(--ease-standard), box-shadow var(--duration-base) var(--ease-swift),
     transform 220ms var(--ease-swift), background-color var(--duration-base) var(--ease-standard);
   text-align: left;
-  cursor: pointer;
+  cursor: default;
   position: relative;
 }
-.entity-card:hover {
+button.entity-card,
+.entity-card[role="link"] {
+  cursor: pointer;
+}
+button.entity-card:hover,
+.entity-card[role="link"]:hover {
   border-color: rgb(var(--border-strong));
   box-shadow: var(--shadow-card-hover);
   transform: translateY(-1px);
 }
-.entity-card:active {
+button.entity-card:active,
+.entity-card[role="link"]:active {
   transform: translateY(0) scale(0.996);
   transition-duration: 90ms;
 }

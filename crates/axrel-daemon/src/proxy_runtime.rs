@@ -148,7 +148,14 @@ pub async fn probe_provider_by_name(
 }
 
 pub fn spawn_background_tasks(state: &Arc<DaemonState>) {
-    let _ = state.kb_index.sync(&state.paths.knowledge_dir());
+    let kb_index = Arc::clone(&state.kb_index);
+    let kb_dir = state.paths.knowledge_dir();
+    state.supervisor.spawn(async move {
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = kb_index.sync(&kb_dir);
+        })
+        .await;
+    });
     refresh_proxy_config(state);
     state.proxy_manager.start();
 

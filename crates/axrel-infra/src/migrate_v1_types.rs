@@ -25,7 +25,7 @@ pub enum MigrateError {
     #[error("keychain_unavailable: {0}")]
     KeychainUnavailable(String),
     #[error(
-        "keychain_key_exists: a Axrel v2 master key already exists in the Keychain; refusing to overwrite it"
+        "keychain_key_exists: an Axrel v2 master key already exists in the Keychain; refusing to overwrite it"
     )]
     KeychainKeyExists,
     #[error("migration_failed: {0}")]

@@ -6,6 +6,7 @@ use axrel_ipc::AgentErrorEnvelope;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 #[derive(Subcommand)]
@@ -77,13 +78,7 @@ async fn call(
 ) -> Result<(u16, String), AgentErrorEnvelope> {
     uds_client::send_json(&paths.admin_sock(), method, uri, body)
         .await
-        .map_err(|err| {
-            envelope(
-                "daemon_unreachable",
-                err.to_string(),
-                "Start Axrel.app or run `axrel daemon` first",
-            )
-        })
+        .map_err(crate::uds_error_envelope)
 }
 
 fn ok_or_err(code: u16, body: String) -> Result<String, AgentErrorEnvelope> {
@@ -189,7 +184,13 @@ pub async fn run_mcp_cmd(
             Ok(())
         }
         McpCommand::Rm { name } => {
-            let (code, body) = call(paths, "DELETE", &format!("/v1/mcp/{name}"), None).await?;
+            let (code, body) = call(
+                paths,
+                "DELETE",
+                &format!("/v1/mcp/{}", url_escape(&name)),
+                None,
+            )
+            .await?;
             let body = ok_or_err(code, body)?;
             if json {
                 println!("{body}");
@@ -204,7 +205,7 @@ pub async fn run_mcp_cmd(
             let (code, body) = call(
                 paths,
                 "POST",
-                &format!("/v1/mcp/{name}/refresh"),
+                &format!("/v1/mcp/{}/refresh", url_escape(&name)),
                 Some("{}".to_owned()),
             )
             .await?;
@@ -251,7 +252,7 @@ async fn toggle_mcp(
         let (code, body) = call(
             paths,
             "POST",
-            &format!("/v1/mcp/{name}/toggle"),
+            &format!("/v1/mcp/{}/toggle", url_escape(name)),
             Some("{}".to_owned()),
         )
         .await?;

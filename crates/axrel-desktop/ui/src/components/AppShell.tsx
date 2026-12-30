@@ -14,11 +14,12 @@ import {
   Wrench,
 } from "lucide-react";
 import { api, listenAppEvent } from "@/api";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ApprovalInbox, MenuBarWindow } from "@/components/MenuBarPopover";
+import { ApprovalInbox } from "@/components/MenuBarPopover";
+import { CommandPalette, type PaletteAction, type PaletteObject } from "@/components/CommandPalette";
 import { AxrelMark } from "@/components/brand/AxrelMark";
 import { copyText, navigate, useHashLocation } from "@/lib/hooks";
 import { useResolvedTheme, useSetThemePreference } from "@/theme";
@@ -96,18 +97,19 @@ function renderRoute(pathname: string): ReactNode {
 }
 
 export function AppShell() {
+  const { toast } = useToast();
   const { language } = useTranslation();
   const { pathname } = useHashLocation();
   const theme = useResolvedTheme();
   const setTheme = useSetThemePreference();
   const [status, setStatus] = useState<StatusSnapshot | null>(null);
+  const [daemonOffline, setDaemonOffline] = useState(false);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatusResponse | null>(null);
   const [doctorChecks, setDoctorChecks] = useState<{ category?: string; severity?: string }[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [paletteQuery, setPaletteQuery] = useState("");
-  const [paletteObjects, setPaletteObjects] = useState<{ label: string; sub: string; to: string }[]>([]);
+  const [paletteObjects, setPaletteObjects] = useState<PaletteObject[]>([]);
 
   const refreshHeader = useCallback(async () => {
     const [s, a, sync] = await Promise.all([
@@ -115,7 +117,12 @@ export function AppShell() {
       api<{ pending: PendingApproval[] }>("/v1/approvals"),
       api<SyncStatusResponse>("/v1/sync/status"),
     ]);
-    if (s.ok && s.data) setStatus(s.data);
+    if (s.ok && s.data) {
+      setStatus(s.data);
+      setDaemonOffline(!s.data.daemon_running);
+    } else if (s.error?.error_code === "daemon_unreachable") {
+      setDaemonOffline(true);
+    }
     if (a.ok && a.data) setApprovals(a.data.pending ?? []);
     if (sync.ok && sync.data) setSyncStatus(sync.data);
   }, []);
@@ -129,7 +136,9 @@ export function AppShell() {
   useEffect(() => {
     let cancelled = false;
     const loadDoctor = async () => {
-      const res = await api<{ checks?: { category?: string; severity?: string }[] }>("/v1/doctor");
+      const res = await api<{
+        checks?: { category?: string; severity?: string }[];
+      }>("/v1/doctor");
       if (!cancelled && res.ok && res.data) setDoctorChecks(res.data.checks ?? []);
     };
     void loadDoctor();
@@ -157,21 +166,31 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
+    const onOpenApprovals = () => setApprovalsOpen(true);
+    window.addEventListener("axrel:open-approvals", onOpenApprovals);
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((open) => !open);
+      } else if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        navigate("/settings/general");
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("axrel:open-approvals", onOpenApprovals);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   useEffect(() => {
     if (!paletteOpen) return;
     void (async () => {
       const [tools, secrets, skills, providers, channels, collections] = await Promise.all([
-        api<{ tools: { name: string; description: string; group: string }[] }>("/v1/tools"),
+        api<{
+          tools: { name: string; description: string; group: string }[];
+        }>("/v1/tools"),
         api<{ items: { name: string }[] }>("/v1/secrets/details"),
         api<{ skills: { name: string; description: string }[] }>("/v1/skills"),
         api<{ providers: { name: string; kind: string }[] }>("/v1/providers"),
@@ -186,9 +205,17 @@ export function AppShell() {
           to: `/tools/http/${encodeURIComponent(tool.group)}`,
         });
       for (const secret of secrets.data?.items ?? [])
-        objects.push({ label: secret.name, sub: tr("Secret"), to: `/secrets/${encodeURIComponent(secret.name)}` });
+        objects.push({
+          label: secret.name,
+          sub: tr("Secret"),
+          to: `/secrets/${encodeURIComponent(secret.name)}`,
+        });
       for (const skill of skills.data?.skills ?? [])
-        objects.push({ label: skill.name, sub: tr("Skill"), to: `/skills/${encodeURIComponent(skill.name)}` });
+        objects.push({
+          label: skill.name,
+          sub: tr("Skill"),
+          to: `/skills/${encodeURIComponent(skill.name)}`,
+        });
       for (const provider of providers.data?.providers ?? [])
         objects.push({
           label: provider.name,
@@ -196,7 +223,11 @@ export function AppShell() {
           to: `/providers/${encodeURIComponent(provider.name)}`,
         });
       for (const channel of channels.data?.channels ?? [])
-        objects.push({ label: channel.name, sub: tr("Channel"), to: `/channels/${encodeURIComponent(channel.uid)}` });
+        objects.push({
+          label: channel.name,
+          sub: tr("Channel"),
+          to: `/channels/${encodeURIComponent(channel.uid)}`,
+        });
       for (const col of collections.data?.collections ?? [])
         objects.push({
           label: col.title || col.name,
@@ -206,10 +237,6 @@ export function AppShell() {
       setPaletteObjects(objects);
     })();
   }, [paletteOpen, language]);
-
-  if (pathname === "/menubar") {
-    return <MenuBarWindow />;
-  }
 
   const activeKey = pathname.split("/").filter(Boolean)[0] ?? "agents";
   const channelAttention = status?.channel_attention?.length ?? 0;
@@ -233,12 +260,30 @@ export function AppShell() {
     return false;
   };
 
-  const paletteActions = [
+  const paletteActions: PaletteAction[] = [
+    ...(approvals.length > 0
+      ? [
+          {
+            label: tr("Open pending approvals ({count})", {
+              count: approvals.length,
+            }),
+            sub: tr("Action"),
+            run: async () => {
+              setApprovalsOpen(true);
+            },
+          },
+        ]
+      : []),
     {
       label: tr("Sync all agents"),
       sub: tr("Action"),
       run: async () => {
-        await api("/v1/agents/sync", { method: "POST", body: JSON.stringify({ agent: null }) });
+        const res = await api("/v1/agents/sync", {
+          method: "POST",
+          body: JSON.stringify({ agent: null }),
+        });
+        if (res.ok) toast.success(tr("Synced all agents"));
+        else toast.error(res.error?.message ?? tr("Sync failed"));
         navigate("/agents");
       },
     },
@@ -246,10 +291,16 @@ export function AppShell() {
       label: tr("Sync now"),
       sub: tr("Action"),
       run: async () => {
-        await api("/v1/sync/run", {
+        const res = await api("/v1/sync/run", {
           method: "POST",
-          body: JSON.stringify({ dry_run: false, actor: "ui", trigger: "palette" }),
+          body: JSON.stringify({
+            dry_run: false,
+            actor: "ui",
+            trigger: "palette",
+          }),
         });
+        if (res.ok) toast.success(tr("Sync completed"));
+        else toast.error(res.error?.message ?? tr("Sync failed"));
         navigate("/sync");
       },
     },
@@ -257,14 +308,16 @@ export function AppShell() {
       label: tr("Copy proxy URL"),
       sub: tr("Action"),
       run: async () => {
-        await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38472"}`);
+        const ok = await copyText(`http://${status?.proxy?.bound_addr ?? "127.0.0.1:38471"}`);
+        toast.success(ok ? tr("Copied") : tr("Copy failed"));
       },
     },
     {
       label: tr("Copy diagnostics"),
       sub: tr("Action"),
       run: async () => {
-        await copyText(JSON.stringify(status ?? {}, null, 2));
+        const ok = await copyText(JSON.stringify(status ?? {}, null, 2));
+        toast.success(ok ? tr("Diagnostics copied") : tr("Copy failed"));
       },
     },
     {
@@ -274,36 +327,26 @@ export function AppShell() {
         setTheme(theme === "dark" ? "light" : "dark");
       },
     },
-    ...NAV.map((item) => ({ label: tr(`nav.${item.key}`), sub: tr("Page"), run: async () => navigate(item.to) })),
-    { label: tr("Settings"), sub: tr("Page"), run: async () => navigate("/settings/general") },
+    ...NAV.map((item) => ({
+      label: tr(`nav.${item.key}`),
+      sub: tr("Page"),
+      run: async () => navigate(item.to),
+    })),
+    {
+      label: tr("Settings"),
+      sub: tr("Page"),
+      run: async () => navigate("/settings/general"),
+    },
   ];
-  const q = paletteQuery.trim().toLowerCase();
-  const filteredActions = paletteActions
-    .filter((action) => !q || `${action.label} ${action.sub}`.toLowerCase().includes(q))
-    .slice(0, 8);
-  const filteredObjects = paletteObjects
-    .filter((object) => !q || `${object.label} ${object.sub}`.toLowerCase().includes(q))
-    .slice(0, 10);
 
   return (
     <TooltipProvider>
       <div className="flex h-[100vh] overflow-hidden bg-surface text-text">
         <aside className="app-sidebar flex w-[200px] shrink-0 flex-col">
           <div className="titlebar-drag h-[38px] shrink-0" />
-          <div className="flex items-center justify-between gap-2 px-3.5 pb-3 pt-0.5">
-            <div className="flex items-center gap-2">
-              <AxrelMark size={20} />
-              <span className="text-[14.5px] font-bold tracking-[-0.02em]">Axrel</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              aria-label={tr("Command palette")}
-              title={tr("Command palette")}
-              className="flex h-6 items-center gap-0.5 rounded-md border border-border bg-surface-raised/90 px-1.5 font-mono text-[10px] text-text-subtle shadow-control transition-[border-color,color,background-color] duration-fast hover:border-border-strong hover:bg-surface-raised hover:text-text"
-            >
-              <Command className="size-2.5" />K
-            </button>
+          <div className="flex items-center gap-2 px-3.5 pb-3 pt-0.5">
+            <AxrelMark size={20} />
+            <span className="text-[14.5px] font-bold tracking-[-0.02em]">Axrel</span>
           </div>
           <nav
             className="scroll-overlay flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5"
@@ -380,7 +423,7 @@ export function AppShell() {
           </header>
           <main className="scroll-overlay min-h-0 flex-1 overflow-y-auto px-7 py-5">
             <div key={pathname} className="page-enter mx-auto max-w-[1120px]">
-              {status && !status.daemon_running ? (
+              {daemonOffline ? (
                 <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
                   <div className="text-lg font-bold">{tr("Axrel daemon isn't running")}</div>
                   <div className="max-w-[420px] text-xs text-text-muted">
@@ -406,72 +449,12 @@ export function AppShell() {
           </DialogContent>
         </Dialog>
 
-        <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
-          <DialogContent className="max-w-[560px] p-0">
-            <DialogHeader className="sr-only">
-              <DialogTitle>{tr("Command palette")}</DialogTitle>
-            </DialogHeader>
-            <div className="p-3">
-              <Input
-                autoFocus
-                value={paletteQuery}
-                onChange={(e) => setPaletteQuery(e.target.value)}
-                placeholder={tr("Search pages, objects and actions…")}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  const exactAction = filteredActions.find(
-                    (action) => action.label.toLowerCase() === paletteQuery.trim().toLowerCase(),
-                  );
-                  if (exactAction) {
-                    void exactAction.run().finally(() => setPaletteOpen(false));
-                  } else if (filteredObjects[0]) {
-                    navigate(filteredObjects[0].to);
-                    setPaletteOpen(false);
-                  } else if (filteredActions[0]) {
-                    void filteredActions[0].run().finally(() => setPaletteOpen(false));
-                  }
-                }}
-              />
-              <div className="mt-2 max-h-[420px] overflow-y-auto">
-                {filteredObjects.length > 0 ? (
-                  <div className="mb-2">
-                    <div className="px-2 py-1 text-[11px] font-label text-text-subtle">{tr("Objects")}</div>
-                    {filteredObjects.map((object) => (
-                      <button
-                        key={`${object.to}:${object.label}`}
-                        type="button"
-                        onClick={() => {
-                          navigate(object.to);
-                          setPaletteOpen(false);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-hover"
-                      >
-                        <span className="truncate font-label">{object.label}</span>
-                        <span className="ml-auto text-2xs text-text-muted">{object.sub}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div>
-                  <div className="px-2 py-1 text-[11px] font-label text-text-subtle">{tr("Actions & pages")}</div>
-                  {filteredActions.map((action) => (
-                    <button
-                      key={action.label}
-                      type="button"
-                      onClick={() => {
-                        void action.run().finally(() => setPaletteOpen(false));
-                      }}
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-hover"
-                    >
-                      <span className="font-label">{action.label}</span>
-                      <span className="ml-auto text-2xs text-text-muted">{action.sub}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          actions={paletteActions}
+          objects={paletteObjects}
+        />
       </div>
     </TooltipProvider>
   );

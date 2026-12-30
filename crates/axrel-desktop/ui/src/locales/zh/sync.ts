@@ -161,7 +161,7 @@ export const zhSync: Record<string, string> = {
   "No machine descriptors yet": "还没有机器描述文件",
   "No remote configured": "未配置远端",
   "No synced commits yet.": "还没有同步的提交。",
-  "Not a Axrel vault": "不是 Axrel 保管库",
+  "Not an Axrel vault": "不是 Axrel 保管库",
   "Not a secret": "不是密钥",
   "Not configured": "未配置",
   "Not set up": "未设置",
@@ -280,7 +280,7 @@ export const zhSync: Record<string, string> = {
   "This Mac": "本机",
   "This commit changes executable surface (MCP config, HTTP tools or skill scripts). Review the file changes before trusting them.":
     "此提交更改了可执行面（MCP 配置、HTTP 工具或技能脚本）。在信任这些变更前，请先查看文件变更。",
-  "This repository already contains a Axrel vault. Join it instead of starting a new one.":
+  "This repository already contains an Axrel vault. Join it instead of starting a new one.":
     "此仓库已包含一个 Axrel 保管库。请改为加入它，而不是开始新的保管库。",
   "This repository is empty. Start syncing from this Mac to make it the first copy.":
     "此仓库为空。从本机开始同步以将其作为第一份副本。",

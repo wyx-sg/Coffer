@@ -92,6 +92,7 @@ export const zhChannels: Record<string, string> = {
   "Voice transcription": "语音转写",
   Provider: "提供商",
   Model: "模型",
+  "Advanced settings": "高级设置",
   "Advanced escape hatch (not the primary editor)": "高级应急入口（非主要编辑器）",
   "Danger zone": "危险区域",
   "Stops channel tasks and removes this machine's config and pairing. Channel history stays in runs.db.":
@@ -124,4 +125,8 @@ export const zhChannels: Record<string, string> = {
   "needs attention": "需要处理",
   "pending approval": "等待审批",
   "not checked": "未检查",
+  "Remove paired owner?": "移除已配对的拥有者？",
+  "This sender will lose owner permissions on this channel until paired again.":
+    "此发送者将失去该渠道的拥有者权限，直到重新配对。",
+  "Remove owner": "移除拥有者",
 };

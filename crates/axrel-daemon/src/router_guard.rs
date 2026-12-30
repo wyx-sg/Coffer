@@ -26,9 +26,57 @@ async fn mark_group_socket(mut req: Request, next: Next) -> Response {
 }
 
 /// Group-turn restricted data-plane router mounted on `run/group.sock`.
-/// Enforces group-turn context at the connection layer regardless of caller headers.
+/// Enforces group-turn context at the connection layer regardless of caller headers,
+/// and physically excludes `/v1/secrets/resolve`, `/v1/proxy/token`, `/v1/sessions`,
+/// `/v1/audit`, `/v1/logs/*`, `/v1/usage`, `/v1/events`, and approval creation.
 pub(crate) fn build_group_router(state: Arc<DaemonState>) -> Router {
-    build_agent_router(state).layer(middleware::from_fn(mark_group_socket))
+    Router::new()
+        .route("/v1/status", get(crate::handle_status))
+        .route(
+            "/v1/tools",
+            get(crate::tool_catalog_handlers::handle_list_tools),
+        )
+        .route(
+            "/v1/tools/search",
+            post(crate::tool_catalog_handlers::handle_search_tools),
+        )
+        .route("/v1/tools/call", post(crate::tool_exec::handle_call_tool))
+        .route(
+            "/v1/sessions/tool",
+            post(crate::tool_catalog_handlers::handle_tool_session),
+        )
+        .merge(crate::router_groups::mcp_extras_routes())
+        .route(
+            "/v1/knowledge/doc",
+            get(crate::knowledge_admin::handle_get_knowledge_doc),
+        )
+        .route(
+            "/v1/knowledge/docs",
+            get(crate::knowledge_admin::handle_list_docs),
+        )
+        .route(
+            "/v1/knowledge/collections",
+            get(crate::kb_routes::handle_collections),
+        )
+        .route("/v1/knowledge/lint", post(crate::kb_routes::handle_lint))
+        .route(
+            "/v1/knowledge/search",
+            post(crate::kb_routes::handle_search),
+        )
+        .route(
+            "/v1/channels/notify",
+            post(channel_handlers::handle_channel_notify),
+        )
+        .route(
+            "/v1/channels/read-thread",
+            post(channel_handlers::handle_channel_read_thread),
+        )
+        .layer(middleware::from_fn(mark_group_socket))
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&state),
+            trace_layer::trace_middleware,
+        ))
+        .with_state(state)
 }
 
 /// Agent data-plane router mounted on `run/agent.sock`.

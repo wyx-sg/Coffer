@@ -293,7 +293,6 @@ for expected in \
   "id-token: write" \
   "attestations: write" \
   "actions/attest-build-provenance" \
-  "cargo-cyclonedx" \
   "scripts/generate-sbom.sh"; do
   grep -qF -- "$expected" .github/workflows/release.yml
 done

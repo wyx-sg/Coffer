@@ -129,10 +129,8 @@ post-release verifier fixture). It does not build, sign, notarize, publish a tap
 `.github/workflows/release.yml` is a manual `workflow_dispatch` workflow with a protected
 `release` environment:
 
-- Validates the input `version` against `Cargo.toml` and `tauri.conf.json`.
-- Runs `scripts/package-macos.sh`, builds the Apple Silicon CLI tarball, publishes GitHub
-  Release assets, optionally publishes the Homebrew Cask, then runs
-  `scripts/verify_published_release.py` in a post-release acceptance job.
+- Validates the input `version` against `Cargo.toml`, `tauri.conf.json`, and `crates/axrel-desktop/ui/package.json`.
+- Runs `make verify` (fmt, clippy, spec/doc/cfg/size/hygiene gates, unit tests, and `cargo-deny`), then runs `scripts/package-macos.sh`, builds/signs/notarizes the Apple Silicon CLI tarball (`scripts/build-cli-artifacts.sh`), generates CycloneDX SBOMs (`scripts/generate-sbom.sh`), attests SLSA provenance, publishes GitHub Release assets, optionally publishes the Homebrew Cask, and runs `scripts/verify_published_release.py` (strict Ed25519 signature + CLI codesign + SBOM verification) in a post-release acceptance job.
 - Required secrets: `APPLE_TEAM_ID`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
   `APPLE_APP_PASSWORD`, `AXREL_UPDATER_PUBKEY`, `TAURI_SIGNING_PRIVATE_KEY`,
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (if set on the key), and `HOMEBREW_TAP_TOKEN`
@@ -148,10 +146,11 @@ post-release verifier fixture). It does not build, sign, notarize, publish a tap
 
 `.github/workflows/ci.yml` runs on every push/PR to `v2` on `macos-latest`:
 
-- `make verify-fast`, `python3 scripts/check_i18n.py`, and `scripts/check-release-ops.sh`
+- `make verify-fast`, `macos-privileged` (`macos_native`) + `seatalk` + `--no-default-features` matrix checks, `python3 scripts/check_i18n.py`, `python3 scripts/check_ui_hygiene.py`, and `scripts/check-release-ops.sh`
 - `cargo deny check` (license/advisory gate)
-- full conformance suite (`uv run --project conformance pytest conformance -q --impl v2`)
-- `make verify-desktop` and `make verify-e2e` (Playwright desktop checks)
+- ToolSearch eval (`python3 evals/rust_v2_eval.py`) and strict conformance suite (`uv run --project conformance pytest conformance -q --impl v2 --strict-capabilities`)
+- Release dual-socket & zero-`Security.framework` smoke (`scripts/smoke-release-dual-socket.sh`)
+- `make verify-desktop` (including `npm audit --omit=dev --audit-level=high`) and `make verify-e2e` (Playwright desktop checks)
 
 ## Pre-Release Checklist
 

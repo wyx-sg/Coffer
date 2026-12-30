@@ -43,6 +43,7 @@ BLACKLIST_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("6-item", re.compile(r"\b6-item\b")),
     ("v2-blueprint.md", re.compile(r"\bv2-blueprint\.md\b")),
     ("resolve_from_channel", re.compile(r"\bresolve_from_channel\b")),
+    ("axrel sync approve", re.compile(r"\baxrel\s+sync\s+approve\b")),
 ]
 
 
@@ -139,10 +140,13 @@ def check_adrs(errors: list[str]) -> int:
 
 def check_blacklist(errors: list[str]) -> int:
     targets: list[pathlib.Path] = []
-    for name in ("README.md", "AGENTS.md", "SECURITY.md"):
+    for name in ("README.md", "AGENTS.md", "SECURITY.md", "RELEASING.md"):
         p = ROOT / name
         if p.is_file():
             targets.append(p)
+    docs_dir = ROOT / "docs"
+    if docs_dir.is_dir():
+        targets.extend(sorted(docs_dir.rglob("*.md")))
     specs_dir = ROOT / "openspec" / "specs"
     if specs_dir.is_dir():
         targets.extend(sorted(specs_dir.glob("*/spec.md")))

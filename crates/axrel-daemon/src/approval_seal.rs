@@ -1,0 +1,231 @@
+//! HMAC-sealed replay-prevention & pending-row authenticity store for approvals.
+//! Defends against same-UID SQLite mutations (`UPDATE approvals SET consumed_at = NULL`
+//! or forged pending rows inserted directly into `runs.db`).
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
+
+use axrel_domain::{
+    KeySet, PendingApprovalFields, compute_pending_approval_mac, seal_bytes, verify_seal,
+};
+use axrel_infra::fs_atomic::write_0600_atomic;
+use axrel_infra::sqlite_approvals::ApprovalRow;
+use serde::{Deserialize, Serialize};
+
+const SEAL_PURPOSE: &str = "axrel-approvals-seal/v1";
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct ApprovalSealDoc {
+    /// `"{approval_id}\0{nonce}"` -> `expires_at`
+    #[serde(default)]
+    consumed: BTreeMap<String, i64>,
+    /// `approval_id` -> `(mac_hex, expires_at)`
+    #[serde(default)]
+    pending_macs: BTreeMap<String, (String, i64)>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SealedEnvelope {
+    version: u8,
+    payload_b64: String,
+    mac_hex: String,
+}
+
+pub(crate) struct ApprovalSealStore {
+    file_path: Option<PathBuf>,
+    keys: Arc<RwLock<KeySet>>,
+    state: Mutex<ApprovalSealDoc>,
+}
+
+impl ApprovalSealStore {
+    #[must_use]
+    pub(crate) fn new(file_path: Option<PathBuf>, keys: Arc<RwLock<KeySet>>) -> Self {
+        let initial = file_path
+            .as_ref()
+            .and_then(|path| load_sealed(path, &keys))
+            .unwrap_or_default();
+        Self {
+            file_path,
+            keys,
+            state: Mutex::new(initial),
+        }
+    }
+
+    fn grant_key(id: &str, nonce: &str) -> String {
+        format!("{id}\0{nonce}")
+    }
+
+    fn fields_of(row: &ApprovalRow) -> PendingApprovalFields<'_> {
+        PendingApprovalFields {
+            id: &row.id,
+            kind: &row.kind,
+            tool: &row.tool,
+            env: &row.env,
+            summary: &row.summary,
+            target_digest: &row.target_digest,
+            nonce: row.nonce.as_deref().unwrap_or(""),
+            expires_at: row.expires_at,
+        }
+    }
+
+    pub(crate) fn record_pending(&self, row: &ApprovalRow, now: i64) -> Result<(), String> {
+        let mac = {
+            let keys = self
+                .keys
+                .read()
+                .map_err(|_| "approval key lock poisoned".to_owned())?;
+            compute_pending_approval_mac(&keys, &Self::fields_of(row)).map_err(|e| e.to_string())?
+        };
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        prune_expired(&mut guard, now);
+        guard
+            .pending_macs
+            .insert(row.id.clone(), (mac, row.expires_at));
+        self.persist_locked(&guard)
+    }
+
+    #[must_use]
+    pub(crate) fn verify_pending(&self, row: &ApprovalRow) -> bool {
+        let expected_mac = {
+            let guard = self
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.pending_macs.get(&row.id).map(|(mac, _)| mac.clone())
+        };
+        let Some(expected) = expected_mac else {
+            return false;
+        };
+        let Ok(keys) = self.keys.read() else {
+            return false;
+        };
+        let Ok(actual) = compute_pending_approval_mac(&keys, &Self::fields_of(row)) else {
+            return false;
+        };
+        constant_time_eq(expected.as_bytes(), actual.as_bytes())
+    }
+
+    pub(crate) fn clear_pending(&self, id: &str, now: i64) {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        prune_expired(&mut guard, now);
+        if guard.pending_macs.remove(id).is_some() {
+            let _ = self.persist_locked(&guard);
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn is_consumed(&self, id: &str, nonce: &str) -> bool {
+        let key = Self::grant_key(id, nonce);
+        let guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.consumed.contains_key(&key)
+    }
+
+    /// Atomically check-and-mark `(id, nonce)` as consumed. Returns `false` if already consumed.
+    pub(crate) fn try_mark_consumed(
+        &self,
+        id: &str,
+        nonce: &str,
+        expires_at: i64,
+        now: i64,
+    ) -> bool {
+        let key = Self::grant_key(id, nonce);
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        prune_expired(&mut guard, now);
+        if guard.consumed.contains_key(&key) {
+            return false;
+        }
+        guard.consumed.insert(key, expires_at);
+        let _ = self.persist_locked(&guard);
+        true
+    }
+
+    pub(crate) fn reseal(&self) {
+        let guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = self.persist_locked(&guard);
+    }
+
+    fn persist_locked(&self, doc: &ApprovalSealDoc) -> Result<(), String> {
+        let Some(path) = &self.file_path else {
+            return Ok(());
+        };
+        let keys = self
+            .keys
+            .read()
+            .map_err(|_| "approval key lock poisoned".to_owned())?;
+        let payload = serde_json::to_vec(doc).map_err(|e| e.to_string())?;
+        let mac = seal_bytes(&keys, SEAL_PURPOSE, &payload).map_err(|e| e.to_string())?;
+        let env = SealedEnvelope {
+            version: 1,
+            payload_b64: encode_hex(&payload),
+            mac_hex: encode_hex(&mac),
+        };
+        let encoded = serde_json::to_vec_pretty(&env).map_err(|e| e.to_string())?;
+        write_0600_atomic(path, &encoded).map_err(|e| e.to_string())
+    }
+}
+
+fn prune_expired(doc: &mut ApprovalSealDoc, now: i64) {
+    let cutoff = now.saturating_sub(60);
+    doc.consumed.retain(|_, exp| *exp >= cutoff);
+    doc.pending_macs.retain(|_, (_, exp)| *exp >= cutoff);
+}
+
+fn load_sealed(path: &PathBuf, keys: &Arc<RwLock<KeySet>>) -> Option<ApprovalSealDoc> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let env: SealedEnvelope = serde_json::from_str(&raw).ok()?;
+    let payload = decode_hex(&env.payload_b64)?;
+    let mac_bytes = decode_hex(&env.mac_hex)?;
+    let guard = keys.read().ok()?;
+    if verify_seal(&guard, SEAL_PURPOSE, &payload, &mac_bytes).is_err() {
+        return None;
+    }
+    serde_json::from_slice(&payload).ok()
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn decode_hex(raw: &str) -> Option<Vec<u8>> {
+    if !raw.len().is_multiple_of(2) || !raw.is_ascii() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(raw.len() / 2);
+    for chunk in raw.as_bytes().chunks(2) {
+        let s = std::str::from_utf8(chunk).ok()?;
+        out.push(u8::from_str_radix(s, 16).ok()?);
+    }
+    Some(out)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}

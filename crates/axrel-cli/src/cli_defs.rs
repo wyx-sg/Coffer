@@ -46,9 +46,11 @@ pub(crate) enum Command {
     },
     /// Run the local UDS daemon (`axrel daemon status` maps to `axrel status`)
     Daemon {
+        #[cfg(debug_assertions)]
         #[arg(long)]
         dev_http: Option<String>,
         /// E2E-only loopback TCP control plane port (requires feature `e2e`)
+        #[cfg(feature = "e2e")]
         #[arg(long)]
         e2e_tcp_port: Option<u16>,
         #[command(subcommand)]

@@ -614,15 +614,33 @@ export function SyncPage() {
               title={machine.name || machine.machine_id}
               subtitle={`${machine.platform} · Axrel ${machine.axrel_version}`}
               pill={
-                machine.is_self ? (
-                  <StatusPill tone="info" label={tr("This Mac")} />
-                ) : !machine.key_matches ? (
-                  <StatusPill tone="warn" label={tr("Key differs")} />
-                ) : machine.stale ? (
-                  <StatusPill tone="off" label={tr("Stale")} />
-                ) : (
-                  <StatusPill tone="ok" label={tr("Up to date")} />
-                )
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <StatusPill
+                    tone={machine.is_self ? "info" : !machine.key_matches ? "warn" : machine.stale ? "off" : "ok"}
+                    label={
+                      machine.is_self
+                        ? tr("This Mac")
+                        : !machine.key_matches
+                          ? tr("Key differs")
+                          : machine.stale
+                            ? tr("Stale")
+                            : tr("Up to date")
+                    }
+                  />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() => {
+                      if (machine.is_self) {
+                        setRenameValue(machine.name);
+                        setRenameOpen(true);
+                      } else setForgetName(machine.machine_id);
+                    }}
+                  >
+                    {machine.is_self ? tr("Rename") : tr("Forget…")}
+                  </Button>
+                </span>
               }
               rows={[
                 {
@@ -631,24 +649,6 @@ export function SyncPage() {
                 },
                 { label: tr("Machine ID"), value: machine.machine_id.slice(0, 14) },
               ]}
-              footer={
-                machine.is_self ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setRenameValue(machine.name);
-                      setRenameOpen(true);
-                    }}
-                  >
-                    {tr("Rename")}
-                  </Button>
-                ) : (
-                  <Button size="sm" variant="outline" onClick={() => setForgetName(machine.machine_id)}>
-                    {tr("Forget…")}
-                  </Button>
-                )
-              }
             />
           ))}
           {machineList.length === 0 ? (

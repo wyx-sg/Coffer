@@ -1,14 +1,21 @@
-//! Local trusted-machine registry (`local/sync/trusted.toml`, never synced).
+//! Local trusted-machine registry (`local/sync/trusted.toml`, never synced),
+//! integrity-protected by an HMAC sidecar (`local/sync/trusted.mac`) derived from `K_seal_v2`.
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::PathBuf;
 
+use axrel_domain::{KeySet, seal_bytes, verify_seal};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 
 use crate::paths::AxrelPaths;
 use crate::sync::SyncError;
 use crate::sync::fs_util;
 use crate::sync::identity::ssh_pubkey_fingerprint;
+
+pub(crate) const TRUSTED_SEAL_PURPOSE: &str = "axrel-sync-trusted/v1";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct TrustedFile {
@@ -30,25 +37,119 @@ fn io_err(err: impl std::fmt::Display) -> SyncError {
     )
 }
 
-fn read_file(paths: &AxrelPaths) -> TrustedFile {
-    fs::read_to_string(paths.sync_trusted_path())
-        .ok()
-        .and_then(|raw| toml::from_str::<TrustedFile>(&raw).ok())
-        .unwrap_or(TrustedFile {
+fn tampered_err(detail: &str) -> SyncError {
+    SyncError::new(
+        "sync_trust_tampered",
+        format!("Local trusted-machine registry failed integrity verification ({detail})"),
+        "Inspect ~/.axrel/local/sync/trusted.toml and re-pair devices in Axrel.app",
+    )
+}
+
+#[must_use]
+pub fn sync_trusted_mac_path(paths: &AxrelPaths) -> PathBuf {
+    paths.sync_dir().join("trusted.mac")
+}
+
+fn seal_key_if_present(paths: &AxrelPaths) -> Option<KeySet> {
+    let key = crate::master_key::try_load_existing_master_key(paths)?;
+    KeySet::derive(key.as_slice()).ok()
+}
+
+fn verify_mac_with_key(paths: &AxrelPaths, raw: &str, keys: &KeySet) -> Result<(), SyncError> {
+    let mac_raw = fs::read_to_string(sync_trusted_mac_path(paths))
+        .map_err(|_| tampered_err("missing trusted.mac seal"))?;
+    let tag = URL_SAFE_NO_PAD
+        .decode(mac_raw.trim().as_bytes())
+        .map_err(|_| tampered_err("malformed trusted.mac seal"))?;
+    verify_seal(keys, TRUSTED_SEAL_PURPOSE, raw.as_bytes(), &tag)
+        .map_err(|_| tampered_err("HMAC mismatch"))
+}
+
+fn write_mac_with_key(paths: &AxrelPaths, raw: &str, keys: &KeySet) -> Result<(), SyncError> {
+    let tag = seal_bytes(keys, TRUSTED_SEAL_PURPOSE, raw.as_bytes()).map_err(io_err)?;
+    let encoded = format!("{}\n", URL_SAFE_NO_PAD.encode(tag));
+    fs_util::atomic_write_string(&sync_trusted_mac_path(paths), &encoded, Some(0o600))
+        .map_err(io_err)
+}
+
+fn read_file_verified(paths: &AxrelPaths) -> Result<TrustedFile, SyncError> {
+    let path = paths.sync_trusted_path();
+    if !path.exists() {
+        return Ok(TrustedFile {
             version: 1,
             machines: BTreeMap::new(),
-        })
+        });
+    }
+    let raw = fs::read_to_string(&path).map_err(io_err)?;
+    if let Some(keys) = seal_key_if_present(paths) {
+        verify_mac_with_key(paths, &raw, &keys)?;
+    }
+    toml::from_str::<TrustedFile>(&raw).map_err(|err| tampered_err(&err.to_string()))
 }
 
 fn write_file(paths: &AxrelPaths, file: &TrustedFile) -> Result<(), SyncError> {
     fs::create_dir_all(paths.sync_dir()).map_err(io_err)?;
     let text = toml::to_string_pretty(file).map_err(io_err)?;
-    fs_util::atomic_write_string(&paths.sync_trusted_path(), &text, Some(0o600)).map_err(io_err)
+    fs_util::atomic_write_string(&paths.sync_trusted_path(), &text, Some(0o600)).map_err(io_err)?;
+    if let Some(keys) = seal_key_if_present(paths) {
+        write_mac_with_key(paths, &text, &keys)?;
+    }
+    Ok(())
+}
+
+/// Load locally trusted machine keys, failing closed if `trusted.toml` or its HMAC
+/// seal was tampered with or deleted.
+pub fn load_machines_verified(paths: &AxrelPaths) -> Result<BTreeMap<String, String>, SyncError> {
+    Ok(read_file_verified(paths)?.machines)
 }
 
 #[must_use]
 pub fn load_machines(paths: &AxrelPaths) -> BTreeMap<String, String> {
-    read_file(paths).machines
+    load_machines_verified(paths).unwrap_or_default()
+}
+
+/// Re-seal `local/sync/trusted.mac` from `old_key` to `new_key` (used by `.cfk` key import).
+pub fn reseal_trusted_with_master_keys(
+    paths: &AxrelPaths,
+    old_key: &[u8; 32],
+    new_key: &[u8; 32],
+) -> Result<(), SyncError> {
+    let old_keys = KeySet::derive(old_key).map_err(io_err)?;
+    let new_keys = KeySet::derive(new_key).map_err(io_err)?;
+    reseal_trusted_file_if_needed(paths, &old_keys, &new_keys)
+}
+
+/// Re-seal `local/sync/trusted.mac` during master-key rotation (strict: must verify under `old_keys`).
+pub(crate) fn reseal_trusted_file(
+    paths: &AxrelPaths,
+    old_keys: &KeySet,
+    new_keys: &KeySet,
+) -> Result<(), SyncError> {
+    let path = paths.sync_trusted_path();
+    if !path.exists() {
+        return Ok(());
+    }
+    let raw = fs::read_to_string(&path).map_err(io_err)?;
+    verify_mac_with_key(paths, &raw, old_keys)?;
+    write_mac_with_key(paths, &raw, new_keys)
+}
+
+/// Idempotent variant used during rotation crash recovery.
+pub(crate) fn reseal_trusted_file_if_needed(
+    paths: &AxrelPaths,
+    old_keys: &KeySet,
+    new_keys: &KeySet,
+) -> Result<(), SyncError> {
+    let path = paths.sync_trusted_path();
+    if !path.exists() {
+        return Ok(());
+    }
+    let raw = fs::read_to_string(&path).map_err(io_err)?;
+    if verify_mac_with_key(paths, &raw, new_keys).is_ok() {
+        return Ok(());
+    }
+    verify_mac_with_key(paths, &raw, old_keys)?;
+    write_mac_with_key(paths, &raw, new_keys)
 }
 
 pub fn ensure_self(
@@ -56,7 +157,7 @@ pub fn ensure_self(
     machine_id: &str,
     pubkey_openssh: &str,
 ) -> Result<(), SyncError> {
-    let mut file = read_file(paths);
+    let mut file = read_file_verified(paths)?;
     if file.machines.get(machine_id).map(String::as_str) != Some(pubkey_openssh) {
         file.machines
             .insert(machine_id.to_owned(), pubkey_openssh.to_owned());
@@ -78,7 +179,7 @@ pub fn trust_machine(
             "Refresh the Sync page and retry pairing",
         ));
     }
-    let mut file = read_file(paths);
+    let mut file = read_file_verified(paths)?;
     if file.machines.get(machine_id).map(String::as_str) != Some(pubkey) {
         file.machines
             .insert(machine_id.to_owned(), pubkey.to_owned());
@@ -88,7 +189,7 @@ pub fn trust_machine(
 }
 
 pub fn untrust_machine(paths: &AxrelPaths, machine_id: &str) -> Result<(), SyncError> {
-    let mut file = read_file(paths);
+    let mut file = read_file_verified(paths)?;
     if file.machines.remove(machine_id).is_some() {
         write_file(paths, &file)?;
     }

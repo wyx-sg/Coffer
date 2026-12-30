@@ -16,6 +16,8 @@ use crate::sync::rotate::{
 use crate::sync::state;
 
 const ROTATION_MARKER_FILE: &str = "rotation-in-progress.json";
+const ROTATION_MARKER_PURPOSE_NEW: &str = "axrel-rotation-marker-new/v1";
+const ROTATION_MARKER_PURPOSE_OLD: &str = "axrel-rotation-marker-old/v1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RotationMarker {
@@ -23,6 +25,14 @@ pub struct RotationMarker {
     pub new_fingerprint: String,
     pub started_at: i64,
     pub secrets: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SealedRotationMarker {
+    version: u8,
+    payload_b64: String,
+    new_mac_hex: String,
+    old_mac_hex: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,15 +52,74 @@ pub fn rotation_marker_path(paths: &AxrelPaths) -> PathBuf {
 #[must_use]
 pub fn read_rotation_marker(paths: &AxrelPaths) -> Option<RotationMarker> {
     let raw = fs::read_to_string(rotation_marker_path(paths)).ok()?;
-    serde_json::from_str::<RotationMarker>(&raw).ok()
+    if let Ok(env) = serde_json::from_str::<SealedRotationMarker>(&raw) {
+        use base64::Engine as _;
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(env.payload_b64.as_bytes())
+            .ok()?;
+        return serde_json::from_slice::<RotationMarker>(&payload).ok();
+    }
+    None
 }
 
-pub fn write_rotation_marker(paths: &AxrelPaths, marker: &RotationMarker) -> Result<(), SyncError> {
+/// Write an HMAC-sealed rotation transaction marker bound to both `old_key` (for pre-commit
+/// crash cleanup) and `new_key` (for post-commit crash recovery). Unsealed or forged markers
+/// are rejected fail-closed so same-UID processes cannot roll back revoked bindings.
+pub fn write_rotation_marker(
+    paths: &AxrelPaths,
+    marker: &RotationMarker,
+    old_key: &[u8; 32],
+    new_key: &[u8; 32],
+) -> Result<(), SyncError> {
+    use base64::Engine as _;
     let path = rotation_marker_path(paths);
-    let encoded = serde_json::to_vec_pretty(marker).map_err(|err| {
+    let payload = serde_json::to_vec(marker).map_err(|err| {
         SyncError::new(
             "master_key_store_failed",
             format!("failed to serialize rotation marker: {err}"),
+            "Retry rotating the vault key",
+        )
+    })?;
+    let old_ks = axrel_domain::KeySet::derive(old_key).map_err(|err| {
+        SyncError::new(
+            "master_key_store_failed",
+            format!("failed to derive old seal key: {err}"),
+            "Retry rotating the vault key",
+        )
+    })?;
+    let new_ks = axrel_domain::KeySet::derive(new_key).map_err(|err| {
+        SyncError::new(
+            "master_key_store_failed",
+            format!("failed to derive new seal key: {err}"),
+            "Retry rotating the vault key",
+        )
+    })?;
+    let old_mac = axrel_domain::seal_bytes(&old_ks, ROTATION_MARKER_PURPOSE_OLD, &payload)
+        .map_err(|e| {
+            SyncError::new(
+                "master_key_store_failed",
+                format!("failed to seal rotation marker: {e}"),
+                "Retry rotating the vault key",
+            )
+        })?;
+    let new_mac = axrel_domain::seal_bytes(&new_ks, ROTATION_MARKER_PURPOSE_NEW, &payload)
+        .map_err(|e| {
+            SyncError::new(
+                "master_key_store_failed",
+                format!("failed to seal rotation marker: {e}"),
+                "Retry rotating the vault key",
+            )
+        })?;
+    let env = SealedRotationMarker {
+        version: 1,
+        payload_b64: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
+        new_mac_hex: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(new_mac),
+        old_mac_hex: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(old_mac),
+    };
+    let encoded = serde_json::to_vec_pretty(&env).map_err(|err| {
+        SyncError::new(
+            "master_key_store_failed",
+            format!("failed to encode sealed rotation marker: {err}"),
             "Retry rotating the vault key",
         )
     })?;
@@ -61,6 +130,83 @@ pub fn write_rotation_marker(paths: &AxrelPaths, marker: &RotationMarker) -> Res
             "Check Keychain access or ~/.axrel/local permissions",
         )
     })
+}
+
+fn read_verified_rotation_marker(
+    paths: &AxrelPaths,
+    current_key: &[u8; 32],
+) -> Result<Option<(RotationMarker, bool)>, SyncError> {
+    use base64::Engine as _;
+    let path = rotation_marker_path(paths);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let raw = fs::read_to_string(&path).map_err(|err| {
+        SyncError::new(
+            "rotation_recovery_failed",
+            format!("failed to read rotation marker: {err}"),
+            "Check ~/.axrel/local/policy permissions",
+        )
+    })?;
+    let env: SealedRotationMarker = serde_json::from_str(&raw).map_err(|_| {
+        SyncError::new(
+            "rotation_marker_tampered",
+            "rotation-in-progress.json is unsealed or corrupted; refusing automatic recovery",
+            "Inspect ~/.axrel/local/policy/rotation-in-progress.json and remove it if unauthorized",
+        )
+    })?;
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(env.payload_b64.as_bytes())
+        .map_err(|_| {
+            SyncError::new(
+                "rotation_marker_tampered",
+                "rotation marker payload is malformed",
+                "Inspect ~/.axrel/local/policy/rotation-in-progress.json",
+            )
+        })?;
+    let current_ks = axrel_domain::KeySet::derive(current_key).map_err(|err| {
+        SyncError::new(
+            "rotation_recovery_failed",
+            err.to_string(),
+            "Verify master key availability",
+        )
+    })?;
+    let new_mac_bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(env.new_mac_hex.as_bytes())
+        .unwrap_or_default();
+    let old_mac_bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(env.old_mac_hex.as_bytes())
+        .unwrap_or_default();
+    let is_post_commit = axrel_domain::verify_seal(
+        &current_ks,
+        ROTATION_MARKER_PURPOSE_NEW,
+        &payload,
+        &new_mac_bytes,
+    )
+    .is_ok();
+    let is_pre_commit = !is_post_commit
+        && axrel_domain::verify_seal(
+            &current_ks,
+            ROTATION_MARKER_PURPOSE_OLD,
+            &payload,
+            &old_mac_bytes,
+        )
+        .is_ok();
+    if !is_post_commit && !is_pre_commit {
+        return Err(SyncError::new(
+            "rotation_marker_tampered",
+            "rotation marker HMAC verification failed; refusing automatic recovery",
+            "Inspect ~/.axrel/local/policy/rotation-in-progress.json",
+        ));
+    }
+    let marker: RotationMarker = serde_json::from_slice(&payload).map_err(|_| {
+        SyncError::new(
+            "rotation_marker_tampered",
+            "rotation marker JSON is malformed",
+            "Inspect ~/.axrel/local/policy/rotation-in-progress.json",
+        )
+    })?;
+    Ok(Some((marker, is_pre_commit)))
 }
 
 pub fn clear_rotation_marker(paths: &AxrelPaths) {
@@ -86,7 +232,7 @@ pub fn recover_interrupted_rotation(
     current_key: &[u8; 32],
 ) -> Result<RotationRecoveryOutcome, SyncError> {
     let current_fp = master_key_fingerprint(current_key);
-    let Some(marker) = read_rotation_marker(paths) else {
+    let Some((marker, is_pre_commit)) = read_verified_rotation_marker(paths, current_key)? else {
         return Ok(RotationRecoveryOutcome {
             recovered: false,
             old_fingerprint: None,
@@ -95,6 +241,18 @@ pub fn recover_interrupted_rotation(
             already_current_count: 0,
         });
     };
+    // Pre-commit crash: daemon crashed between writing the marker and committing new_key to Keychain.
+    if is_pre_commit && current_fp == marker.old_fingerprint {
+        cleanup_staging_dirs(paths);
+        clear_rotation_marker(paths);
+        return Ok(RotationRecoveryOutcome {
+            recovered: true,
+            old_fingerprint: Some(marker.old_fingerprint),
+            new_fingerprint: current_fp,
+            reencrypted_count: 0,
+            already_current_count: marker.secrets.len(),
+        });
+    }
     let backup_key = crate::master_key::load_backup_master_key(paths, &marker.old_fingerprint)
         .map_err(|err| {
             SyncError::new(

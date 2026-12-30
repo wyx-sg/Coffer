@@ -21,6 +21,7 @@ export function SecuritySettings() {
   const details = useApi<{ items: SecretSummaryItem[] }>("/v1/secrets/details");
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(search.get("import") === "1");
+  const [rotateOpen, setRotateOpen] = useState(false);
   const [passphrase, setPassphrase] = useState("");
   const [passphrase2, setPassphrase2] = useState("");
   const [outPath, setOutPath] = useState("");
@@ -38,14 +39,16 @@ export function SecuritySettings() {
     }
     setBusy(true);
     try {
-      const res = await invokeTauri<{ ok?: boolean; backup?: string; fingerprint?: string; written_path?: string }>(
-        "export_key_with_presence",
-        {
-          passphrase,
-          out: outPath.trim() || null,
-          force: false,
-        },
-      );
+      const res = await invokeTauri<{
+        ok?: boolean;
+        backup?: string;
+        fingerprint?: string;
+        written_path?: string;
+      }>("export_key_with_presence", {
+        passphrase,
+        out: outPath.trim() || null,
+        force: false,
+      });
       if (res?.written_path) toast.success(tr("Backup written to {path}", { path: res.written_path }));
       else if (res?.backup) {
         await copyText(res.backup);
@@ -55,7 +58,9 @@ export function SecuritySettings() {
       setPassphrase2("");
       return true;
     } catch (err) {
-      toast.error(tr("Export failed"), { description: errorMessage(err, tr("Export failed")) });
+      toast.error(tr("Export failed"), {
+        description: errorMessage(err, tr("Export failed")),
+      });
       return false;
     } finally {
       setBusy(false);
@@ -89,7 +94,9 @@ export function SecuritySettings() {
       setImportPass("");
       return true;
     } catch (err) {
-      toast.error(tr("Import failed"), { description: errorMessage(err, tr("Import failed")) });
+      toast.error(tr("Import failed"), {
+        description: errorMessage(err, tr("Import failed")),
+      });
       return false;
     } finally {
       setBusy(false);
@@ -147,6 +154,9 @@ export function SecuritySettings() {
           <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
             <Upload /> {tr("Import backup…")}
           </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRotateOpen(true)}>
+            <RefreshCw /> {tr("Rotate master key…")}
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -154,10 +164,10 @@ export function SecuritySettings() {
             onClick={async () => {
               setBusy(true);
               try {
-                const res = await invokeTauri<{ recovered?: boolean; detail?: string }>(
-                  "recover_rotation_with_presence",
-                  {},
-                );
+                const res = await invokeTauri<{
+                  recovered?: boolean;
+                  detail?: string;
+                }>("recover_rotation_with_presence", {});
                 toast.success(res?.recovered ? tr("Rotation recovered") : tr("No interrupted rotation found"), {
                   description: res?.detail,
                 });
@@ -193,6 +203,41 @@ export function SecuritySettings() {
         </SettingRow>
       </Card>
 
+      <ConfirmDialog
+        open={rotateOpen}
+        onOpenChange={setRotateOpen}
+        title={tr("Rotate master key")}
+        description={tr(
+          "Generates a new 32-byte master key after Touch ID confirmation, re-encrypts all vault secrets, reseals local policy and bindings, and pushes a signed sync update.",
+        )}
+        confirmLabel={tr("Rotate master key")}
+        confirmDisabled={busy}
+        onConfirm={async () => {
+          setBusy(true);
+          try {
+            const res = await invokeTauri<{
+              fingerprint?: string;
+              reencrypted_count?: number;
+            }>("rotate_key_with_presence", { allowPeerRePair: false });
+            toast.success(tr("Master key rotated"), {
+              description: res?.fingerprint
+                ? tr("New fingerprint: {fingerprint}", {
+                    fingerprint: res.fingerprint,
+                  })
+                : undefined,
+            });
+            await fingerprint.reload();
+            return true;
+          } catch (err) {
+            toast.error(tr("Key rotation failed"), {
+              description: errorMessage(err, tr("Key rotation failed")),
+            });
+            return false;
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
       <ConfirmDialog
         open={exportOpen}
         onOpenChange={setExportOpen}

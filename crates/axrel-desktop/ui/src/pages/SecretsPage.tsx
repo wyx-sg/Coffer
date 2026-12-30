@@ -28,6 +28,7 @@ import {
   copyText,
   formatEpoch,
   formatRelative,
+  openApprovalInbox,
   humanizeSecretName,
   navigate,
   useApi,
@@ -37,8 +38,7 @@ import {
 import type { PendingApproval, SecretBindingView, SecretDetail, SecretSummaryItem, SecretUsageItem } from "@/types";
 
 export function SecretsPage({ secretName }: { secretName?: string }) {
-  if (secretName) return <SecretDetailPage name={secretName} />;
-  return <SecretsListPage />;
+  return secretName ? <SecretDetailPage name={secretName} /> : <SecretsListPage />;
 }
 
 function secretKindLabel(kind: string): string {
@@ -117,7 +117,7 @@ function SecretsListPage() {
           <span>
             {tr("{count} destination(s) waiting for approval in the menu bar", { count: pendingSecrets.size })}
           </span>
-          <Button size="sm" variant="outline" onClick={() => navigate("/settings/security")}>
+          <Button size="sm" variant="outline" onClick={openApprovalInbox}>
             {tr("Open approvals info")}
           </Button>
         </div>

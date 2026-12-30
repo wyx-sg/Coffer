@@ -5,7 +5,7 @@
 
 ## Context
 
-Users run Axrel across multiple Macs and need deterministic, inspectable synchronization of `~/.axrel/vault/` without introducing a Axrel cloud service, user accounts, or a sprawling sync workbench. Raw `git pull`/`git push` alone is unsafe for an AI-accessible vault: merge conflicts leave broken conflict markers in TOML/encrypted files, accidental bulk deletions or plaintext credentials can propagate across machines, and an unverified remote push could inject malicious tool definitions or skills.
+Users run Axrel across multiple Macs and need deterministic, inspectable synchronization of `~/.axrel/vault/` without introducing an Axrel cloud service, user accounts, or a sprawling sync workbench. Raw `git pull`/`git push` alone is unsafe for an AI-accessible vault: merge conflicts leave broken conflict markers in TOML/encrypted files, accidental bulk deletions or plaintext credentials can propagate across machines, and an unverified remote push could inject malicious tool definitions or skills.
 
 ## Decision
 

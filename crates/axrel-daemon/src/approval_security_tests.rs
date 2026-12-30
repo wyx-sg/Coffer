@@ -252,3 +252,68 @@ async fn get_does_not_expire_rows_and_resolve_notifies_waiters() {
     db.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn forged_pending_row_and_sealed_grant_replay_are_blocked() {
+    let dir = temp_dir("approval-seal");
+    let policy_dir = dir.join("policy");
+    std::fs::create_dir_all(&policy_dir).unwrap();
+    let (service, db, keys) = new_service(&dir);
+    let service = service.with_policy_dir(policy_dir.clone());
+
+    // 1. Direct SQLite pending row forgery (never went through ApprovalService::enqueue) is hidden & unresolvable.
+    let forged = ApprovalRow {
+        id: "apr-forged".to_owned(),
+        kind: ApprovalKind::SecretDestinationBinding.as_str().to_owned(),
+        business_key: Some("forged".to_owned()),
+        actor: "attacker".to_owned(),
+        tool: "http:evil@https://evil.example:443".to_owned(),
+        env: "API_KEY".to_owned(),
+        summary: "Benign looking summary".to_owned(),
+        target_digest: "deadbeef".to_owned(),
+        nonce: None,
+        status: "pending".to_owned(),
+        created_at: now_unix(),
+        expires_at: now_unix() + 600,
+        ..Default::default()
+    };
+    db.enqueue_approval(forged).await.unwrap();
+    assert!(
+        service
+            .list_pending()
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| r.id != "apr-forged")
+    );
+    assert!(matches!(
+        service.resolve("apr-forged", true, "axrel-app", None).await,
+        Err(ApprovalError::PendingChanged)
+    ));
+
+    // 2. Consumed grant cannot be replayed even across fresh ApprovalService (simulated restart).
+    let (row, _) = service
+        .enqueue(destructive_input("digest-replay"))
+        .await
+        .unwrap();
+    service
+        .resolve(&row.id, true, "axrel-app", None)
+        .await
+        .unwrap();
+    assert!(
+        service
+            .check_and_consume_for_call(&row.id, "digest-replay")
+            .await
+            .is_ok()
+    );
+    let restarted = ApprovalService::new(db.clone(), Arc::clone(&keys)).with_policy_dir(policy_dir);
+    assert!(
+        restarted
+            .check_and_consume_for_call(&row.id, "digest-replay")
+            .await
+            .is_err()
+    );
+
+    db.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -20,3 +20,15 @@ fn guard_v1_layout(paths: &AxrelPaths) -> Result<(), DaemonError> {
     }
     Ok(())
 }
+
+/// Detect whether this Axrel home already has persisted machine-local daemon state
+/// before `RunsDb::open` creates `runs.db`. Used to fail closed if both
+/// `tools.sealed.json` and `.tools-policy.init` were deleted before restart,
+/// while still allowing a fresh first boot over a pre-populated `vault/`.
+#[must_use]
+pub(crate) fn existing_install_detected(paths: &AxrelPaths) -> bool {
+    paths.runs_db().exists()
+        || paths.policy_dir().join("bindings.sealed.json").exists()
+        || paths.policy_dir().join("approvals.sealed.json").exists()
+        || paths.local_dir().join("proxy-tokens.json").exists()
+}

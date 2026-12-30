@@ -129,7 +129,8 @@ def test_agents_four_hosts_global_delivery_and_lossless_unsync(
     guide_text = (vault / "skills" / "axrel-guide" / "SKILL.md").read_text()
     assert "axrel kb search" in guide_text
     assert "axrel__kb_search" in guide_text
-    assert "Demo Guide" in guide_text
+    assert "`demo/`" in guide_text
+    assert "approval_required" in guide_text
 
     # MCP gateway entries injected preserving other servers and comments.
     claude_cfg = json.loads((isolated_home / ".claude.json").read_text())

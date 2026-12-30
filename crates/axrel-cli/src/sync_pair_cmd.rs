@@ -1,10 +1,11 @@
-//! CLI handlers for `axrel sync pair|approve|pair --list|rotate-key`.
+//! CLI handlers for `axrel sync pair|pair --list|pair --consume|rotate-key`.
+//! Pairing approval intentionally lives in `Axrel.app` (Touch ID / hardware presence).
 
 use axrel_infra::AxrelPaths;
 use axrel_ipc::AgentErrorEnvelope;
 use serde_json::json;
 
-use crate::sync_cmd::{call, print_result, url_escape};
+use crate::sync_cmd::{call, print_result};
 
 pub(crate) async fn pair(
     paths: &AxrelPaths,
@@ -79,35 +80,6 @@ pub(crate) async fn pair(
                     .unwrap_or("")
             );
         }
-    });
-    Ok(0)
-}
-
-pub(crate) async fn approve(
-    paths: &AxrelPaths,
-    json: bool,
-    id: String,
-) -> Result<i32, AgentErrorEnvelope> {
-    let body = call(
-        paths,
-        "POST",
-        &format!("/v1/sync/pair/{}/approve", url_escape(&id)),
-        Some(json!({})),
-    )
-    .await?;
-    print_result(json, &body, |value| {
-        println!(
-            "approved {} code={} keyshare={}",
-            value
-                .get("request_id")
-                .and_then(|v| v.as_str())
-                .unwrap_or(""),
-            value.get("code").and_then(|v| v.as_str()).unwrap_or(""),
-            value
-                .get("keyshare_path")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-        );
     });
     Ok(0)
 }

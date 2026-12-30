@@ -16,6 +16,7 @@ use clap::Subcommand;
 use crate::skill_cmd_common::{
     call, envelope, from_body, output_json, print_check, run_toggle_skill,
 };
+use crate::sync_cmd::url_escape;
 
 #[derive(Subcommand)]
 pub enum SkillCommand {
@@ -184,7 +185,7 @@ pub async fn run_skill_cmd(
         }
         SkillCommand::Unmanaged { agent } => {
             let uri = match &agent {
-                Some(a) => format!("/v1/skills/unmanaged?agent={a}"),
+                Some(a) => format!("/v1/skills/unmanaged?agent={}", url_escape(a)),
                 None => "/v1/skills/unmanaged".to_owned(),
             };
             match call(paths, "GET", &uri, None).await {
@@ -237,8 +238,12 @@ pub async fn run_skill_cmd(
                 Ok(Ok(body)) => {
                     if json {
                         println!("{body}");
+                    } else if let Ok(resp) =
+                        serde_json::from_str::<axrel_ipc::AdoptSkillResponse>(&body)
+                    {
+                        println!("adopted {} -> {}", resp.name, resp.vault_path);
                     } else {
-                        println!("adopted skill: {body}");
+                        println!("adopted skill");
                     }
                     return Ok(());
                 }
@@ -256,7 +261,14 @@ pub async fn run_skill_cmd(
             }
         }
         SkillCommand::Rm { name } => {
-            match call(paths, "DELETE", &format!("/v1/skills/{name}"), None).await {
+            match call(
+                paths,
+                "DELETE",
+                &format!("/v1/skills/{}", url_escape(&name)),
+                None,
+            )
+            .await
+            {
                 Ok(Ok(body)) => {
                     if json {
                         println!("{body}");
@@ -277,7 +289,7 @@ pub async fn run_skill_cmd(
         SkillCommand::Disable { name } => run_toggle_skill(paths, json, &name, false).await,
         SkillCommand::Check { name } => {
             let uri = match &name {
-                Some(n) => format!("/v1/skills/{n}/check"),
+                Some(n) => format!("/v1/skills/{}/check", url_escape(n)),
                 None => "/v1/skills/check".to_owned(),
             };
             match call(paths, "GET", &uri, None).await {

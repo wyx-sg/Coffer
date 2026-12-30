@@ -47,9 +47,15 @@ export function Toaster({ toasts, onDismiss, onPause, onResume }: StackProps) {
   }, [hidden]);
   if (toasts.length === 0) return null;
   const shown = unfolded ? toasts : toasts.slice(hidden);
+  const isMenubar = typeof window !== "undefined" && window.location.hash.startsWith("#/menubar");
   return (
     <div
-      className="pointer-events-none fixed bottom-6 right-6 z-toast flex max-h-[calc(100vh-3rem)] max-w-[calc(100vw-3rem)] flex-col items-end gap-2 overflow-y-auto"
+      className={cn(
+        "pointer-events-none fixed z-toast flex flex-col gap-2 overflow-y-auto",
+        isMenubar
+          ? "bottom-12 inset-x-3 max-h-[calc(100vh-5rem)] items-stretch"
+          : "bottom-6 right-6 max-h-[calc(100vh-3rem)] max-w-[calc(100vw-3rem)] items-end",
+      )}
       aria-live="polite"
     >
       {hidden > 0 ? (

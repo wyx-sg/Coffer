@@ -113,11 +113,12 @@ async fn run() -> Result<(), String> {
 
     let (event_tx, mut event_rx) = mpsc::channel::<ProxyEvent>(1024);
     let sink_tx = event_tx.clone();
-    let state = Arc::new(ProxyState::new(
+    let state = Arc::new(ProxyState::new_with_listen_addr(
         initial_config.clone(),
         Some(Arc::new(move |record| {
             let _ = sink_tx.try_send(ProxyEvent::Usage(record));
         })),
+        Some(&bound_addr),
     ));
     write_frame(&mut writer, &ProxyEvent::Ready { bound_addr })
         .await
@@ -191,11 +192,18 @@ async fn run() -> Result<(), String> {
     tokio::pin!(serve);
     tokio::pin!(control);
     tokio::pin!(parent_watch);
-    tokio::select! {
+    let serve_result = tokio::select! {
         res = &mut serve => res.map_err(|e| e.to_string()),
-        _ = &mut control => Ok(()),
-        _ = &mut parent_watch => Ok(()),
-    }?;
+        _ = &mut control => match tokio::time::timeout(Duration::from_secs(5), &mut serve).await {
+            Ok(res) => res.map_err(|e| e.to_string()),
+            Err(_) => Ok(()),
+        },
+        _ = &mut parent_watch => match tokio::time::timeout(Duration::from_secs(2), &mut serve).await {
+            Ok(res) => res.map_err(|e| e.to_string()),
+            Err(_) => Ok(()),
+        },
+    };
+    serve_result?;
     drop(event_tx);
     let _ = tokio::time::timeout(Duration::from_millis(200), writer_task).await;
     Ok(())

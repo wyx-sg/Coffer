@@ -32,19 +32,7 @@ mkdir -p "$DIST"
 RUST_SBOM="$DIST/axrel_${VERSION}_sbom-rust.cdx.json"
 UI_SBOM="$DIST/axrel_${VERSION}_sbom-ui.cdx.json"
 
-if command -v cargo-cyclonedx >/dev/null 2>&1 || cargo cyclonedx --version >/dev/null 2>&1; then
-  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/axrel-sbom.XXXXXX")"
-  trap 'rm -rf "$tmp_dir"' EXIT
-  cargo cyclonedx --format json --spec-version 1.5 --override-filename axrel-rust-sbom --output-cdx
-  # Collect generated workspace SBOM or fall back cleanly if multi-crate split.
-  first_sbom="$(find . -maxdepth 3 -name 'axrel-rust-sbom.cdx.json' -print | head -n 1 || true)"
-  if [[ -n "$first_sbom" && -s "$first_sbom" ]]; then
-    cp "$first_sbom" "$RUST_SBOM"
-    find . -maxdepth 3 -name 'axrel-rust-sbom.cdx.json' -delete
-  fi
-fi
-
-# Deterministic CycloneDX 1.5 JSON generator for Rust (if cargo-cyclonedx unavailable) and UI.
+# Deterministic CycloneDX 1.5 JSON generator for Rust (Cargo.lock) and UI (package-lock.json).
 python3 - "$VERSION" "$RUST_SBOM" "$UI_SBOM" <<'PY'
 import datetime
 import json

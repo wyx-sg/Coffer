@@ -241,7 +241,7 @@ pub fn set_remote(
         "axrel_vault" | "other_vault" => {
             return Err(SyncError::new(
                 "remote_not_empty",
-                "This repository already contains a Axrel vault",
+                "This repository already contains an Axrel vault",
                 "Join the existing vault instead, or use an empty private repository to start syncing",
             ));
         }
@@ -255,7 +255,7 @@ pub fn set_remote(
         _ => {
             return Err(SyncError::new(
                 "remote_not_axrel",
-                "This repository is not an empty repository or a Axrel vault",
+                "This repository is not an empty repository or an Axrel vault",
                 "Use an empty private repository to start, or join an existing Axrel vault",
             ));
         }

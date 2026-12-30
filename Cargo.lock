@@ -288,7 +288,7 @@ checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 
 [[package]]
 name = "axrel-app"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-domain",
  "axrel-ipc",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-channel-seatalk"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-app",
  "axrel-domain",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-cli"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-app",
  "axrel-daemon",
@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-daemon"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-app",
  "axrel-domain",
@@ -369,7 +369,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-desktop"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-app",
  "axrel-daemon",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-domain"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "aho-corasick",
  "argon2",
@@ -416,7 +416,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-infra"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-app",
  "axrel-channel-seatalk",
@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-ipc"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-domain",
  "serde",
@@ -460,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "axrel-proxy"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "axrel-infra",
  "serde_json",

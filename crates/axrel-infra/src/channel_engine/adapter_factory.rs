@@ -39,10 +39,13 @@ impl ChannelManager {
         }
         let parsed = SecretRef::parse(reference)
             .map_err(|e| (ChannelHealthState::SecretRefused, e.to_string()))?;
-        let target = axrel_app::secret_policy::channel_target(
+        let target = axrel_app::secret_policy::channel_target_for_bridge(
             &config.uid,
             &config.channel_type,
             config.api_base_url.as_deref(),
+            config.bridge_command.as_deref(),
+            &config.bridge_args,
+            config.sdk_dir.as_deref(),
         );
         if !self.bindings.is_bound(parsed.name(), &target) {
             return Err((
@@ -121,6 +124,25 @@ impl ChannelManager {
                 }
             }
             "external_bridge" => {
+                let target = axrel_app::secret_policy::channel_target_for_bridge(
+                    &config.uid,
+                    &config.channel_type,
+                    config.api_base_url.as_deref(),
+                    config.bridge_command.as_deref(),
+                    &config.bridge_args,
+                    config.sdk_dir.as_deref(),
+                );
+                if !self.bindings.is_bound(
+                    axrel_app::secret_policy::CHANNEL_BRIDGE_EXEC_BINDING,
+                    &target,
+                ) {
+                    return Err((
+                        ChannelHealthState::SecretRefused,
+                        format!(
+                            "external_bridge command is not bound to approved destination {target}"
+                        ),
+                    ));
+                }
                 let adapter = crate::channel_bridge::ExternalBridgeAdapter::new(
                     config.clone(),
                     health.clone(),

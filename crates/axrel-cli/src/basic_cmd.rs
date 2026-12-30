@@ -9,6 +9,7 @@ use axrel_ipc::{
     AgentErrorEnvelope, SecretListResponse, SecretMutateResponse, SecretSetRequest, StatusSnapshot,
 };
 
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 use crate::{SecretCommand, make_err};
 
@@ -116,7 +117,7 @@ pub async fn cmd_daemon(
             make_err(
                 "v1_layout_detected",
                 err.to_string(),
-                "Run `axrel migrate` to copy v1 data to an isolated v2 target before starting v2 on this home",
+                "Run `axrel migrate from-v1 --source <v1-dir> --target <v2-dir>` before starting v2 on this home",
             )
         } else if matches!(err, axrel_daemon::DaemonError::AlreadyRunning(_)) {
             make_err(
@@ -157,15 +158,6 @@ pub async fn cmd_daemon_e2e(paths: &AxrelPaths, port: u16) -> Result<(), AgentEr
             "Check 127.0.0.1 port availability",
         )
     })
-}
-
-#[cfg(not(feature = "e2e"))]
-pub async fn cmd_daemon_e2e(_paths: &AxrelPaths, _port: u16) -> Result<(), AgentErrorEnvelope> {
-    Err(make_err(
-        "e2e_feature_disabled",
-        "build with `--features e2e` to enable --e2e-tcp-port".to_owned(),
-        "Re-run `make verify-e2e`",
-    ))
 }
 
 #[allow(clippy::cognitive_complexity)]
@@ -229,10 +221,14 @@ pub async fn cmd_secret(
             Ok(())
         }
         SecretCommand::Rm { name } => {
-            let (code, body) =
-                uds_client::send_json(&sock, "DELETE", &format!("/v1/secrets/{name}"), None)
-                    .await
-                    .map_err(crate::daemon_offline_err)?;
+            let (code, body) = uds_client::send_json(
+                &sock,
+                "DELETE",
+                &format!("/v1/secrets/{}", url_escape(&name)),
+                None,
+            )
+            .await
+            .map_err(crate::daemon_offline_err)?;
             crate::ensure_ok(code, &body)?;
             if json {
                 println!("{body}");
@@ -242,10 +238,14 @@ pub async fn cmd_secret(
             Ok(())
         }
         SecretCommand::Show { name } => {
-            let (code, body) =
-                uds_client::send_json(&sock, "GET", &format!("/v1/secrets/{name}"), None)
-                    .await
-                    .map_err(crate::daemon_offline_err)?;
+            let (code, body) = uds_client::send_json(
+                &sock,
+                "GET",
+                &format!("/v1/secrets/{}", url_escape(&name)),
+                None,
+            )
+            .await
+            .map_err(crate::daemon_offline_err)?;
             crate::ensure_ok(code, &body)?;
             if json {
                 println!("{body}");
@@ -271,10 +271,14 @@ pub async fn cmd_secret(
             Ok(())
         }
         SecretCommand::Bindings { name } => {
-            let (code, body) =
-                uds_client::send_json(&sock, "GET", &format!("/v1/secrets/{name}"), None)
-                    .await
-                    .map_err(crate::daemon_offline_err)?;
+            let (code, body) = uds_client::send_json(
+                &sock,
+                "GET",
+                &format!("/v1/secrets/{}", url_escape(&name)),
+                None,
+            )
+            .await
+            .map_err(crate::daemon_offline_err)?;
             crate::ensure_ok(code, &body)?;
             if json {
                 println!("{body}");
@@ -308,7 +312,11 @@ pub async fn cmd_secret(
             let (code, body) = uds_client::send_json(
                 &sock,
                 "DELETE",
-                &format!("/v1/secrets/{name}/bindings/{binding_id}"),
+                &format!(
+                    "/v1/secrets/{}/bindings/{}",
+                    url_escape(&name),
+                    url_escape(&binding_id)
+                ),
                 None,
             )
             .await

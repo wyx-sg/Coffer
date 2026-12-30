@@ -26,7 +26,9 @@ def _set_rules(home: Path, rules: list[dict]) -> None:
 def test_style_rewrite_preserves_media_and_does_not_loop(
     driver, isolated_home: Path
 ) -> None:
-    pic = isolated_home / "pic.png"
+    outbound_dir = driver.vault().parent / "local" / "outbound"
+    outbound_dir.mkdir(parents=True, exist_ok=True)
+    pic = outbound_dir / "pic.png"
     pic.write_bytes(b"PNGDATA")
     long_reply = "\n".join(f"line {i}" for i in range(1, 26)) + f"\nMEDIA:{pic} | screenshot"
     with FakeTelegramServer() as tg:

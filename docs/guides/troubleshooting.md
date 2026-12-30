@@ -26,7 +26,7 @@ axrel log --trace <X-Axrel-Trace-ID> --json
 
 ### `daemon_unreachable`
 
-The CLI could not connect to `~/.axrel/run/daemon.sock` (or `~/.axrel-v2/run/daemon.sock` in debug builds).
+The CLI could not connect to `~/.axrel/run/{agent,admin}.sock` (or `~/.axrel-v2/run/{agent,admin}.sock` in debug builds).
 
 1. Launch **Axrel.app** (or check `axrel service status` / `axrel service restart` if using the LaunchAgent).
 2. Verify socket directory permissions are `0700` owned by your UID.
@@ -49,7 +49,7 @@ Your local Keychain master key fingerprint does not match `vault/.axrel/vault.to
 A fetched commit in the remote Git repository is unsigned, has an invalid signature, or was signed by a machine not listed in `~/.axrel/local/sync/trusted.toml`.
 
 1. Inspect the remote commits: `git -C ~/.axrel/vault log --show-signature origin/main -n 5`.
-2. If the commit came from your own new Mac, pair it via `axrel sync pair` / `axrel sync approve <id>` so its Ed25519 key is added to `trusted.toml`.
+2. If the commit came from your own new Mac, pair it via `axrel sync pair` (on the new Mac) and approve the 6-digit SAS code in **Axrel.app → Sync** (Touch ID) on your existing Mac so its Ed25519 key is added to `trusted.toml`.
 3. Never bypass `trusted.toml` for unexpected remote edits; investigate the remote repository first.
 
 ### Provider Health `key_rejected` or Local Proxy Issues

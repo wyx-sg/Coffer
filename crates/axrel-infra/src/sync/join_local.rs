@@ -196,7 +196,7 @@ pub fn read_remote_meta(vault: &Path, entries: &[git::TreeEntry]) -> Result<Vaul
         .ok_or_else(|| {
             SyncError::new(
                 "not_axrel_vault",
-                "This repository is not a Axrel vault",
+                "This repository is not an Axrel vault",
                 "Use an empty repository to start syncing from this Mac",
             )
         })?;

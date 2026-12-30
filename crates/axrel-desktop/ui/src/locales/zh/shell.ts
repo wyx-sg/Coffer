@@ -87,4 +87,8 @@ export const zhShell: Record<string, string> = {
   "Recent conversations": "最近对话",
   "Copy resume command": "复制恢复命令",
   "Sessions copied": "会话已复制",
+  "Open pending approvals ({count})": "查看待审批（{count}）",
+  "Synced all agents": "已同步所有智能体",
+  "Sync completed": "同步已完成",
+  "Proxy degraded": "代理已降级",
 };

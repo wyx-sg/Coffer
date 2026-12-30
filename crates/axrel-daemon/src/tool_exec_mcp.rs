@@ -82,7 +82,7 @@ pub(crate) async fn execute_mcp_tool(
             "mcp_server_not_found",
             format!("MCP server not found: {server_name}"),
             RequestState::NotSent,
-            "Re-add the MCP server with `axrel mcp`",
+            "Re-add the MCP server with `axrel mcp add ...`",
         );
     };
     let binding_ids = crate::secret_bindings::ensure_bindings(

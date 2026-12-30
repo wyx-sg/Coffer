@@ -150,6 +150,9 @@ async fn supervisor_loop(
         .await;
         clear_bound(&bound);
         clear_proxy_state(&local_dir);
+        if session_result.is_ok() {
+            return;
+        }
         if let Some(err) = session_result.err() {
             let _ = err;
         }

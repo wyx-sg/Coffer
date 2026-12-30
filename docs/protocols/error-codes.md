@@ -33,7 +33,7 @@ Every tool invocation response and error envelope reports `request_state` (`not_
 
 | `error_code` | Typical HTTP / Layer | Meaning & Recommended Action |
 |---|---|---|
-| `daemon_unreachable` | CLI | UDS socket `~/.axrel/run/daemon.sock` unreachable; start `Axrel.app` or run `axrel daemon` |
+| `daemon_unreachable` | CLI | UDS socket `~/.axrel/run/{agent,admin}.sock` unreachable; start `Axrel.app` or run `axrel daemon` |
 | `daemon_transport_error` | CLI | UDS I/O or HTTP error mid-request (`request_state = sent_unknown`); check `axrel doctor --json` |
 | `daemon_http_error` | CLI | Non-2xx daemon response without a JSON `AgentErrorEnvelope` |
 | `peer_not_authorized` | `403` | UDS caller failed signed `Axrel.app` (`LOCAL_PEERTOKEN` + `SecCodeCheckValidity`) verification |
@@ -67,7 +67,7 @@ Every tool invocation response and error envelope reports `request_state` (`not_
 | `tool_not_allowed_for_agent` | `403` | Tool's `tool_reach` excludes the caller's `x-axrel-agent` identity |
 | `invalid_tool_args` | `400` | Arguments failed JSON Schema validation, missing path param, or invalid body template |
 | `invalid_tool_policy` | `400` | Invalid risk level or policy mutation payload |
-| `policy_tampered` | `500` | `local/policy/tools.sealed.json` HMAC verification failed (fail-closed) |
+| `policy_tampered` | `403` | `local/policy/tools.sealed.json` HMAC verification failed (fail-closed) |
 | `unknown_env` | `400` | Requested HTTP tool environment not defined in `[env.*]` |
 | `tool_group_not_found` | `404` | Unknown HTTP tool group name |
 | `tool_transport_error` | `502` | HTTP or MCP transport error; obey `request_state` before any retry |
@@ -110,7 +110,7 @@ Every tool invocation response and error envelope reports `request_state` (`not_
 | `remote_too_new` | `400` | Remote `vault.toml` format exceeds supported format `2`; upgrade Axrel |
 | `vault_id_mismatch` | `409` | Remote `vault_id` does not match the local vault |
 | `vault_in_cloud_folder` | `400` | Vault path resides inside a cloud-synced folder (iCloud/Dropbox/OneDrive) |
-| `v1_sync_unsupported` / `not_axrel_vault` | `400` | Remote contains a legacy v1 `manifest.json` or is not a Axrel v2 vault |
+| `v1_sync_unsupported` / `not_axrel_vault` | `400` | Remote contains a legacy v1 `manifest.json` or is not an Axrel v2 vault |
 | `remote_not_empty` | `409` | `sync remote set` expects an empty remote or the same `vault_id`; use `sync join` instead |
 | `conflict_not_found` / `conflict_undo_stale` | `404` / `400` | Conflict record missing or HEAD advanced past the undoable resolution |
 | `hold_not_found` / `hold_stale` | `404` / `400` | Plaintext or deletion hold no longer applies |

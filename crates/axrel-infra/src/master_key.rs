@@ -119,6 +119,38 @@ fn debug_key_path(paths: &AxrelPaths) -> PathBuf {
     paths.local_dir().join("master.key")
 }
 
+/// Best-effort read of an already-initialized master key without creating one.
+pub fn try_load_existing_master_key(paths: &AxrelPaths) -> Option<Zeroizing<[u8; 32]>> {
+    #[cfg(any(debug_assertions, feature = "e2e"))]
+    if let Ok(raw) = std::env::var("AXREL_TEST_KEY_HEX")
+        && !raw.trim().is_empty()
+    {
+        return decode_hex_key(&raw).ok();
+    }
+
+    #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+    {
+        let _ = paths;
+        crate::macos_keychain::load_master_key_optional()
+            .ok()
+            .flatten()
+    }
+    #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+    {
+        #[cfg(any(debug_assertions, feature = "e2e"))]
+        {
+            let key_path = debug_key_path(paths);
+            let raw = fs::read_to_string(key_path).ok()?;
+            decode_hex_key(&raw).ok()
+        }
+        #[cfg(not(any(debug_assertions, feature = "e2e")))]
+        {
+            let _ = paths;
+            None
+        }
+    }
+}
+
 #[cfg(all(
     any(debug_assertions, feature = "e2e"),
     not(all(target_os = "macos", feature = "macos-privileged"))

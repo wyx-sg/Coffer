@@ -131,6 +131,21 @@ pub fn run_round(
             files: Vec::new(),
         });
     }
+    let _ = std::fs::create_dir_all(paths.run_dir());
+    let _sync_lock = crate::instance_lock::acquire_path_lock(&paths.sync_lock_path()).map_err(
+        |err| match err {
+            crate::instance_lock::LockError::AlreadyRunning => SyncError::new(
+                "sync_already_running",
+                "Another sync round is already in progress",
+                "Wait a moment for the active sync round to finish and retry",
+            ),
+            crate::instance_lock::LockError::Io(io) => SyncError::new(
+                "sync_lock_failed",
+                io.to_string(),
+                "Check permissions on ~/.axrel/run",
+            ),
+        },
+    )?;
     let pre = match round_settle::preflight(paths, &mut state, local_key_fingerprint) {
         Ok(pre) => pre,
         Err(err) => {

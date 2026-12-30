@@ -67,8 +67,8 @@ channel `/status`. Target: under 5 minutes.
    `Axrel.app` executable targeting a staging dir, review
    `v1-migration-report.json`, then atomically move
    `~/.axrel` → `~/.axrel.v1-retired-$TS` and staging → `~/.axrel`.
-4. Start v2; run `axrel service install`, `axrel agents sync`, update
-   `vault/tools/catalog.toml` doctor commands, then run the full smoke:
+4. Start v2; run `axrel service install`, `axrel agents sync`, verify
+   `vault/http-tools/*.toml` definitions, then run the full smoke:
    `axrel doctor --json`, read-only tool call via Claude/Codex,
    `axrel usage --by-task --json`, `axrel log --mcp --limit 5 --json`, SeaTalk
    `/status` + message smoke, and a simulated destructive call for Menu Bar Touch ID.

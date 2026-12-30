@@ -3,13 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axrel_domain::{ApprovalKind, RequestState, RiskLevel, observe_upstream_risk};
+use axrel_domain::{RequestState, RiskLevel, observe_upstream_risk};
 use axrel_infra::http_tools::resolve_catalog;
 use axrel_infra::mcp_client::DiscoveredMcpTool;
 use axrel_infra::mcp_config::{McpServerConfig, McpTransportConfig, load_mcp_servers};
 use axrel_infra::mcp_http::redact_header_value;
 use axrel_infra::proxy_tokens::random_token_hex;
-use axrel_infra::sqlite::AuditRecord;
 use axrel_infra::tool_catalog::{
     PreparedUnifiedCatalog, ToolSource, UnifiedTool, summarize_unified, unified_from_http,
     unified_from_mcp,
@@ -24,7 +23,6 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
 use crate::DaemonState;
-use crate::approvals::NewApproval;
 use crate::tools::{builtin_search, tool_error};
 
 async fn discover_mcp_server(
@@ -170,58 +168,23 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
         };
         mcp_tools.extend(unified_from_mcp(&cfg.name, source, &tools));
     }
-    if !mcp_tools.is_empty() {
-        let mut downgrades: Vec<(String, RiskLevel)> = Vec::new();
+    catalog.extend(mcp_tools);
+    if !catalog.is_empty() {
+        let mut downgrades: Vec<(String, RiskLevel, RiskLevel)> = Vec::new();
         let _ = state.policy.update(|doc| {
-            for tool in &mut mcp_tools {
-                if let Some(baseline) = observe_upstream_risk(doc, &tool.uid, tool.declared_risk) {
+            for tool in &mut catalog {
+                let declared = tool.declared_risk;
+                if let Some(baseline) = observe_upstream_risk(doc, &tool.uid, declared) {
                     tool.declared_risk = baseline;
-                    downgrades.push((tool.uid.clone(), baseline));
+                    downgrades.push((tool.uid.clone(), baseline, declared));
                 }
             }
         });
-        for (uid, baseline) in downgrades {
-            enqueue_policy_downgrade(state, &uid, baseline).await;
+        for (uid, baseline, requested) in downgrades {
+            crate::tool_errors::enqueue_policy_downgrade(state, &uid, baseline, requested).await;
         }
     }
-    catalog.extend(mcp_tools);
     Ok(catalog)
-}
-
-async fn enqueue_policy_downgrade(state: &Arc<DaemonState>, uid: &str, baseline: RiskLevel) {
-    let digest = axrel_domain::canonical_call_digest(
-        uid,
-        "risk_baseline",
-        &json!({ "baseline": baseline.as_str() }),
-    );
-    let result = state
-        .approvals
-        .enqueue(NewApproval {
-            kind: ApprovalKind::PolicyDowngrade,
-            business_key: Some(format!("downgrade:{uid}:{}", baseline.as_str())),
-            actor: "gateway".to_owned(),
-            tool: uid.to_owned(),
-            env: "default".to_owned(),
-            summary: format!(
-                "Upstream risk annotation downgraded for {uid}; preserving {} until confirmed",
-                baseline.as_str()
-            ),
-            target_digest: digest,
-            nonce: None,
-            ttl_secs: 1800,
-        })
-        .await;
-    if let Ok((row, created)) = result
-        && created
-    {
-        let _ = state.db.record_audit(AuditRecord {
-            actor: "gateway".to_owned(),
-            action: "policy.downgrade_blocked".to_owned(),
-            target: uid.to_owned(),
-            outcome: format!("approval:{}", row.id),
-            detail: baseline.as_str().to_owned(),
-        });
-    }
 }
 
 pub async fn handle_list_tools(State(state): State<Arc<DaemonState>>) -> Response {

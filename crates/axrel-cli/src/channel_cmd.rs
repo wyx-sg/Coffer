@@ -10,6 +10,7 @@ use axrel_ipc::channel::{
 use clap::Subcommand;
 
 use crate::channel_cmd_add::AddOptions;
+use crate::sync_cmd::url_escape;
 use crate::uds_client;
 
 #[allow(clippy::large_enum_variant)]
@@ -93,13 +94,7 @@ async fn call(
     };
     let (status, text) = uds_client::send_json_with_headers(&sock, method, uri, body, headers)
         .await
-        .map_err(|err| {
-            envelope(
-                "daemon_unreachable",
-                err.to_string(),
-                "Start Axrel.app or run `axrel daemon` first",
-            )
-        })?;
+        .map_err(crate::uds_error_envelope)?;
     if (200..300).contains(&status) {
         return Ok(text);
     }
@@ -123,9 +118,7 @@ fn envelope(code: &str, message: String, next: &str) -> AgentErrorEnvelope {
 }
 
 fn emit(body: &str, json: bool) {
-    if json {
-        println!("{body}");
-    }
+    crate::channel_config_cmd::emit_human_or_json(body, json);
 }
 
 #[allow(clippy::cognitive_complexity)]
@@ -161,7 +154,7 @@ pub async fn run_channel_cmd(
             let body = call(
                 paths,
                 "DELETE",
-                &format!("/v1/channels/{target}"),
+                &format!("/v1/channels/{}", url_escape(&target)),
                 None,
                 &[],
             )
@@ -192,7 +185,7 @@ pub async fn run_channel_cmd(
             let body = call(
                 paths,
                 "POST",
-                &format!("/v1/channels/{target}/pair"),
+                &format!("/v1/channels/{}/pair", url_escape(&target)),
                 Some("{}".to_owned()),
                 &[],
             )
@@ -209,7 +202,7 @@ pub async fn run_channel_cmd(
             let body = call(
                 paths,
                 "POST",
-                &format!("/v1/channels/{target}/unpair"),
+                &format!("/v1/channels/{}/unpair", url_escape(&target)),
                 Some(payload),
                 &[],
             )
@@ -225,7 +218,7 @@ pub async fn run_channel_cmd(
             let body = call(
                 paths,
                 "POST",
-                &format!("/v1/channels/{target}/restart"),
+                &format!("/v1/channels/{}/restart", url_escape(&target)),
                 Some("{}".to_owned()),
                 &[],
             )
@@ -305,7 +298,7 @@ async fn cmd_status(
     json: bool,
 ) -> Result<(), AgentErrorEnvelope> {
     let uri = match target {
-        Some(target) => format!("/v1/channels/{target}/status"),
+        Some(target) => format!("/v1/channels/{}/status", url_escape(&target)),
         None => "/v1/channels".to_owned(),
     };
     let body = call(paths, "GET", &uri, None, &[]).await?;

@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { BookOpen, Boxes, Copy, FileCode2, KeyRound, Play, Plus, Plug, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BookOpen, Bot, Boxes, Copy, FileCode2, Play, Plus, Plug, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { TestToolDialog } from "@/pages/tools/TestToolDialog";
 import { tr } from "@/i18n";
 import { api } from "@/api";
 import { errorMessage } from "@/lib/api/errors";
@@ -302,19 +303,24 @@ function ToolsListPage() {
       </EntityGrid>
 
       <SectionHeader title={tr("Built-in")} count={1} />
-      <EntityGrid>
-        <EntityCard
-          icon={<Boxes className="size-4" />}
-          title="axrel"
-          subtitle="axrel__search_tools · axrel__call_tool · axrel__kb_search"
-          pill={<StatusPill tone="ok" label={tr("Ready")} />}
-          rows={[
-            { label: tr("Tools"), value: tr("Built-in gateway helpers") },
-            { label: tr("Access"), value: tr("Every enabled agent") },
-          ]}
-          disabled
-        />
-      </EntityGrid>
+      <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="icon-tile size-7">
+            <Boxes className="size-3.5 text-text-muted" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 font-label text-text">
+              axrel <StatusPill tone="ok" label={tr("Ready")} />
+            </div>
+            <div className="truncate font-mono text-[11px] text-text-muted">
+              axrel__search_tools · axrel__call_tool · axrel__kb_search
+            </div>
+          </div>
+        </div>
+        <div className="text-[11px] text-text-muted">
+          {tr("Built-in gateway helpers")} · {tr("Every enabled agent")}
+        </div>
+      </Panel>
 
       <McpServerDialog open={addOpen} onOpenChange={setAddOpen} onSaved={() => void servers.reload()} />
 
@@ -582,7 +588,10 @@ function McpDetailPage({ name }: { name: string }) {
               >
                 <span className="text-text-muted">{entry.created_at ? formatRelative(entry.created_at) : "—"}</span>
                 <span className="truncate">{entry.tool}</span>
-                <span className="ml-auto">{entry.outcome}</span>
+                {entry.latency_ms != null ? (
+                  <span className="ml-auto tabular-nums text-text-subtle">{entry.latency_ms}ms</span>
+                ) : null}
+                <span className={entry.latency_ms == null ? "ml-auto" : ""}>{entry.outcome}</span>
               </div>
             ))
           )}
@@ -690,7 +699,7 @@ function ToolPolicyRow({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button size="sm" variant="ghost" disabled={busy}>
-            <KeyRound /> {reach.length ? tr("Reach: {reach}", { reach: reach.join(", ") }) : tr("All agents")}
+            <Bot /> {reach.length ? tr("Reach: {reach}", { reach: reach.join(", ") }) : tr("All agents")}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[220px] p-2" align="end">
@@ -766,12 +775,14 @@ function HttpGroupDetailPage({ group }: { group: string }) {
   );
   const status = useApi<{ home_dir: string }>("/v1/status");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pendingLiveEnv, setPendingLiveEnv] = useState<string | null>(null);
   const [testTool, setTestTool] = useState<ToolSummary | null>(null);
   const [showToml, setShowToml] = useState(false);
 
   const related = (tools.data?.tools ?? []).filter((tool) => tool.group === group);
   const first = related[0];
   const live = first?.active_env?.toLowerCase() === "live";
+  const destructiveCount = related.filter((tool) => tool.risk === "destructive").length;
 
   async function switchEnv(env: string) {
     const res = await api(`/v1/tools/${encodeURIComponent(group)}/env`, {
@@ -856,7 +867,14 @@ function HttpGroupDetailPage({ group }: { group: string }) {
                 label={tr("Environment")}
                 value={first.active_env}
                 options={first.available_envs.map((env) => ({ value: env, label: env }))}
-                onChange={(env) => void switchEnv(env)}
+                onChange={(env) => {
+                  if (env === first.active_env) return;
+                  if (env.toLowerCase() === "live" || env.toLowerCase() === "prod") {
+                    setPendingLiveEnv(env);
+                  } else {
+                    void switchEnv(env);
+                  }
+                }}
               />
             ) : null}
           </>
@@ -918,6 +936,23 @@ function HttpGroupDetailPage({ group }: { group: string }) {
       <TestToolDialog tool={testTool} activeEnv={testTool?.active_env ?? ""} onClose={() => setTestTool(null)} />
 
       <ConfirmDialog
+        open={pendingLiveEnv !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingLiveEnv(null);
+        }}
+        title={tr('Switch "{group}" to {env}?', { group, env: pendingLiveEnv ?? "live" })}
+        description={tr("Calls will target the live endpoint. This group contains {count} destructive tool(s).", {
+          count: destructiveCount,
+        })}
+        confirmLabel={tr("Switch to LIVE")}
+        onConfirm={async () => {
+          if (!pendingLiveEnv) return;
+          await switchEnv(pendingLiveEnv);
+          setPendingLiveEnv(null);
+        }}
+      />
+
+      <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={tr('Delete HTTP tool group "{group}"?', { group })}
@@ -928,87 +963,6 @@ function HttpGroupDetailPage({ group }: { group: string }) {
         onConfirm={() => void removeGroup()}
       />
     </div>
-  );
-}
-
-function TestToolDialog({
-  tool,
-  activeEnv,
-  onClose,
-}: {
-  tool: ToolSummary | null;
-  activeEnv: string;
-  onClose: () => void;
-}) {
-  const { toast } = useToast();
-  const [args, setArgs] = useState("{}");
-  const [dryRun, setDryRun] = useState(true);
-  const [result, setResult] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function run() {
-    if (!tool) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(args || "{}");
-    } catch {
-      toast.error(tr("Arguments must be valid JSON"));
-      return;
-    }
-    setBusy(true);
-    const res = await api("/v1/tools/call", {
-      method: "POST",
-      body: JSON.stringify({ name: tool.name, args: parsed, env: activeEnv, dry_run: dryRun }),
-    });
-    setBusy(false);
-    if (res.ok) setResult(res.data);
-    else setResult(res.error);
-  }
-
-  if (!tool) return null;
-  return (
-    <Dialog
-      open={!!tool}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent className="max-w-[640px]">
-        <DialogHeader>
-          <DialogTitle>{tool.name}</DialogTitle>
-          <DialogDescription>
-            {tr("Env {env} · {description}", { env: activeEnv, description: tool.description })}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3">
-          <FormRow label={tr("Arguments (JSON)")}>
-            <Textarea
-              value={args}
-              onChange={(e) => setArgs(e.target.value)}
-              className="min-h-[110px] font-mono text-xs"
-            />
-          </FormRow>
-          <div className="flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs">
-              <Switch checked={dryRun} onCheckedChange={setDryRun} /> {tr("Dry run (no network request)")}
-            </label>
-            <Button size="sm" loading={busy} onClick={() => void run()}>
-              <Play /> {tr("Run")}
-            </Button>
-          </div>
-          {result ? (
-            <pre className="mono-wrap max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg border border-border-subtle bg-surface-sunken p-3 text-[11.5px]">
-              {JSON.stringify(result, null, 2)}
-            </pre>
-          ) : null}
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            {tr("Close")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -1033,6 +987,19 @@ function McpServerDialog({
   const [headersText, setHeadersText] = useState(initial?.transport === "http" ? keyValuesText(initial.headers) : "");
   const [paste, setPaste] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(initial?.name ?? "");
+    setTransport(initial?.transport ?? "stdio");
+    setCommand(initial?.transport === "stdio" ? initial.command : "");
+    setArgsText(initial?.transport === "stdio" ? initial.args.join("\n") : "");
+    setEnvText(initial?.transport === "stdio" ? keyValuesText(initial.env) : "");
+    setUrl(initial?.transport === "http" ? initial.url : "");
+    setHeadersText(initial?.transport === "http" ? keyValuesText(initial.headers) : "");
+    setPaste("");
+    setBusy(false);
+  }, [open, initial]);
 
   function loadPaste() {
     try {

@@ -94,7 +94,9 @@ async function main() {
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
     const text = msg.text();
-    if (text.includes("status of 403") || text.includes("status of 404") || text.includes("status of 502") || text.includes("status of 412")) return;
+    // Only allow expected HTTP error statuses at the exact steps that intentionally exercise them.
+    if (step === "Tools" && text.includes("status of 502")) return;
+    if (step === "Secrets add/reveal boundary/delete" && text.includes("status of 403")) return;
     consoleErrors.push(text);
   });
   try {
@@ -193,6 +195,7 @@ async function main() {
     await textVisible(page, "Owners");
     await page.getByRole("tab", { name: "Settings" }).click();
     await textVisible(page, "Receiving messages");
+    await page.getByText("Advanced settings").click();
     await textVisible(page, "Voice transcription");
     await textVisible(page, "Danger zone");
 
@@ -237,9 +240,9 @@ async function main() {
 
     step = "Menu Bar panel";
     await go(page, "/menubar");
-    await textVisible(page, "Axrel Control");
     await textVisible(page, "Approval Inbox");
-    await textVisible(page, "Today Proxy");
+    await textVisible(page, "Today tokens");
+    await textVisible(page, "Open console");
 
     step = "Command palette";
     await go(page, "/agents");
@@ -359,6 +362,7 @@ async function main() {
     await textVisible(page, "所有者");
     await page.getByRole("tab", { name: "设置" }).click();
     await textVisible(page, "接收消息");
+    await page.getByText("高级设置").click();
     await textVisible(page, "语音转写");
     await textVisible(page, "危险区域");
 
@@ -374,10 +378,9 @@ async function main() {
     await textVisible(page, "从本机开始同步");
 
     await go(page, "/menubar");
-    await textVisible(page, "Axrel 控制中心");
     await textVisible(page, "审批收件箱");
-    await textVisible(page, "今日代理");
-    await textVisible(page, "同步");
+    await textVisible(page, "今日 Tokens");
+    await textVisible(page, "打开主控台");
 
     await go(page, "/agents");
     await page.keyboard.press("Meta+k");

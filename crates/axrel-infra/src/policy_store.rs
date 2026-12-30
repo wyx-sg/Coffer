@@ -42,10 +42,23 @@ pub struct PolicyStore {
 
 impl PolicyStore {
     pub fn new(policy_dir: PathBuf, master_ikm: &[u8]) -> Result<Self, PolicyStoreError> {
+        Self::new_with_existing_install(policy_dir, master_ikm, false)
+    }
+
+    /// Construct a sealed policy store, failing closed (`Tampered`) if an existing
+    /// installation had both `tools.sealed.json` and its sentinel deleted before restart.
+    pub fn new_with_existing_install(
+        policy_dir: PathBuf,
+        master_ikm: &[u8],
+        existing_install: bool,
+    ) -> Result<Self, PolicyStoreError> {
         let keys = KeySet::derive(master_ikm)?;
         let file_path = policy_dir.join("tools.sealed.json");
         let sentinel_path = policy_dir.join(".tools-policy.init");
-        let initialized = AtomicBool::new(file_path.exists() || sentinel_path.exists());
+        let bindings_exists = policy_dir.join("bindings.sealed.json").exists();
+        let initialized = AtomicBool::new(
+            file_path.exists() || sentinel_path.exists() || bindings_exists || existing_install,
+        );
         Ok(Self {
             file_path,
             sentinel_path,
@@ -260,6 +273,21 @@ mod tests {
         assert!(matches!(fresh.load(), Err(PolicyStoreError::Tampered)));
         assert!(matches!(
             fresh.ensure_initialized(),
+            Err(PolicyStoreError::Tampered)
+        ));
+
+        // Deleting BOTH tools.sealed.json and .tools-policy.init on an existing install
+        // must still fail closed on restart.
+        let _ = fs::remove_file(dir.join(".tools-policy.init"));
+        let restart = PolicyStore::new_with_existing_install(
+            dir.clone(),
+            b"test-master-key-32-bytes-policy!",
+            true,
+        )
+        .unwrap();
+        assert!(matches!(restart.load(), Err(PolicyStoreError::Tampered)));
+        assert!(matches!(
+            restart.ensure_initialized(),
             Err(PolicyStoreError::Tampered)
         ));
 

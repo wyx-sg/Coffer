@@ -248,6 +248,8 @@ def expected_names(version: str) -> dict[str, str]:
         "latest": "latest.json",
         "cli_manifest": "cli-artifacts.json",
         "cask": "axrel.rb",
+        "sbom_rust": f"axrel_{version}_sbom-rust.cdx.json",
+        "sbom_ui": f"axrel_{version}_sbom-ui.cdx.json",
     }
 
 
@@ -296,9 +298,14 @@ def validate_latest(path: pathlib.Path, version: str, tag: str, updater_name: st
 
 
 def validate_updater_signature(
-    updater_path: pathlib.Path, parsed: dict[str, object], pubkey_b64: str
+    updater_path: pathlib.Path,
+    parsed: dict[str, object],
+    pubkey_b64: str,
+    require_pubkey: bool = True,
 ) -> None:
     if not pubkey_b64.strip():
+        if require_pubkey:
+            fail("AXREL_UPDATER_PUBKEY is required unless --skip-macos-verify is set")
         return
     try:
         key_id, public_key = decode_minisign_pubkey(pubkey_b64)
@@ -322,6 +329,7 @@ def validate_cli_manifest(
     cli_name: str,
     cli_tar: pathlib.Path,
     verify_macos: bool = False,
+    team_id: str = "",
 ) -> None:
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -351,10 +359,10 @@ def validate_cli_manifest(
         if member.mode & 0o111 == 0:
             fail(f"CLI tarball binary is not executable: {binary}")
     if verify_macos:
-        validate_macos_cli_binaries(cli_tar)
+        validate_macos_cli_binaries(cli_tar, team_id)
 
 
-def validate_macos_cli_binaries(cli_tar: pathlib.Path) -> None:
+def validate_macos_cli_binaries(cli_tar: pathlib.Path, team_id: str = "") -> None:
     with tempfile.TemporaryDirectory(prefix="axrel-cli-verify-") as tmp:
         with tarfile.open(cli_tar, "r:gz") as archive:
             members = {pathlib.PurePosixPath(m.name).name: m for m in archive.getmembers() if m.isfile()}
@@ -378,6 +386,20 @@ def validate_macos_cli_binaries(cli_tar: pathlib.Path) -> None:
                 )
                 if "Security.framework" in otool.stdout:
                     fail(f"CLI binary must not link Security.framework: {binary}")
+                subprocess.run(
+                    ["codesign", "--verify", "--strict", "--verbose=2", str(target)],
+                    check=True,
+                )
+                if team_id:
+                    info = subprocess.run(
+                        ["codesign", "-dv", "--verbose=4", str(target)],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    combined = info.stdout + "\n" + info.stderr
+                    if f"TeamIdentifier={team_id}" not in combined:
+                        fail(f"CLI binary {binary} TeamIdentifier does not match {team_id}")
 
 
 def validate_cask(path: pathlib.Path, version: str, dmg: pathlib.Path) -> None:
@@ -491,11 +513,28 @@ def main() -> int:
         cli_manifest = require_asset(directory, names["cli_manifest"])
         cask = require_asset(directory, names["cask"])
         parsed_signature = validate_latest(latest, version, tag, names["updater"])
-        validate_updater_signature(updater, parsed_signature, pubkey)
-        validate_cli_manifest(cli_manifest, version, names["cli"], cli_tar, verify_macos=verify_macos)
+        validate_updater_signature(
+            updater,
+            parsed_signature,
+            pubkey,
+            require_pubkey=not args.skip_macos_verify,
+        )
+        validate_cli_manifest(
+            cli_manifest,
+            version,
+            names["cli"],
+            cli_tar,
+            verify_macos=verify_macos,
+            team_id=args.team_id or "",
+        )
         validate_cask(cask, version, dmg)
         validate_updater_archive(updater)
         if not args.skip_macos_verify:
+            for sbom_key in ("sbom_rust", "sbom_ui"):
+                sbom_path = require_asset(directory, names[sbom_key])
+                doc = json.loads(sbom_path.read_text(encoding="utf-8"))
+                if doc.get("bomFormat") != "CycloneDX" or not doc.get("components"):
+                    fail(f"invalid CycloneDX SBOM: {names[sbom_key]}")
             validate_macos_assets(zip_path, dmg, updater, args.team_id or "")
     finally:
         if temp_ctx is not None:

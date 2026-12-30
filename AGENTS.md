@@ -22,7 +22,7 @@ Enforced at compile time by Cargo dependencies + `[workspace.lints.clippy]`:
 | `crates/axrel-channel-seatalk` | Optional isolated SeaTalk Open API adapter + zero-Keychain WS subprocess supervisor | Behind Cargo feature `seatalk`; never leaks proprietary deps into core |
 | `crates/axrel-infra` | SQLite WAL (single writer), UDS auth, MCP transport, `git` CLI & sync engine, OS Keychain/Touch ID (`macos-privileged`), proxy server/supervisor, launchd, channel runtime loops | Only non-GUI crate allowed `#[cfg(target_os)]` (`scripts/check_platform_cfg.py`); pure policy/use-cases live in `axrel-app` |
 | `crates/axrel-proxy` | Standalone zero-Keychain `axrel-proxy` child binary (`socketpair()` + `kqueue`) | Zero Keychain entitlements; never links `Security.framework` |
-| `crates/axrel-daemon` | Axum HTTP/1.1 + SSE over UDS (`~/.axrel/run/daemon.sock`, dir `0700`), thin HTTP/DTO wrappers | WebKit-free library so `make verify-fast` stays `< 30s` |
+| `crates/axrel-daemon` | Axum HTTP/1.1 + SSE over UDS (`~/.axrel/run/{agent,group,admin}.sock`, dir `0700`), thin HTTP/DTO wrappers | WebKit-free library so `make verify-fast` stays `< 30s` |
 | `crates/axrel-cli` | Zero-Keychain-entitlement `axrel` CLI + `axrel tool` + `axrel run` + `axrel mcp-shim` | Zero Keychain access; never links `Security.framework`; `approve`/`reject` forbidden on macOS Tier 1 |
 | `crates/axrel-desktop` | Tauri 2 shell (`Axrel.app`), Menu Bar panel + 7 object pages (`Agents · Tools · Skills · Knowledge · Secrets · Providers · Channels`) + `Sync` + footer `Settings`, React UI, `LAContext` Touch ID | Excluded from Cargo `default-members` and `make verify-fast` |
 

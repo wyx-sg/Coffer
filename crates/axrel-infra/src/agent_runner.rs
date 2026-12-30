@@ -277,6 +277,11 @@ fn build_command(
             "codex"
         }
         "gemini" => {
+            if req.read_only || req.is_group_turn {
+                return Err(AgentRunnerError::UnsupportedAgent(
+                    "gemini is disabled for read-only and group-chat turns (no verified read-only sandbox)".to_owned(),
+                ));
+            }
             args.push("-p".to_owned());
             if !req.model.trim().is_empty() {
                 args.push("--model".to_owned());

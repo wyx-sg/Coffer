@@ -118,6 +118,7 @@ impl McpSessionPool {
         if let Some(proc) = removed {
             terminate_stdio(vec![proc]).await;
         }
+        prune_spawn_locks(&self.spawn_locks).await;
     }
 
     pub async fn evict_server(&self, server: &str) {
@@ -133,6 +134,7 @@ impl McpSessionPool {
                 .collect()
         };
         terminate_stdio(drained).await;
+        prune_spawn_locks(&self.spawn_locks).await;
     }
 
     /// Terminate and remove every active stdio lease.
@@ -142,6 +144,7 @@ impl McpSessionPool {
             std::mem::take(&mut *guard).into_values().collect()
         };
         terminate_stdio(drained).await;
+        prune_spawn_locks(&self.spawn_locks).await;
     }
 
     /// Reclaim dead or idle leases older than `idle_ttl`.
@@ -163,15 +166,23 @@ impl McpSessionPool {
         };
         let count = stale.len();
         terminate_stdio(stale).await;
+        prune_spawn_locks(&self.spawn_locks).await;
         count
     }
 }
 
+async fn prune_spawn_locks(locks: &Mutex<SpawnLockMap>) {
+    let mut guard = locks.lock().await;
+    guard.retain(|_, lock| Arc::strong_count(lock) > 1);
+}
+
 async fn terminate_stdio(leases: Vec<Arc<Mutex<StdioMcpProcess>>>) {
-    for proc in leases {
-        let mut locked = proc.lock().await;
-        locked.terminate().await;
-    }
+    let tasks = leases.into_iter().map(|proc| async move {
+        if let Ok(mut locked) = tokio::time::timeout(Duration::from_secs(2), proc.lock()).await {
+            let _ = tokio::time::timeout(Duration::from_secs(2), locked.terminate()).await;
+        }
+    });
+    futures_util::future::join_all(tasks).await;
 }
 
 type HttpLeaseMap = HashMap<(String, String), Arc<Mutex<HttpMcpSession>>>;
