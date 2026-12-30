@@ -92,6 +92,11 @@ if [[ "$VERSION" != "$UI_VERSION" ]]; then
   echo "version mismatch: Cargo.toml=$VERSION ui/package.json=$UI_VERSION" >&2
   exit 1
 fi
+E2E_VERSION="$(python3 -c 'import json; print(json.load(open("crates/axrel-desktop/ui/e2e/package.json"))["version"])')"
+if [[ "$VERSION" != "$E2E_VERSION" ]]; then
+  echo "version mismatch: Cargo.toml=$VERSION ui/e2e/package.json=$E2E_VERSION" >&2
+  exit 1
+fi
 if [[ "$DRY_RUN" -eq 0 && "$(uname -m)" != "arm64" ]]; then
   echo "Axrel releases support Apple Silicon (arm64) only; run on an Apple Silicon Mac" >&2
   exit 1
@@ -103,7 +108,7 @@ ENTITLEMENTS="crates/axrel-desktop/entitlements/axrel.entitlements"
 DIST="$ROOT/dist"
 DMG="$DIST/Axrel_${VERSION}_${TARGET}.dmg"
 ZIP="$DIST/Axrel_${VERSION}_${TARGET}.zip"
-STAGE="${TMPDIR:-/tmp}/axrel-dmg-stage-$$"
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/axrel-dmg-stage.XXXXXX")"
 
 cleanup() {
   rm -rf "$STAGE"
@@ -176,7 +181,7 @@ run xcrun stapler staple "$DMG"
 # release version, and generate the Tauri latest.json manifest.
 UPDATE_ARCHIVE="$DIST/Axrel_${VERSION}_${TARGET}.app.tar.gz"
 UPDATE_SIG="$UPDATE_ARCHIVE.sig"
-run bash -c 'COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname "" --gname "" -cf - -C "$1" "Axrel.app" | gzip -n > "$2"' _ "$(dirname "$APP")" "$UPDATE_ARCHIVE"
+run bash -c 'COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname "" --gname "" -cf - -C "$1" "Axrel.app" | gzip -n > "$2"' _ "$(dirname "$APP")" "$UPDATE_ARCHIVE"
 run cargo tauri signer sign --app-version "$VERSION" "$UPDATE_ARCHIVE"
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -s "$UPDATE_SIG"

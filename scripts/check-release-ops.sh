@@ -277,6 +277,77 @@ if AXREL_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   exit 1
 fi
 
+echo "verify_published_release Ed25519 minisign positive + tamper negative check"
+python3 - "$TMP_DIR" <<'PYED25519'
+import base64, hashlib, importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("vpr", "scripts/verify_published_release.py")
+vpr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(vpr)
+
+# Pure-Python Ed25519 sign helper (RFC 8032) for offline CI self-test of our verifier.
+def ed_encode(pt):
+    x, y, z, _ = pt
+    zi = pow(z, vpr._ED_P - 2, vpr._ED_P)
+    x = (x * zi) % vpr._ED_P
+    y = (y * zi) % vpr._ED_P
+    out = bytearray(y.to_bytes(32, "little"))
+    if x & 1:
+        out[31] |= 0x80
+    return bytes(out)
+
+seed = hashlib.sha256(b"axrel-release-ops-ed25519-test-seed").digest()
+h = hashlib.sha512(seed).digest()
+a_bytes = bytearray(h[:32])
+a_bytes[0] &= 248
+a_bytes[31] &= 63
+a_bytes[31] |= 64
+a = int.from_bytes(a_bytes, "little")
+pub = ed_encode(vpr._ed_scalarmult(vpr._ED_B, a))
+prefix = h[32:]
+
+def sign(msg: bytes) -> bytes:
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), "little") % vpr._ED_L
+    R = ed_encode(vpr._ed_scalarmult(vpr._ED_B, r))
+    k = int.from_bytes(hashlib.sha512(R + pub + msg).digest(), "little") % vpr._ED_L
+    S = (r + k * a) % vpr._ED_L
+    return R + S.to_bytes(32, "little")
+
+tmp = pathlib.Path(sys.argv[1])
+archive = tmp / "ed25519-test.tar.gz"
+archive.write_bytes(b"deterministic archive payload for minisign verification\n")
+key_id = b"\x11\x22\x33\x44\x55\x66\x77\x88"
+raw_pub = b"Ed" + key_id + pub
+pub_file = "untrusted comment: test key\n" + base64.b64encode(raw_pub).decode() + "\n"
+pub_b64 = base64.b64encode(pub_file.encode()).decode()
+
+prehash = hashlib.blake2b(archive.read_bytes(), digest_size=64).digest()
+sig = sign(prehash)
+trusted_comment = "trusted comment: timestamp:1766016000\tfile:ed25519-test.tar.gz\tversion:1.0.0"
+global_sig = sign(sig + trusted_comment.removeprefix("trusted comment: ").encode())
+minisig = (
+    "untrusted comment: signature from test key\n"
+    + base64.b64encode(b"ED" + key_id + sig).decode() + "\n"
+    + trusted_comment + "\n"
+    + base64.b64encode(global_sig).decode() + "\n"
+)
+sig_b64 = base64.b64encode(minisig.encode()).decode()
+
+parsed = vpr.parse_minisign_signature(sig_b64)
+assert parsed["trusted_version"] == "1.0.0"
+vpr.validate_updater_signature(archive, parsed, pub_b64, require_pubkey=True)
+tampered = tmp / "ed25519-tampered.tar.gz"
+tampered.write_bytes(b"TAMPERED archive payload\n")
+try:
+    vpr.validate_updater_signature(tampered, parsed, pub_b64, require_pubkey=True)
+    raise SystemExit("verifier accepted tampered archive!")
+except SystemExit as exc:
+    assert exc.code != 0
+# Also verify RFC 8032 non-canonical zero-x rejection (y=1 with sign=1).
+bad_pt = bytearray((1).to_bytes(32, "little"))
+bad_pt[31] |= 0x80
+assert vpr._ed_decode_point(bytes(bad_pt)) is None
+PYED25519
+
 echo "generate-sbom offline CycloneDX check"
 SOURCE_DATE_EPOCH=1766016000 scripts/generate-sbom.sh --version 1.0.0 --dist "$TMP_DIR/sbom" >/dev/null
 python3 - "$TMP_DIR/sbom" "$RELEASE_DIR" <<'PYSBOM'

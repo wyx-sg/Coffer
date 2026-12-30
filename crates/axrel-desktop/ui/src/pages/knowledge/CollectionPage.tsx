@@ -224,7 +224,10 @@ export function CollectionPage({ collection }: { collection: string }) {
           </>
         }
       />
-      <ErrorCallout error={docsApi.error ?? collections.error} onRetry={() => void docsApi.reload()} />
+      <ErrorCallout
+        error={docsApi.error ?? collections.error}
+        onRetry={() => void Promise.all([docsApi.reload(), collections.reload()])}
+      />
 
       {info?.config_error ? (
         <div className="mb-4 rounded-xl border border-danger/30 bg-danger-soft p-3 text-xs text-danger">

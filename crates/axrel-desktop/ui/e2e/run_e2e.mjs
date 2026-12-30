@@ -181,7 +181,12 @@ async function main() {
     await page.getByRole("button", { name: /Delete secret/ }).click();
     await page.getByPlaceholder("UI_E2E_SECRET").fill("UI_E2E_SECRET");
     await page.getByRole("button", { name: "Delete secret", exact: true }).click();
-    await page.waitForTimeout(300);
+    await page.getByText("secret://UI_E2E_SECRET", { exact: true }).waitFor({ state: "detached", timeout: 10000 });
+    await textVisible(page, "Add secret");
+    assert(
+      !(await page.locator("body").innerText()).includes("secret://UI_E2E_SECRET"),
+      "deleted secret still rendered on Secrets list",
+    );
 
     step = "Providers";
     await clickNav(page, "Providers");

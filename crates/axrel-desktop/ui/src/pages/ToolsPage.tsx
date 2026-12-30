@@ -38,6 +38,12 @@ import { copyText, formatRelative, navigate, useApi, useQueryState } from "@/lib
 import type { McpPrompt, McpResource, McpServerConfig, RiskLevel, ToolPolicy, ToolSummary } from "@/types";
 
 const AGENT_IDS = ["claude", "codex", "antigravity", "opencode"] as const;
+const AGENT_LABELS: Record<string, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  opencode: "OpenCode",
+};
 
 function riskLabel(risk: string): string {
   return tr(risk);
@@ -61,8 +67,7 @@ function ToolsListPage() {
   const servers = useApi<{ servers: McpServerConfig[] }>("/v1/mcp");
   const tools = useApi<{ tools: ToolSummary[] }>("/v1/tools");
   const policy = useApi<ToolPolicy>("/v1/tools/policy");
-  const [addOpen, setAddOpenRaw] = useState(false);
-  const setAddOpen = setAddOpenRaw;
+  const [addOpen, setAddOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupTemplate, setNewGroupTemplate] = useState<"blank" | "bearer" | "header">("blank");
@@ -150,7 +155,10 @@ function ToolsListPage() {
           </>
         }
       />
-      <ErrorCallout error={servers.error ?? tools.error ?? policy.error} onRetry={() => void tools.reload()} />
+      <ErrorCallout
+        error={servers.error ?? tools.error ?? policy.error}
+        onRetry={() => void Promise.all([servers.reload(), tools.reload(), policy.reload()])}
+      />
       {servers.loading && !servers.data ? <SkeletonCards count={4} /> : null}
 
       <SectionHeader title={tr("MCP servers")} count={visibleMcp.length} />
@@ -692,21 +700,7 @@ function ToolPolicyRow({
             <Bot className="shrink-0" />{" "}
             <span className="max-w-[180px] truncate">
               {reach.length
-                ? tr("Reach: {reach}", {
-                    reach: reach
-                      .map((id) =>
-                        id === "claude"
-                          ? "Claude Code"
-                          : id === "codex"
-                            ? "Codex"
-                            : id === "antigravity"
-                              ? "Antigravity"
-                              : id === "opencode"
-                                ? "OpenCode"
-                                : id,
-                      )
-                      .join(", "),
-                  })
+                ? tr("Reach: {reach}", { reach: reach.map((id) => AGENT_LABELS[id] ?? id).join(", ") })
                 : tr("All agents")}
             </span>
           </Button>
@@ -717,14 +711,7 @@ function ToolPolicyRow({
             {AGENT_IDS.map((agent) => {
               const checked = reach.length === 0 || reach.includes(agent);
               const isLastChecked = checked && reach.length === 1;
-              const label =
-                agent === "claude"
-                  ? "Claude Code"
-                  : agent === "codex"
-                    ? "Codex"
-                    : agent === "antigravity"
-                      ? "Antigravity"
-                      : "OpenCode";
+              const label = AGENT_LABELS[agent] ?? agent;
               return (
                 <label
                   key={agent}
@@ -817,10 +804,13 @@ function HttpGroupDetailPage({ group }: { group: string }) {
 
   async function openToml() {
     if (!groupToml.data) return;
-    const path = `${status.data?.home_dir ?? "~/.axrel"}/vault/http-tools/${groupToml.data.filename}`;
-    const res = await api("/v1/os/open-file", { method: "POST", body: JSON.stringify({ path, reveal: false }) });
+    const vaultRel = `http-tools/${groupToml.data.filename}`;
+    const res = await api("/v1/os/open-file", {
+      method: "POST",
+      body: JSON.stringify({ vault_rel: vaultRel, reveal: false }),
+    });
     if (!res.ok) {
-      await copyText(path);
+      await copyText(`${status.data?.home_dir ?? "~/.axrel"}/vault/${vaultRel}`);
       toast.info(tr("Opened path copied"), { description: res.error?.message });
     }
   }
@@ -872,7 +862,7 @@ function HttpGroupDetailPage({ group }: { group: string }) {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => void groupToml.reload()}
+              onClick={() => void Promise.all([groupToml.reload(), tools.reload(), policy.reload()])}
               aria-label={tr("Reload")}
               title={tr("Reload")}
             >
@@ -899,7 +889,10 @@ function HttpGroupDetailPage({ group }: { group: string }) {
           </>
         }
       />
-      <ErrorCallout error={tools.error ?? policy.error ?? groupToml.error} onRetry={() => void tools.reload()} />
+      <ErrorCallout
+        error={tools.error ?? policy.error ?? groupToml.error}
+        onRetry={() => void Promise.all([tools.reload(), policy.reload(), groupToml.reload()])}
+      />
 
       <DetailSection title={tr("Tools · {count}", { count: related.length })}>
         <div className="list-panel">

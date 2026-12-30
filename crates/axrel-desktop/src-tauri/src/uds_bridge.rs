@@ -52,6 +52,7 @@ pub fn sensitive_ui_path(path: &str) -> bool {
         || path == "/v1/secrets/recover-rotation"
         || path == "/v1/secrets/resolve"
         || path == "/v1/sync/rotate-key"
+        || path == "/v1/sync/pair/consume"
         || (path.starts_with("/v1/sync/pair/") && path.ends_with("/approve"))
 }
 

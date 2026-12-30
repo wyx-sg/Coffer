@@ -449,7 +449,7 @@ export function AppShell() {
             ) : null}
           </header>
           <main className="scroll-overlay min-h-0 flex-1 overflow-y-auto px-7 py-5">
-            <div key={pathname} className="page-enter mx-auto max-w-[1120px]">
+            <div key={activeKey === "settings" ? "/settings" : pathname} className="page-enter mx-auto max-w-[1120px]">
               {daemonOffline ? (
                 <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
                   <div className="text-lg font-bold">{tr("Axrel daemon isn't running")}</div>

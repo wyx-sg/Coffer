@@ -30,6 +30,7 @@ export function SecuritySettings() {
   const [passphrase, setPassphrase] = useState("");
   const [passphrase2, setPassphrase2] = useState("");
   const [outPath, setOutPath] = useState("");
+  const [exportedBackup, setExportedBackup] = useState<string | null>(null);
   const [backupText, setBackupText] = useState("");
   const [importPass, setImportPass] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,14 +53,25 @@ export function SecuritySettings() {
       });
       return false;
     }
-    if (res.data?.written_path) toast.success(tr("Backup written to {path}", { path: res.data.written_path }));
-    else if (res.data?.backup) {
+    if (res.data?.written_path) {
+      toast.success(tr("Backup written to {path}", { path: res.data.written_path }));
+    } else if (res.data?.backup) {
       const copied = await copyText(res.data.backup);
-      if (copied) toast.success(tr("Encrypted backup copied to clipboard — store it safely"));
-      else toast.error(tr("Copy failed"));
-    } else toast.success(tr("Backup exported"));
+      if (copied) {
+        toast.success(tr("Encrypted backup copied to clipboard — store it safely"));
+      } else {
+        setExportedBackup(res.data.backup);
+        setPassphrase("");
+        setPassphrase2("");
+        toast.error(tr("Copy failed"));
+        return false;
+      }
+    } else {
+      toast.success(tr("Backup exported"));
+    }
     setPassphrase("");
     setPassphrase2("");
+    setExportedBackup(null);
     return true;
   }
 
@@ -93,7 +105,10 @@ export function SecuritySettings() {
 
   return (
     <div>
-      <ErrorCallout error={status.error ?? fingerprint.error} onRetry={() => void fingerprint.reload()} />
+      <ErrorCallout
+        error={status.error ?? fingerprint.error}
+        onRetry={() => void Promise.all([status.reload(), fingerprint.reload()])}
+      />
       <Card title={tr("Security tier")}>
         <div className="flex items-center justify-between gap-3 text-xs">
           <div>
@@ -126,6 +141,7 @@ export function SecuritySettings() {
           <Button
             size="sm"
             variant="outline"
+            disabled={!fingerprint.data?.fingerprint}
             onClick={() =>
               void copyText(fingerprint.data?.fingerprint ?? "").then((ok) =>
                 ok ? toast.success(tr("Fingerprint copied")) : toast.error(tr("Copy failed")),
@@ -221,34 +237,69 @@ export function SecuritySettings() {
       />
       <ConfirmDialog
         open={exportOpen}
-        onOpenChange={setExportOpen}
+        onOpenChange={(open) => {
+          setExportOpen(open);
+          if (!open) {
+            setPassphrase("");
+            setPassphrase2("");
+            setExportedBackup(null);
+          }
+        }}
         title={tr("Export encrypted master key backup")}
         description={tr("Creates a .cfk backup. The daemon asks for Touch ID before exporting.")}
         confirmLabel={tr("Export backup")}
         destructive={false}
-        confirmDisabled={busy}
+        confirmDisabled={busy || Boolean(exportedBackup)}
         onConfirm={exportBackup}
       >
         <div className="grid gap-3">
-          <FormRow label={tr("Passphrase (≥ 8 chars)")}>
-            <PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
-          </FormRow>
-          <FormRow label={tr("Confirm passphrase")}>
-            <PasswordInput value={passphrase2} onChange={(e) => setPassphrase2(e.target.value)} />
-          </FormRow>
-          <FormRow label={tr("Output file path (optional)")}>
-            <Input
-              value={outPath}
-              onChange={(e) => setOutPath(e.target.value)}
-              placeholder="/Users/me/axrel-master-key.cfk"
-              className="font-mono text-xs"
-            />
-          </FormRow>
+          {exportedBackup ? (
+            <div className="grid gap-2">
+              <FormRow label={tr("Backup JSON (.cfk contents)")}>
+                <Textarea readOnly value={exportedBackup} className="min-h-[96px] font-mono text-xs" />
+              </FormRow>
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                className="w-fit"
+                onClick={() =>
+                  void copyText(exportedBackup).then((ok) =>
+                    ok
+                      ? toast.success(tr("Encrypted backup copied to clipboard — store it safely"))
+                      : toast.error(tr("Copy failed")),
+                  )
+                }
+              >
+                <Copy /> {tr("Copy")}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <FormRow label={tr("Passphrase (≥ 8 chars)")}>
+                <PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
+              </FormRow>
+              <FormRow label={tr("Confirm passphrase")}>
+                <PasswordInput value={passphrase2} onChange={(e) => setPassphrase2(e.target.value)} />
+              </FormRow>
+              <FormRow label={tr("Output file path (optional)")}>
+                <Input
+                  value={outPath}
+                  onChange={(e) => setOutPath(e.target.value)}
+                  placeholder="/Users/me/axrel-master-key.cfk"
+                  className="font-mono text-xs"
+                />
+              </FormRow>
+            </>
+          )}
         </div>
       </ConfirmDialog>
       <ConfirmDialog
         open={importOpen}
-        onOpenChange={setImportOpen}
+        onOpenChange={(open) => {
+          setImportOpen(open);
+          if (!open) setImportPass("");
+        }}
         title={tr("Import encrypted master key backup")}
         description={tr("Imports a .cfk backup after Touch ID confirmation. Previous keys are preserved for recovery.")}
         confirmLabel={tr("Import backup")}

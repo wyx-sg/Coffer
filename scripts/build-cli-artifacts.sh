@@ -106,7 +106,8 @@ done
 
 mkdir -p "$DIST"
 entries_file="$(mktemp "${TMPDIR:-/tmp}/axrel-cli-manifest.XXXXXX")"
-trap 'rm -f "$entries_file"' EXIT
+stage_dir=""
+trap 'rm -f "$entries_file"; [[ -n "$stage_dir" ]] && rm -rf "$stage_dir"' EXIT
 for target in "${TARGETS[@]}"; do
   run cargo build --release --locked --target "$target" -p axrel-cli -p axrel-proxy
   bin_dir="target/${target}/release"
@@ -167,8 +168,18 @@ PYMINOS
   "$bin_dir/axrel" completions zsh >"$stage_dir/completions/_axrel"
   "$bin_dir/axrel" completions bash >"$stage_dir/completions/axrel.bash"
   "$bin_dir/axrel" completions fish >"$stage_dir/completions/axrel.fish"
-  run bash -c 'COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname "" --gname "" -cf - -C "$1" axrel axrel-proxy completions | gzip -n > "$2"' _ "$stage_dir" "$archive"
+  if [[ -n "${SOURCE_DATE_EPOCH:-}" ]]; then
+    python3 - "$stage_dir" "$SOURCE_DATE_EPOCH" <<'PYMTIME'
+import os, pathlib, sys
+root, ts = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+for p in sorted(root.rglob("*"), reverse=True):
+    os.utime(p, (ts, ts), follow_symlinks=False)
+os.utime(root, (ts, ts), follow_symlinks=False)
+PYMTIME
+  fi
+  run bash -c 'COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname "" --gname "" -cf - -C "$1" axrel axrel-proxy completions | gzip -n > "$2"' _ "$stage_dir" "$archive"
   rm -rf "$stage_dir"
+  stage_dir=""
   hash="$(sha256_file "$archive")"
   python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["axrel", "axrel-proxy"]}))' \
     "$target" "axrel_${VERSION}_${target}.tar.gz" "$hash" "$VERSION" >>"$entries_file"

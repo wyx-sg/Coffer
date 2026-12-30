@@ -27,7 +27,10 @@ export function ServiceSettings() {
 
   return (
     <div>
-      <ErrorCallout error={status.error ?? service.error} onRetry={() => void service.reload()} />
+      <ErrorCallout
+        error={status.error ?? service.error}
+        onRetry={() => void Promise.all([status.reload(), service.reload()])}
+      />
       <SectionCard title={tr("Daemon")}>
         <div className="flex items-center justify-between gap-3 text-xs">
           <div>

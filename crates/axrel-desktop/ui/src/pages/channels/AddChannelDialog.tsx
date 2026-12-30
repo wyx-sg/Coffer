@@ -40,10 +40,11 @@ export function AddChannelDialog({
     }
     setBusy(true);
     const ensureSecret = async (secretName: string, value: string) => {
-      if (!secretName.trim() || !value.trim()) return;
+      const normalized = secretName.replace(/^secret:\/\//, "").trim();
+      if (!normalized || !value.trim()) return;
       const res = await api("/v1/secrets", {
         method: "POST",
-        body: JSON.stringify({ name: secretName.trim(), value: value.trim() }),
+        body: JSON.stringify({ name: normalized, value: value.trim() }),
       });
       if (!res.ok) throw new Error(res.error?.message ?? tr("Secret store failed"));
     };

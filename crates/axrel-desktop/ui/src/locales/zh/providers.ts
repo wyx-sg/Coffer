@@ -84,7 +84,7 @@ export const zhProviders: Record<string, string> = {
   "Save key": "保存密钥",
   'Delete provider "{name}"?': "删除提供商“{name}”？",
   "Affected agents: {agents}. Their projected configs will need host default or regeneration.":
-    "受影响的智能体：{agents}。其投射配置将需要主机默认值或重新生成。",
+    "受影响的智能体：{agents}。其投射配置将需要宿主默认或重新生成。",
   "This provider will be removed from providers.toml.": "此提供商将从 providers.toml 中移除。",
   "Delete provider": "删除提供商",
   running: "运行中",

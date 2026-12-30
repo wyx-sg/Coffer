@@ -219,7 +219,10 @@ function SecretDetailPage({ name }: { name: string }) {
       setCountdown(res.data.expires_in_seconds ?? 30);
       setRevealOpen(true);
     } else {
-      toast.error(res.error?.message ?? tr("Reveal failed"), { description: res.error?.next_action });
+      toast.error(res.error?.message ?? tr("Reveal failed"), {
+        description: res.error?.next_action,
+        details: res.error?.error_code,
+      });
     }
   }
 
@@ -238,13 +241,19 @@ function SecretDetailPage({ name }: { name: string }) {
     return false;
   }
 
-  async function deleteSecret() {
-    if (confirmName !== name) return;
+  async function deleteSecret(): Promise<boolean> {
+    if (confirmName !== name) return false;
     const res = await api(`/v1/secrets/${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success(tr("Secret deleted"));
       navigate("/secrets");
-    } else toast.error(res.error?.message ?? tr("Delete failed"));
+      return true;
+    }
+    toast.error(res.error?.message ?? tr("Delete failed"), {
+      description: res.error?.next_action,
+      details: res.error?.error_code,
+    });
+    return false;
   }
 
   if (detail.loading && !detail.data) return <SkeletonCards count={2} />;
@@ -461,28 +470,25 @@ function SecretDetailPage({ name }: { name: string }) {
         onConfirm={revoke}
       />
 
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>{tr("Delete secret://{name}?", { name })}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3 text-xs text-text-muted">
-            <p>
-              {tr("This is irreversible. Type")} <span className="font-mono font-label text-text">{name}</span>{" "}
-              {tr("to confirm.")}
-            </p>
-            <Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={name} />
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
-              {tr("Cancel")}
-            </Button>
-            <Button variant="danger-solid" disabled={confirmName !== name} onClick={() => void deleteSecret()}>
-              {tr("Delete secret")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+          if (!open) setConfirmName("");
+        }}
+        title={tr("Delete secret://{name}?", { name })}
+        confirmLabel={tr("Delete secret")}
+        confirmDisabled={confirmName !== name}
+        onConfirm={deleteSecret}
+      >
+        <div className="grid gap-3 text-xs text-text-muted">
+          <p>
+            {tr("This is irreversible. Type")} <span className="font-mono font-label text-text">{name}</span>{" "}
+            {tr("to confirm.")}
+          </p>
+          <Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={name} />
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

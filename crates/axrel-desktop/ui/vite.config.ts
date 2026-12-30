@@ -12,17 +12,17 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          "react-vendor": ["react", "react-dom"],
-          "radix-vendor": [
-            "@radix-ui/react-dialog",
-            "@radix-ui/react-popover",
-            "@radix-ui/react-select",
-            "@radix-ui/react-switch",
-            "@radix-ui/react-tabs",
-            "@radix-ui/react-tooltip",
-          ],
-          "lucide-vendor": ["lucide-react"],
+        manualChunks(id) {
+          if (id.includes("/node_modules/react/") || id.includes("/node_modules/react-dom/") || id.includes("/node_modules/scheduler/")) {
+            return "react-vendor";
+          }
+          if (id.includes("/node_modules/@radix-ui/")) {
+            return "radix-vendor";
+          }
+          if (id.includes("/node_modules/lucide-react/")) {
+            return "lucide-vendor";
+          }
+          return undefined;
         },
       },
     },

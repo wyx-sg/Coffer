@@ -89,6 +89,16 @@ fn confirmed_version_matches(expected: &str, actual: &str) -> bool {
     expected.trim().trim_start_matches('v') == actual.trim().trim_start_matches('v')
 }
 
+static UPDATE_IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct UpdateFlightGuard;
+
+impl Drop for UpdateFlightGuard {
+    fn drop(&mut self) {
+        UPDATE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 #[tauri::command]
 pub async fn update_install(
     app: tauri::AppHandle,
@@ -98,6 +108,18 @@ pub async fn update_install(
     if !updater_configured() {
         return Err("updater_not_configured".to_owned());
     }
+    if UPDATE_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return Err("update_already_in_progress".to_owned());
+    }
+    let _flight = UpdateFlightGuard;
     if !yes {
         return Err("update_install_requires_confirmation".to_owned());
     }

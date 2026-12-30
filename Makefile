@@ -59,6 +59,7 @@ verify-desktop:
 	cargo build -p axrel-desktop
 
 verify-e2e:
+	cargo build -p axrel-proxy --bin axrel-proxy
 	cargo build -p axrel-daemon -p axrel-cli --features e2e
 	@if test ! -d crates/axrel-desktop/ui/node_modules; then npm --prefix crates/axrel-desktop/ui ci --prefer-offline --no-audit --no-fund; fi
 	@if test ! -d crates/axrel-desktop/ui/e2e/node_modules; then npm --prefix crates/axrel-desktop/ui/e2e ci --prefer-offline --no-audit --no-fund; fi

@@ -80,14 +80,14 @@ ALLOWED_TAURI_SPAWN: dict[str, tuple[int, str]] = {
 }
 
 TRACKED_ALLOWS = {
-    "cognitive_complexity": re.compile(r"#\[(?:allow|expect)\([^)]*cognitive_complexity"),
-    "too_many_arguments": re.compile(r"#\[(?:allow|expect)\([^)]*too_many_arguments"),
-    "dead_code": re.compile(r"#\[(?:allow|expect)\([^)]*\bdead_code\b"),
+    "cognitive_complexity": re.compile(r"#!?\[(?:allow|expect)\([^)]*cognitive_complexity"),
+    "too_many_arguments": re.compile(r"#!?\[(?:allow|expect)\([^)]*too_many_arguments"),
+    "dead_code": re.compile(r"#!?\[(?:allow|expect)\([^)]*\bdead_code\b"),
 }
 FORBIDDEN_SAFETY_ALLOW_RE = re.compile(
-    r"#\[(?:allow|expect)\([^)]*(?:unwrap_used|expect_used|\bpanic\b|indexing_slicing|await_holding_lock)"
+    r"#!?\[(?:allow|expect)\([^)]*(?:unwrap_used|expect_used|\bpanic\b|indexing_slicing|await_holding_lock|await_holding_refcell_ref|clone_on_ref_ptr)"
 )
-UNSAFE_ALLOW_RE = re.compile(r"#\[(?:allow|expect)\([^)]*\bunsafe_code\b")
+UNSAFE_ALLOW_RE = re.compile(r"#!?\[(?:allow|expect)\([^)]*\bunsafe_code\b")
 UNSAFE_BLOCK_RE = re.compile(r"\bunsafe\s*\{")
 SAFETY_COMMENT_RE = re.compile(r"//\s*safety:", re.IGNORECASE)
 TOKIO_SPAWN_RE = re.compile(r"\btokio::spawn\s*\(")

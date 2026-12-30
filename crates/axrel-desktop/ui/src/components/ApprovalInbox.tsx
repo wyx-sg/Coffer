@@ -84,6 +84,7 @@ export function ApprovalInbox({
       }
       toast.error(res.error?.message ?? tr("Failed to resolve approval"), {
         description: res.error?.next_action,
+        details: res.error?.error_code,
       });
     }
   }

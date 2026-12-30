@@ -11,6 +11,8 @@ fn validate_path_segment(value: &str, label: &str) -> Result<(), String> {
         || value.contains("..")
         || value.contains('?')
         || value.contains('#')
+        || value.contains('%')
+        || value.chars().any(char::is_control)
     {
         return Err(format!("invalid {label}"));
     }
@@ -114,4 +116,20 @@ pub async fn rotate_key_with_presence(
     })
     .to_string();
     post_with_presence(&app, "/v1/sync/rotate-key", body).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_path_segment;
+
+    #[test]
+    fn validate_path_segment_rejects_traversal_encoding_and_control_chars() {
+        assert!(validate_path_segment("MY_SECRET-1", "secret").is_ok());
+        for bad in ["", "a/b", "a\\b", "..", "a?b", "a#b", "a%2fb", "a\nb"] {
+            assert!(
+                validate_path_segment(bad, "secret").is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
+    }
 }

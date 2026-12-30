@@ -233,15 +233,17 @@ pub fn spawn(app: tauri::AppHandle) {
                             emit_transition(&app, deduper.observe(&format!("channel:{uid}"), None));
                             continue;
                         }
-                        let state = channel
-                            .get("health_state")
-                            .and_then(Value::as_str)
-                            .unwrap_or("healthy");
+                        let state = channel.get("health_state").cloned().and_then(|v| {
+                            serde_json::from_value::<axrel_domain::channel::ChannelHealthState>(v)
+                                .ok()
+                        });
                         let detail = channel
                             .get("health_detail")
                             .and_then(Value::as_str)
                             .unwrap_or("channel disconnected");
-                        let degraded = (state != "healthy").then_some(detail);
+                        let degraded = state
+                            .is_some_and(axrel_domain::channel::ChannelHealthState::is_attention)
+                            .then_some(detail);
                         if degraded.is_some() {
                             has_alert = true;
                         }

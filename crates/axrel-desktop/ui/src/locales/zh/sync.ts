@@ -59,8 +59,8 @@ export const zhSync: Record<string, string> = {
   "Could not set remote": "无法设置远端",
   "Could not update this file": "无法更新此文件",
   "Create secret & replace": "创建密钥并替换",
-  "Creates a new forward commit (history is never rewritten) and syncs it like a normal change. L2 confirmation.":
-    "会创建一个新的前进提交（历史不会被重写），并像普通变更一样同步。需 L2 确认。",
+  "Creates a new forward commit (history is never rewritten) and syncs it like a normal change.":
+    "会创建一个新的前进提交（历史不会被重写），并像普通变更一样同步。",
   "Credentials are never stored in the URL; use SSH keys or git credential helper.":
     "凭据绝不会存储在 URL 中；请使用 SSH 密钥或 git credential helper。",
   "Current ({machine})": "当前（{machine}）",
@@ -96,8 +96,8 @@ export const zhSync: Record<string, string> = {
   "Forget…": "忘记…",
   "Git does transport and history; Axrel enforces safety policy.": "Git 负责传输和历史；Axrel 执行安全策略。",
   History: "历史",
-  "Hold action failed": "挂起操作失败",
-  "Hold confirmed": "挂起已确认",
+  "Hold action failed": "暂扣操作失败",
+  "Hold confirmed": "暂扣已确认",
   "Import key backup…": "导入密钥备份…",
   "Import your key backup in Settings › Security to unlock secrets here.":
     "在设置 › 安全中导入密钥备份以在此解锁密钥。",
@@ -236,7 +236,7 @@ export const zhSync: Record<string, string> = {
   "Secret name": "密钥名称",
   "Secret name is required": "密钥名称为必填项",
   "Secrets and destination approvals are per-machine: review pending approvals on this Mac in the Menu Bar before tools can use secrets. Host projections can be re-applied from Agents.":
-    "密钥和目标审批是按机器独立的：在工具使用密钥前，请先在本机的菜单栏中查看待处理的审批。宿主投影可从“智能体”重新应用。",
+    "密钥和目标审批是按机器独立的：在工具使用密钥前，请先在本机的菜单栏中查看待处理的审批。宿主投射可从“智能体”重新应用。",
   "Set up Sync": "设置同步",
   "Show base": "显示基线",
   "Show fewer": "收起",
@@ -263,7 +263,7 @@ export const zhSync: Record<string, string> = {
   "Sync deletions": "同步删除",
   "Sync error": "同步错误",
   "Sync failed": "同步失败",
-  "Sync held for review": "同步已挂起，等待查看",
+  "Sync held for review": "同步已暂扣，等待查看",
   "Sync history": "同步历史",
   "Sync is set up on this Mac": "本机已完成同步设置",
   "Sync needs attention": "同步需要处理",

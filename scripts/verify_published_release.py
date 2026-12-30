@@ -112,10 +112,10 @@ def _ed_decode_point(raw: bytes) -> tuple[int, int, int, int] | None:
     x = _ed_xrecover(y)
     if x is None:
         return None
-    if (x & 1) != sign:
-        x = _ED_P - x
     if x == 0 and sign:
         return None
+    if (x & 1) != sign:
+        x = _ED_P - x
     return (x, y, 1, (x * y) % _ED_P)
 
 

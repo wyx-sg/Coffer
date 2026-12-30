@@ -232,7 +232,10 @@ function ProvidersListPage() {
           }}
         />
       ) : null}
-      <ErrorCallout error={providers.error ?? health.error} onRetry={() => void providers.reload()} />
+      <ErrorCallout
+        error={providers.error ?? health.error}
+        onRetry={() => void Promise.all([providers.reload(), health.reload()])}
+      />
       {providers.loading && !providers.data ? <SkeletonCards count={4} /> : null}
       {providers.data ? (
         <EntityGrid>
@@ -485,7 +488,10 @@ function ProviderDetailPage({ name }: { name: string }) {
           </>
         }
       />
-      <ErrorCallout error={providers.error ?? health.error} onRetry={() => void health.reload()} />
+      <ErrorCallout
+        error={providers.error ?? health.error}
+        onRetry={() => void Promise.all([providers.reload(), health.reload()])}
+      />
 
       <DetailSection title={tr("Endpoint")}>
         <Panel className="p-4">

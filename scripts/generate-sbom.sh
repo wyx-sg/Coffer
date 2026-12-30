@@ -131,7 +131,11 @@ if pkg_lock.is_file():
             "purl": f"pkg:npm/{name.replace('@', '%40')}@{ver}",
         }
         if info.get("license"):
-            entry["licenses"] = [{"license": {"id": str(info["license"])}}]
+            lic = str(info["license"]).strip()
+            if any(tok in lic for tok in (" ", "(", ")")):
+                entry["licenses"] = [{"expression": lic}]
+            else:
+                entry["licenses"] = [{"license": {"id": lic}}]
         if isinstance(info.get("integrity"), str):
             cdx_hash = sri_to_cdx_hash(info["integrity"])
             if cdx_hash:

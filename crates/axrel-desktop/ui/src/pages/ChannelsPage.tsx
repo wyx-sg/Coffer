@@ -313,7 +313,10 @@ function ChannelDetailPage({ uid }: { uid: string }) {
           </>
         }
       />
-      <ErrorCallout error={status.error ?? config.error} onRetry={() => void status.reload()} />
+      <ErrorCallout
+        error={status.error ?? config.error}
+        onRetry={() => void Promise.all([status.reload(), config.reload()])}
+      />
       {channel && toneForStatus(channel.health_state) !== "ok" ? (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-xs text-warning">
           <span className="mt-1 size-1.5 shrink-0 rounded-full bg-current" />

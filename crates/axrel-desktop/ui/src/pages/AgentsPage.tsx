@@ -27,7 +27,7 @@ import {
   type toneForStatus,
 } from "@/components/AppUi";
 import { AgentBrandIcon } from "@/components/BrandIcons";
-import { copyText, errorText, formatRelative, navigate, useApi, useFilter } from "@/lib/hooks";
+import { copyText, errorText, formatRelative, navigate, useApi } from "@/lib/hooks";
 import { buildResumeCommand } from "@/lib/resume";
 import { useResolvedTheme } from "@/theme";
 import type {
@@ -54,16 +54,17 @@ function agentStatus(agent: AgentHostStatus): { label: string; tone: ReturnType<
   return { label: tr("Connected"), tone: "ok" };
 }
 
+const DELIVERY_LABELS: Record<string, string> = {
+  synced: "Synced",
+  missing: "Missing",
+  stale: "Stale",
+  outdated: "Outdated",
+  malformed: "Malformed",
+  unsupported: "Unsupported",
+};
+
 function deliveryStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    synced: "Synced",
-    missing: "Missing",
-    stale: "Stale",
-    outdated: "Outdated",
-    malformed: "Malformed",
-    unsupported: "Unsupported",
-  };
-  return tr(labels[status] ?? status);
+  return tr(DELIVERY_LABELS[status] ?? status);
 }
 
 function bindingFor(data: unknown, agentId: string): AgentProviderBinding | null {
@@ -71,10 +72,7 @@ function bindingFor(data: unknown, agentId: string): AgentProviderBinding | null
   const record = data as Record<string, unknown>;
   const map = (record.agents && typeof record.agents === "object" ? record.agents : record) as Record<string, unknown>;
   const binding = map[agentId];
-  if (binding && typeof binding === "object" && "provider" in binding) {
-    return binding as AgentProviderBinding;
-  }
-  return null;
+  return binding && typeof binding === "object" && "provider" in binding ? (binding as AgentProviderBinding) : null;
 }
 
 export function AgentsPage({ agentId }: { agentId?: string }) {
@@ -188,7 +186,7 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
     [sessions.data, agentId],
   );
   const ownSkills = unmanaged.data?.skills ?? [];
-  const deliveredSkills = useFilter(skills.data?.skills ?? [], "", () => []);
+  const deliveredSkills = useMemo(() => (skills.data?.skills ?? []).filter((skill) => skill.enabled), [skills.data]);
   const connected = agent ? agentStatus(agent) : null;
 
   async function syncOne(dryRun = false) {
@@ -319,7 +317,10 @@ function AgentDetailPage({ agentId }: { agentId: string }) {
         }
       />
 
-      <ErrorCallout error={agents.error ?? unmanaged.error ?? null} onRetry={() => void agents.reload()} />
+      <ErrorCallout
+        error={agents.error ?? unmanaged.error ?? null}
+        onRetry={() => void Promise.all([agents.reload(), unmanaged.reload()])}
+      />
 
       {!agent.installed ? (
         <EmptyState

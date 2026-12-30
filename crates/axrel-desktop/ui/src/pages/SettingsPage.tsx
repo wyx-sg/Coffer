@@ -217,7 +217,7 @@ function BackupSettings() {
   const [busy, setBusy] = useState(false);
   return (
     <div>
-      <ErrorCallout error={sync.error ?? db.error} onRetry={() => void sync.reload()} />
+      <ErrorCallout error={sync.error ?? db.error} onRetry={() => void Promise.all([sync.reload(), db.reload()])} />
       <Card title={tr("Sync")}>
         <div className="flex items-center justify-between gap-3 text-xs">
           <div className="min-w-0">

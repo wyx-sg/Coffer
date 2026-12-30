@@ -21,6 +21,7 @@ pub async fn uninstall_axrel(purge_vault: bool, dry_run: bool) -> Result<Uninsta
         match outcome {
             PresenceOutcome::Approved => {}
             PresenceOutcome::Denied => return Err("Touch ID confirmation denied".to_owned()),
+            PresenceOutcome::TimedOut => return Err("Touch ID confirmation timed out".to_owned()),
             PresenceOutcome::Unavailable(reason) => {
                 return Err(format!("Touch ID unavailable: {reason}"));
             }

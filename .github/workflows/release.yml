@@ -156,7 +156,7 @@ jobs:
           fi
           scripts/publish-github-release.sh "${args[@]}"
       - name: Publish Homebrew Cask to tap
-        if: ${{ inputs.publish_tap }}
+        if: ${{ inputs.publish_tap && !contains(inputs.version, '-') }}
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           RELEASE_VERSION: ${{ inputs.version }}
@@ -181,6 +181,7 @@ jobs:
     environment: release
     permissions:
       contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Verify published release assets and signatures

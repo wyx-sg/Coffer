@@ -327,10 +327,9 @@ export function SyncHistoryDetailPage({ sha }: { sha: string }) {
           if (!open) setRestoreTarget(null);
         }}
         title={restoreTarget?.label ?? tr("Restore")}
-        description={tr(
-          "Creates a new forward commit (history is never rewritten) and syncs it like a normal change. L2 confirmation.",
-        )}
+        description={tr("Creates a new forward commit (history is never rewritten) and syncs it like a normal change.")}
         confirmLabel={restoring ? tr("Restoring…") : tr("Restore and sync")}
+        confirmDisabled={previewLoading || Boolean(previewError) || restoring}
         onConfirm={confirmRestore}
       >
         <div className="grid gap-2 text-xs">

@@ -301,13 +301,10 @@ export async function recoverRotationWithPresence<T = { recovered?: boolean; det
   );
 }
 
-export async function approvePairWithPresence<T = Record<string, unknown>>(
-  requestId: string,
-  expectedCode: string,
-): Promise<ApiResult<T>> {
+export async function approvePairWithPresence<T = Record<string, unknown>>(id: string): Promise<ApiResult<T>> {
   return invokeDaemonCommand<T>(
     "approve_pair_with_presence",
-    { requestId, expectedCode },
+    { id },
     "pair_approve_failed",
     tr("Pairing approval failed"),
     tr("Retry from Axrel.app"),

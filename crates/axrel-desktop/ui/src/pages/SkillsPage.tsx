@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Copy, Download, FolderOpen, History, Plus, RefreshCw, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { api } from "@/api";
 import { tr } from "@/i18n";
+import { ImportSkillDialog } from "@/pages/skills/ImportSkillDialog";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -50,13 +51,6 @@ function SkillsListPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [unmanagedOpen, setUnmanagedOpen] = useState(false);
   const [requirementsOpen, setRequirementsOpen] = useState(false);
-  const [source, setSource] = useState("");
-  const [refName, setRefName] = useState("");
-  const [subpath, setSubpath] = useState("");
-  const [name, setName] = useState("");
-  const [replace, setReplace] = useState(false);
-  const [stage, setStage] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
 
   const list = useFilter(skills.data?.skills ?? [], q, (skill) => [
     skill.name,
@@ -111,53 +105,6 @@ function SkillsListPage() {
     }
   }
 
-  async function stageImport() {
-    setBusy(true);
-    const res = await api("/v1/skills/import/stage", {
-      method: "POST",
-      body: JSON.stringify({
-        source,
-        ref_name: refName || null,
-        subpath: subpath || null,
-        name: name || null,
-        replace,
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setStage(res.data);
-      toast.success(tr("Source staged — review candidates below"));
-    } else {
-      toast.error(res.error?.message ?? tr("Stage failed"), { description: res.error?.next_action });
-    }
-  }
-
-  async function confirmImport() {
-    setBusy(true);
-    const res = await api("/v1/skills/import/confirm", {
-      method: "POST",
-      body: JSON.stringify({
-        source,
-        ref_name: refName || null,
-        subpath: subpath || null,
-        name: name || null,
-        replace,
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      toast.success(tr("Skills imported"));
-      setImportOpen(false);
-      setStage(null);
-      setSource("");
-      await skills.reload();
-      await check.reload();
-      await agents.reload();
-    } else {
-      toast.error(res.error?.message ?? tr("Import failed"), { description: res.error?.next_action });
-    }
-  }
-
   return (
     <div>
       <PageHeader
@@ -207,7 +154,10 @@ function SkillsListPage() {
         }
       />
 
-      <ErrorCallout error={skills.error ?? check.error} onRetry={() => void skills.reload()} />
+      <ErrorCallout
+        error={skills.error ?? check.error}
+        onRetry={() => void Promise.all([skills.reload(), check.reload()])}
+      />
       {skills.loading && !skills.data ? <SkeletonCards count={4} /> : null}
       {skills.data ? (
         <EntityGrid>
@@ -289,55 +239,13 @@ function SkillsListPage() {
         </EntityGrid>
       ) : null}
 
-      <Dialog open={importOpen} onOpenChange={setImportOpen}>
-        <DialogContent className="max-w-[560px]">
-          <DialogHeader>
-            <DialogTitle>{tr("Import skill")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <FormRow label={tr("Source (folder, .zip/.tar.gz archive, or Git URL)")}>
-              <Input
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-                placeholder="https://github.com/me/skills/tree/main/my-skill"
-              />
-            </FormRow>
-            <div className="grid grid-cols-2 gap-3">
-              <FormRow label={tr("Git ref (optional)")}>
-                <Input value={refName} onChange={(e) => setRefName(e.target.value)} placeholder="main" />
-              </FormRow>
-              <FormRow label={tr("Subpath (optional)")}>
-                <Input value={subpath} onChange={(e) => setSubpath(e.target.value)} placeholder="skills/my-skill" />
-              </FormRow>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <FormRow label={tr("Rename (optional)")}>
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-skill" />
-              </FormRow>
-              <label className="mt-5 flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />{" "}
-                {tr("Replace existing skill")}
-              </label>
-            </div>
-            {stage ? (
-              <pre className="mono-wrap max-h-[160px] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 text-2xs">
-                {JSON.stringify(stage, null, 2)}
-              </pre>
-            ) : null}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setImportOpen(false)}>
-              {tr("Cancel")}
-            </Button>
-            <Button variant="outline" loading={busy} disabled={!source.trim()} onClick={() => void stageImport()}>
-              {tr("Preview")}
-            </Button>
-            <Button loading={busy} disabled={!source.trim()} onClick={() => void confirmImport()}>
-              {tr("Import")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ImportSkillDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={async () => {
+          await Promise.all([skills.reload(), check.reload(), agents.reload()]);
+        }}
+      />
 
       <Dialog open={unmanagedOpen} onOpenChange={setUnmanagedOpen}>
         <DialogContent className="max-w-[620px] max-h-[80vh] overflow-y-auto">
@@ -474,10 +382,13 @@ function SkillDetailPage({ name }: { name: string }) {
   }
 
   async function openInEditor() {
-    const path = `${status.data?.home_dir ?? "~/.axrel"}/vault/skills/${name}/SKILL.md`;
-    const res = await api("/v1/os/open-file", { method: "POST", body: JSON.stringify({ path, reveal: false }) });
+    const vaultRel = `skills/${name}/SKILL.md`;
+    const res = await api("/v1/os/open-file", {
+      method: "POST",
+      body: JSON.stringify({ vault_rel: vaultRel, reveal: false }),
+    });
     if (!res.ok) {
-      await copyText(path);
+      await copyText(`${status.data?.home_dir ?? "~/.axrel"}/vault/${vaultRel}`);
       toast.info(tr("Skill path copied"), { description: res.error?.message });
     }
   }
@@ -570,7 +481,10 @@ function SkillDetailPage({ name }: { name: string }) {
           </>
         }
       />
-      <ErrorCallout error={skills.error ?? check.error ?? history.error} onRetry={() => void check.reload()} />
+      <ErrorCallout
+        error={skills.error ?? check.error ?? history.error}
+        onRetry={() => void Promise.all([skills.reload(), check.reload(), history.reload()])}
+      />
       <Tabs defaultValue="requirements">
         <TabsList>
           <TabsTrigger value="requirements">{tr("Requirements")}</TabsTrigger>

@@ -170,7 +170,10 @@ export function SyncConflictPage({ id }: { id: string }) {
           ) : null
         }
       />
-      <ErrorCallout error={detail.error ?? status.error} onRetry={() => void detail.reload()} />
+      <ErrorCallout
+        error={detail.error ?? status.error}
+        onRetry={() => void Promise.all([detail.reload(), status.reload()])}
+      />
 
       {data && conflict ? (
         <>
