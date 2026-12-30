@@ -70,13 +70,18 @@ pub async fn handle_resolve_secrets(
     }
     let canonical_argv0 = canonicalize_or_raw(&req.argv0);
     let canonical_cwd = canonicalize_or_raw(&req.cwd);
+    if canonical_argv0.is_empty() || canonical_cwd.is_empty() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_process_target",
+            "both argv0 and cwd are required for scoped local_process secret resolution".to_owned(),
+            "Invoke secrets through `axrel run --secret ENV=secret://name -- <cmd>`",
+        );
+    }
     let scoped_target = local_process_target(&canonical_argv0, &canonical_cwd);
     let unbound: Vec<String> = normalized
         .iter()
-        .filter(|name| {
-            !state.bindings.is_bound(name, &scoped_target)
-                && !state.bindings.is_bound(name, "local_process")
-        })
+        .filter(|name| !state.bindings.is_bound(name, &scoped_target))
         .cloned()
         .collect();
     if !unbound.is_empty() {

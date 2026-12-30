@@ -217,3 +217,50 @@ fn restore_refuses_dirty_worktree_and_excludes_vault_metadata_on_full_restore() 
         "v2\n"
     );
 }
+
+#[test]
+fn run_round_refuses_while_rotation_in_progress_and_recovers_apply_stash() {
+    let temp = TempDir::new("sync-rotation-stash");
+    let paths = AxrelPaths::new(temp.path().to_path_buf());
+    fs::create_dir_all(paths.policy_dir()).unwrap();
+    fs::create_dir_all(paths.vault_dir().join("secrets")).unwrap();
+
+    // 1. rotation-in-progress.json blocks sync fail-closed.
+    fs::write(crate::sync::rotate::rotation_marker_path(&paths), b"{}").unwrap();
+    let secrets = crate::secret_store::SecretStore::new(
+        paths.secrets_dir(),
+        b"test-key-32-bytes-12345678901234",
+    )
+    .unwrap();
+    let err = crate::sync::round::run_round(
+        &paths,
+        &secrets,
+        "000000000000",
+        &axrel_ipc::SyncRunRequest::default(),
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "rotation_in_progress");
+
+    // 2. Leftover apply-stash pre-image is restored (with 0600 on secrets/*) and cleaned up.
+    let stash = paths.sync_stash_dir().join("r_crash/secrets");
+    fs::create_dir_all(&stash).unwrap();
+    fs::write(stash.join("api.enc"), b"pre-image").unwrap();
+    fs::write(paths.secrets_dir().join("api.enc"), b"half-applied").unwrap();
+    let restored = crate::sync::records::recover_aborted_apply_stash(&paths).unwrap();
+    assert_eq!(restored, 1);
+    assert_eq!(
+        fs::read(paths.secrets_dir().join("api.enc")).unwrap(),
+        b"pre-image"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(paths.secrets_dir().join("api.enc"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    assert!(!paths.sync_stash_dir().join("r_crash").exists());
+}

@@ -257,11 +257,18 @@ pub async fn handle_channel_read_thread(
     let token = turn_token_header(&headers).map(str::to_owned);
     match state.channels.read_thread(request, token.as_deref()).await {
         Ok(response) => Json(response).into_response(),
-        Err(message) => channel_error(
-            StatusCode::FORBIDDEN,
-            "channel_read_thread_failed",
-            message,
-            "Call this from inside a running channel turn with AXREL_CHANNEL_TURN_TOKEN",
-        ),
+        Err(message) => {
+            let code = if token.is_none() {
+                "turn_token_required"
+            } else {
+                "channel_read_thread_failed"
+            };
+            channel_error(
+                StatusCode::FORBIDDEN,
+                code,
+                message,
+                "Call this from inside a running channel turn with AXREL_CHANNEL_TURN_TOKEN",
+            )
+        }
     }
 }

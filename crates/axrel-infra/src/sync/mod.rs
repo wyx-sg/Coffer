@@ -6,7 +6,7 @@ pub mod config;
 pub mod conflicts;
 pub mod fs_util;
 pub mod git;
-mod git_guard;
+pub(crate) mod git_guard;
 pub mod git_merge;
 pub mod git_objects;
 pub mod history;

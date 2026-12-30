@@ -138,7 +138,7 @@ impl DaemonState {
         paths.ensure_layout()?;
         let normalized_key = Zeroizing::new(normalize_master_key(master_ikm));
         if let Err(err) =
-            axrel_infra::sync::rotate::recover_interrupted_rotation(&paths, &normalized_key)
+            axrel_infra::sync::rotate::cleanup_pre_commit_rotation_marker(&paths, &normalized_key)
         {
             eprintln!(
                 "axrel-daemon: interrupted rotation recovery needs attention: {}",
@@ -252,7 +252,7 @@ impl DaemonState {
             .master_key
             .write()
             .map_err(|_| "master key lock poisoned".to_owned())? = Zeroizing::new(*key);
-        self.approvals.reseal_store();
+        self.approvals.reseal_store()?;
         Ok(())
     }
 

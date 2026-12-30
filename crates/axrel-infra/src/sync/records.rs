@@ -331,3 +331,48 @@ pub fn content_hash_hex(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
+
+pub fn recover_aborted_apply_stash(paths: &AxrelPaths) -> Result<usize, crate::sync::SyncError> {
+    let Ok(rounds) = fs::read_dir(paths.sync_stash_dir()) else {
+        return Ok(0);
+    };
+    let (vault, tmp_dir) = (paths.vault_dir(), paths.sync_dir().join("tmp"));
+    let mut restored = 0usize;
+    for round_dir in rounds.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+        let mut stack = vec![round_dir.clone()];
+        while let Some(dir) = stack.pop() {
+            let Ok(children) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for p in children.flatten().map(|c| c.path()) {
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.is_file()
+                    && let Ok(rel) = p.strip_prefix(&round_dir)
+                {
+                    let rel_str = rel.to_string_lossy().replace('\\', "/");
+                    if let Ok(full) = crate::sync::safe_path::safe_join(&vault, &rel_str)
+                        && let Ok(bytes) = fs::read(&p)
+                    {
+                        if let Some(parent) = full.parent() {
+                            let _ = fs::create_dir_all(parent);
+                        }
+                        if crate::sync::round_apply::write_regular_atomic(
+                            &full,
+                            &bytes,
+                            "100644",
+                            &tmp_dir,
+                            rel_str.starts_with("secrets/"),
+                        )
+                        .is_ok()
+                        {
+                            restored += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&round_dir);
+    }
+    Ok(restored)
+}

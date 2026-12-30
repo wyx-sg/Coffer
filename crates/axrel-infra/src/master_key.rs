@@ -306,6 +306,37 @@ pub fn load_backup_master_key(
     }
 }
 
+/// Delete a preserved previous master key backup (`*.prev.<fp>`) once rotation/import/recovery
+/// completes so stale rotation markers can never be replayed against retained old keys.
+pub fn delete_backup_master_key(paths: &AxrelPaths, fingerprint: &str) {
+    if fingerprint.trim().is_empty()
+        || !fingerprint
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() || b == b'-' || b == b'_')
+    {
+        return;
+    }
+    #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
+    {
+        let _ = paths;
+        let _ = crate::macos_keychain::delete_backup_master_key(fingerprint);
+    }
+    #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
+    {
+        #[cfg(any(debug_assertions, feature = "e2e"))]
+        {
+            let backup = paths
+                .local_dir()
+                .join(format!("master.key.prev.{fingerprint}"));
+            let _ = fs::remove_file(backup);
+        }
+        #[cfg(not(any(debug_assertions, feature = "e2e")))]
+        {
+            let _ = paths;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

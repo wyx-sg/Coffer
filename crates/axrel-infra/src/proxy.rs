@@ -22,8 +22,8 @@ use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
 use crate::proxy_headers::{
-    build_safe_proxy_target_url, connection_header_names, is_hop_by_hop, is_loopback_host, traced,
-    verify_local_token,
+    build_route_clients, build_safe_proxy_target_url, connection_header_names, is_hop_by_hop,
+    is_loopback_host, traced, verify_local_token,
 };
 use crate::proxy_protocol::zeroizing_string;
 #[cfg(feature = "full")]
@@ -43,12 +43,7 @@ pub struct ProviderRoute {
 
 impl fmt::Debug for ProviderRoute {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ProviderRoute")
-            .field("name", &self.name)
-            .field("upstream_base", &self.upstream_base)
-            .field("api_key", &"[REDACTED]")
-            .field("auth_mode", &self.auth_mode)
-            .finish()
+        write!(f, "ProviderRoute({}, {:?})", self.name, self.auth_mode)
     }
 }
 
@@ -71,6 +66,7 @@ pub type UsageSink = Arc<dyn Fn(ProxyUsageRecord) + Send + Sync>;
 
 pub struct ProxyState {
     config: RwLock<Arc<ProxyConfig>>,
+    route_clients: RwLock<HashMap<String, reqwest::Client>>,
     pub client: reqwest::Client,
     pub usage_sink: Option<UsageSink>,
     listen_addr: Option<String>,
@@ -89,13 +85,21 @@ impl ProxyState {
         usage_sink: Option<UsageSink>,
         listen_addr: Option<&str>,
     ) -> Self {
+        let route_clients = build_route_clients(&config.routes, listen_addr);
         Self {
             config: RwLock::new(Arc::new(config)),
+            route_clients: RwLock::new(route_clients),
             client: crate::outbound_dns::SafeDnsResolver::proxy_client_for_listen_addr(listen_addr),
             usage_sink,
             listen_addr: listen_addr.map(str::to_owned),
             in_flight: Arc::new(tokio::sync::Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_max_in_flight(mut self, max_in_flight: usize) -> Self {
+        self.in_flight = Arc::new(tokio::sync::Semaphore::new(max_in_flight));
+        self
     }
 
     #[cfg(feature = "full")]
@@ -108,6 +112,10 @@ impl ProxyState {
     }
 
     pub fn update_config(&self, config: ProxyConfig) {
+        let next_clients = build_route_clients(&config.routes, self.listen_addr.as_deref());
+        if let Ok(mut guard) = self.route_clients.write() {
+            *guard = next_clients;
+        }
         if let Ok(mut guard) = self.config.write() {
             *guard = Arc::new(config);
         }
@@ -149,8 +157,7 @@ pub async fn serve_proxy<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    let listener = TcpListener::bind(addr).await?;
-    serve_proxy_on_listener(listener, state, shutdown).await
+    serve_proxy_on_listener(TcpListener::bind(addr).await?, state, shutdown).await
 }
 
 async fn handle_proxy(
@@ -199,7 +206,6 @@ async fn handle_proxy(
             &trace_id,
         );
     };
-
     let target_url = match build_safe_proxy_target_url(
         &route.upstream_base,
         rest,
@@ -207,9 +213,7 @@ async fn handle_proxy(
         state.listen_addr.as_deref(),
     ) {
         Ok(url) => url,
-        Err(reason) => {
-            return traced((StatusCode::BAD_REQUEST, reason).into_response(), &trace_id);
-        }
+        Err(reason) => return traced((StatusCode::BAD_REQUEST, reason).into_response(), &trace_id),
     };
     let Ok(_permit) = Arc::clone(&state.in_flight).try_acquire_owned() else {
         return traced(
@@ -224,8 +228,13 @@ async fn handle_proxy(
 
     let started = Instant::now();
     let req_body = reqwest::Body::wrap_stream(body.into_data_stream());
-
-    let mut out_req = state.client.request(method, &target_url).body(req_body);
+    let route_client = state
+        .route_clients
+        .read()
+        .ok()
+        .and_then(|map| map.get(provider_key).cloned())
+        .unwrap_or_else(|| state.client.clone());
+    let mut out_req = route_client.request(method, &target_url).body(req_body);
     let nominated = connection_header_names(&headers);
     for (name, val) in &headers {
         let lower = name.as_str().to_ascii_lowercase();

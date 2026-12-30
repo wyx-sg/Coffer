@@ -1,6 +1,6 @@
 //! CLI helpers for R3 approvals: request, status, list, verify.
-//! Deliberately contains no approve/reject commands (human decisions come from
-//! Touch ID, tty, or authenticated channel buttons).
+//! Deliberately contains no approve/reject commands (human decisions require local
+//! hardware presence via Touch ID in signed `Axrel.app`, never remote chat channels).
 
 use axrel_domain::RequestState;
 use axrel_infra::AxrelPaths;

@@ -65,3 +65,13 @@ pub fn load_backup_master_key(
     let account = format!("{ACCOUNT_PRIMARY}.prev.{fingerprint}");
     crate::macos_native::keychain_load(service, &account).map_err(MasterKeyError::KeychainFailed)
 }
+
+/// Delete a completed rotation's previous master key backup (`master-ikm-v2.prev.<fp>`)
+/// so a replayed `rotation-in-progress.json` can never silently re-seal old stores.
+pub fn delete_backup_master_key(fingerprint: &str) -> Result<(), MasterKeyError> {
+    let service = keychain_service_name();
+    let account = format!("{ACCOUNT_PRIMARY}.prev.{fingerprint}");
+    let _ = crate::macos_native::keychain_delete(service, &account)
+        .map_err(MasterKeyError::KeychainFailed)?;
+    Ok(())
+}

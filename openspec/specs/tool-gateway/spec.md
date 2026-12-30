@@ -18,7 +18,7 @@ Every tool SHALL be classified as `read`, `write` (default for unmarked MCP tool
 Every tool invocation response SHALL include `request_state` (`not_sent`, `sent_unknown`, or `completed`). Automatic retry SHALL occur only when `risk == read` and `request_state == not_sent`. Stdio pipe errors after write SHALL report `sent_unknown`.
 
 ### Requirement: Optional thin MCP compatibility bridge
-`axrel mcp-shim` SHALL expose a thin stdio MCP interface over UDS with exactly `axrel__search_tools`, `axrel__call_tool`, and `axrel__kb_search`, delegating discovery, risk gating, invocation, and knowledge search to the same daemon gateway and forwarding `AXREL_TOOL_SESSION`/turn/`--agent` headers.
+`axrel mcp-shim` SHALL expose a thin stdio MCP interface over UDS with core meta-tools `axrel__search_tools`, `axrel__call_tool`, and `axrel__kb_search` (plus turn-scoped `axrel__channel_read_thread` when `AXREL_CHANNEL_TURN_TOKEN` is set), delegating to the daemon gateway and forwarding session/turn/`--agent` headers.
 
 ### Requirement: Presence-grant redemption for destructive tools
 A destructive tool call SHALL enqueue a digest-bound `DestructiveToolCall` approval (reusing pending digests) and return `403 approval_required`. Execution SHALL require an approved `--approval-id` matching the call digest, not expired, atomically consumed once to prevent replay, and audited. Policy-downgrade approvals SHALL preserve the sealed observed-risk baseline.

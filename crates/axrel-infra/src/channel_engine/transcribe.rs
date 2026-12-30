@@ -97,8 +97,8 @@ impl EngineRuntime {
             let attempt = tokio::time::timeout(
                 Duration::from_secs(TRANSCRIBE_TIMEOUT_SECONDS),
                 transcribe_audio(
-                    &self.http_client,
                     &entry.base_url,
+                    entry.allow_insecure_http,
                     &api_key,
                     &model,
                     &attachment.filename,
@@ -123,14 +123,23 @@ impl EngineRuntime {
 }
 
 async fn transcribe_audio(
-    client: &reqwest::Client,
     base_url: &str,
+    allow_insecure_http: bool,
     api_key: &str,
     model: &str,
     filename: &str,
     mime: &str,
     bytes: &[u8],
 ) -> Result<String, String> {
+    let url = format!("{}/v1/audio/transcriptions", base_url.trim_end_matches('/'));
+    axrel_app::outbound_url::validate_outbound_url(&url, true, allow_insecure_http, None)
+        .map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(30))
+        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(&url, None))
+        .build()
+        .map_err(|e| e.to_string())?;
     let boundary = format!(
         "----axrelaudio{}",
         std::time::SystemTime::now()
@@ -156,9 +165,8 @@ async fn transcribe_audio(
     );
     body.extend_from_slice(bytes);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    let url = format!("{}/v1/audio/transcriptions", base_url.trim_end_matches('/'));
     let response = client
-        .post(url)
+        .post(&url)
         .bearer_auth(api_key)
         .header(
             "content-type",
@@ -172,7 +180,8 @@ async fn transcribe_audio(
     if !response.status().is_success() {
         return Err(format!("transcription HTTP {}", response.status().as_u16()));
     }
-    let payload: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+    let text = crate::outbound_dns::read_bounded_response_text(response, 256 * 1024).await?;
+    let payload: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     Ok(payload
         .get("text")
         .and_then(serde_json::Value::as_str)

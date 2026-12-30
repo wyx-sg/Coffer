@@ -130,11 +130,12 @@ fn verify_change(
     }
 }
 
-fn write_regular_atomic(
+pub(crate) fn write_regular_atomic(
     full: &Path,
     bytes: &[u8],
     mode: &str,
     tmp_dir: &Path,
+    private_mode: bool,
 ) -> Result<(), String> {
     fs::create_dir_all(tmp_dir).map_err(|e| e.to_string())?;
     let temp = fs_util::unique_temp_path(&tmp_dir.join("apply-file"));
@@ -147,11 +148,17 @@ fn write_regular_atomic(
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let perms = if mode == "100755" { 0o755 } else { 0o644 };
+            let perms = if private_mode {
+                0o600
+            } else if mode == "100755" {
+                0o755
+            } else {
+                0o644
+            };
             let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(perms));
         }
         #[cfg(not(unix))]
-        let _ = mode;
+        let _ = (mode, private_mode);
         fs::rename(&temp, full).map_err(|e| e.to_string())
     })();
     if result.is_err() {
@@ -212,7 +219,8 @@ fn apply_change(change: &Change, vault: &Path, tmp_dir: &Path) -> Result<(), Str
                 .map_err(|err| err.message)?;
             write_symlink_atomic(&full, &target, tmp_dir)?;
         } else {
-            write_regular_atomic(&full, bytes, &new_entry.mode, tmp_dir)?;
+            let private = change.path.starts_with("secrets/");
+            write_regular_atomic(&full, bytes, &new_entry.mode, tmp_dir, private)?;
         }
     } else {
         remove_path(&full)?;
@@ -237,12 +245,21 @@ fn rollback_change(change: &Change, vault: &Path, tmp_dir: &Path) -> Result<(), 
                 let target = String::from_utf8_lossy(old_bytes).into_owned();
                 write_symlink_atomic(&full, &target, tmp_dir)?;
             } else {
-                write_regular_atomic(&full, old_bytes, &old_entry.mode, tmp_dir)?;
+                let private = change.path.starts_with("secrets/");
+                write_regular_atomic(&full, old_bytes, &old_entry.mode, tmp_dir, private)?;
             }
         }
         _ => remove_path(&full)?,
     }
     Ok(())
+}
+
+/// Recover pre-images from any leftover `local/sync/apply-stash/<round_id>` left behind
+/// by a SIGKILL/crash mid-apply so partially applied remote files are never committed as local edits.
+fn rollback_all(applied: &[&Change], vault: &Path, tmp_dir: &Path) {
+    for prior in applied.iter().rev() {
+        let _ = rollback_change(prior, vault, tmp_dir);
+    }
 }
 
 /// Apply changes from `from_commit` to `to_commit` only if the worktree still matches `from`.
@@ -274,8 +291,7 @@ pub fn apply_to_worktree(
     keys.extend(to_entries.keys().cloned());
     let mut changes: Vec<Change> = Vec::new();
     for path in keys {
-        let old = from_entries.get(&path);
-        let new = to_entries.get(&path);
+        let (old, new) = (from_entries.get(&path), to_entries.get(&path));
         if old == new {
             continue;
         }
@@ -309,9 +325,7 @@ pub fn apply_to_worktree(
     for change in &changes {
         applied.push(change);
         if let Err(err) = apply_change(change, &vault, &tmp_dir) {
-            for prior in applied.iter().rev() {
-                let _ = rollback_change(prior, &vault, &tmp_dir);
-            }
+            rollback_all(&applied, &vault, &tmp_dir);
             return Err(SyncError::new(
                 "sync_apply_failed",
                 err,
@@ -326,23 +340,17 @@ pub fn apply_to_worktree(
             && let Ok(target) = std::str::from_utf8(bytes)
             && let Err(err) = validate_symlink_chain_in_vault(&vault, &change.path, target)
         {
-            for prior in applied.iter().rev() {
-                let _ = rollback_change(prior, &vault, &tmp_dir);
-            }
+            rollback_all(&applied, &vault, &tmp_dir);
             return Err(err);
         }
     }
     if let Err(err) = git::update_head(&vault, to_commit, Some(from_commit)) {
-        for prior in applied.iter().rev() {
-            let _ = rollback_change(prior, &vault, &tmp_dir);
-        }
+        rollback_all(&applied, &vault, &tmp_dir);
         return Err(git_err(err));
     }
     if let Err(err) = git::read_tree(&vault, to_commit) {
         let _ = git::update_head(&vault, from_commit, Some(to_commit));
-        for prior in applied.iter().rev() {
-            let _ = rollback_change(prior, &vault, &tmp_dir);
-        }
+        rollback_all(&applied, &vault, &tmp_dir);
         return Err(git_err(err));
     }
     let _ = fs::remove_dir_all(paths.sync_dir().join("apply-stash").join(round_id));

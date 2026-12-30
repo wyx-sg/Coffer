@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use axrel_domain::{
@@ -40,8 +41,9 @@ pub(crate) struct ApprovalSealStore {
     /// Blocks snapshot-rollback / delete + restart replay of pre-boot grants.
     issued_this_boot: Mutex<BTreeSet<String>>,
     /// True when `approvals.sealed.json` existed on disk at startup but failed
-    /// I/O, JSON, or HMAC verification. Fail-closed on all approval operations.
-    tampered: bool,
+    /// I/O, JSON, or HMAC verification. Fail-closed on all approval operations
+    /// until repaired and reloaded.
+    tampered: AtomicBool,
 }
 
 impl ApprovalSealStore {
@@ -59,8 +61,12 @@ impl ApprovalSealStore {
             keys,
             state: Mutex::new(initial),
             issued_this_boot: Mutex::new(BTreeSet::new()),
-            tampered,
+            tampered: AtomicBool::new(tampered),
         }
+    }
+
+    fn is_tampered(&self) -> bool {
+        self.tampered.load(Ordering::Acquire)
     }
 
     fn grant_key(id: &str, nonce: &str) -> String {
@@ -77,7 +83,7 @@ impl ApprovalSealStore {
 
     #[must_use]
     pub(crate) fn was_issued_this_boot(&self, id: &str, nonce: &str) -> bool {
-        if self.tampered {
+        if self.is_tampered() {
             return false;
         }
         let guard = self
@@ -101,7 +107,7 @@ impl ApprovalSealStore {
     }
 
     pub(crate) fn record_pending(&self, row: &ApprovalRow, now: i64) -> Result<(), String> {
-        if self.tampered {
+        if self.is_tampered() {
             return Err("approval seal store is tampered or unreadable".to_owned());
         }
         let mac = {
@@ -124,7 +130,7 @@ impl ApprovalSealStore {
 
     #[must_use]
     pub(crate) fn verify_pending(&self, row: &ApprovalRow) -> bool {
-        if self.tampered {
+        if self.is_tampered() {
             return false;
         }
         let expected_mac = {
@@ -147,7 +153,7 @@ impl ApprovalSealStore {
     }
 
     pub(crate) fn clear_pending(&self, id: &str, now: i64) {
-        if self.tampered {
+        if self.is_tampered() {
             return;
         }
         let mut guard = self
@@ -162,7 +168,7 @@ impl ApprovalSealStore {
 
     #[must_use]
     pub(crate) fn is_consumed(&self, id: &str, nonce: &str) -> bool {
-        if self.tampered {
+        if self.is_tampered() {
             return true;
         }
         let key = Self::grant_key(id, nonce);
@@ -182,7 +188,7 @@ impl ApprovalSealStore {
         expires_at: i64,
         now: i64,
     ) -> Result<bool, String> {
-        if self.tampered {
+        if self.is_tampered() {
             return Err("approval seal store is tampered or unreadable".to_owned());
         }
         let key = Self::grant_key(id, nonce);
@@ -202,19 +208,27 @@ impl ApprovalSealStore {
         Ok(true)
     }
 
-    pub(crate) fn reseal(&self) {
-        if self.tampered {
-            return;
-        }
+    /// Reload or re-seal the approval seal store after master-key rotation/import/recovery.
+    /// If `approvals.sealed.json` on disk already verifies under the new `keys` (e.g. after
+    /// `reseal_local_stores` or `recover_interrupted_rotation`), reloads it and clears `tampered`.
+    pub(crate) fn reseal(&self) -> Result<(), String> {
         let mut guard = self
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        // Clear pending MACs computed under the previous master key; pending approvals
-        // must be re-enqueued after a root master-key rotation while consumed replay
-        // entries remain preserved under the new key.
+        if let Some(path) = self.file_path.as_ref()
+            && path.exists()
+            && let Some(loaded) = load_sealed(path, &self.keys)
+        {
+            *guard = loaded;
+            self.tampered.store(false, Ordering::Release);
+            return Ok(());
+        }
+        if self.is_tampered() {
+            return Err("approval seal store is tampered or unreadable".to_owned());
+        }
         guard.pending_macs.clear();
-        let _ = self.persist_locked(&guard);
+        self.persist_locked(&guard)
     }
 
     fn persist_locked(&self, doc: &ApprovalSealDoc) -> Result<(), String> {

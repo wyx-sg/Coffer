@@ -171,15 +171,18 @@ pub async fn build_catalog(state: &Arc<DaemonState>) -> Result<Vec<UnifiedTool>,
     catalog.extend(mcp_tools);
     if !catalog.is_empty() {
         let mut downgrades: Vec<(String, RiskLevel, RiskLevel)> = Vec::new();
-        let _ = state.policy.update(|doc| {
-            for tool in &mut catalog {
-                let declared = tool.declared_risk;
-                if let Some(baseline) = observe_upstream_risk(doc, &tool.uid, declared) {
-                    tool.declared_risk = baseline;
-                    downgrades.push((tool.uid.clone(), baseline, declared));
+        {
+            let _rot_guard = state.rotation_lock.read().await;
+            let _ = state.policy.update(|doc| {
+                for tool in &mut catalog {
+                    let declared = tool.declared_risk;
+                    if let Some(baseline) = observe_upstream_risk(doc, &tool.uid, declared) {
+                        tool.declared_risk = baseline;
+                        downgrades.push((tool.uid.clone(), baseline, declared));
+                    }
                 }
-            }
-        });
+            });
+        }
         for (uid, baseline, requested) in downgrades {
             crate::tool_errors::enqueue_policy_downgrade(state, &uid, baseline, requested).await;
         }
@@ -213,16 +216,19 @@ pub async fn handle_search_tools(
 ) -> Response {
     let limit = req.limit.unwrap_or(3).clamp(1, 20);
     let servers = load_mcp_servers(&state.paths.vault_dir()).unwrap_or_default();
-    let policy = match state.policy.load() {
-        Ok(policy) => policy,
-        Err(err) => {
-            return tool_error(
-                StatusCode::FORBIDDEN,
-                "policy_tampered",
-                format!("risk policy store is tampered or unreadable: {err}"),
-                RequestState::NotSent,
-                "Restore ~/.axrel/local/policy/tools.sealed.json from backup before searching tools",
-            );
+    let policy = {
+        let _rot_guard = state.rotation_lock.read().await;
+        match state.policy.load() {
+            Ok(policy) => policy,
+            Err(err) => {
+                return tool_error(
+                    StatusCode::FORBIDDEN,
+                    "policy_tampered",
+                    format!("risk policy store is tampered or unreadable: {err}"),
+                    RequestState::NotSent,
+                    "Restore ~/.axrel/local/policy/tools.sealed.json from backup before searching tools",
+                );
+            }
         }
     };
     let agent = crate::tool_reach::caller_agent(&headers);

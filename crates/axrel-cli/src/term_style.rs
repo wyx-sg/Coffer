@@ -14,7 +14,7 @@ pub const EXIT_DAEMON_UNREACHABLE: u8 = 4;
 #[must_use]
 pub fn exit_code_for_error(err: &AgentErrorEnvelope) -> u8 {
     match err.error_code.as_str() {
-        "approval_required" => EXIT_APPROVAL_REQUIRED,
+        "approval_required" | "secret_binding_required" => EXIT_APPROVAL_REQUIRED,
         "daemon_unreachable" => EXIT_DAEMON_UNREACHABLE,
         "invalid_json_args"
         | "invalid_tool_args"

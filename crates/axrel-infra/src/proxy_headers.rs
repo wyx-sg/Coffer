@@ -61,7 +61,7 @@ pub(crate) fn connection_header_names(headers: &HeaderMap) -> HashSet<String> {
 }
 
 /// Validate and build the upstream proxy URL, rejecting path-traversal segments (`..`,
-/// `%2e%2e`, `\`), origin escapes, path-prefix escapes, and self-proxy loopback SSRF.
+/// `.%2e`, `%2e.`, `%2e%2e`, `\`), origin escapes, path-prefix escapes, and self-proxy loopback SSRF.
 pub(crate) fn build_safe_proxy_target_url(
     upstream_base: &str,
     rest: &str,
@@ -69,11 +69,14 @@ pub(crate) fn build_safe_proxy_target_url(
     self_proxy_listen_addr: Option<&str>,
 ) -> Result<String, &'static str> {
     if rest.contains('\\')
+        || rest.contains('#')
+        || rest.contains('?')
+        || rest.chars().any(char::is_control)
         || rest.split('/').any(|seg| {
             let lower = seg.to_ascii_lowercase();
-            seg == ".."
-                || seg == "."
-                || lower.contains("%2e%2e")
+            let decoded_dots = lower.replace("%2e", ".");
+            decoded_dots == ".."
+                || decoded_dots == "."
                 || lower.contains("%2f")
                 || lower.contains("%5c")
         })
@@ -109,6 +112,43 @@ pub(crate) fn build_safe_proxy_target_url(
     )
     .map_err(|_| "blocked outbound target")?;
     Ok(target_url)
+}
+
+#[cfg(feature = "full")]
+pub(crate) fn locate_proxy_binary() -> Option<std::path::PathBuf> {
+    #[cfg(any(debug_assertions, feature = "e2e"))]
+    if let Ok(explicit) = std::env::var("AXREL_PROXY_BIN")
+        && !explicit.trim().is_empty()
+    {
+        let path = std::path::PathBuf::from(explicit);
+        return path.is_file().then_some(path);
+    }
+    let candidate = std::env::current_exe().ok()?.parent()?.join("axrel-proxy");
+    candidate.is_file().then_some(candidate)
+}
+
+pub(crate) fn build_route_clients(
+    routes: &HashMap<String, crate::proxy::ProviderRoute>,
+    listen_addr: Option<&str>,
+) -> HashMap<String, reqwest::Client> {
+    routes
+        .iter()
+        .map(|(k, r)| {
+            let resolver =
+                crate::outbound_dns::SafeDnsResolver::for_url(&r.upstream_base, listen_addr);
+            let client = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(15))
+                .read_timeout(std::time::Duration::from_secs(300))
+                .pool_max_idle_per_host(16)
+                .dns_resolver(resolver)
+                .build()
+                .unwrap_or_else(|_| {
+                    crate::outbound_dns::SafeDnsResolver::proxy_client_for_listen_addr(listen_addr)
+                });
+            (k.clone(), client)
+        })
+        .collect()
 }
 
 pub(crate) fn traced(response: Response, trace_id: &str) -> Response {
@@ -178,5 +218,71 @@ mod tests {
         assert!(names.contains("x-internal"));
         assert!(names.contains("keep-alive"));
         assert!(names.contains("x-another"));
+    }
+
+    #[test]
+    fn build_safe_proxy_target_url_blocks_traversal_and_escapes() {
+        for bad in [
+            "../admin",
+            "v1/../../secret",
+            "%2e%2e/secret",
+            ".%2e/secret",
+            "%2e./secret",
+            "%2E%2E/secret",
+            "a%2fb/c",
+            "a%5cb/c",
+            "a\\b",
+            "v1#fragment",
+            "v1?injected=1",
+            "v1\r\nX-Injected: 1",
+        ] {
+            assert!(
+                build_safe_proxy_target_url("https://api.example.com/v1", bad, None, None).is_err(),
+                "expected rejection for {bad}"
+            );
+        }
+        // Self-proxy loopback SSRF is rejected.
+        assert!(
+            build_safe_proxy_target_url(
+                "http://127.0.0.1:38471/anthropic",
+                "v1/messages",
+                None,
+                Some("127.0.0.1:38471"),
+            )
+            .is_err()
+        );
+        // Valid paths with query pass cleanly.
+        assert_eq!(
+            build_safe_proxy_target_url(
+                "https://api.example.com/v1/",
+                "messages",
+                Some("beta=true"),
+                Some("127.0.0.1:38471"),
+            )
+            .unwrap(),
+            "https://api.example.com/v1/messages?beta=true"
+        );
+    }
+
+    #[test]
+    fn verify_local_token_supports_bearer_api_key_and_gemini_header() {
+        let mut tokens = HashMap::new();
+        tokens.insert("claude".to_owned(), "tok-secret-123".to_owned());
+
+        let mut h1 = HeaderMap::new();
+        h1.insert("authorization", "Bearer tok-secret-123".parse().unwrap());
+        assert_eq!(verify_local_token(&h1, &tokens).as_deref(), Some("claude"));
+
+        let mut h2 = HeaderMap::new();
+        h2.insert("x-api-key", "tok-secret-123".parse().unwrap());
+        assert_eq!(verify_local_token(&h2, &tokens).as_deref(), Some("claude"));
+
+        let mut h3 = HeaderMap::new();
+        h3.insert("x-goog-api-key", "tok-secret-123".parse().unwrap());
+        assert_eq!(verify_local_token(&h3, &tokens).as_deref(), Some("claude"));
+
+        let mut h4 = HeaderMap::new();
+        h4.insert("authorization", "Bearer wrong".parse().unwrap());
+        assert!(verify_local_token(&h4, &tokens).is_none());
     }
 }

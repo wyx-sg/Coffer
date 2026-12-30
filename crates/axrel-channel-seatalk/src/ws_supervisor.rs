@@ -144,7 +144,15 @@ async fn run_once(
             };
         }
     };
-    if let Some(stderr) = child.stderr.take() {
+    struct AbortOnDrop(Option<tokio::task::JoinHandle<()>>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            if let Some(handle) = self.0.take() {
+                handle.abort();
+            }
+        }
+    }
+    let _stderr_guard = AbortOnDrop(child.stderr.take().map(|stderr| {
         let health = adapter.health.clone();
         let secret = adapter.app_secret.clone();
         tokio::spawn(async move {
@@ -162,8 +170,8 @@ async fn run_once(
                 eprintln!("seatalk-bridge: {sanitized}");
                 health.push_diagnostic(format!("bridge stderr: {sanitized}"));
             }
-        });
-    }
+        })
+    }));
     let Some(mut stdin) = child.stdin.take() else {
         let _ = child.kill().await;
         return RunOutcome {

@@ -1,4 +1,14 @@
-.PHONY: fmt lint test verify-fast verify deny install-hooks verify-desktop verify-e2e conformance-v2 conformance-v1
+.DEFAULT_GOAL := help
+.PHONY: help fmt lint test verify-fast verify deny install-hooks verify-desktop verify-e2e conformance-v2 conformance-v1
+
+help:
+	@echo "Axrel development targets:"
+	@echo "  make verify-fast     fmt + clippy + spec/doc/cfg/size/hygiene gates + unit tests (< 30s)"
+	@echo "  make verify          verify-fast + cargo-deny license/advisory gate"
+	@echo "  make verify-desktop  UI checks (hygiene, i18n, Biome, Vitest, Vite) + Tauri clippy/tests"
+	@echo "  make verify-e2e      Playwright desktop E2E against isolated daemon"
+	@echo "  make conformance-v2  Black-box pytest conformance suite"
+	@echo "  make install-hooks   Configure git core.hooksPath to .githooks"
 
 install-hooks:
 	git config core.hooksPath .githooks

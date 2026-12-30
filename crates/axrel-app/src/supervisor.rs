@@ -28,7 +28,7 @@ impl TaskSupervisor {
         self.shutdown_tx.subscribe()
     }
 
-    /// Spawn a supervised task that is cancelled when shutdown is signalled.
+    /// Spawn a supervised task that is cancelled immediately when shutdown is signalled.
     pub fn spawn<F>(&self, future: F)
     where
         F: Future<Output = ()> + Send + 'static,
@@ -49,9 +49,33 @@ impl TaskSupervisor {
                 } => {}
             }
         };
+        self.register_task(wrapped);
+    }
+
+    /// Spawn a supervised task that observes `shutdown_rx` cooperatively so it can
+    /// flush/drain within [`Self::shutdown_all`]'s grace window before abort.
+    pub fn spawn_cooperative<F, Fut>(&self, make_future: F)
+    where
+        F: FnOnce(watch::Receiver<bool>) -> Fut,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let signal = self.shutdown_tx.subscribe();
+        self.register_task(make_future(signal));
+    }
+
+    fn register_task<F>(&self, future: F)
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
         if let Ok(mut set) = self.tasks.lock() {
-            while set.try_join_next().is_some() {}
-            set.spawn(wrapped);
+            while let Some(res) = set.try_join_next() {
+                if let Err(err) = res
+                    && err.is_panic()
+                {
+                    eprintln!("axrel supervisor: supervised task panicked: {err}");
+                }
+            }
+            set.spawn(future);
         }
     }
 

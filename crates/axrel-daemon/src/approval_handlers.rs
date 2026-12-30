@@ -293,10 +293,17 @@ pub async fn handle_resolve_approval(
                     "destructive" => Some(axrel_domain::RiskLevel::Destructive),
                     _ => None,
                 };
-                if let Some(risk) = requested {
-                    let _ = state.policy.update(|doc| {
+                if let Some(risk) = requested
+                    && let Err(err) = state.policy.update(|doc| {
                         doc.overrides.insert(row.tool.clone(), risk);
-                    });
+                    })
+                {
+                    return api_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "policy_update_failed",
+                        format!("approved downgrade could not be persisted: {err}"),
+                        "Verify ~/.axrel/local/policy/tools.sealed.json integrity and retry",
+                    );
                 }
             }
             let detail = ApprovalService::to_detail(&row);

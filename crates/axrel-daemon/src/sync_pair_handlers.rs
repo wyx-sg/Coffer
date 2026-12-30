@@ -165,27 +165,35 @@ pub async fn handle_pair_approve(
 pub(crate) async fn auto_consume_keyshare(
     state: &Arc<DaemonState>,
 ) -> Result<Option<SyncRunResponse>, Response> {
-    consume_keyshare_inner(state, false).await
+    consume_keyshare_inner(state, false, None, None).await
 }
 
 async fn consume_keyshare_inner(
     state: &Arc<DaemonState>,
     explicit_trust: bool,
+    expected_code: Option<String>,
+    from_machine: Option<String>,
 ) -> Result<Option<SyncRunResponse>, Response> {
     let rot_lock = Arc::clone(&state.rotation_lock);
     let _rot_guard = rot_lock.write().await;
     let old_key = state.master_key_copy();
     let consumed = blocking(state, move |paths, _secrets, fp| {
         let fetched = if explicit_trust {
-            sync_pair::consume_own_keyshare_explicit(&paths, &fp)?
+            sync_pair::consume_own_keyshare_explicit(
+                &paths,
+                &fp,
+                expected_code.as_deref(),
+                from_machine.as_deref(),
+            )?
         } else {
             sync_pair::consume_own_keyshare(&paths, &fp)?
         };
         let Some((new_key, fingerprint)) = fetched else {
             return Ok::<_, SyncError>(None);
         };
+        let old_fp = master_key_fingerprint(&*old_key);
         let marker = sync_rotate::RotationMarker {
-            old_fingerprint: master_key_fingerprint(&*old_key),
+            old_fingerprint: old_fp.clone(),
             new_fingerprint: fingerprint.clone(),
             started_at: crate::approvals::now_unix(),
             secrets: Vec::new(),
@@ -198,6 +206,7 @@ async fn consume_keyshare_inner(
         sync_pair::cleanup_own_files(&paths)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
         sync_rotate::clear_rotation_marker(&paths);
+        axrel_infra::master_key::delete_backup_master_key(&paths, &old_fp);
         Ok(Some((new_key, fingerprint)))
     })
     .await?;
@@ -234,21 +243,39 @@ async fn consume_keyshare_inner(
     Ok(follow)
 }
 
-pub async fn handle_pair_consume(State(state): State<Arc<DaemonState>>) -> Response {
-    if let Err(resp) = crate::presence::presence_gate(
-        "Trust the approving Mac and consume the vault pairing keyshare",
-    )
-    .await
-    {
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct PairConsumeRequest {
+    #[serde(default)]
+    pub expected_code: Option<String>,
+    #[serde(default)]
+    pub from_machine: Option<String>,
+}
+
+pub async fn handle_pair_consume(
+    State(state): State<Arc<DaemonState>>,
+    body: Option<Json<PairConsumeRequest>>,
+) -> Response {
+    let req = body.map(|Json(r)| r).unwrap_or_default();
+    let reason = match (req.from_machine.as_deref(), req.expected_code.as_deref()) {
+        (Some(m), Some(c)) if !m.trim().is_empty() && !c.trim().is_empty() => {
+            format!("Trust Mac '{m}' (code {c}) and consume the vault pairing keyshare")
+        }
+        (None, Some(c)) if !c.trim().is_empty() => {
+            format!("Trust the approving Mac (code {c}) and consume the vault pairing keyshare")
+        }
+        _ => "Trust the approving Mac and consume the vault pairing keyshare".to_owned(),
+    };
+    if let Err(resp) = crate::presence::presence_gate(&reason).await {
         return resp;
     }
     let lock = Arc::clone(&state.sync_lock);
     let _guard = lock.lock().await;
     let before_fp = key_fingerprint(&state);
-    let consumed = match consume_keyshare_inner(&state, true).await {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
+    let consumed =
+        match consume_keyshare_inner(&state, true, req.expected_code, req.from_machine).await {
+            Ok(value) => value,
+            Err(response) => return response,
+        };
     let fp_after = key_fingerprint(&state);
     let status = match blocking(&state, move |paths, _secrets, _fp| {
         status_for(&paths, &fp_after)
@@ -290,6 +317,7 @@ pub async fn handle_rotate_key(
     let _rot_guard = rot_lock.write().await;
     let old_key = state.master_key_copy();
     let previous = master_key_fingerprint(&*old_key);
+    let previous_for_cleanup = previous.clone();
     let rotated = blocking(&state, move |paths, secrets, _fp| {
         if !allow_peer_re_pair {
             let missing = sync_pair::missing_pairing_pubkeys_for_trusted_peers(&paths);
@@ -311,6 +339,7 @@ pub async fn handle_rotate_key(
         sync_rotate::update_self_machine_fingerprint(&paths, &new_fp)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
         sync_rotate::clear_rotation_marker(&paths);
+        axrel_infra::master_key::delete_backup_master_key(&paths, &previous_for_cleanup);
         let cleared = sync_rotate::clear_key_shares(&paths);
         let resealed = sync_pair::reseal_keyshares_for_trusted_peers(&paths, &new_key)?;
         Ok::<_, SyncError>((new_key, new_fp, count, cleared, resealed))

@@ -183,7 +183,7 @@ pub fn attention_hint(state: ChannelHealthState) -> &'static str {
             "Check the bot credentials; retry after 30s or restart the channel."
         }
         ChannelHealthState::SdkMissing => {
-            "Install the SeaTalk SDK into ~/.axrel/vendor or set sdk_dir."
+            "Install the required channel SDK/bridge into ~/.axrel/vendor or set sdk_dir."
         }
         ChannelHealthState::SecretPendingApproval => {
             "Approve the channel secret binding in Axrel.app."

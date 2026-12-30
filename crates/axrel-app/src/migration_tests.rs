@@ -112,5 +112,10 @@ fn extracts_v1_json_fields_and_channel_type() {
         infer_channel_type("my-bridge", "b", None),
         "external_bridge"
     );
-    assert_eq!(infer_channel_type("u", "n", None), "seatalk");
+    assert_eq!(
+        infer_channel_type("u", "n", Some("seatalk".to_owned())),
+        "seatalk"
+    );
+    assert_eq!(infer_channel_type("seatalk-bot", "n", None), "seatalk");
+    assert_eq!(infer_channel_type("u", "n", None), "external_bridge");
 }

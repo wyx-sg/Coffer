@@ -17,8 +17,9 @@ use crate::sync::fs_util;
 use crate::sync::state;
 
 pub use crate::sync::rotate_recovery::{
-    RotationMarker, RotationRecoveryOutcome, clear_rotation_marker, read_rotation_marker,
-    recover_interrupted_rotation, rotation_marker_path, write_rotation_marker,
+    RotationMarker, RotationRecoveryOutcome, cleanup_pre_commit_rotation_marker,
+    clear_rotation_marker, read_rotation_marker, recover_interrupted_rotation,
+    rotation_marker_path, write_rotation_marker,
 };
 
 const POLICY_SEAL_PURPOSE: &str = "axrel-policy-seal/v1";

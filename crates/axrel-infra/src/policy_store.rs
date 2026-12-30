@@ -139,6 +139,7 @@ impl PolicyStore {
     }
 
     /// Atomically load, mutate, and re-seal the policy document under an exclusive write lock.
+    /// Skips disk writes and fsyncs when `mutate` leaves the document unchanged.
     pub fn update<F>(&self, mutate: F) -> Result<PolicyDocument, PolicyStoreError>
     where
         F: FnOnce(&mut PolicyDocument),
@@ -148,7 +149,11 @@ impl PolicyStore {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut doc = self.load_unlocked()?;
+        let before = doc.clone();
         mutate(&mut doc);
+        if doc == before && self.file_path.exists() {
+            return Ok(doc);
+        }
         let keys = self.keys.read().map_err(|_| PolicyStoreError::Tampered)?;
         self.save_sealed(&doc, &keys)?;
         Ok(doc)

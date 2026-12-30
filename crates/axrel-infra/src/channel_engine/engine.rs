@@ -44,21 +44,12 @@ impl EngineRuntime {
         turn_registry: TurnRegistry,
         pairing: PairingHub,
     ) -> Self {
-        let http_client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .dns_resolver(Arc::new(crate::outbound_dns::SafeDnsResolver::new(
-                None, None,
-            )))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
             config,
             adapter,
             db,
             secrets,
             bindings,
-            http_client,
             paths,
             local_dir,
             health,

@@ -128,7 +128,15 @@ pub fn collect_bindings(
                     "Use ASCII variable names",
                 ));
             }
-            bindings.insert(name.to_owned(), normalize_secret_name(value.trim()));
+            let secret = normalize_secret_name(value.trim());
+            if secret.is_empty() {
+                return Err(err(
+                    "invalid_env_file",
+                    format!("{file}:{}: empty secret name for '{name}'", line_idx + 1),
+                    "Use one KEY=secret://name binding per line",
+                ));
+            }
+            bindings.insert(name.to_owned(), secret);
         }
     }
     for spec in &options.secrets {

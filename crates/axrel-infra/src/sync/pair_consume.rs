@@ -22,15 +22,18 @@ pub fn consume_own_keyshare(
     paths: &AxrelPaths,
     local_key_fingerprint: &str,
 ) -> Result<Option<ConsumedKey>, SyncError> {
-    consume_own_keyshare_inner(paths, local_key_fingerprint, false)
+    consume_own_keyshare_inner(paths, local_key_fingerprint, false, None, None)
 }
 
 /// Explicitly consume a pairing keyshare (after Touch ID / user confirmation):
 /// fetches latest `FETCH_HEAD` without merging, validates SAS + Auth-mode HPKE
-/// against the vault's `key_fingerprint`, and trusts ONLY the approving sender.
+/// against the vault's `key_fingerprint` (and optional user-confirmed SAS code +
+/// sender machine ID), and trusts ONLY the approving sender.
 pub fn consume_own_keyshare_explicit(
     paths: &AxrelPaths,
     local_key_fingerprint: &str,
+    expected_sas_code: Option<&str>,
+    expected_from_machine: Option<&str>,
 ) -> Result<Option<ConsumedKey>, SyncError> {
     let local_state = state::load_state(paths);
     if local_state
@@ -45,7 +48,13 @@ pub fn consume_own_keyshare_explicit(
         };
         let _ = git::run_fetch(&paths.vault_dir(), "origin", branch);
     }
-    consume_own_keyshare_inner(paths, local_key_fingerprint, true)
+    consume_own_keyshare_inner(
+        paths,
+        local_key_fingerprint,
+        true,
+        expected_sas_code,
+        expected_from_machine,
+    )
 }
 
 fn resolve_explicit_sender(
@@ -93,6 +102,8 @@ fn consume_own_keyshare_inner(
     paths: &AxrelPaths,
     local_key_fingerprint: &str,
     allow_explicit_trust: bool,
+    expected_sas_code: Option<&str>,
+    expected_from_machine: Option<&str>,
 ) -> Result<Option<ConsumedKey>, SyncError> {
     let vault = paths.vault_dir();
     let identity = identity::ensure_identity(paths)?;
@@ -142,6 +153,17 @@ fn consume_own_keyshare_inner(
             "Ask the other Mac to approve pairing again",
         ));
     }
+    if let Some(wanted_sender) = expected_from_machine
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        && keyshare.from_machine != wanted_sender
+    {
+        return Err(SyncError::new(
+            "pair_keyshare_mismatch",
+            "Pairing keyshare sender does not match the confirmed approving Mac",
+            "Verify the approving Mac and retry pairing",
+        ));
+    }
     let sender = if allow_explicit_trust {
         resolve_explicit_sender(&vault, paths, &keyshare.from_machine)?
     } else {
@@ -156,7 +178,12 @@ fn consume_own_keyshare_inner(
         &identity.pubkey_openssh,
         &identity.pairing_pubkey_b64,
     );
-    if keyshare.code.trim() != expected_code {
+    if keyshare.code.trim() != expected_code
+        || expected_sas_code
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .is_some_and(|confirmed| confirmed != expected_code)
+    {
         return Err(SyncError::new(
             "pair_code_mismatch",
             "Pairing keyshare code does not match the locally computed SAS",
@@ -188,7 +215,12 @@ fn consume_own_keyshare_inner(
         ));
     }
     if allow_explicit_trust {
-        trust::trust_machine(paths, &keyshare.from_machine, &sender.device_pubkey)?;
+        trust::trust_machine_with_pairing(
+            paths,
+            &keyshare.from_machine,
+            &sender.device_pubkey,
+            Some(&sender.pairing_pubkey),
+        )?;
     }
     Ok(Some((key, fingerprint)))
 }

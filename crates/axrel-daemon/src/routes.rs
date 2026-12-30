@@ -137,6 +137,7 @@ pub(crate) async fn cleanup_runtime(state: &Arc<DaemonState>) {
     state.supervisor.shutdown_all().await;
     axrel_infra::proxy_tokens::clear_proxy_state(&state.paths.local_dir());
     state.shutdown().await;
+    axrel_infra::logging::flush_daemon_logs();
 }
 
 pub(crate) async fn await_shutdown<F>(

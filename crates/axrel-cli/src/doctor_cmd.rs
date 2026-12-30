@@ -63,6 +63,13 @@ pub async fn cmd_doctor(
                         check.get("id").and_then(|v| v.as_str()).unwrap_or(""),
                         check.get("message").and_then(|v| v.as_str()).unwrap_or("")
                     );
+                    if let Some(next) = check
+                        .get("next_action")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                    {
+                        println!("       next: {next}");
+                    }
                 }
             }
         }
@@ -102,10 +109,10 @@ pub async fn cmd_doctor(
         }
         if !untrusted_env.is_empty() {
             checks.push(serde_json::json!({
-                "id": "untrusted_proxy_env",
+                "id": "security.untrusted_proxy_env",
                 "category": "security",
-                "severity": "warning",
-                "status": "warning",
+                "severity": "warn",
+                "status": "warn",
                 "message": format!("Untrusted proxy/CA env vars set: {}", untrusted_env.join(", ")),
                 "next_action": "Unset untrusted proxy/CA variables before launching agents"
             }));
@@ -123,7 +130,7 @@ pub async fn cmd_doctor(
                 "agents": agents.as_ref().map(|a| &a.agents),
                 "skill_drift": agents.as_ref().map(|a| &a.skill_drift),
                 "global_md": agents.as_ref().map(|a| &a.global_md),
-                "ok": daemon_ok && untrusted_env.is_empty(),
+                "ok": daemon_ok,
                 "checks": checks,
             })
         );
@@ -137,6 +144,12 @@ pub async fn cmd_doctor(
         );
         if !daemon_ok {
             println!("hint: start Axrel.app or run `axrel daemon`");
+        }
+        if !untrusted_env.is_empty() {
+            println!(
+                "warning: untrusted proxy/CA env vars set: {}",
+                untrusted_env.join(", ")
+            );
         }
         if let Some(proxy) = proxy_status
             && proxy.status == "degraded"

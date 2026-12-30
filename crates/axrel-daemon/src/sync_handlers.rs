@@ -161,6 +161,10 @@ pub async fn handle_run(
                 response.round.detail.clone(),
             );
             record_sync_round_db(&state, &response.round, &response.files).await;
+            if !dry_run && response.round.files_in > 0 {
+                crate::proxy_runtime::refresh_proxy_config(&state);
+                state.mcp_cache.invalidate_all();
+            }
             if !dry_run && response.round.status != "error" {
                 match crate::sync_pair_handlers::auto_consume_keyshare(&state).await {
                     Ok(Some(followup)) => response.status = followup.status,

@@ -246,7 +246,12 @@ pub fn approve(
     })?;
     let text = serde_json::to_string_pretty(&keyshare).map_err(io_err)?;
     crate::fs_atomic::write_0600_atomic(&path, text.as_bytes()).map_err(io_err)?;
-    trust::trust_machine(paths, &request.machine_id, &descriptor.device_pubkey)?;
+    trust::trust_machine_with_pairing(
+        paths,
+        &request.machine_id,
+        &descriptor.device_pubkey,
+        Some(&descriptor.pairing_pubkey),
+    )?;
     remove_local_request(paths, &request.machine_id)?;
     Ok(PairApproveResult {
         request_id: request.machine_id,
@@ -271,19 +276,20 @@ pub fn remove_local_request(paths: &AxrelPaths, request_id: &str) -> Result<bool
     Ok(true)
 }
 
-/// Check that every trusted peer Mac (other than self) has a valid `pairing_pubkey`
-/// so rotating the master key can re-seal HPKE keyshares instead of locking them out.
+/// Check that every trusted peer Mac (other than self) has an HMAC-sealed `pairing_pubkey`
+/// in `trusted.toml` so rotating the master key never relies on unsealed vault descriptors.
 pub fn missing_pairing_pubkeys_for_trusted_peers(paths: &AxrelPaths) -> Vec<String> {
-    let vault = paths.vault_dir();
     let local_state = state::load_state(paths);
     let trusted = trust::load_machines(paths);
+    let pairing_keys = trust::load_pairing_keys_verified(paths).unwrap_or_default();
     let mut missing = Vec::new();
     for peer_id in trusted.keys() {
         if peer_id == &local_state.machine_id {
             continue;
         }
-        let has_key = state::read_machine(&vault, peer_id)
-            .is_some_and(|m| !m.pairing_pubkey.trim().is_empty());
+        let has_key = pairing_keys
+            .get(peer_id)
+            .is_some_and(|k| !k.trim().is_empty());
         if !has_key {
             missing.push(peer_id.clone());
         }
@@ -292,8 +298,8 @@ pub fn missing_pairing_pubkeys_for_trusted_peers(paths: &AxrelPaths) -> Vec<Stri
     missing
 }
 
-/// After rotating the vault master key, seal new Auth-mode HPKE keyshares for every
-/// trusted peer Mac that advertises a `pairing_pubkey` in `.axrel/machines/<id>.toml`.
+/// After rotating the vault master key, seal new Auth-mode HPKE keyshares using ONLY
+/// HMAC-sealed `device_pubkey` and `pairing_pubkey` entries from `local/sync/trusted.toml`.
 pub fn reseal_keyshares_for_trusted_peers(
     paths: &AxrelPaths,
     new_key: &[u8; 32],
@@ -309,22 +315,19 @@ pub fn reseal_keyshares_for_trusted_peers(
         &mut local_state,
         &axrel_domain::master_key_fingerprint(new_key),
     )?;
-    let trusted = trust::load_machines(paths);
+    let trusted = trust::load_machines_verified(paths)?;
+    let pairing_keys = trust::load_pairing_keys_verified(paths)?;
     let mut sealed = 0usize;
-    for (peer_id, trusted_pubkey) in trusted {
+    for (peer_id, device_pubkey) in trusted {
         if peer_id == self_machine.machine_id || !valid_id(&peer_id) {
             continue;
         }
-        let Some(peer) = state::read_machine(&vault, &peer_id) else {
+        let Some(pairing_pubkey) = pairing_keys
+            .get(&peer_id)
+            .map(|k| k.trim())
+            .filter(|k| !k.is_empty())
+        else {
             continue;
-        };
-        if peer.pairing_pubkey.trim().is_empty() {
-            continue;
-        }
-        let device_pubkey = if peer.device_pubkey.trim().is_empty() {
-            trusted_pubkey
-        } else {
-            peer.device_pubkey
         };
         let code = sas_code(
             &meta.vault_id,
@@ -333,7 +336,7 @@ pub fn reseal_keyshares_for_trusted_peers(
             &identity.pairing_pubkey_b64,
             &peer_id,
             &device_pubkey,
-            &peer.pairing_pubkey,
+            pairing_pubkey,
         );
         let info = pair_aad(
             &meta.vault_id,
@@ -342,11 +345,11 @@ pub fn reseal_keyshares_for_trusted_peers(
             &identity.pairing_pubkey_b64,
             &peer_id,
             &device_pubkey,
-            &peer.pairing_pubkey,
+            pairing_pubkey,
         );
         let (encapped_key, ciphertext) = seal_for(
             identity.pairing_seed_bytes(),
-            &peer.pairing_pubkey,
+            pairing_pubkey,
             new_key,
             &info,
         )?;

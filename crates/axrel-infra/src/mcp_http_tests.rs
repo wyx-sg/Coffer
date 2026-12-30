@@ -225,3 +225,66 @@ async fn http_mcp_blocks_insecure_remote_http_metadata_and_self_proxy() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn mcp_session_pools_enforce_cap_reclaim_and_invalidation() {
+    use crate::mcp_http_pool::McpSessionPool;
+
+    let dir = temp_dir("pool-cap");
+    let (secrets, bindings) = stores(&dir);
+    let initializes = Arc::new(AtomicUsize::new(0));
+    let state = (Arc::clone(&initializes), Arc::new(AtomicUsize::new(0)));
+    let app = Router::new()
+        .route("/mcp", post(handle_mcp))
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let http_cfg = McpServerConfig {
+        name: "demo".to_owned(),
+        transport: McpTransportConfig::Http {
+            url: format!("http://{addr}/mcp"),
+            headers: BTreeMap::new(),
+            allow_insecure_http: true,
+        },
+        enabled: Some(true),
+    };
+
+    let http_pool = HttpMcpSessionPool::new(Duration::from_millis(15)).with_max_sessions(1);
+    let s1 = http_pool
+        .get_or_connect("sess-1", &http_cfg, &secrets, &bindings)
+        .await
+        .unwrap();
+    assert_eq!(initializes.load(Ordering::SeqCst), 1);
+    let s1_again = http_pool
+        .get_or_connect("sess-1", &http_cfg, &secrets, &bindings)
+        .await
+        .unwrap();
+    assert!(Arc::ptr_eq(&s1, &s1_again));
+    let err = http_pool
+        .get_or_connect("sess-2", &http_cfg, &secrets, &bindings)
+        .await
+        .err()
+        .expect("pool cap must reject 2nd distinct session");
+    assert!(err.to_string().contains("pool limit (1) reached"), "{err}");
+    assert_eq!(initializes.load(Ordering::SeqCst), 1);
+
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    assert_eq!(http_pool.reclaim_idle().await, 1);
+    assert!(
+        http_pool
+            .get_or_connect("sess-2", &http_cfg, &secrets, &bindings)
+            .await
+            .is_ok()
+    );
+    http_pool.invalidate_server("demo").await;
+    http_pool.invalidate_all().await;
+
+    let stdio_pool = McpSessionPool::new(Duration::from_secs(10)).with_max_sessions(1);
+    assert_eq!(stdio_pool.reclaim_idle().await, 0);
+
+    server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}

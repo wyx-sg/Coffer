@@ -1,13 +1,26 @@
 //! SeaTalk outbound rendering: cards, text pieces, typing, updates and media.
 
-use axrel_domain::channel::render_seatalk_pieces;
-use axrel_domain::channel::{ChoiceButton, SentMessage};
+use axrel_domain::channel::{ChoiceButton, SentMessage, numbered, split_utf8_bytes};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::SeaTalkAdapter;
 use crate::transport::{post, send_message};
+
+const SEATALK_BYTE_LIMIT: usize = 3900;
+
+/// SeaTalk pieces: markdown byte-split under the 3900-byte cap, numbered.
+fn render_seatalk_pieces(text: &str) -> Vec<String> {
+    let raw_pieces = split_utf8_bytes(text, 3800);
+    let total = raw_pieces.len();
+    raw_pieces
+        .iter()
+        .enumerate()
+        .map(|(idx, piece)| numbered(piece, idx, total))
+        .filter(|piece| piece.len() <= SEATALK_BYTE_LIMIT)
+        .collect()
+}
 
 pub(crate) fn build_card(markdown: &str, buttons: &[ChoiceButton]) -> Value {
     let mut elements: Vec<Value> = Vec::new();

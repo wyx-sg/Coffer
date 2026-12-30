@@ -118,8 +118,9 @@ impl ChannelManager {
                 {
                     let _ = (config, health);
                     Err((
-                        ChannelHealthState::SdkMissing,
-                        "SeaTalk support is disabled in this build".to_owned(),
+                        ChannelHealthState::Rejected,
+                        "SeaTalk adapter is not compiled into this build (rebuild with `--features seatalk`)"
+                            .to_owned(),
                     ))
                 }
             }

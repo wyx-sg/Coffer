@@ -1,6 +1,5 @@
 //! `axrel session start`: mint a `AXREL_TOOL_SESSION` lease token.
 
-use axrel_domain::RequestState;
 use axrel_infra::AxrelPaths;
 use axrel_ipc::AgentErrorEnvelope;
 use clap::Subcommand;
@@ -25,14 +24,7 @@ pub async fn run_session_cmd(
                 uds_client::send_json(&paths.agent_sock(), "POST", "/v1/sessions/tool", None)
                     .await
                     .map_err(crate::uds_error_envelope)?;
-            if !(200..300).contains(&code) {
-                return Err(AgentErrorEnvelope {
-                    error_code: "session_start_failed".to_owned(),
-                    message: body,
-                    request_state: RequestState::NotSent,
-                    next_action: "Retry after checking daemon status".to_owned(),
-                });
-            }
+            crate::ensure_ok(code, &body)?;
             if json {
                 println!("{body}");
             } else if let Ok(parsed) = serde_json::from_str::<Value>(&body) {

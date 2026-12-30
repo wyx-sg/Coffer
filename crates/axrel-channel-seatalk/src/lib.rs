@@ -139,6 +139,10 @@ impl ChannelAdapter for SeaTalkAdapter {
         "SeaTalk"
     }
 
+    fn format_mention(&self, _sender_display: &str, sender_mention_id: &str) -> String {
+        format!("<mention-tag target=\"seatalk://user?id={sender_mention_id}\"/>")
+    }
+
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
             typing: true,

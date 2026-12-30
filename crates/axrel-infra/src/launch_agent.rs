@@ -204,6 +204,7 @@ pub fn capture_login_path() -> String {
                     }
                     let _ = child.kill();
                     let _ = child.wait();
+                    let _ = reader.join();
                     return FALLBACK_PATH.to_owned();
                 }
                 std::thread::sleep(Duration::from_millis(25));
@@ -211,6 +212,7 @@ pub fn capture_login_path() -> String {
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = reader.join();
                 return FALLBACK_PATH.to_owned();
             }
         }

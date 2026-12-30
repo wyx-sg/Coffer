@@ -58,14 +58,17 @@ pub async fn presence_gate(reason: &str) -> Result<(), Response> {
     if !required {
         return Ok(());
     }
-    if !rate_limit_ok() {
-        return Err(api_error(
-            StatusCode::TOO_MANY_REQUESTS,
-            "presence_rate_limited",
-            "too many human presence requests; wait before retrying".to_owned(),
-            "Wait a minute before asking for Touch ID again",
-        ));
-    }
+    presence_gate_with(reason, presence_timeout(), evaluate_hardware_presence).await
+}
+
+async fn presence_gate_with<F>(
+    reason: &str,
+    timeout: Duration,
+    evaluator: F,
+) -> Result<(), Response>
+where
+    F: FnOnce(&str) -> PresenceOutcome + Send + 'static,
+{
     if PRESENCE_BUSY
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
@@ -78,9 +81,17 @@ pub async fn presence_gate(reason: &str) -> Result<(), Response> {
         ));
     }
     let _guard = BusyGuard;
+    if !rate_limit_ok() {
+        return Err(api_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "presence_rate_limited",
+            "too many human presence requests; wait before retrying".to_owned(),
+            "Wait a minute before asking for Touch ID again",
+        ));
+    }
     let reason = reason.to_owned();
-    let task = tokio::task::spawn_blocking(move || evaluate_hardware_presence(&reason));
-    let outcome = match tokio::time::timeout(presence_timeout(), task).await {
+    let task = tokio::task::spawn_blocking(move || evaluator(&reason));
+    let outcome = match tokio::time::timeout(timeout, task).await {
         Ok(Ok(outcome)) => outcome,
         Ok(Err(_)) => PresenceOutcome::Unavailable("presence check task failed".to_owned()),
         Err(_) => {
@@ -106,5 +117,78 @@ pub async fn presence_gate(reason: &str) -> Result<(), Response> {
             format!("human presence unavailable: {message}"),
             "Run from a signed Axrel.app Aqua session or interactive tty",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::StatusCode;
+
+    fn reset_rate_limit() {
+        if let Some(m) = PRESENCE_ATTEMPTS.get()
+            && let Ok(mut list) = m.lock()
+        {
+            list.clear();
+        }
+        PRESENCE_BUSY.store(false, Ordering::SeqCst);
+    }
+
+    #[tokio::test]
+    async fn presence_gate_enforces_busy_before_rate_limit_and_handles_all_outcomes() {
+        static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _lock = TEST_LOCK.lock().await;
+        reset_rate_limit();
+
+        // Busy rejection must happen BEFORE burning rate-limit quota.
+        PRESENCE_BUSY.store(true, Ordering::SeqCst);
+        for _ in 0..8 {
+            let resp = presence_gate_with("busy", Duration::from_secs(1), |_| {
+                PresenceOutcome::Approved
+            })
+            .await
+            .unwrap_err();
+            assert_eq!(resp.status(), StatusCode::CONFLICT);
+        }
+        PRESENCE_BUSY.store(false, Ordering::SeqCst);
+
+        // Approved, Denied, Unavailable, and Timeout all map cleanly & release BusyGuard.
+        assert!(
+            presence_gate_with("ok", Duration::from_secs(1), |_| PresenceOutcome::Approved)
+                .await
+                .is_ok()
+        );
+        assert!(!PRESENCE_BUSY.load(Ordering::SeqCst));
+        let denied = presence_gate_with("no", Duration::from_secs(1), |_| PresenceOutcome::Denied)
+            .await
+            .unwrap_err();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        let unavail = presence_gate_with("unavail", Duration::from_secs(1), |_| {
+            PresenceOutcome::Unavailable("no tty".to_owned())
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(unavail.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let timed_out = presence_gate_with("slow", Duration::from_millis(20), |_| {
+            std::thread::sleep(Duration::from_millis(80));
+            PresenceOutcome::Approved
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(timed_out.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(!PRESENCE_BUSY.load(Ordering::SeqCst));
+
+        // 5th attempt succeeds; 6th within window hits 429 Too Many Requests.
+        assert!(
+            presence_gate_with("5th", Duration::from_secs(1), |_| PresenceOutcome::Approved)
+                .await
+                .is_ok()
+        );
+        let limited =
+            presence_gate_with("6th", Duration::from_secs(1), |_| PresenceOutcome::Approved)
+                .await
+                .unwrap_err();
+        assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+        reset_rate_limit();
     }
 }

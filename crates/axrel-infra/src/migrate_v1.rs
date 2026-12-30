@@ -222,15 +222,21 @@ fn execute_migration(
     let knowledge_docs = count_files(&target_vault.join("knowledge"), "md");
     let whitelist = copy_whitelist(&source_vault_root, &target_vault, WHITELIST)
         .map_err(|e| MigrateError::Failed(e.to_string()))?;
-    let work_sql = target_vault.join("backup").join("work.sql");
-    if work_sql.is_file() {
+    let backup_dir = target_vault.join("backup");
+    if let Ok(entries) = fs::read_dir(&backup_dir) {
         let dest_dir = target_local.join("backup");
-        fs::create_dir_all(&dest_dir).map_err(|e| MigrateError::Failed(e.to_string()))?;
-        let dest = dest_dir.join("work.sql");
-        fs::copy(&work_sql, &dest).map_err(|e| MigrateError::Failed(e.to_string()))?;
-        set_mode(&dest, 0o600);
-        fs::remove_file(&work_sql).map_err(|e| MigrateError::Failed(e.to_string()))?;
-        skipped.push("vault/backup/work.sql".to_owned());
+        for entry in entries.flatten() {
+            let src = entry.path();
+            if src.is_file() && src.extension().and_then(|s| s.to_str()) == Some("sql") {
+                fs::create_dir_all(&dest_dir).map_err(|e| MigrateError::Failed(e.to_string()))?;
+                let file_name = entry.file_name();
+                let dest = dest_dir.join(&file_name);
+                fs::copy(&src, &dest).map_err(|e| MigrateError::Failed(e.to_string()))?;
+                set_mode(&dest, 0o600);
+                fs::remove_file(&src).map_err(|e| MigrateError::Failed(e.to_string()))?;
+                skipped.push(format!("vault/backup/{}", file_name.to_string_lossy()));
+            }
+        }
     }
     let git_src = source_vault_root.join(".git");
     if git_src.is_dir() {

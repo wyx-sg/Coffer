@@ -6,9 +6,9 @@ Axrel's `ExternalChannelBridge` lets you connect any local chat or IM system to 
 
 ## 1. Process Spawn & Sandbox Contract
 
-When a channel with `platform = "external"` (configured with `bridge_command` and optional `bridge_args`) starts, Axrel spawns the subprocess with:
+When a channel with `channel_type = "external_bridge"` (configured via `axrel channel add <name> --type external_bridge --bridge-command <cmd>` or `local/channels.toml` with `bridge_command` and optional `bridge_args`) starts, Axrel verifies its `CHANNEL_BRIDGE_EXEC_BINDING` destination approval and spawns the subprocess with:
 
-- **Standard streams**: `stdin = piped`, `stdout = piped`, `stderr = null` (do not rely on `stderr` for protocol messages).
+- **Standard streams**: `stdin = piped`, `stdout = piped` (4 MiB per-line cap), `stderr = null` (do not rely on `stderr` for protocol messages).
 - **Termination**: `kill_on_drop(true)` — when the channel stops or the daemon exits, Axrel kills and reaps the subprocess.
 - **Whitelisted environment (`env_clear()`)**: Only two environment variables are passed:
   - `PATH=/usr/bin:/bin:/usr/sbin:/sbin`

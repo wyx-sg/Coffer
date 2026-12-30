@@ -21,8 +21,7 @@ pub use pairing::{
     CLAIM_TTL_SECONDS, MAX_PAIRING_FAILURES, PairingState, extract_start_arg, generate_pairing_code,
 };
 pub use render::{
-    chunk_text, markdown_to_seatalk, markdown_to_telegram_html, numbered, render_seatalk_pieces,
-    render_telegram_pieces, split_utf8_bytes,
+    chunk_text, markdown_to_telegram_html, numbered, render_telegram_pieces, split_utf8_bytes,
 };
 pub use reply_rewrite::{
     MAX_DETAILS_LINES_EXEMPT, MediaLine, REWRITE_CHAR_LIMIT, REWRITE_LINE_LIMIT, RewriteDecision,

@@ -23,6 +23,8 @@ struct TrustedFile {
     version: u32,
     #[serde(default)]
     machines: BTreeMap<String, String>,
+    #[serde(default)]
+    pairing_keys: BTreeMap<String, String>,
 }
 
 fn default_version() -> u32 {
@@ -81,6 +83,7 @@ fn read_file_verified(paths: &AxrelPaths) -> Result<TrustedFile, SyncError> {
         return Ok(TrustedFile {
             version: 1,
             machines: BTreeMap::new(),
+            pairing_keys: BTreeMap::new(),
         });
     }
     let raw = fs::read_to_string(&path).map_err(io_err)?;
@@ -112,6 +115,13 @@ fn write_file(paths: &AxrelPaths, file: &TrustedFile) -> Result<(), SyncError> {
 /// seal was tampered with or deleted.
 pub fn load_machines_verified(paths: &AxrelPaths) -> Result<BTreeMap<String, String>, SyncError> {
     Ok(read_file_verified(paths)?.machines)
+}
+
+/// Load HMAC-sealed peer HPKE `pairing_pubkey` values alongside trusted device keys.
+pub fn load_pairing_keys_verified(
+    paths: &AxrelPaths,
+) -> Result<BTreeMap<String, String>, SyncError> {
+    Ok(read_file_verified(paths)?.pairing_keys)
 }
 
 #[must_use]
@@ -182,6 +192,15 @@ pub fn trust_machine(
     machine_id: &str,
     pubkey_openssh: &str,
 ) -> Result<(), SyncError> {
+    trust_machine_with_pairing(paths, machine_id, pubkey_openssh, None)
+}
+
+pub fn trust_machine_with_pairing(
+    paths: &AxrelPaths,
+    machine_id: &str,
+    pubkey_openssh: &str,
+    pairing_pubkey: Option<&str>,
+) -> Result<(), SyncError> {
     let pubkey = pubkey_openssh.trim();
     if machine_id.trim().is_empty() || ssh_pubkey_fingerprint(pubkey).is_none() {
         return Err(SyncError::new(
@@ -191,9 +210,20 @@ pub fn trust_machine(
         ));
     }
     let mut file = read_file_verified(paths)?;
+    let mut changed = false;
     if file.machines.get(machine_id).map(String::as_str) != Some(pubkey) {
         file.machines
             .insert(machine_id.to_owned(), pubkey.to_owned());
+        changed = true;
+    }
+    if let Some(pair_key) = pairing_pubkey.map(str::trim).filter(|k| !k.is_empty())
+        && file.pairing_keys.get(machine_id).map(String::as_str) != Some(pair_key)
+    {
+        file.pairing_keys
+            .insert(machine_id.to_owned(), pair_key.to_owned());
+        changed = true;
+    }
+    if changed {
         write_file(paths, &file)?;
     }
     Ok(())
@@ -201,7 +231,9 @@ pub fn trust_machine(
 
 pub fn untrust_machine(paths: &AxrelPaths, machine_id: &str) -> Result<(), SyncError> {
     let mut file = read_file_verified(paths)?;
-    if file.machines.remove(machine_id).is_some() {
+    let removed_dev = file.machines.remove(machine_id).is_some();
+    let removed_pair = file.pairing_keys.remove(machine_id).is_some();
+    if removed_dev || removed_pair {
         write_file(paths, &file)?;
     }
     Ok(())

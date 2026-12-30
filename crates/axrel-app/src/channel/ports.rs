@@ -99,6 +99,10 @@ pub trait ChannelAdapter: Send + Sync {
     fn bot_username(&self) -> Option<String> {
         None
     }
+    /// Format a platform-specific group reply mention (default: `@display`).
+    fn format_mention(&self, sender_display: &str, _sender_mention_id: &str) -> String {
+        format!("@{sender_display}")
+    }
     fn health_cell(&self) -> HealthCell;
 
     /// Run the platform receive loop, forwarding inbound events until cancelled.

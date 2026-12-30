@@ -141,6 +141,10 @@ async fn recover_after_wake(state: &Arc<DaemonState>) {
             .await;
     if let Ok(Ok(response)) = run_result {
         record_sync_round_db(state, &response.round, &response.files).await;
+        if response.round.files_in > 0 {
+            crate::proxy_runtime::refresh_proxy_config(state);
+            state.mcp_cache.invalidate_all();
+        }
     }
 }
 

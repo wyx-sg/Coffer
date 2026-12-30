@@ -83,6 +83,9 @@ flowchart TB
 # Fast verification loop (< 30s): rustfmt, clippy, unit tests, spec/doc/size/cfg gates
 make verify-fast
 
+# Build release CLI & proxy binaries from source (add `--no-default-features` to exclude optional SeaTalk adapter)
+cargo build --release -p axrel-cli -p axrel-proxy
+
 # Run the CLI (debug builds isolate state to ~/.axrel-v2)
 cargo run --bin axrel -- status --json
 ```

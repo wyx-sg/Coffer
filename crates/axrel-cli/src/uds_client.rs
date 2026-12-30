@@ -64,6 +64,19 @@ pub async fn send_json(
     send_json_with_headers(sock_path, method, uri, body, &[]).await
 }
 
+use std::time::Duration;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 pub async fn send_json_with_headers(
     sock_path: &Path,
     method: &str,
@@ -81,16 +94,19 @@ pub async fn send_json_with_headers(
     } else {
         sock_path.to_path_buf()
     };
-    let stream = UnixStream::connect(&effective_path)
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, UnixStream::connect(&effective_path))
         .await
+        .map_err(|_| UdsClientError::Connect(effective_path.display().to_string()))?
         .map_err(|_| UdsClientError::Connect(effective_path.display().to_string()))?;
     let io = TokioIo::new(stream);
-    let (mut sender, conn) = hyper::client::conn::http1::handshake(io)
-        .await
-        .map_err(|e| UdsClientError::Http(e.to_string()))?;
-    tokio::spawn(async move {
+    let (mut sender, conn) =
+        tokio::time::timeout(CONNECT_TIMEOUT, hyper::client::conn::http1::handshake(io))
+            .await
+            .map_err(|_| UdsClientError::Http("UDS handshake timed out".to_owned()))?
+            .map_err(|e| UdsClientError::Http(e.to_string()))?;
+    let _conn_guard = AbortOnDrop(tokio::spawn(async move {
         let _ = conn.await;
-    });
+    }));
 
     let mut builder = Request::builder()
         .method(method)
@@ -110,15 +126,14 @@ pub async fn send_json_with_headers(
         .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(|e| UdsClientError::Http(e.to_string()))?;
 
-    let resp = sender
-        .send_request(req)
+    let resp = tokio::time::timeout(REQUEST_TIMEOUT, sender.send_request(req))
         .await
+        .map_err(|_| UdsClientError::Http("daemon request timed out".to_owned()))?
         .map_err(|e| UdsClientError::Http(e.to_string()))?;
     let status = resp.status().as_u16();
-    let collected = resp
-        .into_body()
-        .collect()
+    let collected = tokio::time::timeout(REQUEST_TIMEOUT, resp.into_body().collect())
         .await
+        .map_err(|_| UdsClientError::Http("daemon response timed out".to_owned()))?
         .map_err(|e| UdsClientError::Http(e.to_string()))?;
     let text = String::from_utf8_lossy(&collected.to_bytes()).into_owned();
     Ok((status, text))

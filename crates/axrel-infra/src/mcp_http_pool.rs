@@ -31,6 +31,7 @@ pub struct McpSessionPool {
     leases: Mutex<StdioLeaseMap>,
     spawn_locks: Mutex<SpawnLockMap>,
     idle_ttl: Duration,
+    max_sessions: usize,
     logs_root: Option<std::path::PathBuf>,
 }
 
@@ -41,8 +42,16 @@ impl McpSessionPool {
             leases: Mutex::new(HashMap::new()),
             spawn_locks: Mutex::new(HashMap::new()),
             idle_ttl,
+            max_sessions: MAX_POOL_SESSIONS,
             logs_root: None,
         }
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_max_sessions(mut self, max_sessions: usize) -> Self {
+        self.max_sessions = max_sessions.max(1);
+        self
     }
 
     #[must_use]
@@ -81,6 +90,19 @@ impl McpSessionPool {
                 }
                 guard.remove(&key);
             }
+            if guard.len() >= self.max_sessions {
+                drop(guard);
+                drop(_spawn_guard);
+                drop(key_lock);
+                prune_spawn_locks(&self.spawn_locks).await;
+                return Err(transport(
+                    RequestState::NotSent,
+                    format!(
+                        "stdio MCP session pool limit ({}) reached",
+                        self.max_sessions
+                    ),
+                ));
+            }
         }
         let McpTransportConfig::Stdio { command, args, env } = &cfg.transport else {
             return Err(transport(
@@ -109,10 +131,18 @@ impl McpSessionPool {
         ));
         {
             let mut guard = self.leases.lock().await;
-            if guard.len() >= MAX_POOL_SESSIONS && !guard.contains_key(&key) {
+            if guard.len() >= self.max_sessions && !guard.contains_key(&key) {
+                drop(guard);
+                drop(_spawn_guard);
+                drop(key_lock);
+                terminate_stdio(vec![proc]).await;
+                prune_spawn_locks(&self.spawn_locks).await;
                 return Err(transport(
                     RequestState::NotSent,
-                    format!("stdio MCP session pool limit ({MAX_POOL_SESSIONS}) reached"),
+                    format!(
+                        "stdio MCP session pool limit ({}) reached",
+                        self.max_sessions
+                    ),
                 ));
             }
             guard.insert(key, Arc::clone(&proc));
@@ -203,6 +233,7 @@ pub struct HttpMcpSessionPool {
     leases: Mutex<HttpLeaseMap>,
     spawn_locks: Mutex<SpawnLockMap>,
     idle_ttl: Duration,
+    max_sessions: usize,
     proxy_listen_addr: Option<String>,
 }
 
@@ -213,8 +244,16 @@ impl HttpMcpSessionPool {
             leases: Mutex::new(HashMap::new()),
             spawn_locks: Mutex::new(HashMap::new()),
             idle_ttl,
+            max_sessions: MAX_POOL_SESSIONS,
             proxy_listen_addr: None,
         }
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_max_sessions(mut self, max_sessions: usize) -> Self {
+        self.max_sessions = max_sessions.max(1);
+        self
     }
 
     #[must_use]
@@ -245,6 +284,19 @@ impl HttpMcpSessionPool {
             if let Some(existing) = guard.get(&key) {
                 return Ok(Arc::clone(existing));
             }
+            if guard.len() >= self.max_sessions {
+                drop(guard);
+                drop(_spawn_guard);
+                drop(key_lock);
+                prune_spawn_locks(&self.spawn_locks).await;
+                return Err(transport(
+                    RequestState::NotSent,
+                    format!(
+                        "HTTP MCP session pool limit ({}) reached",
+                        self.max_sessions
+                    ),
+                ));
+            }
         }
         let McpTransportConfig::Http {
             url,
@@ -272,10 +324,17 @@ impl HttpMcpSessionPool {
         ));
         {
             let mut guard = self.leases.lock().await;
-            if guard.len() >= MAX_POOL_SESSIONS && !guard.contains_key(&key) {
+            if guard.len() >= self.max_sessions && !guard.contains_key(&key) {
+                drop(guard);
+                drop(_spawn_guard);
+                drop(key_lock);
+                prune_spawn_locks(&self.spawn_locks).await;
                 return Err(transport(
                     RequestState::NotSent,
-                    format!("HTTP MCP session pool limit ({MAX_POOL_SESSIONS}) reached"),
+                    format!(
+                        "HTTP MCP session pool limit ({}) reached",
+                        self.max_sessions
+                    ),
                 ));
             }
             guard.insert(key, Arc::clone(&session));

@@ -6,9 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **CLI Ergonomics & Diagnostics**: Added `axrel doctor --fix`, redacted `axrel support-bundle`, shell `completions` (`zsh`/`bash`/`fish`), `NO_COLOR`-aware output, semantic exit codes (`0/1/2/3/4`), per-RPC `trace_id` propagation in `axrel mcp-shim`, and `group.sock` untrusted group-chat isolation.
+- **Supply-Chain & Release Hardening**: Added deterministic `SOURCE_DATE_EPOCH` CycloneDX 1.5 SBOMs, 40-char commit SHA-pinned GitHub Actions, SLSA build provenance attestation + post-release verification, and release binary size ceilings (`axrel-proxy` slimmed to ~3.2 MiB).
+
+### Security
+- **Second-Order Hardening**: Sealed approval deduplication (`business_key`), fail-closed `approvals.sealed.json` & `trusted.mac` (including HMAC-sealed peer `pairing_pubkey`), post-rotation `.prev.<fp>` Keychain backup cleanup, `CS_DEBUGGED` peer rejection in `axrel_macos.m`, strict `.git/config` allowlist across `sync` and `vault_git`, per-route DNS SSRF & traversal protection in `axrel-proxy`, and JSON-escaped `StreamMasker` patterns.
+
 ### Changed
 - **Brand Upgrade (`Coffer` → `Axrel`)**: Renamed the product, macOS app (`Axrel.app`, `dev.axrel.desktop`), workspace crates (`axrel-*`), binaries (`axrel`, `axrel-proxy`), state directory (`~/.axrel`, debug `~/.axrel-v2`), and specs/docs from Coffer to **Axrel** (*Axis + Relay — The local-first axis for your AI agents. Capabilities, never keys.*). See [docs/operations/migrating-from-coffer.md](./docs/operations/migrating-from-coffer.md) for upgrading from legacy `~/.coffer`.
-- **Flagship X1 Icon Pipeline & Calm Control Center Polish**: Added canonical X1 (Sculpted Relay Blades) SVG sources (`assets/brand/`), reproducible `scripts/build-icons.sh` generating `icon.icns` + 1024px `icon.png` + `@2x` macOS Menu Bar template icons, vector `AxrelMark` & adaptive `favicon.svg`, and refined Menu Bar + desktop control center surfaces.
+- **Flagship X1 Icon Pipeline & Calm Control Center Polish**: Added canonical X1 (Sculpted Relay Blades) SVG sources (`assets/brand/`), reproducible `scripts/build-icons.sh` generating `icon.icns` + 1024px `icon.png` + `@2x` macOS Menu Bar template icons, route-level React code-splitting (main UI bundle 739 kB → 101 kB), full presence-IPC error localization, and refined Menu Bar + desktop control center surfaces.
 
 ### Documentation
 - Replaced transitional `v2-blueprint.md` with permanent [Architecture Overview](./docs/architecture/overview.md) and Mermaid runtime/crate diagrams.

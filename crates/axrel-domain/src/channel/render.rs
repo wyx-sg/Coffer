@@ -1,8 +1,7 @@
-//! Platform text rendering helpers: chunking, UTF-8 byte splitting, Telegram HTML
-//! and SeaTalk markdown, with numbered continuation headers.
+//! Platform text rendering helpers: chunking, UTF-8 byte splitting, and Telegram HTML
+//! with numbered continuation headers.
 
 pub const TELEGRAM_TEXT_LIMIT: usize = 4000;
-pub const SEATALK_BYTE_LIMIT: usize = 3900;
 
 /// Prefix continuation pieces with `(2/3)` etc.
 #[must_use]
@@ -217,12 +216,6 @@ fn escape_html(input: &str) -> String {
     out
 }
 
-/// SeaTalk markdown rendering (keeps `<mention-tag .../>` markup intact).
-#[must_use]
-pub fn markdown_to_seatalk(text: &str) -> String {
-    text.to_owned()
-}
-
 /// Telegram pieces: markdown chunked, numbered, then converted to HTML.
 #[must_use]
 pub fn render_telegram_pieces(text: &str) -> Vec<String> {
@@ -238,20 +231,6 @@ pub fn render_telegram_pieces(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// SeaTalk pieces: markdown byte-split under the 3900-byte cap, numbered.
-#[must_use]
-pub fn render_seatalk_pieces(text: &str) -> Vec<String> {
-    let rendered = markdown_to_seatalk(text);
-    let raw_pieces = split_utf8_bytes(&rendered, 3800);
-    let total = raw_pieces.len();
-    raw_pieces
-        .iter()
-        .enumerate()
-        .map(|(idx, piece)| numbered(piece, idx, total))
-        .filter(|piece| piece.len() <= SEATALK_BYTE_LIMIT)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,9 +238,15 @@ mod tests {
     #[test]
     fn splits_cjk_bytes_on_char_boundary_and_numbers() {
         let text = "你好世界".repeat(700);
-        let pieces = render_seatalk_pieces(&text);
+        let raw_pieces = split_utf8_bytes(&text, 3800);
+        let total = raw_pieces.len();
+        let pieces: Vec<String> = raw_pieces
+            .iter()
+            .enumerate()
+            .map(|(idx, p)| numbered(p, idx, total))
+            .collect();
         assert!(pieces.len() > 1);
-        assert!(pieces.iter().all(|p| p.len() <= SEATALK_BYTE_LIMIT));
+        assert!(pieces.iter().all(|p| p.len() <= 3900));
         assert!(pieces[1].starts_with("(2/"));
         let split = split_utf8_bytes("你好世界", 7);
         assert_eq!(split, vec!["你好".to_owned(), "世界".to_owned()]);

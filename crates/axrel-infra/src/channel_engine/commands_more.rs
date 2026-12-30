@@ -98,11 +98,7 @@ impl EngineRuntime {
         let caps = self.adapter.capabilities();
         if !caps.delete {
             let label = self.adapter.platform_label();
-            let text = if label == "SeaTalk" {
-                "SeaTalk cannot delete messages.".to_owned()
-            } else {
-                format!("{label} does not support deleting messages.")
-            };
+            let text = format!("{label} does not support deleting messages.");
             self.send_command_reply(inbound, &text, None).await;
             return;
         }

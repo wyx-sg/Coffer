@@ -148,10 +148,10 @@ pub fn infer_channel_type(uid: &str, name: &str, explicit: Option<String>) -> St
     let hay = format!("{uid} {name}").to_ascii_lowercase();
     if hay.contains("telegram") {
         "telegram".to_owned()
-    } else if hay.contains("bridge") {
-        "external_bridge".to_owned()
-    } else {
+    } else if hay.contains("seatalk") {
         "seatalk".to_owned()
+    } else {
+        "external_bridge".to_owned()
     }
 }
 

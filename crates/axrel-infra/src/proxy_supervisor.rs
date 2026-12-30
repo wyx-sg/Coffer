@@ -79,9 +79,8 @@ impl ProxyManager {
         let db = self.db.clone();
         let config_rx = self.config_tx.subscribe();
         let bound = Arc::clone(&self.bound_addr);
-        let shutdown_rx = self.supervisor.shutdown_signal();
-        self.supervisor.spawn(async move {
-            supervisor_loop(paths, db, config_rx, bound, shutdown_rx).await;
+        self.supervisor.spawn_cooperative(move |shutdown_rx| {
+            supervisor_loop(paths, db, config_rx, bound, shutdown_rx)
         });
     }
 
@@ -103,6 +102,19 @@ impl ProxyManager {
     }
 }
 
+async fn wait_config_or_shutdown(
+    config_rx: &mut watch::Receiver<Option<ProxyRuntimeConfig>>,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> bool {
+    if *shutdown_rx.borrow() {
+        return false;
+    }
+    tokio::select! {
+        res = config_rx.changed() => res.is_ok(),
+        _ = shutdown_rx.changed() => !*shutdown_rx.borrow(),
+    }
+}
+
 async fn supervisor_loop(
     paths: AxrelPaths,
     db: RunsDb,
@@ -112,18 +124,18 @@ async fn supervisor_loop(
 ) {
     let mut failures: Vec<Instant> = Vec::new();
     loop {
-        let maybe_config = {
-            let guard = config_rx.borrow();
-            guard.clone()
-        };
+        if *shutdown_rx.borrow() {
+            return;
+        }
+        let maybe_config = config_rx.borrow().clone();
         let Some(initial_config) = maybe_config else {
-            if config_rx.changed().await.is_err() {
+            if !wait_config_or_shutdown(&mut config_rx, &mut shutdown_rx).await {
                 return;
             }
             continue;
         };
         let local_dir = paths.local_dir();
-        let Some(bin) = locate_proxy_binary() else {
+        let Some(bin) = crate::proxy_headers::locate_proxy_binary() else {
             set_state(
                 &local_dir,
                 &bound,
@@ -134,12 +146,11 @@ async fn supervisor_loop(
                     degraded_reason: Some("axrel-proxy binary not found next to axrel".to_owned()),
                 },
             );
-            if config_rx.changed().await.is_err() {
+            if !wait_config_or_shutdown(&mut config_rx, &mut shutdown_rx).await {
                 return;
             }
             continue;
         };
-        let deadline = Instant::now() + Duration::from_secs(5);
         let session_result = run_child_session(
             &bin,
             initial_config,
@@ -148,16 +159,15 @@ async fn supervisor_loop(
             &db,
             &local_dir,
             &bound,
-            deadline,
+            Instant::now() + Duration::from_secs(5),
         )
         .await;
-        clear_bound(&bound);
+        if let Ok(mut guard) = bound.lock() {
+            *guard = None;
+        }
         clear_proxy_state(&local_dir);
         if session_result.is_ok() {
             return;
-        }
-        if let Some(err) = session_result.err() {
-            let _ = err;
         }
         let now = Instant::now();
         failures.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
@@ -326,14 +336,10 @@ async fn run_child_session(
                     let _ = child.kill().await;
                     return Ok(());
                 }
-                let maybe_updated = {
-                    let guard = config_rx.borrow();
-                    guard.clone()
-                };
+                let maybe_updated = config_rx.borrow().clone();
                 if let Some(updated) = maybe_updated {
                     config = updated;
-                    let push = tokio::time::timeout(Duration::from_secs(3), write_frame(&mut writer, &config.to_control())).await;
-                    if !matches!(push, Ok(Ok(()))) {
+                    if !matches!(tokio::time::timeout(Duration::from_secs(3), write_frame(&mut writer, &config.to_control())).await, Ok(Ok(()))) {
                         reader_supervisor.shutdown_all().await;
                         let _ = child.kill().await;
                         return Err("failed to push config snapshot".to_owned());
@@ -371,28 +377,7 @@ fn set_state(
     let _ = write_proxy_state(local_dir, &state);
 }
 
-fn clear_bound(bound: &Arc<Mutex<Option<String>>>) {
-    if let Ok(mut guard) = bound.lock() {
-        *guard = None;
-    }
-}
-
-fn locate_proxy_binary() -> Option<PathBuf> {
-    #[cfg(any(debug_assertions, feature = "e2e"))]
-    if let Ok(explicit) = std::env::var("AXREL_PROXY_BIN")
-        && !explicit.trim().is_empty()
-    {
-        let path = PathBuf::from(explicit);
-        return path.is_file().then_some(path);
-    }
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    let candidate = dir.join("axrel-proxy");
-    candidate.is_file().then_some(candidate)
-}
-
-/// Convenience helper for in-process tests/telemetry: convert a usage record's
-/// connection failure into an optional provider health observation timestamp.
+/// Convenience helper for in-process tests/telemetry.
 #[must_use]
 pub fn usage_failed_connect(record: &ProxyUsageRecord) -> bool {
     record.connect_error

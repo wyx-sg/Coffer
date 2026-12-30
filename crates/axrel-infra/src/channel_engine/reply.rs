@@ -109,18 +109,9 @@ impl EngineRuntime {
         if chat_kind != ChatKind::Group {
             return text.to_owned();
         }
-        let mention = match self.adapter.platform_label() {
-            "Telegram" => format!(
-                "[{}](tg://user?id={})",
-                sender_display.trim_start_matches('@'),
-                sender_mention_id
-            ),
-            "SeaTalk" => format!(
-                "<mention-tag target=\"seatalk://user?id={}\"/>",
-                sender_mention_id
-            ),
-            _ => format!("@{sender_display}"),
-        };
+        let mention = self
+            .adapter
+            .format_mention(sender_display, sender_mention_id);
         if text.trim().is_empty() {
             mention
         } else {

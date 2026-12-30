@@ -193,22 +193,33 @@ pub(crate) fn spawn_command_with_timeout(
     let started = Instant::now();
     let mut status = None;
     loop {
-        match child.try_wait()? {
-            Some(exit) => {
+        match child.try_wait() {
+            Ok(Some(exit)) => {
                 status = Some(exit);
                 break;
             }
-            None if started.elapsed() >= limit => {
+            Ok(None) if started.elapsed() >= limit => {
                 #[cfg(unix)]
                 kill_process_group(child_pid);
                 let _ = child.kill();
                 let _ = child.wait();
                 break;
             }
-            None => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(err) => {
+                #[cfg(unix)]
+                kill_process_group(child_pid);
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
+                return Err(GitError::Io(err));
+            }
         }
     }
     let Some(status) = status else {
+        let _ = stdout_thread.join();
+        let _ = stderr_thread.join();
         return Err(GitError::Timeout {
             seconds: limit_secs,
         });

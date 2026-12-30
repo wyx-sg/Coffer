@@ -130,7 +130,6 @@ pub(super) struct EngineRuntime {
     #[allow(dead_code)]
     pub(super) secrets: Arc<SecretStore>,
     pub(super) bindings: Arc<BindingsStore>,
-    pub(super) http_client: reqwest::Client,
     pub(super) paths: crate::AxrelPaths,
     pub(super) local_dir: PathBuf,
     pub(super) health: HealthCell,

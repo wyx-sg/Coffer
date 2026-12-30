@@ -225,6 +225,68 @@ async fn group_socket_blocks_private_kb_doc_and_builtins_enforce_policy_and_noti
         "disabled builtin leaked in search: {search_body}"
     );
 
+    // 3b. group.sock blocks mcp_extras (404), hides excluded_collections on both HTTP & builtin KB search,
+    // and agent.sock /v1/secrets/resolve rejects empty argv0/cwd (400).
+    for (method, uri, body) in [
+        ("GET", "/v1/mcp/demo/prompts", None),
+        ("POST", "/v1/mcp/demo/prompts/get", Some("{}".to_owned())),
+        ("GET", "/v1/mcp/demo/resources", None),
+        (
+            "POST",
+            "/v1/mcp/demo/resources/read",
+            Some(json!({"uri": "file:///x"}).to_string()),
+        ),
+        ("POST", "/v1/secrets/resolve", Some("{}".to_owned())),
+    ] {
+        let (c, b) = uds_req(&paths.group_sock(), method, uri, body).await;
+        assert_eq!(c, 404, "group.sock must not expose {method} {uri}: {b}");
+    }
+    std::fs::create_dir_all(paths.vault_dir().join("knowledge/private-notes")).unwrap();
+    std::fs::write(
+        paths
+            .vault_dir()
+            .join("knowledge/private-notes/collection.toml"),
+        "private = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        paths.vault_dir().join("knowledge/private-notes/secret.md"),
+        "# Private\nneedle-secret\n",
+    )
+    .unwrap();
+    let (gk_code, gk_body) = uds_req(
+        &paths.group_sock(),
+        "POST",
+        "/v1/knowledge/search",
+        Some(json!({"query": "needle"}).to_string()),
+    )
+    .await;
+    assert_eq!(gk_code, 200, "{gk_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&gk_body).unwrap()["excluded_collections"],
+        json!([])
+    );
+    let (gb_code, gb_body) = uds_req(
+        &paths.group_sock(),
+        "POST",
+        "/v1/tools/call",
+        Some(json!({"name": "axrel__kb_search", "args": {"query": "needle"}}).to_string()),
+    )
+    .await;
+    assert_eq!(gb_code, 200, "{gb_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&gb_body).unwrap()["output"]["excluded_collections"],
+        json!([])
+    );
+    let (empty_target_code, empty_target_body) = uds_req(
+        &paths.agent_sock(),
+        "POST",
+        "/v1/secrets/resolve",
+        Some(json!({"names": ["API_KEY"], "argv0": "", "cwd": ""}).to_string()),
+    )
+    .await;
+    assert_eq!(empty_target_code, 400, "{empty_target_body}");
+
     // 4. Deleting PolicyStore after init blocks tools AND search fail-closed (`policy_tampered`).
     std::fs::remove_file(paths.policy_dir().join("tools.sealed.json")).unwrap();
     let (del_code, del_body) = uds_req(

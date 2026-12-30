@@ -202,6 +202,15 @@ pub async fn handle_doctor(State(state): State<Arc<DaemonState>>) -> Response {
         state.secrets.list().map(|l| l.len()).unwrap_or(0),
     );
     let untrusted = axrel_infra::env_hardening::detect_untrusted_proxy_env();
+    if !untrusted.is_empty() {
+        checks.push(check(
+            "security.untrusted_proxy_env",
+            "security",
+            "warn",
+            format!("Untrusted proxy/CA env vars set: {}", untrusted.join(", ")),
+            Some("Unset untrusted proxy/CA variables before launching agents"),
+        ));
+    }
     let worst = checks.iter().any(|c| c["severity"] == "error");
     let ok = !worst;
     let report: Value = json!({

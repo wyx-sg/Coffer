@@ -225,16 +225,30 @@ pub async fn handle_project_provider(
             provider.name,
             axrel_app::secret_policy::canonical_origin(&provider.base_url)
         );
-        let _ =
-            crate::secret_bindings::ensure_binding(&state, secret_name, &target, &summary).await;
+        let approval_id =
+            crate::secret_bindings::ensure_binding(&state, secret_name, &target, &summary)
+                .await
+                .err();
+        let suffix = approval_id
+            .as_deref()
+            .map(|id| format!(" (approval id: {id})"))
+            .unwrap_or_default();
+        let next = approval_id.as_deref().map_or_else(
+            || "Approve the secret destination binding in Axrel, then retry".to_owned(),
+            |id| {
+                format!(
+                    "Approve `{id}` in Axrel (or inspect `axrel approval status {id}`), then retry"
+                )
+            },
+        );
         return api_error(
             StatusCode::FORBIDDEN,
             "secret_binding_required",
             format!(
-                "secret '{secret_name}' is not bound to provider '{}' ({target})",
+                "secret '{secret_name}' is not bound to provider '{}' ({target}){suffix}",
                 provider.name
             ),
-            "Approve the secret destination binding in Axrel, then retry",
+            &next,
         );
     }
     refresh_proxy_tokens_and_routes(&state);

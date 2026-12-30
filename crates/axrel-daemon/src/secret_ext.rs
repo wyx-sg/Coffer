@@ -283,35 +283,52 @@ pub async fn handle_key_import(
         );
     }
     if replaced {
-        let reseal_err = state
-            .policy
-            .reseal_with_key(new_key_vec.as_slice())
-            .map_err(|e| ("policy_reseal_failed", e.to_string()))
-            .and_then(|()| {
-                state
-                    .bindings
-                    .reseal_with_key(new_key_vec.as_slice())
-                    .map_err(|e| ("bindings_reseal_failed", e.to_string()))
-            })
-            .and_then(|()| {
-                axrel_infra::sync::trust::reseal_trusted_with_master_keys(
-                    &state.paths,
-                    &old_key,
-                    &new_key_vec,
-                )
-                .map_err(|e| ("trust_reseal_failed", e.message))
-            });
-        if let Err((code, msg)) = reseal_err {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                code,
-                msg,
-                "Run `axrel secret recover-rotation` or restart Axrel to finish key recovery",
-            );
+        let paths = state.paths.clone();
+        let old_copy = *old_key;
+        let new_copy = *new_key_vec;
+        let resealed = tokio::task::spawn_blocking(move || {
+            axrel_infra::sync::rotate::reseal_local_stores(&paths, &old_copy, &new_copy)
+        })
+        .await;
+        match resealed {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => {
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    err.code,
+                    err.message,
+                    "Run `axrel secret recover-rotation` or restart Axrel to finish key recovery",
+                );
+            }
+            Err(err) => {
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "reseal_task_failed",
+                    err.to_string(),
+                    "Run `axrel secret recover-rotation` or restart Axrel to finish key recovery",
+                );
+            }
         }
+        // Note: unlike `rotate`, `secret key import` intentionally preserves the
+        // previous key backup (`master.key.prev.<old_fp>`) so any locally-created
+        // secrets encrypted under the prior key remain recoverable.
         axrel_infra::sync::rotate::clear_rotation_marker(&state.paths);
     }
-    let reload = state.reload_master_key(&new_key_vec);
+    if let Err(err) = state.reload_master_key(&new_key_vec) {
+        let _ = state.db.record_audit(AuditRecord {
+            actor: "uds".to_owned(),
+            action: "master_key.imported".to_owned(),
+            target: master_key_fingerprint(new_key_vec.as_slice()),
+            outcome: "reload_failed".to_owned(),
+            detail: err.clone(),
+        });
+        return api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "master_key_reload_failed",
+            err,
+            "Restart Axrel to load the imported master key cleanly",
+        );
+    }
     let secrets_for_check = Arc::clone(&state.secrets);
     let check = tokio::task::spawn_blocking(move || {
         let mut readable_count = 0usize;
@@ -329,16 +346,11 @@ pub async fn handle_key_import(
     let (readable_count, locked_refs) = check.unwrap_or_default();
     refresh_proxy_config(&state);
     let fingerprint = master_key_fingerprint(new_key_vec.as_slice());
-    let outcome_str = if reload.is_ok() {
-        "ok"
-    } else {
-        "reload_failed"
-    };
     let _ = state.db.record_audit(AuditRecord {
         actor: "uds".to_owned(),
         action: "master_key.imported".to_owned(),
         target: fingerprint.clone(),
-        outcome: outcome_str.to_owned(),
+        outcome: "ok".to_owned(),
         detail: format!("readable={readable_count} locked={}", locked_refs.len()),
     });
     Json(ImportResponse {

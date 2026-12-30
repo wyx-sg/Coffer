@@ -167,6 +167,14 @@ impl ChannelAdapter for TelegramAdapter {
         }
     }
 
+    fn format_mention(&self, sender_display: &str, sender_mention_id: &str) -> String {
+        format!(
+            "[{}](tg://user?id={})",
+            sender_display.trim_start_matches('@'),
+            sender_mention_id
+        )
+    }
+
     fn health_cell(&self) -> HealthCell {
         self.health.clone()
     }

@@ -166,6 +166,14 @@ impl StdioMcpProcess {
                 format!("failed to spawn '{command}': {e}"),
             )
         })?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| transport(RequestState::NotSent, "child stdin unavailable"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| transport(RequestState::NotSent, "child stdout unavailable"))?;
         let stderr_task = log_path.and_then(|p| {
             let path = p.to_path_buf();
             child.stderr.take().map(|stderr| {
@@ -176,14 +184,6 @@ impl StdioMcpProcess {
                 ))
             })
         });
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| transport(RequestState::NotSent, "child stdin unavailable"))?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| transport(RequestState::NotSent, "child stdout unavailable"))?;
 
         let mut proc = Self {
             child,

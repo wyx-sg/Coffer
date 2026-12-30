@@ -201,6 +201,12 @@ pub(crate) fn emit_human_or_json(body: &str, json: bool) {
                 let t = item.get("text").and_then(|v| v.as_str()).unwrap_or("");
                 println!("[{s}] {t}");
             }
+        } else if val.get("sent").and_then(serde_json::Value::as_bool) == Some(true) {
+            let ch = val
+                .get("channel")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("channel");
+            println!("sent notification via {ch}");
         } else if val.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
             println!("ok");
         } else {

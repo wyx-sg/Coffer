@@ -45,7 +45,11 @@ pub struct VaultGitOutcome {
 
 fn git_cmd(cwd: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.current_dir(cwd);
+    cmd.current_dir(cwd)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("LC_ALL", "C");
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);
     }
@@ -54,6 +58,24 @@ fn git_cmd(cwd: &Path) -> Command {
         "core.hooksPath=/dev/null",
         "-c",
         "core.fsmonitor=false",
+        "-c",
+        "core.attributesFile=/dev/null",
+        "-c",
+        "core.symlinks=false",
+        "-c",
+        "core.pager=cat",
+        "-c",
+        "submodule.recurse=false",
+        "-c",
+        "credential.helper=",
+        "-c",
+        "diff.external=",
+        "-c",
+        "gpg.program=/usr/bin/false",
+        "-c",
+        "http.proxy=",
+        "-c",
+        "http.sslCAInfo=",
         "-c",
         "protocol.ext.allow=never",
         "-c",
@@ -65,6 +87,10 @@ fn git_cmd(cwd: &Path) -> Command {
 }
 
 pub(crate) fn run_git(cwd: &Path, args: &[&str]) -> Result<String, VaultGitError> {
+    crate::sync::git_guard::validate_repo_config(cwd).map_err(|err| VaultGitError::GitFailed {
+        code: -1,
+        stderr: err.to_string(),
+    })?;
     let output = git_cmd(cwd).args(args).output()?;
     if !output.status.success() {
         return Err(VaultGitError::GitFailed {

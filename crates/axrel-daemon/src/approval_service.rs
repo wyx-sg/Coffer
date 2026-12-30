@@ -36,8 +36,8 @@ impl ApprovalService {
         self
     }
 
-    pub fn reseal_store(&self) {
-        self.seal.reseal();
+    pub fn reseal_store(&self) -> Result<(), String> {
+        self.seal.reseal()
     }
 
     #[must_use]
@@ -140,7 +140,7 @@ impl ApprovalService {
             && !updated.env.is_empty()
             && !updated.tool.is_empty()
         {
-            if updated.tool.starts_with("local_process:") {
+            if updated.tool == "local_process" || updated.tool.starts_with("local_process:") {
                 let ttl = std::env::var("AXREL_LOCAL_PROCESS_TTL_SECS")
                     .ok()
                     .and_then(|v| v.parse::<i64>().ok())

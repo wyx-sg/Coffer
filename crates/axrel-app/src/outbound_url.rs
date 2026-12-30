@@ -46,6 +46,7 @@ pub fn is_loopback_host(host: &str) -> bool {
         .trim()
         .trim_start_matches('[')
         .trim_end_matches(']')
+        .trim_end_matches('.')
         .to_ascii_lowercase();
     if clean == "localhost" || clean.ends_with(".localhost") {
         return true;

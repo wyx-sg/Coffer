@@ -2,16 +2,27 @@
 
 > Source of truth: `crates/axrel-ipc/src/lib.rs`, `crates/axrel-domain/src/types.rs`, `crates/axrel-daemon/src/`, `crates/axrel-cli/src/`, `crates/axrel-infra/src/sync/`.
 
-All machine-readable CLI failures (`--json`) and daemon HTTP error responses return a uniform `AgentErrorEnvelope`:
+All machine-readable CLI failures (`--json`) and daemon HTTP error responses return a uniform `AgentErrorEnvelope` (CLI `--json` envelopes also include `trace_id`):
 
 ```json
 {
   "error_code": "approval_required",
   "message": "destructive tool 'jira:delete_issue' (live) requires human approval (id=apr_..., digest=9f86d081884c)",
   "request_state": "not_sent",
-  "next_action": "Approve the request, then retry with `--approval-id apr_...`"
+  "next_action": "Approve the request, then retry with `--approval-id apr_...`",
+  "trace_id": "18f67105de6ac278"
 }
 ```
+
+## 0. Semantic CLI Exit Codes
+
+| Exit Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Runtime, upstream, policy, or storage error |
+| `2` | Usage, CLI argument, or invalid input error (`usage_error`, `invalid_*`) |
+| `3` | Human Touch ID approval required (`approval_required`, `secret_binding_required`) |
+| `4` | Local Axrel daemon unreachable (`daemon_unreachable`) |
 
 ## 1. `request_state` Retry Decision Matrix
 

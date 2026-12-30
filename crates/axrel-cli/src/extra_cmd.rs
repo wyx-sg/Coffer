@@ -15,7 +15,7 @@ pub async fn cmd_resume(
     let mut uri = "/v1/sessions?limit=50".to_owned();
     if let Some(channel) = channel.filter(|value| !value.trim().is_empty()) {
         uri.push_str("&channel_uid=");
-        uri.push_str(&channel);
+        uri.push_str(&crate::sync_cmd::url_escape(&channel));
     }
     let (code, body) = uds_client::send_json(&paths.agent_sock(), "GET", &uri, None)
         .await

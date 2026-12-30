@@ -194,7 +194,10 @@ pub async fn run_tools_admin_cmd(
                 println!("{body}");
             } else if let Ok(resp) = serde_json::from_str::<ToolListResponse>(&body) {
                 if resp.tools.is_empty() {
-                    println!("No tools configured under ~/.axrel/vault/http-tools/.");
+                    println!(
+                        "No tools configured under {} (or via `axrel mcp add`).",
+                        paths.http_tools_dir().display()
+                    );
                 } else {
                     for t in resp.tools {
                         println!(

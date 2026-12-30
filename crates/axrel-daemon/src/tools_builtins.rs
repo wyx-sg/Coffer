@@ -324,10 +324,15 @@ pub(super) async fn handle_builtin_call(
                 tokio::task::spawn_blocking(move || index.search(&paths, &request, group_turn))
                     .await;
             match searched {
-                Ok(Ok(response)) => builtin_ok(
-                    &req.name,
-                    serde_json::to_value(response).unwrap_or(serde_json::Value::Null),
-                ),
+                Ok(Ok(mut response)) => {
+                    if group_socket {
+                        response.excluded_collections.clear();
+                    }
+                    builtin_ok(
+                        &req.name,
+                        serde_json::to_value(response).unwrap_or(serde_json::Value::Null),
+                    )
+                }
                 Ok(Err(message)) => tool_error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "kb_search_failed",

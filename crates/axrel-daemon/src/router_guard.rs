@@ -175,16 +175,45 @@ pub(crate) fn is_high_risk_admin_route(method: &Method, _path: &str) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
+fn pct_decode_query_part(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(&b) = bytes.get(i) {
+        if b == b'%'
+            && let Some(slice) = bytes.get(i + 1..i + 3)
+            && let Ok(hex) = std::str::from_utf8(slice)
+            && let Ok(val) = u8::from_str_radix(hex, 16)
+        {
+            out.push(val);
+            i += 3;
+            continue;
+        }
+        out.push(if b == b'+' { b' ' } else { b });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub(crate) fn is_active_refresh_probe(method: &Method, path: &str, query: Option<&str>) -> bool {
+    *method == Method::GET
+        && path.starts_with("/v1/providers/")
+        && path.ends_with("/health")
+        && query.is_some_and(|q| {
+            q.split('&').any(|pair| {
+                let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+                let key = pct_decode_query_part(k);
+                let val = pct_decode_query_part(v);
+                key.eq_ignore_ascii_case("refresh")
+                    && (val.eq_ignore_ascii_case("true") || val == "1")
+            })
+        })
+}
+
 pub(crate) async fn admin_peer_guard(req: Request, next: Next) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
-    let is_active_refresh = method == Method::GET
-        && path.starts_with("/v1/providers/")
-        && path.ends_with("/health")
-        && req.uri().query().is_some_and(|q| {
-            q.split('&')
-                .any(|pair| pair == "refresh=true" || pair == "refresh=1")
-        });
+    let is_active_refresh = is_active_refresh_probe(&method, &path, req.uri().query());
     if (is_high_risk_admin_route(&method, &path) || is_active_refresh) && signed_peer_required() {
         if !signed_peer_verification_available() {
             return api_error(
@@ -270,5 +299,33 @@ mod tests {
                 "expected read-only allowed: {method} {path}"
             );
         }
+
+        // Percent-encoded active refresh probes must be caught by admin_peer_guard.
+        for q in [
+            "refresh=true",
+            "refresh=1",
+            "refresh=%74rue",
+            "%72efresh=true",
+            "foo=1&refresh=TRUE",
+        ] {
+            assert!(
+                super::is_active_refresh_probe(
+                    &Method::GET,
+                    "/v1/providers/openai/health",
+                    Some(q)
+                ),
+                "expected active refresh detection for ?{q}"
+            );
+        }
+        assert!(!super::is_active_refresh_probe(
+            &Method::GET,
+            "/v1/providers/openai/health",
+            Some("refresh=false")
+        ));
+        assert!(!super::is_active_refresh_probe(
+            &Method::GET,
+            "/v1/providers/openai/health",
+            None
+        ));
     }
 }

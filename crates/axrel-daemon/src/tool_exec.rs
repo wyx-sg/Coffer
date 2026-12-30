@@ -33,18 +33,19 @@ async fn handle_call_tool_inner(
     group_socket: bool,
     req: ToolCallRequest,
 ) -> Response {
-    let rot_lock = Arc::clone(&state.rotation_lock);
-    let rot_guard = rot_lock.read().await;
-    let policy = match state.policy.load() {
-        Ok(policy) => policy,
-        Err(err) => {
-            return tool_error(
-                StatusCode::FORBIDDEN,
-                "policy_tampered",
-                format!("risk policy store is tampered or unreadable: {err}"),
-                RequestState::NotSent,
-                "Restore ~/.axrel/local/policy/tools.sealed.json from backup before calling tools",
-            );
+    let policy = {
+        let _rot_guard = state.rotation_lock.read().await;
+        match state.policy.load() {
+            Ok(policy) => policy,
+            Err(err) => {
+                return tool_error(
+                    StatusCode::FORBIDDEN,
+                    "policy_tampered",
+                    format!("risk policy store is tampered or unreadable: {err}"),
+                    RequestState::NotSent,
+                    "Restore ~/.axrel/local/policy/tools.sealed.json from backup before calling tools",
+                );
+            }
         }
     };
     let agent = crate::tool_reach::caller_agent(&headers);
@@ -212,21 +213,23 @@ async fn handle_call_tool_inner(
         }
     };
 
-    if let Some(resp) =
-        binding_block_response(&state, http_tool.as_ref(), &tool, req.env.as_deref()).await
     {
-        return resp;
+        let _rot_guard = state.rotation_lock.read().await;
+        if let Some(resp) =
+            binding_block_response(&state, http_tool.as_ref(), &tool, req.env.as_deref()).await
+        {
+            return resp;
+        }
+        if let Some(resp) = redeem_call_approval(
+            &state,
+            req.approval_id.as_deref(),
+            approval_digest.as_deref(),
+        )
+        .await
+        {
+            return resp;
+        }
     }
-    if let Some(resp) = redeem_call_approval(
-        &state,
-        req.approval_id.as_deref(),
-        approval_digest.as_deref(),
-    )
-    .await
-    {
-        return resp;
-    }
-    drop(rot_guard);
     if let Some(http) = http_tool {
         return crate::tool_exec_http::execute_http_tool_response(
             &state,

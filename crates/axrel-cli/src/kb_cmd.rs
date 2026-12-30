@@ -87,7 +87,7 @@ pub async fn run_kb_cmd(
 ) -> Result<i32, AgentErrorEnvelope> {
     match action {
         KbCommand::List { collection, kind } => {
-            let mut query = format!("/v1/knowledge/docs?kind={kind}");
+            let mut query = format!("/v1/knowledge/docs?kind={}", url_escape(&kind));
             if let Some(filter) = collection.as_deref().filter(|v| !v.is_empty()) {
                 query.push_str("&collection=");
                 query.push_str(&url_escape(filter));

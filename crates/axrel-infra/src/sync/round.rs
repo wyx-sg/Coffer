@@ -79,6 +79,7 @@ pub fn run_round(
             "Run `axrel secret recover-rotation` before syncing",
         ));
     }
+    let _ = crate::sync::records::recover_aborted_apply_stash(paths);
     let mut state = state::load_state(paths);
     if state
         .remote

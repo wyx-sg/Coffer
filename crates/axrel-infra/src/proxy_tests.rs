@@ -211,3 +211,83 @@ async fn hot_config_swap_routes_new_provider_without_restart() {
     });
     assert!(state.snapshot().routes.contains_key("p"));
 }
+
+#[tokio::test]
+async fn proxy_enforces_host_header_traversal_and_concurrency_cap() {
+    let mut routes = HashMap::new();
+    routes.insert(
+        "openai".to_owned(),
+        ProviderRoute {
+            name: "openai".to_owned(),
+            upstream_base: "http://127.0.0.1:9/v1".to_owned(),
+            api_key: Zeroizing::new("sk-test".to_owned()),
+            auth_mode: ProviderAuthMode::OpenAiBearer,
+        },
+    );
+    let mut local_tokens = HashMap::new();
+    local_tokens.insert("codex".to_owned(), "tok-1".to_owned());
+
+    let state = Arc::new(
+        ProxyState::new(
+            ProxyConfig {
+                local_tokens,
+                routes,
+            },
+            None,
+        )
+        .with_max_in_flight(1),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (ptx, prx) = tokio::sync::oneshot::channel::<()>();
+    let srv_state = Arc::clone(&state);
+    tokio::spawn(async move {
+        let _ = serve_proxy_on_listener(listener, srv_state, async {
+            let _ = prx.await;
+        })
+        .await;
+    });
+    let client = reqwest::Client::new();
+
+    // 1. Non-loopback Host header rejected with 403.
+    let bad_host = client
+        .get(format!("http://{addr}/openai/chat/completions"))
+        .header("host", "evil.example:38471")
+        .header("authorization", "Bearer tok-1")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_host.status(), StatusCode::FORBIDDEN);
+
+    // 2. Half-encoded path traversal sent verbatim over raw HTTP/1.1 is rejected with 400.
+    let mut raw_stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    tokio::io::AsyncWriteExt::write_all(
+        &mut raw_stream,
+        format!(
+            "GET /openai/.%2e/admin HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer tok-1\r\nConnection: close\r\n\r\n"
+        )
+        .as_bytes(),
+    )
+    .await
+    .unwrap();
+    let mut raw_resp = String::new();
+    tokio::io::AsyncReadExt::read_to_string(&mut raw_stream, &mut raw_resp)
+        .await
+        .unwrap();
+    assert!(
+        raw_resp.starts_with("HTTP/1.1 400 "),
+        "expected 400 for raw half-encoded traversal, got: {raw_resp}"
+    );
+
+    // 3. Exhausting semaphore permit triggers 503 Service Unavailable.
+    let held = Arc::clone(&state.in_flight).acquire_owned().await.unwrap();
+    let busy = client
+        .get(format!("http://{addr}/openai/chat/completions"))
+        .header("authorization", "Bearer tok-1")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
+    drop(held);
+    let _ = ptx.send(());
+}

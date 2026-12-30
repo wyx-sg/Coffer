@@ -349,6 +349,7 @@ pub fn recover_interrupted_rotation(
     }
     cleanup_staging_dirs(paths);
     clear_rotation_marker(paths);
+    crate::master_key::delete_backup_master_key(paths, &marker.old_fingerprint);
 
     Ok(RotationRecoveryOutcome {
         recovered: true,
@@ -357,4 +358,28 @@ pub fn recover_interrupted_rotation(
         reencrypted_count,
         already_current_count,
     })
+}
+
+/// On daemon startup (without Touch ID), only clean up a verified pre-commit crash marker
+/// where Keychain still holds `old_fingerprint`. Post-commit crashes require explicit
+/// Touch ID via `POST /v1/secrets/recover-rotation` so a same-UID marker replay can never
+/// silently re-seal revoked local stores on restart.
+pub fn cleanup_pre_commit_rotation_marker(
+    paths: &AxrelPaths,
+    current_key: &[u8; 32],
+) -> Result<bool, SyncError> {
+    let current_fp = master_key_fingerprint(current_key);
+    let Some((marker, is_pre_commit)) = read_verified_rotation_marker(paths, current_key)? else {
+        return Ok(false);
+    };
+    if is_pre_commit && current_fp == marker.old_fingerprint {
+        cleanup_staging_dirs(paths);
+        clear_rotation_marker(paths);
+        return Ok(true);
+    }
+    Err(SyncError::new(
+        "rotation_recovery_required",
+        "interrupted master-key rotation requires explicit Touch ID recovery",
+        "Run `axrel secret recover-rotation` or confirm recovery in Axrel.app",
+    ))
 }

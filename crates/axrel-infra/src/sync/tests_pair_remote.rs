@@ -243,23 +243,24 @@ fn reseal_keyshares_detects_missing_pubkeys_and_seals_trusted_peers() {
     let peer1_id = "m_peer1".to_owned();
     let peer2_id = "m_peer2".to_owned();
     let peer1_pub = self_machine.pairing_pubkey.clone();
-    for (id, pubkey) in [(&peer1_id, peer1_pub), (&peer2_id, String::new())] {
-        state::write_machine(
-            &paths.vault_dir(),
-            &state::MachineFile {
-                machine_id: id.clone(),
-                name: id.clone(),
-                platform: "macos-aarch64".to_owned(),
-                axrel_version: "1.0.0".to_owned(),
-                key_fingerprint: old_fp.clone(),
-                last_sync_at: 0,
-                device_pubkey: OTHER_PUBKEY.to_owned(),
-                pairing_pubkey: pubkey,
-            },
-        )
-        .unwrap();
-        trust::trust_machine(&paths, id, OTHER_PUBKEY).unwrap();
-    }
+    trust::trust_machine_with_pairing(&paths, &peer1_id, OTHER_PUBKEY, Some(&peer1_pub)).unwrap();
+    trust::trust_machine(&paths, &peer2_id, OTHER_PUBKEY).unwrap();
+    // Tamper unsealed vault machine descriptor with an attacker's invalid pairing_pubkey;
+    // reseal MUST ignore the unsealed descriptor and use HMAC-sealed trusted.toml exclusively.
+    state::write_machine(
+        &paths.vault_dir(),
+        &state::MachineFile {
+            machine_id: peer1_id.clone(),
+            name: peer1_id.clone(),
+            platform: "macos-aarch64".to_owned(),
+            axrel_version: "1.0.0".to_owned(),
+            key_fingerprint: old_fp,
+            last_sync_at: 0,
+            device_pubkey: OTHER_PUBKEY.to_owned(),
+            pairing_pubkey: "attacker-tampered-invalid-pubkey".to_owned(),
+        },
+    )
+    .unwrap();
     let missing = pair::missing_pairing_pubkeys_for_trusted_peers(&paths);
     assert_eq!(missing, vec![peer2_id]);
     let sealed = pair::reseal_keyshares_for_trusted_peers(&paths, &new_key).unwrap();
