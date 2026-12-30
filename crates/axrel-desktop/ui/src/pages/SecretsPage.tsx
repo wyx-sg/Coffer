@@ -35,35 +35,32 @@ import {
   useFilter,
   useQueryState,
 } from "@/lib/hooks";
+import { AddSecretDialog } from "@/pages/secrets/AddSecretDialog";
 import type { PendingApproval, SecretBindingView, SecretDetail, SecretSummaryItem, SecretUsageItem } from "@/types";
 
 export function SecretsPage({ secretName }: { secretName?: string }) {
   return secretName ? <SecretDetailPage name={secretName} /> : <SecretsListPage />;
 }
 
+const SECRET_KIND_LABELS: Record<string, string> = {
+  local_process: "Local process",
+  provider: "Provider",
+  channel: "Channel",
+  mcp: "MCP server",
+  http_tool: "HTTP tool",
+  skill: "Skill",
+  other: "Other",
+};
+
 function secretKindLabel(kind: string): string {
-  const labels: Record<string, string> = {
-    local_process: "Local process",
-    provider: "Provider",
-    channel: "Channel",
-    mcp: "MCP server",
-    http_tool: "HTTP tool",
-    skill: "Skill",
-    other: "Other",
-  };
-  return tr(labels[kind] ?? kind);
+  return tr(SECRET_KIND_LABELS[kind] ?? kind);
 }
 
 function SecretsListPage() {
-  const { toast } = useToast();
   const [q, setQ] = useQueryState("q");
   const details = useApi<{ items: SecretSummaryItem[] }>("/v1/secrets/details");
   const approvals = useApi<{ pending: PendingApproval[] }>("/v1/approvals");
   const [addOpen, setAddOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [label, setLabel] = useState("");
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const pendingSecrets = new Set(
     (approvals.data?.pending ?? [])
@@ -75,30 +72,6 @@ function SecretsListPage() {
     humanizeSecretName(item.name),
     ...item.bound_targets,
   ]);
-
-  async function addSecret() {
-    const clean = name.trim().toUpperCase();
-    if (!clean || !value) {
-      toast.error(tr("Name and value are required"));
-      return;
-    }
-    setBusy(true);
-    const res = await api("/v1/secrets", {
-      method: "POST",
-      body: JSON.stringify({ name: clean, value: value.trim(), label: label.trim() || undefined }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      toast.success(tr("Stored secret://{name}", { name: clean }));
-      setAddOpen(false);
-      setName("");
-      setLabel("");
-      setValue("");
-      await details.reload();
-    } else {
-      toast.error(res.error?.message ?? tr("Store failed"), { description: res.error?.next_action });
-    }
-  }
 
   return (
     <div>
@@ -118,7 +91,7 @@ function SecretsListPage() {
             {tr("{count} destination(s) waiting for approval in the menu bar", { count: pendingSecrets.size })}
           </span>
           <Button size="sm" variant="outline" onClick={openApprovalInbox}>
-            {tr("Open approvals info")}
+            {tr("Review approvals")}
           </Button>
         </div>
       ) : null}
@@ -181,44 +154,7 @@ function SecretsListPage() {
         </EntityGrid>
       ) : null}
 
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>{tr("Add secret")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <FormRow label={tr("Name")} hint={tr("Stored as secret://<NAME>")}>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs text-text-muted">secret://</span>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="JIRA_TOKEN"
-                  className="flex-1 font-mono"
-                />
-              </div>
-            </FormRow>
-            <FormRow label={tr("Readable label (optional)")}>
-              <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr("Jira API token")} />
-            </FormRow>
-            <FormRow label={tr("Value")}>
-              <PasswordInput
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder={tr("Paste secret value")}
-              />
-            </FormRow>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>
-              {tr("Cancel")}
-            </Button>
-            <Button loading={busy} onClick={() => void addSecret()}>
-              {tr("Save secret")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AddSecretDialog open={addOpen} onOpenChange={setAddOpen} onSaved={() => details.reload()} />
     </div>
   );
 }
@@ -236,6 +172,7 @@ function SecretDetailPage({ name }: { name: string }) {
   const [confirmName, setConfirmName] = useState("");
   const [revokeTarget, setRevokeTarget] = useState<SecretBindingView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [revealBusy, setRevealBusy] = useState(false);
 
   useEffect(() => {
     if (!revealOpen) {
@@ -273,7 +210,10 @@ function SecretDetailPage({ name }: { name: string }) {
   }
 
   async function reveal() {
+    if (revealBusy) return;
+    setRevealBusy(true);
     const res = await revealSecretWithPresence<{ value: string; expires_in_seconds: number }>(name);
+    setRevealBusy(false);
     if (res.ok && res.data) {
       setRevealed(res.data.value);
       setCountdown(res.data.expires_in_seconds ?? 30);
@@ -345,7 +285,7 @@ function SecretDetailPage({ name }: { name: string }) {
             <Button size="sm" variant="outline" onClick={() => setReplaceOpen(true)}>
               {tr("Replace value…")}
             </Button>
-            <Button size="sm" onClick={() => void reveal()}>
+            <Button size="sm" loading={revealBusy} disabled={revealBusy} onClick={() => void reveal()}>
               <Eye /> {tr("Reveal…")}
             </Button>
           </>
@@ -475,7 +415,7 @@ function SecretDetailPage({ name }: { name: string }) {
             <DialogTitle>secret://{name}</DialogTitle>
           </DialogHeader>
           <div className="rounded-lg border border-warning/30 bg-warning-soft p-3">
-            <div className="flex items-center justify-between text-2xs text-warning">
+            <div className="tnum flex items-center justify-between text-2xs text-warning">
               <span>{tr("Visible for {countdown}s", { countdown })}</span>
               <Clock className="size-3.5" />
             </div>

@@ -91,7 +91,12 @@ export function ProviderDialog({
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
             <FormRow label={tr("Name")}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="anthropic" />
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="anthropic"
+                disabled={Boolean(initial)}
+              />
             </FormRow>
             <FormRow label={tr("Kind")}>
               <Select value={kind} onValueChange={(value) => setKind(value as ProviderEntry["kind"])}>

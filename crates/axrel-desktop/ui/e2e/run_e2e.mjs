@@ -95,7 +95,7 @@ async function main() {
     if (msg.type() !== "error") return;
     const text = msg.text();
     // Only allow expected HTTP error statuses at the exact steps that intentionally exercise them.
-    if (step === "Tools" && text.includes("status of 502")) return;
+    if ((step === "Tools" || step === "Command palette") && text.includes("status of 502")) return;
     if (step === "Secrets add/reveal boundary/delete" && text.includes("status of 403")) return;
     consoleErrors.push(text);
   });
@@ -241,6 +241,11 @@ async function main() {
     step = "Menu Bar panel";
     await go(page, "/menubar");
     await textVisible(page, "Approval Inbox");
+    await textVisible(page, "demo-tools:delete_item");
+    await textVisible(page, "sha256:0123456789…abcdef");
+    const demoCard = page.locator(".approval-card-focus", { hasText: "demo-tools:delete_item" });
+    await demoCard.getByRole("button", { name: "Deny", exact: true }).click();
+    await demoCard.waitFor({ state: "detached", timeout: 10000 });
     await textVisible(page, "Today tokens");
     await textVisible(page, "Open console");
 
@@ -248,6 +253,12 @@ async function main() {
     await go(page, "/agents");
     await page.keyboard.press("Meta+k");
     await page.getByPlaceholder("Search pages, objects and actions…").waitFor({ state: "visible" });
+    await page.getByPlaceholder("Search pages, objects and actions…").fill("zzzz-no-such-item");
+    await textVisible(page, "No matching results");
+    await page.getByPlaceholder("Search pages, objects and actions…").fill("demo-mcp");
+    await page.getByPlaceholder("Search pages, objects and actions…").press("Enter");
+    await textVisible(page, "Connection");
+    await page.keyboard.press("Meta+k");
     await page.getByPlaceholder("Search pages, objects and actions…").fill("Knowledge");
     await page.getByPlaceholder("Search pages, objects and actions…").press("Enter");
     await textVisible(page, "Global instructions");

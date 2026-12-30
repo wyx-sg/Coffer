@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
   Bot,
@@ -19,25 +19,30 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApprovalInbox } from "@/components/MenuBarPopover";
-import { CommandPalette, type PaletteAction, type PaletteObject } from "@/components/CommandPalette";
+import type { PaletteAction, PaletteObject } from "@/components/CommandPalette";
 import { AxrelMark } from "@/components/brand/AxrelMark";
 import { copyText, navigate, useHashLocation } from "@/lib/hooks";
 import { useResolvedTheme, useSetThemePreference } from "@/theme";
-import { AgentsPage } from "@/pages/AgentsPage";
-import { ToolsPage } from "@/pages/ToolsPage";
-import { SkillsPage } from "@/pages/SkillsPage";
-import { KnowledgePage } from "@/pages/KnowledgePage";
-import { SecretsPage } from "@/pages/SecretsPage";
-import { ProvidersPage } from "@/pages/ProvidersPage";
-import { ChannelsPage } from "@/pages/ChannelsPage";
-import { SyncPage } from "@/pages/SyncPage";
-import { SyncConflictPage } from "@/pages/SyncConflictPage";
-import { SyncHistoryDetailPage, SyncHistoryPage } from "@/pages/SyncHistoryPage";
-import { SyncSetupPage } from "@/pages/SyncSetupPage";
-import { SettingsPage } from "@/pages/SettingsPage";
 import { syncSummary } from "@/lib/sync";
 import { tr, useTranslation } from "@/i18n";
 import type { PendingApproval, StatusSnapshot, SyncStatusResponse } from "@/types";
+
+const CommandPalette = lazy(() => import("@/components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const AgentsPage = lazy(() => import("@/pages/AgentsPage").then((m) => ({ default: m.AgentsPage })));
+const ToolsPage = lazy(() => import("@/pages/ToolsPage").then((m) => ({ default: m.ToolsPage })));
+const SkillsPage = lazy(() => import("@/pages/SkillsPage").then((m) => ({ default: m.SkillsPage })));
+const KnowledgePage = lazy(() => import("@/pages/KnowledgePage").then((m) => ({ default: m.KnowledgePage })));
+const SecretsPage = lazy(() => import("@/pages/SecretsPage").then((m) => ({ default: m.SecretsPage })));
+const ProvidersPage = lazy(() => import("@/pages/ProvidersPage").then((m) => ({ default: m.ProvidersPage })));
+const ChannelsPage = lazy(() => import("@/pages/ChannelsPage").then((m) => ({ default: m.ChannelsPage })));
+const SyncPage = lazy(() => import("@/pages/SyncPage").then((m) => ({ default: m.SyncPage })));
+const SyncConflictPage = lazy(() => import("@/pages/SyncConflictPage").then((m) => ({ default: m.SyncConflictPage })));
+const SyncHistoryPage = lazy(() => import("@/pages/SyncHistoryPage").then((m) => ({ default: m.SyncHistoryPage })));
+const SyncHistoryDetailPage = lazy(() =>
+  import("@/pages/SyncHistoryPage").then((m) => ({ default: m.SyncHistoryDetailPage })),
+);
+const SyncSetupPage = lazy(() => import("@/pages/SyncSetupPage").then((m) => ({ default: m.SyncSetupPage })));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 interface NavItem {
   to: string;
@@ -186,24 +191,41 @@ export function AppShell() {
 
   useEffect(() => {
     if (!paletteOpen) return;
+    let cancelled = false;
     void (async () => {
-      const [tools, secrets, skills, providers, channels, collections] = await Promise.all([
+      const [tools, mcp, secrets, skills, providers, channels, collections] = await Promise.all([
         api<{
           tools: { name: string; description: string; group: string }[];
         }>("/v1/tools"),
+        api<{ servers: { name: string; transport?: string }[] }>("/v1/mcp"),
         api<{ items: { name: string }[] }>("/v1/secrets/details"),
         api<{ skills: { name: string; description: string }[] }>("/v1/skills"),
         api<{ providers: { name: string; kind: string }[] }>("/v1/providers"),
         api<{ channels: { uid: string; name: string }[] }>("/v1/channels"),
         api<{ collections: { name: string; title?: string | null }[] }>("/v1/knowledge/collections"),
       ]);
-      const objects: { label: string; sub: string; to: string }[] = [];
-      for (const tool of tools.data?.tools ?? [])
+      if (cancelled) return;
+      const objects: PaletteObject[] = [
+        { label: "Claude Code", sub: tr("Agent"), to: "/agents/claude" },
+        { label: "Codex", sub: tr("Agent"), to: "/agents/codex" },
+        { label: "Antigravity", sub: tr("Agent"), to: "/agents/antigravity" },
+        { label: "OpenCode", sub: tr("Agent"), to: "/agents/opencode" },
+      ];
+      const mcpNames = new Set((mcp.data?.servers ?? []).map((s) => s.name));
+      for (const server of mcp.data?.servers ?? [])
+        objects.push({
+          label: server.name,
+          sub: tr("MCP server"),
+          to: `/tools/mcp/${encodeURIComponent(server.name)}`,
+        });
+      for (const tool of tools.data?.tools ?? []) {
+        const isMcp = mcpNames.has(tool.group);
         objects.push({
           label: tool.name,
-          sub: tr("Tool · {group}", { group: tool.group }),
-          to: `/tools/http/${encodeURIComponent(tool.group)}`,
+          sub: isMcp ? tr("MCP · {group}", { group: tool.group }) : tr("Tool · {group}", { group: tool.group }),
+          to: isMcp ? `/tools/mcp/${encodeURIComponent(tool.group)}` : `/tools/http/${encodeURIComponent(tool.group)}`,
         });
+      }
       for (const secret of secrets.data?.items ?? [])
         objects.push({
           label: secret.name,
@@ -236,6 +258,9 @@ export function AppShell() {
         });
       setPaletteObjects(objects);
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [paletteOpen, language]);
 
   const activeKey = pathname.split("/").filter(Boolean)[0] ?? "agents";
@@ -434,7 +459,9 @@ export function AppShell() {
                   </Button>
                 </div>
               ) : (
-                renderRoute(pathname)
+                <Suspense fallback={<div className="py-12 text-center text-xs text-text-subtle">{tr("Loading…")}</div>}>
+                  {renderRoute(pathname)}
+                </Suspense>
               )}
             </div>
           </main>
@@ -449,12 +476,16 @@ export function AppShell() {
           </DialogContent>
         </Dialog>
 
-        <CommandPalette
-          open={paletteOpen}
-          onOpenChange={setPaletteOpen}
-          actions={paletteActions}
-          objects={paletteObjects}
-        />
+        {paletteOpen ? (
+          <Suspense fallback={null}>
+            <CommandPalette
+              open={paletteOpen}
+              onOpenChange={setPaletteOpen}
+              actions={paletteActions}
+              objects={paletteObjects}
+            />
+          </Suspense>
+        ) : null}
       </div>
     </TooltipProvider>
   );

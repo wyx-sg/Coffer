@@ -174,7 +174,8 @@ export function SyncSetupPage() {
     }
   }
 
-  const stepIndex = step === "choose" ? 0 : step === "remote" ? 1 : step === "preview" ? 2 : 4;
+  const totalSteps = intent === "start" ? 2 : 3;
+  const stepIndex = step === "choose" ? 0 : step === "remote" ? 1 : step === "preview" ? 2 : totalSteps;
 
   return (
     <div>
@@ -184,9 +185,10 @@ export function SyncSetupPage() {
         subtitle={
           step === "choose"
             ? tr("Choose how this Mac joins your private Git repository.")
-            : tr("{mode} · step {step} of 4", {
+            : tr("{mode} · step {step} of {total}", {
                 mode: intent === "start" ? tr("Start syncing from this Mac") : tr("Join a vault you already sync"),
-                step: Math.min(stepIndex, 4),
+                step: Math.min(stepIndex, totalSteps),
+                total: totalSteps,
               })
         }
         onBack={() => navigate("/sync")}
@@ -259,7 +261,11 @@ export function SyncSetupPage() {
                 <div className="flex gap-2">
                   <Input
                     value={url}
-                    onChange={(event) => setUrl(event.target.value)}
+                    onChange={(event) => {
+                      setUrl(event.target.value);
+                      setCheckResult(null);
+                      setError(null);
+                    }}
                     placeholder="git@github.com:me/axrel-vault.git"
                     className="font-mono text-xs"
                     onKeyDown={(event) => {

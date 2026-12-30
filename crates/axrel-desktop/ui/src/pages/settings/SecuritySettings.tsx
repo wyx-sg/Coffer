@@ -5,6 +5,7 @@ import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog, ErrorCallout, FormRow, Panel, SectionCard, SettingRow, StatusPill } from "@/components/AppUi";
 import { copyText, navigate, useApi, useHashLocation } from "@/lib/hooks";
 import { errorMessage } from "@/lib/api/errors";
@@ -92,6 +93,7 @@ export function SecuritySettings() {
       });
       setBackupText("");
       setImportPass("");
+      await Promise.all([fingerprint.reload(), details.reload()]);
       return true;
     } catch (err) {
       toast.error(tr("Import failed"), {
@@ -291,11 +293,11 @@ export function SecuritySettings() {
             />
           </FormRow>
           <FormRow label={tr("Backup JSON (.cfk contents)")}>
-            <Input
+            <Textarea
               value={backupText}
               onChange={(e) => setBackupText(e.target.value)}
               placeholder={tr("Paste .cfk JSON or choose a file above")}
-              className="font-mono text-xs"
+              className="min-h-[84px] font-mono text-xs"
             />
           </FormRow>
           <FormRow label={tr("Passphrase")} hint={tr("CLI alternative: axrel secret key import /path/to/backup.cfk")}>

@@ -71,6 +71,8 @@ fi
 export AXREL_TEAM_ID="$APPLE_TEAM_ID"
 export AXREL_UPDATER_PUBKEY
 export MACOSX_DEPLOYMENT_TARGET="13.0"
+export CARGO_INCREMENTAL="0"
+export RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }--remap-path-prefix=${ROOT}=/axrel"
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "+ export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET}"
 fi
@@ -117,7 +119,7 @@ if ! cargo tauri --version >/dev/null 2>&1; then
     exit 2
   fi
 fi
-run_in_desktop cargo tauri build --bundles app
+run_in_desktop cargo tauri build --bundles app -- --locked
 
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -d "$APP"

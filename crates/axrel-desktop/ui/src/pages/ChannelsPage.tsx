@@ -4,10 +4,7 @@ import { api } from "@/api";
 import { tr } from "@/i18n";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { PasswordInput } from "@/components/ui/password-input";
-import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,10 +30,10 @@ import {
   toneForStatus,
 } from "@/components/AppUi";
 import { ChannelBrandIcon } from "@/components/BrandIcons";
+import { AddChannelDialog } from "@/pages/channels/AddChannelDialog";
 import { PairOwnerDialog } from "@/pages/channels/PairOwnerDialog";
 import { copyText, formatRelative, navigate, useApi, useFilter, useQueryState } from "@/lib/hooks";
 import { buildResumeCommand } from "@/lib/resume";
-import { errorMessage } from "@/lib/api/errors";
 import type { ChannelConfig, ChannelStatus, ChannelSummary, ProviderEntry, RemoteSessionItem } from "@/types";
 
 export function ChannelsPage({ channelUid }: { channelUid?: string }) {
@@ -45,87 +42,11 @@ export function ChannelsPage({ channelUid }: { channelUid?: string }) {
 }
 
 function ChannelsListPage() {
-  const { toast } = useToast();
   const [q, setQ] = useQueryState("q");
   const channels = useApi<{ channels: ChannelSummary[] }>("/v1/channels");
   const [addOpen, setAddOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [type, setType] = useState("telegram");
-  const [tokenSecret, setTokenSecret] = useState("");
-  const [tokenValue, setTokenValue] = useState("");
-  const [appId, setAppId] = useState("");
-  const [appSecret, setAppSecret] = useState("");
-  const [appSecretValue, setAppSecretValue] = useState("");
-  const [bridgeCommand, setBridgeCommand] = useState("");
-  const [bridgeArgs, setBridgeArgs] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const list = useFilter(channels.data?.channels ?? [], q, (c) => [c.name, c.uid, c.channel_type, c.health_state]);
-
-  async function createChannel() {
-    if (!name.trim()) {
-      toast.error(tr("Channel name is required"));
-      return;
-    }
-    setBusy(true);
-    const ensureSecret = async (secretName: string, value: string) => {
-      if (!secretName.trim() || !value.trim()) return;
-      const res = await api("/v1/secrets", {
-        method: "POST",
-        body: JSON.stringify({ name: secretName.trim(), value: value.trim() }),
-      });
-      if (!res.ok) throw new Error(res.error?.message ?? tr("Secret store failed"));
-    };
-    try {
-      if (type === "telegram") await ensureSecret(tokenSecret, tokenValue);
-      if (type === "seatalk") await ensureSecret(appSecret, appSecretValue);
-      const config: Partial<ChannelConfig> = {
-        uid: "",
-        name: name.trim(),
-        channel_type: type,
-        enabled: true,
-        default_agent: "claude",
-        require_mention: true,
-        others_can_ask: false,
-        wait_after_text_seconds: 1.5,
-        wait_after_forward_seconds: 5,
-        new_conversation_after_idle_hours: 24,
-        directories: [],
-        direct_reply_style: "",
-        group_reply_style: "",
-        bot_token_secret:
-          type === "telegram" && tokenSecret.trim()
-            ? `secret://${tokenSecret.replace(/^secret:\/\//, "").trim()}`
-            : null,
-        app_id: type === "seatalk" ? appId.trim() : null,
-        app_secret_ref:
-          type === "seatalk" && appSecret.trim() ? `secret://${appSecret.replace(/^secret:\/\//, "").trim()}` : null,
-        bridge_command: type === "external_bridge" ? bridgeCommand.trim() : null,
-        bridge_args: type === "external_bridge" ? bridgeArgs.split(/\s+/).filter(Boolean) : [],
-      };
-      const res = await api<ChannelSummary>("/v1/channels", { method: "POST", body: JSON.stringify(config) });
-      if (res.ok && res.data) {
-        toast.success(tr("Channel {name} created", { name: res.data.name }));
-        setAddOpen(false);
-        setName("");
-        setTokenSecret("");
-        setTokenValue("");
-        setAppId("");
-        setAppSecret("");
-        setAppSecretValue("");
-        setBridgeCommand("");
-        setBridgeArgs("");
-        await channels.reload();
-        navigate(`/channels/${res.data.uid}`);
-      } else {
-        toast.error(res.error?.message ?? tr("Create failed"), { description: res.error?.next_action });
-      }
-    } catch (err) {
-      toast.error(errorMessage(err, tr("Create failed")));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div>
@@ -192,94 +113,7 @@ function ChannelsListPage() {
         </EntityGrid>
       ) : null}
 
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-[520px] max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{tr("Add channel")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <FormRow label={tr("Name")}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ops-bot" />
-            </FormRow>
-            <FormRow label={tr("Type")}>
-              <Segmented
-                label={tr("Channel type")}
-                value={type}
-                options={[
-                  { value: "telegram", label: "Telegram" },
-                  { value: "seatalk", label: "SeaTalk" },
-                  { value: "external_bridge", label: tr("External bridge") },
-                ]}
-                onChange={setType}
-              />
-            </FormRow>
-            {type === "telegram" ? (
-              <>
-                <FormRow label={tr("Bot token secret name")}>
-                  <Input
-                    value={tokenSecret}
-                    onChange={(e) => setTokenSecret(e.target.value)}
-                    placeholder="TG_OPS_BOT"
-                    className="font-mono"
-                  />
-                </FormRow>
-                <FormRow label={tr("Bot token value")}>
-                  <PasswordInput
-                    value={tokenValue}
-                    onChange={(e) => setTokenValue(e.target.value)}
-                    placeholder="123456:ABC…"
-                  />
-                </FormRow>
-              </>
-            ) : null}
-            {type === "seatalk" ? (
-              <>
-                <FormRow label={tr("App ID")}>
-                  <Input value={appId} onChange={(e) => setAppId(e.target.value)} />
-                </FormRow>
-                <div className="grid grid-cols-2 gap-3">
-                  <FormRow label={tr("App secret name")}>
-                    <Input
-                      value={appSecret}
-                      onChange={(e) => setAppSecret(e.target.value)}
-                      placeholder="SEATALK_SECRET"
-                      className="font-mono"
-                    />
-                  </FormRow>
-                  <FormRow label={tr("App secret value")}>
-                    <PasswordInput value={appSecretValue} onChange={(e) => setAppSecretValue(e.target.value)} />
-                  </FormRow>
-                </div>
-              </>
-            ) : null}
-            {type === "external_bridge" ? (
-              <>
-                <FormRow label={tr("Bridge command")}>
-                  <Input
-                    value={bridgeCommand}
-                    onChange={(e) => setBridgeCommand(e.target.value)}
-                    placeholder="/usr/local/bin/my-bridge"
-                  />
-                </FormRow>
-                <FormRow label={tr("Bridge args")} hint={tr("Space separated")}>
-                  <Input value={bridgeArgs} onChange={(e) => setBridgeArgs(e.target.value)} />
-                </FormRow>
-                <div className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
-                  {tr("Runs a local program with Axrel's environment allowlist and zero Keychain access.")}
-                </div>
-              </>
-            ) : null}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>
-              {tr("Cancel")}
-            </Button>
-            <Button loading={busy} onClick={() => void createChannel()}>
-              {tr("Add channel")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AddChannelDialog open={addOpen} onOpenChange={setAddOpen} onCreated={() => channels.reload()} />
     </div>
   );
 }
@@ -302,9 +136,11 @@ function ChannelDetailPage({ uid }: { uid: string }) {
   const [conflict, setConflict] = useState<string | null>(null);
   const [sessionQuery, setSessionQuery] = useState("");
 
+  const [bridgeArgsText, setBridgeArgsText] = useState("");
   useEffect(() => {
     if (config.data?.config) {
       setDraft(config.data.config);
+      setBridgeArgsText((config.data.config.bridge_args ?? []).join(" "));
       setRevision(config.data.revision);
     }
   }, [config.data]);
@@ -377,11 +213,18 @@ function ChannelDetailPage({ uid }: { uid: string }) {
 
   async function saveConfig(restartAfter = false) {
     if (!draft) return;
+    const payloadConfig: ChannelConfig = {
+      ...draft,
+      bridge_args:
+        draft.channel_type === "external_bridge"
+          ? bridgeArgsText.trim().split(/\s+/).filter(Boolean)
+          : draft.bridge_args,
+    };
     setSaveBusy(true);
     setConflict(null);
     const res = await api(`/v1/channels/${encodeURIComponent(uid)}/config`, {
       method: "POST",
-      body: JSON.stringify({ config: draft, revision }),
+      body: JSON.stringify({ config: payloadConfig, revision }),
     });
     setSaveBusy(false);
     if (res.ok) {
@@ -558,7 +401,14 @@ function ChannelDetailPage({ uid }: { uid: string }) {
               }}
               title={tr("channels.toml changed outside Axrel")}
               extra={
-                <Button size="sm" variant="outline" onClick={() => void config.reload()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setConflict(null);
+                    void config.reload();
+                  }}
+                >
                   {tr("Reload")}
                 </Button>
               }
@@ -622,8 +472,9 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                   </FormRow>
                   <FormRow label={tr("Bridge args")}>
                     <Input
-                      value={draft.bridge_args.join(" ")}
-                      onChange={(e) => update("bridge_args", e.target.value.split(/\s+/).filter(Boolean))}
+                      value={bridgeArgsText}
+                      onChange={(e) => setBridgeArgsText(e.target.value)}
+                      placeholder="--port 9000"
                     />
                   </FormRow>
                 </>
@@ -723,7 +574,8 @@ function ChannelDetailPage({ uid }: { uid: string }) {
                 <SectionCard title={tr("Working directories")}>
                   <div className="grid gap-2">
                     {draft.directories.map((dir, index) => (
-                      <div key={`${dir}:${index}`} className="flex items-center gap-2">
+                      // biome-ignore lint/suspicious/noArrayIndexKey: directory list edits in place and must keep focus across keystrokes
+                      <div key={index} className="flex items-center gap-2">
                         <Input
                           value={dir}
                           onChange={(e) => {

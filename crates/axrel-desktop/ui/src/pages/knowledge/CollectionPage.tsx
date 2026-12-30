@@ -295,6 +295,9 @@ export function CollectionPage({ collection }: { collection: string }) {
             />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2.5">
+            <Button size="sm" variant="ghost" onClick={() => setTestOpen(true)}>
+              {tr("Search as agent")}
+            </Button>
             <Button size="sm" variant="ghost" onClick={() => void openVault(`knowledge/${collection}/README.md`)}>
               {tr("Open README")}
             </Button>

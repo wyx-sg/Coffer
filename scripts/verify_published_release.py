@@ -529,13 +529,19 @@ def main() -> int:
         )
         validate_cask(cask, version, dmg)
         validate_updater_archive(updater)
+        for sbom_key in ("sbom_rust", "sbom_ui"):
+            sbom_path = require_asset(directory, names[sbom_key])
+            doc = json.loads(sbom_path.read_text(encoding="utf-8"))
+            if doc.get("bomFormat") != "CycloneDX" or not doc.get("components"):
+                fail(f"invalid CycloneDX SBOM: {names[sbom_key]}")
         if not args.skip_macos_verify:
-            for sbom_key in ("sbom_rust", "sbom_ui"):
-                sbom_path = require_asset(directory, names[sbom_key])
-                doc = json.loads(sbom_path.read_text(encoding="utf-8"))
-                if doc.get("bomFormat") != "CycloneDX" or not doc.get("components"):
-                    fail(f"invalid CycloneDX SBOM: {names[sbom_key]}")
             validate_macos_assets(zip_path, dmg, updater, args.team_id or "")
+            if not args.release_dir:
+                for attested in (dmg, zip_path, updater, cli_tar):
+                    subprocess.run(
+                        ["gh", "attestation", "verify", str(attested), "--repo", args.repo],
+                        check=True,
+                    )
     finally:
         if temp_ctx is not None:
             temp_ctx.cleanup()

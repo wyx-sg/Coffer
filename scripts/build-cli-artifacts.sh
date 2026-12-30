@@ -6,11 +6,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 DRY_RUN=0
+ALLOW_UNSIGNED=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
+    --allow-unsigned) ALLOW_UNSIGNED=1 ;;
     *)
-      echo "usage: scripts/build-cli-artifacts.sh [--dry-run]" >&2
+      echo "usage: scripts/build-cli-artifacts.sh [--dry-run] [--allow-unsigned]" >&2
       exit 2
       ;;
   esac
@@ -20,6 +22,8 @@ TARGETS=(
   "aarch64-apple-darwin"
 )
 export MACOSX_DEPLOYMENT_TARGET="13.0"
+export CARGO_INCREMENTAL="0"
+export RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }--remap-path-prefix=${ROOT}=/axrel"
 
 VERSION="$(awk '/^\[workspace.package\]/{f=1} f && /^version = / {gsub(/"/,"",$3); print $3; exit}' Cargo.toml)"
 if [[ -z "$VERSION" ]]; then
@@ -73,9 +77,20 @@ PY
     echo "+ target/${target}/release/axrel completions zsh > <stage>/completions/_axrel"
     echo "+ target/${target}/release/axrel completions bash > <stage>/completions/axrel.bash"
     echo "+ target/${target}/release/axrel completions fish > <stage>/completions/axrel.fish"
-    echo "+ tar -czf dist/axrel_${VERSION}_${target}.tar.gz -C <stage> axrel axrel-proxy completions"
+    echo "+ env COPYFILE_DISABLE=1 tar -czf dist/axrel_${VERSION}_${target}.tar.gz -C <stage> axrel axrel-proxy completions"
   done
   exit 0
+fi
+
+if [[ "$ALLOW_UNSIGNED" -eq 0 ]]; then
+  if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+    echo "APPLE_SIGNING_IDENTITY is required to sign CLI binaries (pass --allow-unsigned for local unsigned builds)" >&2
+    exit 2
+  fi
+  if [[ -z "${NOTARYTOOL_KEYCHAIN_PROFILE:-}" ]] && [[ -z "${APPLE_ID:-}" || -z "${APPLE_TEAM_ID:-}" || -z "${APPLE_APP_PASSWORD:-}" ]]; then
+    echo "notarization credentials required for release CLI binaries (pass --allow-unsigned for local unsigned builds)" >&2
+    exit 2
+  fi
 fi
 
 installed_targets=""
@@ -132,20 +147,27 @@ PYMINOS
       run codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$stage_dir/$binary"
       run codesign --verify --strict --verbose=2 "$stage_dir/$binary"
     done
-    if [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
-      notary_zip="$stage_dir/cli-notary.zip"
-      run ditto -c -k "$stage_dir/axrel" "$notary_zip"
-      run xcrun notarytool submit "$notary_zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-      rm -f "$notary_zip"
-      run ditto -c -k "$stage_dir/axrel-proxy" "$notary_zip"
-      run xcrun notarytool submit "$notary_zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-      rm -f "$notary_zip"
+    if [[ -n "${NOTARYTOOL_KEYCHAIN_PROFILE:-}" ]]; then
+      for binary in axrel axrel-proxy; do
+        notary_zip="$stage_dir/cli-notary.zip"
+        run ditto -c -k "$stage_dir/$binary" "$notary_zip"
+        run xcrun notarytool submit "$notary_zip" --keychain-profile "$NOTARYTOOL_KEYCHAIN_PROFILE" --wait
+        rm -f "$notary_zip"
+      done
+    elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
+      for binary in axrel axrel-proxy; do
+        notary_zip="$stage_dir/cli-notary.zip"
+        run ditto -c -k "$stage_dir/$binary" "$notary_zip"
+        # Never route the password through run(): it echoes every argument.
+        xcrun notarytool submit "$notary_zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+        rm -f "$notary_zip"
+      done
     fi
   fi
   "$bin_dir/axrel" completions zsh >"$stage_dir/completions/_axrel"
   "$bin_dir/axrel" completions bash >"$stage_dir/completions/axrel.bash"
   "$bin_dir/axrel" completions fish >"$stage_dir/completions/axrel.fish"
-  run tar -czf "$archive" -C "$stage_dir" axrel axrel-proxy completions
+  run env COPYFILE_DISABLE=1 tar -czf "$archive" -C "$stage_dir" axrel axrel-proxy completions
   rm -rf "$stage_dir"
   hash="$(sha256_file "$archive")"
   python3 -c 'import json, sys; print(json.dumps({"target": sys.argv[1], "asset": sys.argv[2], "sha256": sys.argv[3], "version": sys.argv[4], "binaries": ["axrel", "axrel-proxy"]}))' \

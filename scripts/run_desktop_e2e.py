@@ -161,6 +161,17 @@ def seed_runtime_data(tcp_base: str, axrel_home: Path) -> None:
             "models": ["e2e-model"],
         },
     )
+    http_post(
+        f"{tcp_base}/v1/approvals",
+        {
+            "kind": "external_r3",
+            "tool": "demo-tools:delete_item",
+            "env": "live",
+            "summary": "DELETE https://api.example.com/items/42",
+            "target_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "ttl_secs": 300,
+        },
+    )
     db_path = axrel_home / "runs.db"
     deadline = time.monotonic() + 5.0
     last_error: Exception | None = None

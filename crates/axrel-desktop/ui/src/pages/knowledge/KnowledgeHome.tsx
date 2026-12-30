@@ -218,20 +218,23 @@ export function KnowledgeHome() {
               })}
             </span>
             <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  void copyText(
-                    lintResult.groups
-                      .filter((group) => group.severity === "error")
-                      .map((group) => group.agent_prompt)
-                      .join("\n\n"),
-                  ).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")))
-                }
-              >
-                <Copy /> {tr("Copy fix prompt")}
-              </Button>
+              {lintResult.groups.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const targets =
+                      lintResult.error_count > 0
+                        ? lintResult.groups.filter((group) => group.severity === "error")
+                        : lintResult.groups;
+                    const text = targets.map((group) => group.agent_prompt).join("\n\n");
+                    if (!text) return;
+                    void copyText(text).then((ok) => toast.success(ok ? tr("Fix prompt copied") : tr("Copy failed")));
+                  }}
+                >
+                  <Copy /> {tr("Copy fix prompt")}
+                </Button>
+              ) : null}
               <Button size="sm" variant="ghost" onClick={() => setLintResult(null)}>
                 {tr("Dismiss")}
               </Button>

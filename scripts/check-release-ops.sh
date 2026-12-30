@@ -262,6 +262,7 @@ manifest = {
 (release / "cli-artifacts.json").write_text(json.dumps(manifest, indent=2) + "\n")
 PYMANIFEST
 cp "$RENDERED" "$RELEASE_DIR/axrel.rb"
+SOURCE_DATE_EPOCH=1766016000 scripts/generate-sbom.sh --version 1.0.0 --dist "$RELEASE_DIR" >/dev/null
 AXREL_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
   --version 1.0.0 \
   --tag v1.0.0 \
@@ -277,12 +278,14 @@ if AXREL_UPDATER_PUBKEY="" python3 scripts/verify_published_release.py \
 fi
 
 echo "generate-sbom offline CycloneDX check"
-scripts/generate-sbom.sh --version 1.0.0 --dist "$TMP_DIR/sbom" >/dev/null
-python3 - "$TMP_DIR/sbom" <<'PYSBOM'
+SOURCE_DATE_EPOCH=1766016000 scripts/generate-sbom.sh --version 1.0.0 --dist "$TMP_DIR/sbom" >/dev/null
+python3 - "$TMP_DIR/sbom" "$RELEASE_DIR" <<'PYSBOM'
 import json, pathlib, sys
-sbom_dir = pathlib.Path(sys.argv[1])
+sbom_dir, rel_dir = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 for name in ("axrel_1.0.0_sbom-rust.cdx.json", "axrel_1.0.0_sbom-ui.cdx.json"):
-    doc = json.loads((sbom_dir / name).read_text(encoding="utf-8"))
+    text = (sbom_dir / name).read_text(encoding="utf-8")
+    assert text == (rel_dir / name).read_text(encoding="utf-8"), f"non-deterministic SBOM: {name}"
+    doc = json.loads(text)
     assert doc.get("bomFormat") == "CycloneDX", f"bad bomFormat in {name}"
     assert doc.get("specVersion") == "1.5", f"bad specVersion in {name}"
     assert len(doc.get("components", [])) > 0, f"empty components in {name}"

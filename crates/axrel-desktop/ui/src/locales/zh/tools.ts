@@ -97,6 +97,7 @@ export const zhTools: Record<string, string> = {
   "Refresh tools": "刷新工具",
   Reload: "重新加载",
   "Reset to all enabled agents": "重置为所有已启用的智能体",
+  "Use the enable switch to disable this tool": "请使用启用开关来禁用此工具",
   "Resource read failed": "读取资源失败",
   "Resources · {count}": "资源 · {count}",
   Risk: "风险",

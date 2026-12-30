@@ -699,35 +699,60 @@ function ToolPolicyRow({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button size="sm" variant="ghost" disabled={busy}>
-            <Bot /> {reach.length ? tr("Reach: {reach}", { reach: reach.join(", ") }) : tr("All agents")}
+            <Bot />{" "}
+            {reach.length
+              ? tr("Reach: {reach}", {
+                  reach: reach
+                    .map((id) =>
+                      id === "claude"
+                        ? "Claude Code"
+                        : id === "codex"
+                          ? "Codex"
+                          : id === "antigravity"
+                            ? "Antigravity"
+                            : id === "opencode"
+                              ? "OpenCode"
+                              : id,
+                    )
+                    .join(", "),
+                })
+              : tr("All agents")}
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[220px] p-2" align="end">
+        <PopoverContent className="w-[232px] p-2" align="end">
           <div className="mb-1.5 px-1 text-[11px] font-label text-text-subtle">{tr("Agent reach")}</div>
           <div className="grid gap-1">
             {AGENT_IDS.map((agent) => {
               const checked = reach.length === 0 || reach.includes(agent);
+              const isLastChecked = checked && reach.length === 1;
+              const label =
+                agent === "claude"
+                  ? "Claude Code"
+                  : agent === "codex"
+                    ? "Codex"
+                    : agent === "antigravity"
+                      ? "Antigravity"
+                      : "OpenCode";
               return (
                 <label
                   key={agent}
                   className="flex items-center justify-between rounded px-1.5 py-1 text-xs hover:bg-surface-hover"
                 >
-                  <span>{agent}</span>
+                  <span>{label}</span>
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={busy}
+                    disabled={busy || isLastChecked}
+                    title={isLastChecked ? tr("Use the enable switch to disable this tool") : undefined}
                     onChange={() => {
                       const base = reach.length === 0 ? [...AGENT_IDS] : [...reach];
                       const next = checked ? base.filter((value) => value !== agent) : [...base, agent];
-                      if (next.length === 0) {
-                        void update({ reach: [] });
-                      } else if (next.length === AGENT_IDS.length) {
+                      if (next.length === 0) return;
+                      if (next.length === AGENT_IDS.length) {
                         void update({ reach: [] });
                       } else {
                         void update({ reach: next });
                       }
-                      setOpen(false);
                     }}
                   />
                 </label>
@@ -781,7 +806,7 @@ function HttpGroupDetailPage({ group }: { group: string }) {
 
   const related = (tools.data?.tools ?? []).filter((tool) => tool.group === group);
   const first = related[0];
-  const live = first?.active_env?.toLowerCase() === "live";
+  const live = first?.active_env?.toLowerCase() === "live" || first?.active_env?.toLowerCase() === "prod";
   const destructiveCount = related.filter((tool) => tool.risk === "destructive").length;
 
   async function switchEnv(env: string) {
@@ -1076,7 +1101,12 @@ function McpServerDialog({
           </Button>
         </FormRow>
         <FormRow label={tr("Name")}>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="github" />
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="github"
+            disabled={Boolean(initial)}
+          />
         </FormRow>
         <FormRow label={tr("Transport")}>
           <Segmented

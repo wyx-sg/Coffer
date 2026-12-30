@@ -14,7 +14,7 @@ export const zhSecrets: Record<string, string> = {
   "Search secrets…": "搜索密钥…",
   "Add secret": "添加密钥",
   "{count} destination(s) waiting for approval in the menu bar": "{count} 个目标正在菜单栏中等待审批",
-  "Open approvals info": "查看审批信息",
+  "Review approvals": "查看审批",
   "Pending approval": "待审批",
   "In use": "使用中",
   Unused: "未使用",

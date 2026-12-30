@@ -16,6 +16,9 @@ concurrency:
   group: axrel-release
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     name: Build, sign, publish and verify
@@ -26,13 +29,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.92.0
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Validate release version
@@ -52,15 +55,21 @@ jobs:
           print(f"release version: {version}")
           PY
       - name: Install cargo-deny
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2
         with:
           tool: cargo-deny
       - name: Run pre-release verification gate (fmt + clippy + gates + tests + cargo-deny)
-        run: make verify
+        run: |
+          make verify
+          scripts/smoke-release-dual-socket.sh
       - name: Install cargo-tauri
-        run: cargo install tauri-cli --version '^2' --locked
+        run: cargo install tauri-cli --version '=2.13.1' --locked
       - name: Install desktop UI dependencies
         run: npm --prefix crates/axrel-desktop/ui ci --prefer-offline --no-audit --no-fund
+      - name: Audit production UI dependencies & verify desktop bundle
+        run: |
+          npm --prefix crates/axrel-desktop/ui audit --omit=dev --audit-level=high
+          make verify-desktop
       - name: Import Apple signing certificate (when configured)
         env:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
@@ -123,7 +132,7 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: scripts/generate-sbom.sh --version "$RELEASE_VERSION" --dist dist
       - name: Attest build provenance (SLSA)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d929409be # v2
         with:
           subject-path: |
             dist/Axrel_${{ inputs.version }}_aarch64-apple-darwin.dmg
@@ -167,7 +176,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Verify published release assets and signatures
         env:
           GH_TOKEN: ${{ github.token }}

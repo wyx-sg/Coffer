@@ -34,15 +34,22 @@ UI_SBOM="$DIST/axrel_${VERSION}_sbom-ui.cdx.json"
 
 # Deterministic CycloneDX 1.5 JSON generator for Rust (Cargo.lock) and UI (package-lock.json).
 python3 - "$VERSION" "$RUST_SBOM" "$UI_SBOM" <<'PY'
+import base64
 import datetime
 import json
+import os
 import pathlib
 import sys
 import tomllib
 import uuid
 
 version, rust_out, ui_out = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
-now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+source_epoch = os.environ.get("SOURCE_DATE_EPOCH", "").strip()
+if source_epoch.isdigit():
+    now_dt = datetime.datetime.fromtimestamp(int(source_epoch), tz=datetime.timezone.utc)
+else:
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def make_bom(component_name: str, components: list[dict]) -> dict:
@@ -64,30 +71,44 @@ def make_bom(component_name: str, components: list[dict]) -> dict:
     }
 
 
-if not rust_out.is_file() or rust_out.stat().st_size == 0:
-    lock = tomllib.loads(pathlib.Path("Cargo.lock").read_text(encoding="utf-8"))
-    rust_components = []
-    seen = set()
-    for pkg in lock.get("package", []):
-        name = pkg.get("name", "")
-        ver = pkg.get("version", "")
-        if not name or not ver or (name, ver) in seen:
-            continue
-        seen.add((name, ver))
-        entry = {
-            "type": "library",
-            "name": name,
-            "version": ver,
-            "purl": f"pkg:cargo/{name}@{ver}",
-        }
-        if pkg.get("checksum"):
-            entry["hashes"] = [{"alg": "SHA-256", "content": pkg["checksum"]}]
-        rust_components.append(entry)
-    rust_components.sort(key=lambda c: (c["name"], c["version"]))
-    rust_out.write_text(
-        json.dumps(make_bom("axrel-rust", rust_components), indent=2) + "\n",
-        encoding="utf-8",
-    )
+def sri_to_cdx_hash(integrity: str) -> dict | None:
+    if "-" not in integrity:
+        return None
+    alg, digest_b64 = integrity.split("-", 1)
+    alg_map = {"sha512": "SHA-512", "sha384": "SHA-384", "sha256": "SHA-256"}
+    cdx_alg = alg_map.get(alg.lower())
+    if not cdx_alg:
+        return None
+    try:
+        content = base64.b64decode(digest_b64).hex()
+    except Exception:
+        return None
+    return {"alg": cdx_alg, "content": content}
+
+
+lock = tomllib.loads(pathlib.Path("Cargo.lock").read_text(encoding="utf-8"))
+rust_components = []
+seen = set()
+for pkg in lock.get("package", []):
+    name = pkg.get("name", "")
+    ver = pkg.get("version", "")
+    if not name or not ver or (name, ver) in seen:
+        continue
+    seen.add((name, ver))
+    entry = {
+        "type": "library",
+        "name": name,
+        "version": ver,
+        "purl": f"pkg:cargo/{name}@{ver}",
+    }
+    if pkg.get("checksum"):
+        entry["hashes"] = [{"alg": "SHA-256", "content": pkg["checksum"]}]
+    rust_components.append(entry)
+rust_components.sort(key=lambda c: (c["name"], c["version"]))
+rust_out.write_text(
+    json.dumps(make_bom("axrel-rust", rust_components), indent=2) + "\n",
+    encoding="utf-8",
+)
 
 pkg_lock = pathlib.Path("crates/axrel-desktop/ui/package-lock.json")
 ui_components = []
@@ -106,15 +127,20 @@ if pkg_lock.is_file():
             "type": "library",
             "name": name,
             "version": ver,
+            "scope": "excluded" if info.get("dev") else "required",
             "purl": f"pkg:npm/{name.replace('@', '%40')}@{ver}",
         }
         if info.get("license"):
             entry["licenses"] = [{"license": {"id": str(info["license"])}}]
+        if isinstance(info.get("integrity"), str):
+            cdx_hash = sri_to_cdx_hash(info["integrity"])
+            if cdx_hash:
+                entry["hashes"] = [cdx_hash]
         ui_components.append(entry)
 ui_components.sort(key=lambda c: (c["name"], c["version"]))
 ui_out.write_text(
     json.dumps(make_bom("axrel-desktop-ui", ui_components), indent=2) + "\n",
     encoding="utf-8",
 )
-print(f"SBOM generated: {rust_out} ({len(json.loads(rust_out.read_text())['components'])} crates), {ui_out} ({len(ui_components)} npm packages)")
+print(f"SBOM generated: {rust_out} ({len(rust_components)} crates), {ui_out} ({len(ui_components)} npm packages)")
 PY

@@ -23,13 +23,12 @@ import xaiSvg from "../assets/brand/providers/xai.svg";
 import zhipuSvg from "../assets/brand/providers/zhipu.svg";
 import openaiBlack from "../assets/brand/openai-blossom-black.svg";
 import openaiWhite from "../assets/brand/openai-blossom-white.svg";
-import claudeSpark from "../assets/brand/claude-spark-clay.svg";
-import antigravitySvg from "../assets/brand/agents/antigravity.svg";
-import opencodeSvg from "../assets/brand/agents/opencode.svg";
+import seatalkLogo from "../assets/brand/seatalk-logo.png";
 import telegramSvg from "../assets/brand/telegram-logo.svg";
 import { MessageSquare } from "lucide-react";
 import { AxrelMark } from "./brand/AxrelMark";
 import type { ProviderKind, ThemeMode } from "../types";
+export { AgentBrandIcon } from "./AgentBrandIcon";
 
 function detectVendorSvg(
   kind: ProviderKind,
@@ -88,40 +87,6 @@ export function ProviderBrandIcon({
   );
 }
 
-export function AgentBrandIcon({
-  agentId,
-  theme,
-  size = 20,
-}: {
-  agentId: string;
-  theme: ThemeMode;
-  size?: number;
-}) {
-  const id = agentId.toLowerCase();
-  const src =
-    id === "claude"
-      ? claudeSpark
-      : id === "codex"
-        ? theme === "dark"
-          ? openaiWhite
-          : openaiBlack
-        : id === "antigravity"
-          ? antigravitySvg
-          : id === "opencode"
-            ? opencodeSvg
-            : geminiSvg;
-  return (
-    <img
-      src={src}
-      alt={agentId}
-      width={size}
-      height={size}
-      className={`brand-svg${id === "opencode" && theme === "dark" ? " brand-svg-invert" : ""}`}
-      draggable={false}
-    />
-  );
-}
-
 export function TelegramBrandIcon({ size = 24 }: { size?: number }) {
   return <img src={telegramSvg} alt="Telegram" width={size} height={size} className="brand-svg" draggable={false} />;
 }
@@ -131,24 +96,14 @@ export function ChannelBrandIcon({ channelType, size = 18 }: { channelType: stri
   if (kind === "telegram") return <TelegramBrandIcon size={size} />;
   if (kind === "seatalk") {
     return (
-      <svg
+      <img
+        src={seatalkLogo}
+        alt="SeaTalk"
         width={size}
         height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-label="SeaTalk"
-        className="brand-svg text-accent-text"
-      >
-        <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor" fillOpacity="0.16" />
-        <path
-          d="M7.5 13.8c0 1.4 1.3 2.5 3.1 2.5h4.2l2.2 1.7v-2.1c1.1-.6 1.8-1.6 1.8-2.8V9.8c0-2-1.8-3.6-4-3.6h-3.6c-2.1 0-3.7 1.5-3.7 3.5v4.1Z"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-        />
-        <circle cx="10.8" cy="11.2" r="1" fill="currentColor" />
-        <circle cx="14.2" cy="11.2" r="1" fill="currentColor" />
-      </svg>
+        className="brand-svg rounded-[4px] object-contain"
+        draggable={false}
+      />
     );
   }
   return <MessageSquare style={{ width: size, height: size }} className="text-text-muted" />;

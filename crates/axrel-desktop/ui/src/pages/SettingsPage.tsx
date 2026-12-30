@@ -216,9 +216,6 @@ function GeneralSettings() {
             </SettingRow>
           ))}
         </div>
-        <div className="text-[11.5px] leading-[16px] text-text-muted">
-          {tr("Settings · macOS notification permissions are managed by the system.")}
-        </div>
       </Card>
     </div>
   );
@@ -513,7 +510,7 @@ function AboutSettings() {
       <Card title="Axrel">
         <div className="flex items-center justify-between gap-3 text-xs">
           <div>
-            <div className="text-md font-bold">Axrel {status.data?.version ?? "1.0.0-alpha.1"}</div>
+            <div className="text-md font-bold">Axrel {status.data?.version ?? "1.0.0"}</div>
             <div className="text-text-muted">{tr("MIT-licensed local-first AI agent infrastructure.")}</div>
           </div>
           <StatusPill tone="ok" label="MIT" />
@@ -535,7 +532,17 @@ function AboutSettings() {
       <Card title={tr("Updates")}>
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <div>
-            <div className="font-label">{update ? update.status : tr("Not checked")}</div>
+            <div className="font-label">
+              {!update
+                ? tr("Not checked")
+                : update.status === "no_update"
+                  ? tr("Up to date")
+                  : update.status === "update_available"
+                    ? tr("Update available")
+                    : update.status === "not_configured"
+                      ? tr("Updates not configured")
+                      : update.status}
+            </div>
             <div className="text-2xs text-text-muted">
               {update?.available
                 ? tr("{version} is available", { version: update.latest_version ?? "" })

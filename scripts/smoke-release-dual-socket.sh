@@ -14,7 +14,7 @@ cd "$ROOT_DIR"
 echo "==> [1/4] Building --release axrel and axrel-proxy"
 cargo build --release --bin axrel --bin axrel-proxy
 
-echo "==> [2/4] Verifying zero Security.framework linkage on release binaries"
+echo "==> [2/4] Verifying zero Security.framework linkage & binary size ceilings"
 for binary in target/release/axrel target/release/axrel-proxy; do
   test -x "$binary"
   if otool -L "$binary" | grep -q Security.framework; then
@@ -22,7 +22,17 @@ for binary in target/release/axrel target/release/axrel-proxy; do
     exit 1
   fi
 done
-echo "OK: release axrel and axrel-proxy link zero Security.framework"
+axrel_bytes=$(stat -f%z target/release/axrel)
+proxy_bytes=$(stat -f%z target/release/axrel-proxy)
+echo "OK: release binaries link zero Security.framework (axrel=${axrel_bytes}B, axrel-proxy=${proxy_bytes}B)"
+if (( proxy_bytes > 12582912 )); then
+  echo "ERROR: axrel-proxy binary (${proxy_bytes}B) exceeds 12 MiB ceiling" >&2
+  exit 1
+fi
+if (( axrel_bytes > 31457280 )); then
+  echo "ERROR: axrel binary (${axrel_bytes}B) exceeds 30 MiB ceiling" >&2
+  exit 1
+fi
 
 echo "==> [3/4] Verifying release axrel CLI sanity & zero-Keychain daemon refusal"
 target/release/axrel --version

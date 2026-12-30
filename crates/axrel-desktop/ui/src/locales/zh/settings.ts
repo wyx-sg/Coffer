@@ -29,7 +29,6 @@ export const zhSettings: Record<string, string> = {
   "External alerts": "外部警报",
   "Native notifications follow macOS System Settings.": "原生通知遵循 macOS 系统设置。",
   "Managed by macOS": "由 macOS 管理",
-  "Settings · macOS notification permissions are managed by the system.": "设置 · macOS 通知权限由系统管理。",
 
   "Passphrase must be at least 8 characters and match": "口令至少需要 8 个字符，且两次输入一致",
   "Backup written to {path}": "备份已写入 {path}",
@@ -118,6 +117,8 @@ export const zhSettings: Record<string, string> = {
   Logs: "日志",
   "Log path copied": "日志路径已复制",
   "Copy daemon log path": "复制守护进程日志路径",
+  "Update available": "有可用更新",
+  "Updates not configured": "未配置更新",
   "Command copied": "命令已复制",
   "Copy log command": "复制日志命令",
 
