@@ -97,6 +97,20 @@ pub fn verify_remote_commits(
                 short(commit)
             )));
         }
+        let raw_commit = git::run_ok(&vault, &["cat-file", "commit", commit]).map_err(|err| {
+            SyncError::new(
+                "sync_git_failed",
+                err.message(),
+                "Retry sync or inspect the remote repository",
+            )
+        })?;
+        let header_block = raw_commit.split("\n\n").next().unwrap_or("");
+        if !header_block.contains("\ngpgsig -----BEGIN SSH SIGNATURE-----") {
+            return Err(unverified(format!(
+                "commit {} does not carry an SSH signature header",
+                short(commit)
+            )));
+        }
         let Some(machine_id) = parse_single_machine(trailer) else {
             return Err(unverified(format!(
                 "commit {} has no valid Axrel-Machine trailer",

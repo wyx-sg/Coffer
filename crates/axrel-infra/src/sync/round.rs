@@ -72,6 +72,13 @@ pub fn run_round(
     local_key_fingerprint: &str,
     request: &SyncRunRequest,
 ) -> Result<SyncRunResponse, SyncError> {
+    if crate::sync::rotate::rotation_marker_path(paths).exists() {
+        return Err(SyncError::new(
+            "rotation_in_progress",
+            "A vault master-key rotation or recovery is still in progress",
+            "Run `axrel secret recover-rotation` before syncing",
+        ));
+    }
     let mut state = state::load_state(paths);
     if state
         .remote

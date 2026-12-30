@@ -78,13 +78,18 @@ fn check_and_fix_mode(path: &Path, desired: u32, dry_run: bool, actions: &mut Ve
 fn collect_sensitive_files(paths: &AxrelPaths) -> Vec<PathBuf> {
     let mut files = vec![
         paths.runs_db(),
+        paths.home().join("runs.db-wal"),
+        paths.home().join("runs.db-shm"),
         paths.local_dir().join("tool-envs.json"),
+        paths.local_dir().join("proxy.json"),
         paths.local_dir().join("proxy-tokens.json"),
+        paths.local_dir().join("experiments.toml"),
         paths.local_dir().join("channels.toml"),
         paths.local_dir().join("channel-peers.json"),
         paths.sync_dir().join("device_signing_key"),
         paths.sync_dir().join("hpke_secret_key"),
         paths.sync_dir().join("trusted.toml"),
+        paths.sync_dir().join("trusted.mac"),
         paths.sync_dir().join("state.toml"),
         paths.home().join("logs").join("daemon.log"),
     ];
@@ -205,6 +210,8 @@ pub fn execute_doctor_fix(paths: &AxrelPaths, user_home: &Path, dry_run: bool) -
         paths.local_dir().join("proxy-tokens"),
         paths.local_dir().join("tmp"),
         paths.tool_outputs_dir(),
+        paths.home().join("logs"),
+        paths.home().join("backups"),
     ] {
         check_and_fix_mode(&dir, 0o700, dry_run, &mut actions);
     }

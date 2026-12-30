@@ -10,7 +10,7 @@ publish = false
 axum.workspace = true
 axrel-app = { path = "../axrel-app" }
 axrel-domain = { path = "../axrel-domain" }
-axrel-infra = { path = "../axrel-infra", default-features = false }
+axrel-infra = { path = "../axrel-infra", default-features = false, features = ["full"] }
 axrel-ipc = { path = "../axrel-ipc" }
 futures-util = "0.3"
 bytes.workspace = true

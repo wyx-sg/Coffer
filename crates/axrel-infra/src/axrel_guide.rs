@@ -28,8 +28,9 @@ pub fn render_axrel_guide(knowledge_dir: &Path, vault_display: &str) -> io::Resu
          - Search tools (returns top matches + compact schemas): `axrel tool search \"<query>\" --json`\n\
          - Invoke a tool: `printf '%s' '{\"key\":\"VALUE\"}' | axrel tool call <group:tool> --stdin --json`\n\
          - Preview without sending: `axrel tool call <group:tool> --args '{...}' --dry-run`\n\
+         - Stateful MCP sessions: `eval \"$(axrel session start)\"` sets `AXREL_TOOL_SESSION`\n\
          - Search local knowledge: `axrel kb search \"<query>\" --json` or the `axrel__kb_search` tool\n\
-         - Fallback when daemon is offline: read Markdown directly under `",
+         - Fallback when daemon is offline (exit `4` / `daemon_unreachable`): read Markdown directly under `",
     );
     content.push_str(vault_display);
     content.push_str("/knowledge/`\n- Diagnostics: `axrel doctor --json`\n\n");

@@ -4,7 +4,7 @@ Thank you for contributing to Axrel! Axrel is MIT-licensed, local-first, and bui
 
 ## Prerequisites
 
-- **Rust** (`rust-version = 1.92`, stable via `rustup`, with `rustfmt` and `clippy`) — required for all core crates and CLI
+- **Rust** (`rust-version = 1.92`, stable via `rustup`, with `rustfmt`, `clippy`, and `cargo-deny` via `cargo install cargo-deny --locked`) — required for all core crates and CLI
 - **Python 3.12+** — stdlib only for repo lint scripts (`uv` for black-box conformance tests)
 - **Node 22 LTS** — only needed when working on the desktop UI (`crates/axrel-desktop`)
 - **Git 2.40+** — required for SSH commit signing and `merge-tree` sync tests
@@ -29,7 +29,7 @@ See [docs/architecture/overview.md](./docs/architecture/overview.md) for the ful
 
 | Command | Scope | When to Run |
 |---|---|---|
-| `make verify-fast` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `check_specs.py`, `check_docs.py`, `check_platform_cfg.py`, `check_file_sizes.py`, unit tests (`default-members`) | **Before every commit** (`< 30s`) |
+| `make verify-fast` | `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `check_specs.py`, `check_docs.py`, `check_platform_cfg.py`, `check_file_sizes.py`, `check_harness_hygiene.py`, unit tests (`default-members`) | **Before every commit** (`< 30s`) |
 | `make verify` | `verify-fast` + `cargo deny check` (MIT license & advisory gate) | When adding/updating Cargo dependencies |
 | `python3 scripts/check_i18n.py` | English / 简体中文 UI localization coverage | When changing desktop UI strings |
 | `scripts/check-release-ops.sh` | Offline release-script syntax & dry-run smoke check | When editing `scripts/` or `packaging/` |

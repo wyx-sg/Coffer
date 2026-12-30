@@ -84,7 +84,7 @@ flowchart TB
 make verify-fast
 
 # Run the CLI (debug builds isolate state to ~/.axrel-v2)
-cargo run -- status --json
+cargo run --bin axrel -- status --json
 ```
 
 ## License

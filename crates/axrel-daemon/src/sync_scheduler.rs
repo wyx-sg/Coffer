@@ -63,9 +63,9 @@ async fn run_loop(state: Arc<DaemonState>) {
             .as_deref()
             .is_some_and(|remote| !remote.trim().is_empty())
             && local.auto_sync
-            && !paused_now(&local, now);
+            && !paused_now(&local, now)
+            && !axrel_infra::sync::rotate::rotation_marker_path(&paths).exists();
         if !active {
-            last_mtime = vault_mtime_blocking(paths.clone()).await;
             last_change_at = 0;
             last_auto_run = now;
             continue;

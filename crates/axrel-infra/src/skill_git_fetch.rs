@@ -3,10 +3,12 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
 use crate::skill_import::SkillImportError;
+use crate::sync::git::{GitError, spawn_command_with_timeout};
+
+const MAX_SKILL_GIT_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 
 fn build_git_command(args: &[&str], cwd: Option<&Path>) -> Command {
     let mut cmd = Command::new("git");
@@ -16,16 +18,41 @@ fn build_git_command(args: &[&str], cwd: Option<&Path>) -> Command {
     for var in STRIPPED_PROXY_ENV_VARS {
         cmd.env_remove(var);
     }
-    cmd.env("GIT_ALLOW_PROTOCOL", "https:http:ssh:git")
+    cmd.env("GIT_ALLOW_PROTOCOL", "https:ssh:git")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if std::env::var_os("GIT_SSH_COMMAND").is_none() {
+        cmd.env(
+            "GIT_SSH_COMMAND",
+            "ssh -o BatchMode=yes -o ConnectTimeout=10",
+        );
+    }
     cmd.args([
         "-c",
         "core.hooksPath=/dev/null",
         "-c",
         "core.fsmonitor=false",
+        "-c",
+        "core.attributesFile=/dev/null",
+        "-c",
+        "core.symlinks=false",
+        "-c",
+        "submodule.recurse=false",
+        "-c",
+        "credential.helper=",
+        "-c",
+        "diff.external=",
+        "-c",
+        "filter.lfs.smudge=",
+        "-c",
+        "filter.lfs.process=",
+        "-c",
+        "gpg.program=/usr/bin/false",
         "-c",
         "protocol.ext.allow=never",
         "-c",
@@ -38,29 +65,15 @@ fn build_git_command(args: &[&str], cwd: Option<&Path>) -> Command {
 }
 
 pub(crate) fn run_git(args: &[&str], cwd: Option<&Path>) -> Result<String, SkillImportError> {
-    let mut cmd = build_git_command(args, cwd);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| SkillImportError::SourceUnreachable(e.to_string()))?;
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => {
-                if started.elapsed() > Duration::from_secs(300) {
-                    let _ = child.kill();
-                    return Err(SkillImportError::SourceUnreachable(
-                        "git clone timed out".to_owned(),
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(50));
+    let cmd = build_git_command(args, cwd);
+    let output = spawn_command_with_timeout(cmd, 300, MAX_SKILL_GIT_OUTPUT_BYTES).map_err(
+        |err| match err {
+            GitError::Timeout { .. } => {
+                SkillImportError::SourceUnreachable("git clone timed out".to_owned())
             }
-            Err(err) => return Err(SkillImportError::SourceUnreachable(err.to_string())),
-        }
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|e| SkillImportError::SourceUnreachable(e.to_string()))?;
+            other => SkillImportError::SourceUnreachable(other.to_string()),
+        },
+    )?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(SkillImportError::SourceUnreachable(stderr));

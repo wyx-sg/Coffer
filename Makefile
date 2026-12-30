@@ -1,4 +1,4 @@
-.PHONY: fmt lint test verify-fast verify deny install-hooks
+.PHONY: fmt lint test verify-fast verify deny install-hooks verify-desktop verify-e2e conformance-v2 conformance-v1
 
 install-hooks:
 	git config core.hooksPath .githooks

@@ -60,6 +60,9 @@ pub enum ChannelCommand {
         channel: Option<String>,
         #[arg(long = "file")]
         files: Vec<String>,
+        /// Approved one-time approval id when attaching local files
+        #[arg(long)]
+        approval_id: Option<String>,
     },
     /// Read a thread page using the current turn token
     ReadThread {
@@ -232,6 +235,7 @@ pub async fn run_channel_cmd(
             key,
             channel,
             files,
+            approval_id,
         } => {
             let payload = serde_json::to_string(&ChannelNotifyRequest {
                 text,
@@ -239,10 +243,23 @@ pub async fn run_channel_cmd(
                 key,
                 channel,
                 files,
-                approval_id: None,
+                approval_id,
             })
             .map_err(|e| envelope("encode_failed", e.to_string(), "Retry command"))?;
-            let body = call(paths, "POST", "/v1/channels/notify", Some(payload), &[]).await?;
+            let mut headers: Vec<(&str, String)> = Vec::new();
+            if let Ok(token) = std::env::var("AXREL_CHANNEL_TURN_TOKEN")
+                && !token.trim().is_empty()
+            {
+                headers.push(("x-axrel-channel-turn-token", token));
+            }
+            let body = call(
+                paths,
+                "POST",
+                "/v1/channels/notify",
+                Some(payload),
+                &headers,
+            )
+            .await?;
             emit(&body, text_output);
             Ok(())
         }

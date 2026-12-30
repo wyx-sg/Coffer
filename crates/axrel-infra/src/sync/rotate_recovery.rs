@@ -295,12 +295,16 @@ pub fn recover_interrupted_rotation(
             )
         })?;
 
+    // Reseal local stores first so import/keyshare crashes never strand sealed stores on old_key.
+    reseal_local_stores_if_needed(paths, &backup_key, current_key)?;
+
     let mut names: BTreeSet<String> = marker.secrets.iter().cloned().collect();
     if let Ok(listed) = current_store.list() {
         for uri in listed {
             names.insert(uri.strip_prefix("secret://").unwrap_or(&uri).to_owned());
         }
     }
+    let is_import_or_keyshare = marker.secrets.is_empty();
 
     let mut reencrypted_count = 0usize;
     let mut already_current_count = 0usize;
@@ -313,15 +317,22 @@ pub fn recover_interrupted_rotation(
             already_current_count += 1;
             continue;
         }
-        let plaintext = old_store.get(name).map_err(|err| {
-            SyncError::new(
-                "rotation_recovery_failed",
-                format!(
-                    "secret://{name} could not be decrypted with current or previous key: {err}"
-                ),
-                "Inspect vault/secrets and restore the affected ciphertext from backup",
-            )
-        })?;
+        let plaintext = match old_store.get(name) {
+            Ok(pt) => pt,
+            Err(_) if is_import_or_keyshare => continue,
+            Err(err) => {
+                return Err(SyncError::new(
+                    "rotation_recovery_failed",
+                    format!(
+                        "secret://{name} could not be decrypted with current or previous key: {err}"
+                    ),
+                    "Inspect vault/secrets and restore the affected ciphertext from backup",
+                ));
+            }
+        };
+        if is_import_or_keyshare {
+            continue;
+        }
         current_store.set(name, &plaintext).map_err(|err| {
             SyncError::new(
                 "rotation_recovery_failed",
@@ -332,7 +343,6 @@ pub fn recover_interrupted_rotation(
         reencrypted_count += 1;
     }
 
-    reseal_local_stores_if_needed(paths, &backup_key, current_key)?;
     if state::read_vault_meta(&paths.vault_dir()).is_some() {
         update_vault_fingerprint(paths, &current_fp)?;
         update_self_machine_fingerprint(paths, &current_fp)?;

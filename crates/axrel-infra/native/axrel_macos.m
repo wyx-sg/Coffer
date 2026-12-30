@@ -28,7 +28,7 @@ static OSStatus axrel_store_once(NSDictionary* query, NSDictionary* attrs) {
 
 long axrel_keychain_load(const char* service_c, const char* account_c, unsigned char* out, long out_cap) {
     @autoreleasepool {
-        if (service_c == NULL || account_c == NULL || out == NULL) {
+        if (service_c == NULL || account_c == NULL || out == NULL || out_cap <= 0) {
             return -2;
         }
         NSString* service = [NSString stringWithUTF8String:service_c];
@@ -67,7 +67,7 @@ long axrel_keychain_load(const char* service_c, const char* account_c, unsigned 
             return -2;
         }
         NSData* data = (__bridge_transfer NSData*)result;
-        if ((long)data.length > out_cap) {
+        if (data.length == 0 || (long)data.length > out_cap) {
             return -3;
         }
         memcpy(out, data.bytes, data.length);
@@ -253,6 +253,9 @@ int axrel_touchid_evaluate(const char* reason_c, double timeout_secs) {
         dispatch_semaphore_t sem = dispatch_semaphore_create(0);
         __block int outcome = 3;
         NSString* reason = [NSString stringWithUTF8String:reason_c];
+        if (reason == nil || reason.length == 0) {
+            return 2;
+        }
         [context evaluatePolicy:policy
                 localizedReason:reason
                           reply:^(BOOL success, NSError* authError) {
@@ -332,6 +335,10 @@ int axrel_uds_verify_peer(int fd, const char* team_id, const char* bundle_id) {
         const void* values[] = { token_data };
         CFDictionaryRef attrs = CFDictionaryCreate(
             NULL, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        if (attrs == NULL) {
+            CFRelease(token_data);
+            return -2;
+        }
         SecCodeRef guest = NULL;
         OSStatus status = SecCodeCopyGuestWithAttributes(NULL, attrs, kSecCSDefaultFlags, &guest);
         CFRelease(attrs);
@@ -340,15 +347,25 @@ int axrel_uds_verify_peer(int fd, const char* team_id, const char* bundle_id) {
             return -2;
         }
         BOOL has_runtime = NO;
+        BOOL is_debugged = NO;
         CFDictionaryRef signing_info = NULL;
         OSStatus info_status = SecCodeCopySigningInformation(
-            guest, kSecCSRequirementInformation | kSecCSSigningInformation, &signing_info);
+            guest,
+            kSecCSRequirementInformation | kSecCSSigningInformation | kSecCSDynamicInformation,
+            &signing_info);
         if (info_status == noErr && signing_info != NULL) {
             CFTypeRef flags_value = CFDictionaryGetValue(signing_info, kSecCodeInfoFlags);
             if (flags_value != NULL && CFGetTypeID(flags_value) == CFNumberGetTypeID()) {
                 long long flags = 0;
                 if (CFNumberGetValue((CFNumberRef)flags_value, kCFNumberLongLongType, &flags)) {
                     has_runtime = (flags & kSecCodeSignatureRuntime) != 0;
+                }
+            }
+            CFTypeRef status_value = CFDictionaryGetValue(signing_info, kSecCodeInfoStatus);
+            if (status_value != NULL && CFGetTypeID(status_value) == CFNumberGetTypeID()) {
+                long long dyn_status = 0;
+                if (CFNumberGetValue((CFNumberRef)status_value, kCFNumberLongLongType, &dyn_status)) {
+                    is_debugged = (dyn_status & 0x10000000LL) != 0; // CS_DEBUGGED
                 }
             }
             CFRelease(signing_info);
@@ -365,6 +382,6 @@ int axrel_uds_verify_peer(int fd, const char* team_id, const char* bundle_id) {
             CFRelease(requirement);
         }
         CFRelease(guest);
-        return (status == noErr && has_runtime) ? 0 : 1;
+        return (status == noErr && has_runtime && !is_debugged) ? 0 : 1;
     }
 }

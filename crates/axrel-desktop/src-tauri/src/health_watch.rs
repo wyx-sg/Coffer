@@ -197,6 +197,15 @@ pub fn spawn(app: tauri::AppHandle) {
                             .get("uid")
                             .and_then(Value::as_str)
                             .unwrap_or("channel");
+                        let enabled = channel
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(true);
+                        if !enabled {
+                            // Intentionally disabled channels never trigger tray alerts or disconnect notifications.
+                            emit_transition(&app, deduper.observe(&format!("channel:{uid}"), None));
+                            continue;
+                        }
                         let state = channel
                             .get("health_state")
                             .and_then(Value::as_str)

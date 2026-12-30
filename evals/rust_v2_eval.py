@@ -140,7 +140,12 @@ def main() -> int:
 
     full_schema_tokens = sum(est_tokens(json.dumps(t)) for t in catalog)
     tier50_schema_tokens = sum(est_tokens(json.dumps(t)) for t in catalog[:50])
-    cli_guide_tokens = 85
+    guide_src = (ROOT / "crates" / "axrel-infra" / "src" / "axrel_guide.rs").read_text(encoding="utf-8")
+    cli_guide_tokens = est_tokens(guide_src)
+    # Extract just the markdown body if the constant exists so we measure the real prompt prefix.
+    if 'r#"' in guide_src and '"#' in guide_src:
+        body = guide_src.split('r#"', 1)[1].rsplit('"#', 1)[0]
+        cli_guide_tokens = est_tokens(body)
 
     with tempfile.TemporaryDirectory(prefix="axrel-v2-eval-") as tmp:
         env = os.environ.copy()
@@ -152,7 +157,8 @@ def main() -> int:
             [str(axrel_bin), "daemon"],
             env=env,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
         )
         try:
             candidate_socks = [
@@ -161,13 +167,25 @@ def main() -> int:
                 pathlib.Path(tmp) / ".axrel" / "run" / "agent.sock",
                 pathlib.Path(tmp) / ".axrel" / "run" / "daemon.sock",
             ]
-            for _ in range(80):
+            sock_ready = False
+            for _ in range(120):
+                if daemon.poll() is not None:
+                    err_out = daemon.stderr.read() if daemon.stderr else ""
+                    raise RuntimeError(f"axrel daemon exited early ({daemon.returncode}): {err_out}")
                 if any(s.exists() for s in candidate_socks):
+                    sock_ready = True
                     break
                 time.sleep(0.025)
+            if not sock_ready:
+                raise RuntimeError("timed out waiting for axrel daemon socket")
 
             hits_at_3 = 0
+            cjk_total = 0
+            cjk_hits = 0
+            en_total = 0
+            en_hits = 0
             latencies_ms: list[float] = []
+            search_response_tokens: list[int] = []
             for q in queries:
                 expected_raw = q.get("expected_tool") or q.get("expected") or []
                 if isinstance(expected_raw, str):
@@ -184,26 +202,42 @@ def main() -> int:
                     check=True,
                 )
                 latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+                search_response_tokens.append(est_tokens(proc.stdout))
                 data = json.loads(proc.stdout)
                 returned = {h["name"] for h in data.get("hits", [])}
+                is_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in q["query"])
+                if is_cjk:
+                    cjk_total += 1
+                else:
+                    en_total += 1
                 if expected_uids & returned:
                     hits_at_3 += 1
+                    if is_cjk:
+                        cjk_hits += 1
+                    else:
+                        en_hits += 1
         finally:
             daemon.terminate()
             daemon.wait(timeout=5)
 
     recall3 = (hits_at_3 / len(queries)) * 100.0 if queries else 0.0
+    cjk_recall = (cjk_hits / cjk_total) * 100.0 if cjk_total else 100.0
+    en_recall = (en_hits / en_total) * 100.0 if en_total else 100.0
     p50_ms = statistics.median(latencies_ms) if latencies_ms else 0.0
+    avg_search_tokens = round(statistics.mean(search_response_tokens)) if search_response_tokens else 0
 
     cost_full = equivalent_5_turn_cost(full_schema_tokens)
     cost_tier = equivalent_5_turn_cost(tier50_schema_tokens, invalidates_cache_on_turn5=True)
-    cost_cli = equivalent_5_turn_cost(cli_guide_tokens, on_demand_search_tokens=420)
+    cost_cli = equivalent_5_turn_cost(cli_guide_tokens, on_demand_search_tokens=avg_search_tokens)
 
     report = {
         "catalog_tools": count,
         "queries_evaluated": len(queries),
         "rust_bm25_recall_at_3_pct": round(recall3, 1),
+        "cjk_recall_at_3_pct": round(cjk_recall, 1),
+        "en_recall_at_3_pct": round(en_recall, 1),
         "cli_over_uds_p50_ms": round(p50_ms, 2),
+        "measured_avg_search_response_tokens": avg_search_tokens,
         "turn1_schema_tokens": {
             "mcp_full_285": full_schema_tokens,
             "mcp_tiering_50": tier50_schema_tokens,
@@ -224,6 +258,15 @@ def main() -> int:
             f"EVAL GATE FAILED: Recall@3 {recall3:.1f}% < {min_recall:.1f}%",
             file=sys.stderr,
         )
+        return 1
+    if cjk_total and cjk_recall < 75.0:
+        print(f"EVAL GATE FAILED: CJK Recall@3 {cjk_recall:.1f}% < 75.0%", file=sys.stderr)
+        return 1
+    if en_total and en_recall < 80.0:
+        print(f"EVAL GATE FAILED: EN Recall@3 {en_recall:.1f}% < 80.0%", file=sys.stderr)
+        return 1
+    if p50_ms > 250.0:
+        print(f"EVAL GATE FAILED: CLI-over-UDS p50 {p50_ms:.2f}ms > 250ms", file=sys.stderr)
         return 1
     return 0
 

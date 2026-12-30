@@ -9,8 +9,12 @@ use axrel_domain::sync_plaintext::sanitize_git_text;
 use thiserror::Error;
 
 use crate::env_hardening::STRIPPED_PROXY_ENV_VARS;
+#[cfg(unix)]
+use crate::sync::git_guard::kill_process_group;
+use crate::sync::git_guard::validate_repo_config;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 120;
+const MAX_GIT_OUTPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum GitError {
@@ -70,6 +74,28 @@ fn harden_args(args: &[String]) -> Vec<String> {
         "-c".to_owned(),
         "core.attributesFile=/dev/null".to_owned(),
         "-c".to_owned(),
+        "core.symlinks=false".to_owned(),
+        "-c".to_owned(),
+        "core.pager=cat".to_owned(),
+        "-c".to_owned(),
+        "submodule.recurse=false".to_owned(),
+        "-c".to_owned(),
+        "credential.helper=".to_owned(),
+        "-c".to_owned(),
+        "diff.external=".to_owned(),
+        "-c".to_owned(),
+        "http.proxy=".to_owned(),
+        "-c".to_owned(),
+        "http.sslCAInfo=".to_owned(),
+        "-c".to_owned(),
+        "gpg.format=ssh".to_owned(),
+        "-c".to_owned(),
+        "gpg.program=/usr/bin/false".to_owned(),
+        "-c".to_owned(),
+        "gpg.openpgp.program=/usr/bin/false".to_owned(),
+        "-c".to_owned(),
+        "gpg.x509.program=/usr/bin/false".to_owned(),
+        "-c".to_owned(),
         "gpg.ssh.program=ssh-keygen".to_owned(),
         "-c".to_owned(),
         "protocol.ext.allow=never".to_owned(),
@@ -114,6 +140,8 @@ pub(crate) fn make_command(cwd: &Path, args: &[String]) -> Command {
         cmd.env_remove(var);
     }
     cmd.env("GIT_TERMINAL_PROMPT", "0");
+    cmd.env("GIT_CONFIG_NOSYSTEM", "1");
+    cmd.env("GIT_CONFIG_GLOBAL", "/dev/null");
     cmd.env("LC_ALL", "C");
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
         cmd.env(
@@ -124,28 +152,44 @@ pub(crate) fn make_command(cwd: &Path, args: &[String]) -> Command {
     cmd
 }
 
-fn spawn_with_timeout(mut cmd: Command) -> Result<Output, GitError> {
+fn spawn_with_timeout(cmd: Command) -> Result<Output, GitError> {
+    spawn_command_with_timeout(cmd, timeout_secs(), MAX_GIT_OUTPUT_BYTES)
+}
+
+/// Spawn a subprocess in its own Unix process group with bounded stdout/stderr
+/// capture and a hard process-group timeout kill.
+pub(crate) fn spawn_command_with_timeout(
+    mut cmd: Command,
+    limit_secs: u64,
+    max_bytes: u64,
+) -> Result<Output, GitError> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let mut child = cmd.spawn()?;
+    let child_pid = child.id();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let stdout_thread = std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if let Some(mut reader) = stdout {
-            let _ = reader.read_to_end(&mut bytes);
+        if let Some(reader) = stdout {
+            let _ = reader.take(max_bytes).read_to_end(&mut bytes);
         }
         bytes
     });
     let stderr_thread = std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if let Some(mut reader) = stderr {
-            let _ = reader.read_to_end(&mut bytes);
+        if let Some(reader) = stderr {
+            let _ = reader.take(max_bytes).read_to_end(&mut bytes);
         }
         bytes
     });
-    let limit = Duration::from_secs(timeout_secs());
+    let limit = Duration::from_secs(limit_secs);
     let started = Instant::now();
     let mut status = None;
     loop {
@@ -155,6 +199,8 @@ fn spawn_with_timeout(mut cmd: Command) -> Result<Output, GitError> {
                 break;
             }
             None if started.elapsed() >= limit => {
+                #[cfg(unix)]
+                kill_process_group(child_pid);
                 let _ = child.kill();
                 let _ = child.wait();
                 break;
@@ -162,13 +208,13 @@ fn spawn_with_timeout(mut cmd: Command) -> Result<Output, GitError> {
             None => std::thread::sleep(Duration::from_millis(20)),
         }
     }
-    let stdout = stdout_thread.join().unwrap_or_default();
-    let stderr = stderr_thread.join().unwrap_or_default();
     let Some(status) = status else {
         return Err(GitError::Timeout {
-            seconds: timeout_secs(),
+            seconds: limit_secs,
         });
     };
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
     Ok(Output {
         status,
         stdout,
@@ -177,6 +223,7 @@ fn spawn_with_timeout(mut cmd: Command) -> Result<Output, GitError> {
 }
 
 pub(crate) fn spawn_output(cwd: &Path, args: &[String]) -> Result<Output, GitError> {
+    validate_repo_config(cwd)?;
     spawn_with_timeout(make_command(cwd, args))
 }
 
@@ -238,6 +285,7 @@ pub(crate) fn run_with_env_allowed(
     args: &[String],
     envs: &[(&str, &str)],
 ) -> Result<GitOutput, GitError> {
+    validate_repo_config(cwd)?;
     let mut cmd = make_command(cwd, args);
     for (key, value) in envs {
         cmd.env(key, value);

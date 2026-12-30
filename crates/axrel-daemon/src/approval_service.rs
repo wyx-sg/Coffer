@@ -41,6 +41,11 @@ impl ApprovalService {
     }
 
     #[must_use]
+    pub fn is_pending_sealed(&self, row: &ApprovalRow) -> bool {
+        self.seal.verify_pending(row)
+    }
+
+    #[must_use]
     pub fn with_bindings(mut self, bindings: Arc<BindingsStore>) -> Self {
         self.bindings = Some(bindings);
         self
@@ -124,6 +129,10 @@ impl ApprovalService {
             return Err(ApprovalError::Expired);
         };
         self.seal.clear_pending(id, now);
+        if approved {
+            self.seal
+                .record_issued_this_boot(&updated.id, updated.nonce.as_deref().unwrap_or(""));
+        }
         self.notify.notify_waiters();
         if approved
             && updated.kind == ApprovalKind::SecretDestinationBinding.as_str()
@@ -174,80 +183,39 @@ impl ApprovalService {
             return invalid("not_found", None, "missing", 0, false);
         };
         let status = row.status.clone();
+        let bk = row.business_key;
+        let exp = row.expires_at;
         if status != "approved" {
-            return invalid(
-                "not_approved",
-                row.business_key,
-                &status,
-                row.expires_at,
-                false,
-            );
+            return invalid("not_approved", bk, &status, exp, false);
         }
         if grant.approval_id != row.id {
-            return invalid(
-                "approval_id_mismatch",
-                row.business_key,
-                &status,
-                row.expires_at,
-                false,
-            );
+            return invalid("approval_id_mismatch", bk, &status, exp, false);
         }
         if grant.target_digest != row.target_digest || row.target_digest != target_digest {
-            return invalid(
-                "digest_mismatch",
-                row.business_key,
-                &status,
-                row.expires_at,
-                false,
-            );
+            return invalid("digest_mismatch", bk, &status, exp, false);
         }
         if let Some(expected_nonce) = nonce
             && grant.nonce != expected_nonce
         {
-            return invalid(
-                "nonce_mismatch",
-                row.business_key,
-                &status,
-                row.expires_at,
-                false,
-            );
+            return invalid("nonce_mismatch", bk, &status, exp, false);
         }
         if let Some(row_nonce) = row.nonce.as_deref()
             && grant.nonce != row_nonce
         {
-            return invalid(
-                "nonce_mismatch",
-                row.business_key,
-                &status,
-                row.expires_at,
-                false,
-            );
+            return invalid("nonce_mismatch", bk, &status, exp, false);
         }
         match ApprovalKind::parse(&row.kind) {
             Some(kind) if kind == grant.kind => {}
-            _ => {
-                return invalid(
-                    "kind_mismatch",
-                    row.business_key,
-                    &status,
-                    row.expires_at,
-                    false,
-                );
-            }
+            _ => return invalid("kind_mismatch", bk, &status, exp, false),
         }
         if now_secs_u64(now) > grant.expires_at {
-            return invalid("expired", row.business_key, &status, row.expires_at, false);
+            return invalid("expired", bk, &status, exp, false);
         }
         let verify_result = {
-            let keys = self.keys.read().map_err(|_| {
-                invalid(
-                    "key_unavailable",
-                    row.business_key.clone(),
-                    &status,
-                    row.expires_at,
-                    false,
-                )
-            });
+            let keys = self
+                .keys
+                .read()
+                .map_err(|_| invalid("key_unavailable", bk.clone(), &status, exp, false));
             match keys {
                 Ok(keys) => verify_presence_grant(&keys, grant, target_digest, now_secs_u64(now)),
                 Err(resp) => return resp,
@@ -259,45 +227,35 @@ impl ApprovalService {
                 axrel_domain::GrantError::DigestMismatch => "digest_mismatch",
                 axrel_domain::GrantError::InvalidSignature => "invalid_signature",
             };
-            return invalid(reason, row.business_key, &status, row.expires_at, false);
+            return invalid(reason, bk, &status, exp, false);
+        }
+        if !self.seal.was_issued_this_boot(id, &grant.nonce) {
+            return invalid("grant_not_active_in_boot", bk, &status, exp, true);
         }
         if consume {
-            if !self
-                .seal
-                .try_mark_consumed(id, &grant.nonce, row.expires_at, now)
-            {
-                return invalid(
-                    "already_consumed",
-                    row.business_key,
-                    &status,
-                    row.expires_at,
-                    true,
-                );
+            match self.seal.try_mark_consumed(id, &grant.nonce, exp, now) {
+                Ok(true) => {}
+                Ok(false) => return invalid("already_consumed", bk, &status, exp, true),
+                Err(_) => return invalid("approval_seal_error", bk, &status, exp, false),
             }
             match self.db.consume_approval_grant(id, now).await {
                 Ok(true) => VerifyApprovalResponse {
                     valid: true,
                     reason: None,
-                    business_key: row.business_key,
+                    business_key: bk,
                     status,
-                    expires_at: row.expires_at,
+                    expires_at: exp,
                     consumed: true,
                 },
-                _ => invalid(
-                    "already_consumed",
-                    row.business_key,
-                    &status,
-                    row.expires_at,
-                    true,
-                ),
+                _ => invalid("already_consumed", bk, &status, exp, true),
             }
         } else {
             VerifyApprovalResponse {
                 valid: true,
                 reason: None,
-                business_key: row.business_key,
+                business_key: bk,
                 status,
-                expires_at: row.expires_at,
+                expires_at: exp,
                 consumed: row.consumed_at.is_some() || self.seal.is_consumed(id, &grant.nonce),
             }
         }
@@ -363,11 +321,16 @@ impl ApprovalService {
                 },
             )?;
         }
-        if !self
+        if !self.seal.was_issued_this_boot(id, &grant.nonce) {
+            return Err("approval grant is not active in the current daemon session".to_owned());
+        }
+        match self
             .seal
             .try_mark_consumed(id, &grant.nonce, row.expires_at, now)
         {
-            return Err("approval grant already consumed".to_owned());
+            Ok(true) => {}
+            Ok(false) => return Err("approval grant already consumed".to_owned()),
+            Err(err) => return Err(err),
         }
         match self.db.consume_approval_grant(id, now).await {
             Ok(true) => Ok(()),

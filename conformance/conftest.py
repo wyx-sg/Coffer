@@ -156,6 +156,8 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     try:
         probe = _probe(item.config)
     except Exception as exc:  # noqa: BLE001 - report as a capability gap
+        if item.config.getoption("strict_capabilities"):
+            pytest.fail(f"capability probe failed under strict mode: {exc}")
         pytest.skip(f"capability probe unavailable: {exc}")
         return
     missing = [cap for cap in caps if not probe.supports(cap)]

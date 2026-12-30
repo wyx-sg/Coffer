@@ -1,11 +1,11 @@
 //! Read-only query helpers and shared row records for `RunsDb`.
 
+pub use axrel_ipc::ProxyUsageRecord;
 use axrel_ipc::{
     AuditLogEntry, McpInvocationEntry, RemoteSessionItem, TaskUsageSummary, UsageSummary,
 };
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, params, params_from_iter};
-use serde::{Deserialize, Serialize};
 
 use crate::sqlite::DbError;
 
@@ -29,25 +29,6 @@ pub struct McpInvocationRecord {
     pub outcome: String,
     pub latency_ms: i64,
     pub error_code: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProxyUsageRecord {
-    pub provider: String,
-    pub model: String,
-    pub input_tokens: i64,
-    pub output_tokens: i64,
-    pub cache_read_tokens: i64,
-    pub cache_write_tokens: i64,
-    pub ttft_ms: Option<i64>,
-    pub latency_ms: i64,
-    pub status_code: i64,
-    #[serde(default)]
-    pub connect_error: bool,
-    #[serde(default)]
-    pub task_id: Option<String>,
-    #[serde(default)]
-    pub trace_id: String,
 }
 
 /// Prune history rows older than `cutoff` (unix seconds) across retention tables.

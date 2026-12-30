@@ -168,44 +168,54 @@ pub fn capture_login_path() -> String {
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let Ok(mut child) = cmd.spawn() else {
         return FALLBACK_PATH.to_owned();
     };
+    let child_pid = child.id();
     let stdout = child.stdout.take();
     let reader = std::thread::spawn(move || {
         let mut buf = Vec::new();
-        if let Some(mut stdout) = stdout {
+        if let Some(stdout) = stdout {
             use std::io::Read;
-            let _ = stdout.read_to_end(&mut buf);
+            let _ = stdout.take(1024 * 1024).read_to_end(&mut buf);
         }
         buf
     });
     let started = Instant::now();
-    let mut timed_out = false;
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) => {
                 if started.elapsed() > Duration::from_secs(3) {
+                    #[cfg(unix)]
+                    if let Ok(pgid) = libc::pid_t::try_from(child_pid)
+                        && pgid > 0
+                    {
+                        // SAFETY: `pgid` is a positive process group ID created by `process_group(0)`.
+                        #[allow(unsafe_code)]
+                        unsafe {
+                            let _ = libc::killpg(pgid, libc::SIGKILL);
+                        }
+                    }
                     let _ = child.kill();
                     let _ = child.wait();
-                    timed_out = true;
-                    break;
+                    return FALLBACK_PATH.to_owned();
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                timed_out = true;
-                break;
+                return FALLBACK_PATH.to_owned();
             }
         }
     }
     let bytes = reader.join().ok().unwrap_or_default();
-    if timed_out {
-        return FALLBACK_PATH.to_owned();
-    }
     let text = String::from_utf8_lossy(&bytes);
     extract_sentinel_path(&text).unwrap_or_else(|| FALLBACK_PATH.to_owned())
 }

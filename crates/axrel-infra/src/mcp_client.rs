@@ -20,16 +20,6 @@ use crate::secret_store::SecretStore;
 const DEFAULT_RPC_TIMEOUT_SECS: u64 = 60;
 const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
 pub const MCP_STDIO_EXEC_BINDING: &str = "__mcp_stdio_exec__";
-const DENIED_ENV_EXACT: &[&str] = &[
-    "PATH",
-    "NODE_OPTIONS",
-    "RUBYOPT",
-    "PERL5OPT",
-    "BASH_ENV",
-    "ENV",
-    "IFS",
-];
-const DENIED_ENV_PREFIXES: &[&str] = &["DYLD_", "LD_", "PYTHON"];
 
 #[derive(Debug, Error)]
 pub enum McpTransportError {
@@ -56,10 +46,12 @@ fn transport(state: RequestState, message: impl Into<String>) -> McpTransportErr
 }
 
 fn is_denied_env_key(key: &str) -> bool {
-    DENIED_ENV_EXACT.contains(&key)
-        || DENIED_ENV_PREFIXES
-            .iter()
-            .any(|prefix| key.starts_with(prefix))
+    matches!(
+        key,
+        "PATH" | "NODE_OPTIONS" | "RUBYOPT" | "PERL5OPT" | "BASH_ENV" | "ENV" | "IFS"
+    ) || key.starts_with("DYLD_")
+        || key.starts_with("LD_")
+        || key.starts_with("PYTHON")
         || STRIPPED_PROXY_ENV_VARS
             .iter()
             .any(|var| var.eq_ignore_ascii_case(key))
@@ -88,10 +80,19 @@ pub struct StdioMcpProcess {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
+    stderr_task: Option<tokio::task::JoinHandle<()>>,
     next_id: u64,
     last_used: Instant,
     dead: bool,
     timeout_override: Option<Duration>,
+}
+
+impl Drop for StdioMcpProcess {
+    fn drop(&mut self) {
+        if let Some(handle) = self.stderr_task.take() {
+            handle.abort();
+        }
+    }
 }
 
 impl StdioMcpProcess {
@@ -165,15 +166,16 @@ impl StdioMcpProcess {
                 format!("failed to spawn '{command}': {e}"),
             )
         })?;
-        if let Some(log_path) = log_path
-            && let Some(stderr) = child.stderr.take()
-        {
-            let path = log_path.to_path_buf();
-            // Upstream stderr is isolated and masked in a dedicated log file.
-            tokio::spawn(async move {
-                crate::logging::pump_upstream_stderr(stderr, path, secret_patterns).await;
-            });
-        }
+        let stderr_task = log_path.and_then(|p| {
+            let path = p.to_path_buf();
+            child.stderr.take().map(|stderr| {
+                tokio::spawn(crate::logging::pump_upstream_stderr(
+                    stderr,
+                    path,
+                    secret_patterns,
+                ))
+            })
+        });
         let stdin = child
             .stdin
             .take()
@@ -187,6 +189,7 @@ impl StdioMcpProcess {
             child,
             stdin,
             stdout: BufReader::new(stdout),
+            stderr_task,
             next_id: 1,
             last_used: Instant::now(),
             dead: false,
@@ -338,6 +341,9 @@ impl StdioMcpProcess {
     }
 
     pub async fn terminate(&mut self) {
+        if let Some(handle) = self.stderr_task.take() {
+            handle.abort();
+        }
         let _ = self.child.kill().await;
     }
 }

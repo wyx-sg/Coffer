@@ -81,9 +81,15 @@ impl ChannelManager {
         }
     }
 
-    /// Reload `local/channels.toml`, restarting every channel engine task.
+    /// Reload `local/channels.toml`, validating config BEFORE stopping existing channel tasks.
     pub async fn reload(&self) -> Result<(), String> {
         let _reload_guard = self.reload_lock.lock().await;
+        let _ = channel_store::import_legacy_if_needed(
+            &self.paths.vault_dir(),
+            &self.paths.local_dir(),
+        );
+        let configs =
+            channel_store::load_channels(&self.paths.local_dir()).map_err(|e| e.to_string())?;
         let drained: Vec<JoinHandle<()>> = {
             let mut tasks = self.tasks.lock().await;
             tasks
@@ -99,12 +105,6 @@ impl ChannelManager {
             futures_util::future::join_all(drained),
         )
         .await;
-        let _ = channel_store::import_legacy_if_needed(
-            &self.paths.vault_dir(),
-            &self.paths.local_dir(),
-        );
-        let configs =
-            channel_store::load_channels(&self.paths.local_dir()).map_err(|e| e.to_string())?;
         let mut controls: Vec<Arc<ChannelControl>> = Vec::new();
         let mut new_tasks: HashMap<String, Vec<JoinHandle<()>>> = HashMap::new();
         for config in configs {

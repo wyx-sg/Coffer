@@ -8,38 +8,55 @@ publish = false
 
 [dependencies]
 axum.workspace = true
-base64.workspace = true
-hmac.workspace = true
+base64 = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
 bytes.workspace = true
 axrel-app = { path = "../axrel-app" }
 axrel-channel-seatalk = { path = "../axrel-channel-seatalk", optional = true }
 axrel-domain = { path = "../axrel-domain" }
 axrel-ipc = { path = "../axrel-ipc" }
-ed25519-dalek.workspace = true
+ed25519-dalek = { workspace = true, optional = true }
 futures-util = "0.3"
-hpke.workspace = true
+hpke = { workspace = true, optional = true }
 libc.workspace = true
-rand.workspace = true
+rand = { workspace = true, optional = true }
 reqwest.workspace = true
-rusqlite.workspace = true
+rusqlite = { workspace = true, optional = true }
 serde.workspace = true
-sha2.workspace = true
+sha2 = { workspace = true, optional = true }
 serde_json.workspace = true
-thiserror.workspace = true
+thiserror = { workspace = true, optional = true }
 tokio.workspace = true
-toml.workspace = true
-toml_edit.workspace = true
+toml = { workspace = true, optional = true }
+toml_edit = { workspace = true, optional = true }
 zeroize.workspace = true
-unicode-normalization.workspace = true
-zip.workspace = true
-tar.workspace = true
-flate2.workspace = true
-x25519-dalek.workspace = true
+unicode-normalization = { workspace = true, optional = true }
+zip = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+x25519-dalek = { workspace = true, optional = true }
 
 [features]
-default = ["seatalk"]
-seatalk = ["dep:axrel-channel-seatalk"]
-macos-privileged = []
+default = ["full", "seatalk"]
+full = [
+  "dep:base64",
+  "dep:hmac",
+  "dep:ed25519-dalek",
+  "dep:hpke",
+  "dep:rand",
+  "dep:rusqlite",
+  "dep:sha2",
+  "dep:thiserror",
+  "dep:toml",
+  "dep:toml_edit",
+  "dep:unicode-normalization",
+  "dep:zip",
+  "dep:tar",
+  "dep:flate2",
+  "dep:x25519-dalek",
+]
+seatalk = ["full", "dep:axrel-channel-seatalk"]
+macos-privileged = ["full"]
 e2e = []
 
 [lints]

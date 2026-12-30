@@ -1,7 +1,9 @@
 //! Thin optional `axrel mcp-shim` (stdio JSON-RPC 2.0 -> UDS daemon).
-//! Exposes 2 meta-tools (`axrel__search_tools` & `axrel__call_tool`) for non-Bash MCP clients.
+//! Exposes 3 core meta-tools (`axrel__search_tools`, `axrel__call_tool`, `axrel__kb_search`)
+//! for non-Bash MCP clients without forcing unused tool schemas into context.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axrel_ipc::{ToolCallRequest, ToolSearchRequest};
 use serde_json::{Value, json};
@@ -129,6 +131,14 @@ async fn resolve_tool_session(sock_path: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+static RPC_TRACE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn has_turn_token() -> bool {
+    std::env::var("AXREL_CHANNEL_TURN_TOKEN")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty())
+}
+
 async fn handle_rpc(
     sock_path: &Path,
     session_token: Option<&str>,
@@ -146,6 +156,11 @@ async fn handle_rpc(
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "axrel-mcp-shim", "version": env!("CARGO_PKG_VERSION") }
             }
+        }),
+        "ping" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {}
         }),
         "tools/list" => json!({
             "jsonrpc": "2.0",
@@ -301,7 +316,8 @@ async fn dispatch_tool_call(
 }
 
 fn call_headers(session_token: Option<&str>, agent: Option<&str>) -> Vec<(&'static str, String)> {
-    let mut headers = Vec::new();
+    let seq = RPC_TRACE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut headers = vec![("x-axrel-trace", uds_client::fresh_trace_id(seq))];
     if let Some(agent) = agent {
         headers.push(("x-axrel-agent", agent.to_owned()));
     }
@@ -348,19 +364,6 @@ fn tool_definitions() -> Vec<Value> {
             }
         }),
         json!({
-            "name": "axrel__channel_notify",
-            "description": "Send the paired owner a direct message, optionally with local files. Never posts to a group.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "text": { "type": "string" },
-                    "channel": { "type": "string" },
-                    "files": { "type": "array", "items": { "type": "string" } }
-                },
-                "required": ["text"]
-            }
-        }),
-        json!({
             "name": "axrel__kb_search",
             "description": "Four-signal search over local knowledge documents; group turns exclude private collections.",
             "inputSchema": {
@@ -375,7 +378,7 @@ fn tool_definitions() -> Vec<Value> {
             }
         }),
     ];
-    if !call_headers(None, None).is_empty() {
+    if has_turn_token() {
         tools.push(json!({
             "name": "axrel__channel_read_thread",
             "description": "Read earlier messages of the current channel thread (turn-scoped).",

@@ -238,7 +238,7 @@ fn build_command(
             args.push("-p".to_owned());
             args.push("--output-format".to_owned());
             args.push("json".to_owned());
-            if req.read_only {
+            if req.read_only || req.is_group_turn {
                 args.push("--permission-mode".to_owned());
                 args.push("plan".to_owned());
             }

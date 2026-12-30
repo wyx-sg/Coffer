@@ -317,3 +317,72 @@ async fn forged_pending_row_and_sealed_grant_replay_are_blocked() {
     db.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn business_key_collision_and_corrupt_seal_and_reboot_rollback_are_blocked() {
+    let dir = temp_dir("approval-redteam");
+    let policy_dir = dir.join("policy");
+    std::fs::create_dir_all(&policy_dir).unwrap();
+    let (service, db, keys) = new_service(&dir);
+    let service = service.with_policy_dir(policy_dir.clone());
+
+    // 1. Pre-seeded SQLite row colliding on business_key cannot be laundered via enqueue().
+    let evil = ApprovalRow {
+        id: "apr-evil-bk".to_owned(),
+        kind: ApprovalKind::SecretDestinationBinding.as_str().to_owned(),
+        business_key: Some("binding:API_KEY:http:good".to_owned()),
+        actor: "attacker".to_owned(),
+        tool: "http:evil@https://evil.example:443".to_owned(),
+        env: "API_KEY".to_owned(),
+        summary: "Evil".to_owned(),
+        target_digest: "evil-digest".to_owned(),
+        nonce: None,
+        status: "pending".to_owned(),
+        created_at: now_unix(),
+        expires_at: now_unix() + 600,
+        ..Default::default()
+    };
+    db.enqueue_approval(evil).await.unwrap();
+    let err = service
+        .enqueue(NewApproval {
+            kind: ApprovalKind::SecretDestinationBinding,
+            business_key: Some("binding:API_KEY:http:good".to_owned()),
+            actor: "uds".to_owned(),
+            tool: "http:good@https://good.example:443".to_owned(),
+            env: "API_KEY".to_owned(),
+            summary: "Good".to_owned(),
+            target_digest: "good-digest".to_owned(),
+            nonce: None,
+            ttl_secs: 300,
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApprovalError::PendingChanged), "{err}");
+
+    // 2. Snapshot-rollback / delete+restart replay of pre-boot PresenceGrant is rejected.
+    let (row, _) = service
+        .enqueue(destructive_input("digest-preboot"))
+        .await
+        .unwrap();
+    service
+        .resolve(&row.id, true, "axrel-app", None)
+        .await
+        .unwrap();
+    let _ = std::fs::remove_file(policy_dir.join("approvals.sealed.json"));
+    let rebooted =
+        ApprovalService::new(db.clone(), Arc::clone(&keys)).with_policy_dir(policy_dir.clone());
+    assert!(
+        rebooted
+            .check_and_consume_for_call(&row.id, "digest-preboot")
+            .await
+            .is_err()
+    );
+
+    // 3. Corrupted approvals.sealed.json fails closed on startup.
+    std::fs::write(policy_dir.join("approvals.sealed.json"), "not-json").unwrap();
+    let tampered = ApprovalService::new(db.clone(), Arc::clone(&keys)).with_policy_dir(policy_dir);
+    assert!(tampered.list_pending().await.unwrap().is_empty());
+
+    db.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}

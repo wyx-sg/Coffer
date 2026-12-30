@@ -144,3 +144,54 @@ pub async fn handle_resolve_secrets(
     }
     Json(ResolveSecretsResponse { values }).into_response()
 }
+
+pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> Response {
+    if let Err(resp) =
+        crate::presence::presence_gate("Recover interrupted vault master-key rotation").await
+    {
+        return resp;
+    }
+    let _sync_guard = state.sync_lock.lock().await;
+    let _rot_guard = state.rotation_lock.write().await;
+    let paths = state.paths.clone();
+    let current_key = state.master_key_copy();
+    let recovered = tokio::task::spawn_blocking(move || {
+        axrel_infra::sync::rotate::recover_interrupted_rotation(&paths, &current_key)
+    })
+    .await;
+    let outcome = match recovered {
+        Ok(Ok(outcome)) => outcome,
+        Ok(Err(e)) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                e.code,
+                e.message,
+                &e.next_action,
+            );
+        }
+        Err(e) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "rotation_recovery_failed",
+                e.to_string(),
+                "Retry `axrel secret recover-rotation`",
+            );
+        }
+    };
+    if outcome.recovered {
+        let _ = state.reload_master_key(&state.master_key_copy());
+        crate::proxy_runtime::refresh_proxy_config(&state);
+        let detail = format!(
+            "reencrypted={} already_current={}",
+            outcome.reencrypted_count, outcome.already_current_count
+        );
+        let _ = state.db.record_audit(AuditRecord {
+            actor: "uds".to_owned(),
+            action: "master_key.rotation_recovered".to_owned(),
+            target: outcome.new_fingerprint.clone(),
+            outcome: "ok".to_owned(),
+            detail,
+        });
+    }
+    Json(outcome).into_response()
+}

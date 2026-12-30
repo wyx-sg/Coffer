@@ -21,6 +21,25 @@ pub fn process_trace_id() -> &'static str {
     })
 }
 
+/// Generate a unique sanitized trace ID for a single RPC inside a long-lived
+/// process (such as `axrel mcp-shim`), preventing spilled tool output collisions.
+#[must_use]
+pub fn fresh_trace_id(seq: u64) -> String {
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0)
+        ^ ((std::process::id() as u64) << 32)
+        ^ seq.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    if let Ok(raw) = std::env::var("AXREL_TRACE_ID")
+        && !raw.trim().is_empty()
+    {
+        let suffixed = format!("{}-{seq}", raw.trim());
+        return sanitize_trace_id(Some(&suffixed), seed);
+    }
+    sanitize_trace_id(None, seed)
+}
+
 use http_body_util::{BodyExt, Full};
 use hyper::Request;
 use hyper::body::Bytes;

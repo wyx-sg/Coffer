@@ -167,6 +167,37 @@ fn push_variants(out: &mut Vec<Vec<u8>>, bytes: &[u8]) {
     if upper.len() >= MIN_MASKED_LENGTH && upper != bytes {
         out.push(upper);
     }
+    // JSON-escaped variants (`\"`, `\\`, `\/`) for raw streaming logs/SSE/stdout where
+    // `mask_json_value` is not applied.
+    if bytes.iter().any(|&b| matches!(b, b'"' | b'\\' | b'/')) {
+        let mut json_esc = Vec::with_capacity(bytes.len() + 8);
+        let mut json_esc_slash = Vec::with_capacity(bytes.len() + 8);
+        for &b in bytes {
+            match b {
+                b'"' | b'\\' => {
+                    json_esc.push(b'\\');
+                    json_esc.push(b);
+                    json_esc_slash.push(b'\\');
+                    json_esc_slash.push(b);
+                }
+                b'/' => {
+                    json_esc.push(b);
+                    json_esc_slash.push(b'\\');
+                    json_esc_slash.push(b);
+                }
+                _ => {
+                    json_esc.push(b);
+                    json_esc_slash.push(b);
+                }
+            }
+        }
+        if json_esc.len() >= MIN_MASKED_LENGTH && json_esc != bytes {
+            out.push(json_esc);
+        }
+        if json_esc_slash.len() >= MIN_MASKED_LENGTH && json_esc_slash != bytes {
+            out.push(json_esc_slash);
+        }
+    }
     let lower = percent_encode(bytes, false, false);
     if lower.len() >= MIN_MASKED_LENGTH && lower != bytes {
         out.push(lower);

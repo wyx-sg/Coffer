@@ -23,6 +23,9 @@ pub enum ToolCommand {
         brief: bool,
         #[arg(long, default_value_t = 3)]
         limit: usize,
+        /// Agent host id for tool_reach filtering (defaults to AXREL_AGENT_ID)
+        #[arg(long)]
+        agent: Option<String>,
     },
     /// Execute a tool (`--stdin` reads JSON args from stdin)
     Call {
@@ -39,6 +42,9 @@ pub enum ToolCommand {
         /// Approved one-time approval id for destructive calls
         #[arg(long)]
         approval_id: Option<String>,
+        /// Agent host id for tool_reach filtering (defaults to AXREL_AGENT_ID)
+        #[arg(long)]
+        agent: Option<String>,
     },
 }
 
@@ -73,6 +79,7 @@ pub async fn run_tool_cmd(
             query,
             brief,
             limit,
+            agent,
         } => {
             let payload = serde_json::to_string(&ToolSearchRequest {
                 query,
@@ -80,10 +87,15 @@ pub async fn run_tool_cmd(
                 limit: Some(limit),
             })
             .map_err(|e| err("encode_failed", e.to_string(), "Retry search"))?;
-            let (code, body) =
-                uds_client::send_json(&sock, "POST", "/v1/tools/search", Some(payload))
-                    .await
-                    .map_err(offline)?;
+            let (code, body) = uds_client::send_json_with_headers(
+                &sock,
+                "POST",
+                "/v1/tools/search",
+                Some(payload),
+                &tool_headers(agent.as_deref()),
+            )
+            .await
+            .map_err(offline)?;
             ensure_ok(code, &body)?;
             if json {
                 println!("{body}");
@@ -107,6 +119,7 @@ pub async fn run_tool_cmd(
             env,
             dry_run,
             approval_id,
+            agent,
         } => {
             let parsed_args = read_tool_args(stdin, args)?;
             let payload = serde_json::to_string(&ToolCallRequest {
@@ -122,7 +135,7 @@ pub async fn run_tool_cmd(
                 "POST",
                 "/v1/tools/call",
                 Some(payload),
-                &turn_headers(),
+                &tool_headers(agent.as_deref()),
             )
             .await
             .map_err(offline)?;
@@ -320,8 +333,16 @@ fn err(code: &str, message: String, next_action: &str) -> AgentErrorEnvelope {
     }
 }
 
-fn turn_headers() -> Vec<(&'static str, String)> {
+fn tool_headers(agent_override: Option<&str>) -> Vec<(&'static str, String)> {
     let mut headers = Vec::new();
+    let agent = agent_override
+        .map(str::to_owned)
+        .or_else(|| std::env::var("AXREL_AGENT_ID").ok())
+        .map(|v| v.trim().to_ascii_lowercase())
+        .filter(|v| !v.is_empty());
+    if let Some(agent) = agent {
+        headers.push(("x-axrel-agent", agent));
+    }
     if let Ok(token) = std::env::var("AXREL_CHANNEL_TURN_TOKEN")
         && !token.trim().is_empty()
     {

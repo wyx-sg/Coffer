@@ -21,9 +21,16 @@ use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
-use crate::proxy_headers::{connection_header_names, is_hop_by_hop, is_loopback_host};
+use crate::proxy_headers::{
+    build_safe_proxy_target_url, connection_header_names, is_hop_by_hop, is_loopback_host, traced,
+    verify_local_token,
+};
 use crate::proxy_protocol::zeroizing_string;
-use crate::sqlite::{ProxyUsageRecord, RunsDb};
+#[cfg(feature = "full")]
+use crate::sqlite::RunsDb;
+use axrel_ipc::ProxyUsageRecord;
+
+const MAX_IN_FLIGHT_REQUESTS: usize = 256;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ProviderRoute {
@@ -66,6 +73,8 @@ pub struct ProxyState {
     config: RwLock<Arc<ProxyConfig>>,
     pub client: reqwest::Client,
     pub usage_sink: Option<UsageSink>,
+    listen_addr: Option<String>,
+    in_flight: Arc<tokio::sync::Semaphore>,
 }
 
 impl ProxyState {
@@ -84,9 +93,12 @@ impl ProxyState {
             config: RwLock::new(Arc::new(config)),
             client: crate::outbound_dns::SafeDnsResolver::proxy_client_for_listen_addr(listen_addr),
             usage_sink,
+            listen_addr: listen_addr.map(str::to_owned),
+            in_flight: Arc::new(tokio::sync::Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),
         }
     }
 
+    #[cfg(feature = "full")]
     #[must_use]
     pub fn with_db(config: ProxyConfig, db: RunsDb) -> Self {
         let sink: UsageSink = Arc::new(move |record| {
@@ -188,11 +200,27 @@ async fn handle_proxy(
         );
     };
 
-    let mut target_url = format!("{}/{}", route.upstream_base.trim_end_matches('/'), rest);
-    if let Some(q) = uri.query() {
-        target_url.push('?');
-        target_url.push_str(q);
-    }
+    let target_url = match build_safe_proxy_target_url(
+        &route.upstream_base,
+        rest,
+        uri.query(),
+        state.listen_addr.as_deref(),
+    ) {
+        Ok(url) => url,
+        Err(reason) => {
+            return traced((StatusCode::BAD_REQUEST, reason).into_response(), &trace_id);
+        }
+    };
+    let Ok(_permit) = Arc::clone(&state.in_flight).try_acquire_owned() else {
+        return traced(
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "proxy concurrency limit reached",
+            )
+                .into_response(),
+            &trace_id,
+        );
+    };
 
     let started = Instant::now();
     let req_body = reqwest::Body::wrap_stream(body.into_data_stream());
@@ -278,6 +306,7 @@ async fn handle_proxy(
         recorded: false,
         task_id,
         trace_id,
+        _permit,
     };
     let body_stream = futures_util::stream::unfold(stream_state, |mut st| async move {
         match st.upstream.next().await {
@@ -316,6 +345,7 @@ struct ProxyStream {
     recorded: bool,
     task_id: Option<String>,
     trace_id: String,
+    _permit: tokio::sync::OwnedSemaphorePermit,
 }
 
 impl ProxyStream {
@@ -356,45 +386,6 @@ impl Drop for ProxyStream {
     }
 }
 
-fn traced(response: Response, trace_id: &str) -> Response {
-    let (mut parts, body) = response.into_parts();
-    if let Ok(value) = HeaderValue::from_str(trace_id) {
-        parts.headers.insert("x-axrel-trace", value);
-    }
-    Response::from_parts(parts, body)
-}
-
-fn verify_local_token(headers: &HeaderMap, tokens: &HashMap<String, String>) -> Option<String> {
-    let presented = extract_bearer(headers)?;
-    let mut matched: Option<String> = None;
-    for (agent, expected) in tokens {
-        if constant_time_eq(presented.as_bytes(), expected.as_bytes()) {
-            matched = Some(agent.clone());
-        }
-    }
-    matched
-}
-
-fn extract_bearer(headers: &HeaderMap) -> Option<&str> {
-    if let Some(auth) = headers.get("authorization").and_then(|v| v.to_str().ok())
-        && let Some(tok) = auth.strip_prefix("Bearer ")
-    {
-        return Some(tok);
-    }
-    if let Some(key) = headers.get("x-api-key").and_then(|v| v.to_str().ok()) {
-        return Some(key);
-    }
-    headers.get("x-goog-api-key").and_then(|v| v.to_str().ok())
-}
-
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b.iter())
-            .fold(0u8, |acc, (&x, &y)| acc | (x ^ y))
-            == 0
-}
-
-#[cfg(test)]
+#[cfg(all(test, feature = "full"))]
 #[path = "proxy_tests.rs"]
 mod tests;

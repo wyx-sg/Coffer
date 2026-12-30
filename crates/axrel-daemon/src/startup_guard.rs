@@ -21,14 +21,23 @@ fn guard_v1_layout(paths: &AxrelPaths) -> Result<(), DaemonError> {
     Ok(())
 }
 
-/// Detect whether this Axrel home already has persisted machine-local daemon state
+/// Detect whether this Axrel home already has daemon-generated machine-local state
 /// before `RunsDb::open` creates `runs.db`. Used to fail closed if both
 /// `tools.sealed.json` and `.tools-policy.init` were deleted before restart,
-/// while still allowing a fresh first boot over a pre-populated `vault/`.
+/// while still allowing a fresh first boot over pre-populated config/vault files.
 #[must_use]
 pub(crate) fn existing_install_detected(paths: &AxrelPaths) -> bool {
+    let local = paths.local_dir();
+    let policy = paths.policy_dir();
+    let sync = paths.sync_dir();
     paths.runs_db().exists()
-        || paths.policy_dir().join("bindings.sealed.json").exists()
-        || paths.policy_dir().join("approvals.sealed.json").exists()
-        || paths.local_dir().join("proxy-tokens.json").exists()
+        || policy.join("bindings.sealed.json").exists()
+        || policy.join("approvals.sealed.json").exists()
+        || local.join("proxy-tokens.json").exists()
+        || local.join("agent-providers.json").exists()
+        || local.join("kb-index.db").exists()
+        || sync.join("state.toml").exists()
+        || sync.join("device.seed").exists()
+        || sync.join("trusted.toml").exists()
+        || sync.join("trusted.mac").exists()
 }

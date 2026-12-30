@@ -6,7 +6,7 @@ Axrel `v2` ships as MIT-licensed `v1.0.0+` from native Rust builds (zero PyInsta
 
 Official releases target **macOS on Apple Silicon (`arm64`) only** — no Intel macOS or Linux artifacts.
 
-1. **macOS (`Axrel.app` + `.dmg`, Homebrew Cask `brew install --cask axrel`)**:
+1. **macOS (`Axrel.app` + `.dmg`, Homebrew Cask `brew install --cask wyx-sg/tap/axrel`)**:
    - Signed with Developer ID Application (`APPLE_SIGNING_IDENTITY`) and
      `keychain-access-groups` scoped strictly to `Axrel.app` from `APPLE_TEAM_ID`.
      Set `APPLE_PROVISIONING_PROFILE=/path/to/profile` to embed it as

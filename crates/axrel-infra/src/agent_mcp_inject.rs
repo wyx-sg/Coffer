@@ -165,11 +165,16 @@ fn inject_codex_toml(
         }
         axrel.insert("args", Item::Value(toml_edit::Value::Array(args)));
         let mut env_vars = Array::new();
-        env_vars.push("AXREL_TOOL_SESSION");
-        let _ = env_vars;
-        let mut empty = Array::new();
-        empty.set_trailing_comma(false);
-        axrel.insert("env_vars", Item::Value(toml_edit::Value::Array(empty)));
+        for key in [
+            "AXREL_TOOL_SESSION",
+            "AXREL_CHANNEL_TURN_TOKEN",
+            "AXREL_AGENT_SOCK",
+            "AXREL_TRACE_ID",
+        ] {
+            env_vars.push(key);
+        }
+        env_vars.set_trailing_comma(false);
+        axrel.insert("env_vars", Item::Value(toml_edit::Value::Array(env_vars)));
         axrel.insert("tool_timeout_sec", value(86400));
         if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_mut) {
             changed = servers.get("axrel").is_none();

@@ -50,9 +50,12 @@ pub fn sync_trusted_mac_path(paths: &AxrelPaths) -> PathBuf {
     paths.sync_dir().join("trusted.mac")
 }
 
-fn seal_key_if_present(paths: &AxrelPaths) -> Option<KeySet> {
-    let key = crate::master_key::try_load_existing_master_key(paths)?;
-    KeySet::derive(key.as_slice()).ok()
+fn seal_key_if_present(paths: &AxrelPaths) -> Result<Option<KeySet>, SyncError> {
+    match crate::master_key::try_load_existing_master_key_result(paths) {
+        Ok(Some(key)) => KeySet::derive(key.as_slice()).map(Some).map_err(io_err),
+        Ok(None) => Ok(None),
+        Err(err) => Err(tampered_err(&format!("master key unavailable: {err}"))),
+    }
 }
 
 fn verify_mac_with_key(paths: &AxrelPaths, raw: &str, keys: &KeySet) -> Result<(), SyncError> {
@@ -81,8 +84,16 @@ fn read_file_verified(paths: &AxrelPaths) -> Result<TrustedFile, SyncError> {
         });
     }
     let raw = fs::read_to_string(&path).map_err(io_err)?;
-    if let Some(keys) = seal_key_if_present(paths) {
-        verify_mac_with_key(paths, &raw, &keys)?;
+    match seal_key_if_present(paths)? {
+        Some(keys) => verify_mac_with_key(paths, &raw, &keys)?,
+        None if sync_trusted_mac_path(paths).exists()
+            || !cfg!(any(debug_assertions, feature = "e2e")) =>
+        {
+            return Err(tampered_err(
+                "seal key unavailable for trusted.toml verification",
+            ));
+        }
+        None => {}
     }
     toml::from_str::<TrustedFile>(&raw).map_err(|err| tampered_err(&err.to_string()))
 }
@@ -91,7 +102,7 @@ fn write_file(paths: &AxrelPaths, file: &TrustedFile) -> Result<(), SyncError> {
     fs::create_dir_all(paths.sync_dir()).map_err(io_err)?;
     let text = toml::to_string_pretty(file).map_err(io_err)?;
     fs_util::atomic_write_string(&paths.sync_trusted_path(), &text, Some(0o600)).map_err(io_err)?;
-    if let Some(keys) = seal_key_if_present(paths) {
+    if let Some(keys) = seal_key_if_present(paths)? {
         write_mac_with_key(paths, &text, &keys)?;
     }
     Ok(())

@@ -4,13 +4,8 @@ use std::sync::Arc;
 
 use axrel_app::http_tool_policy::LoadedHttpTool;
 use axrel_domain::{PolicyDecision, RequestState, RiskLevel, evaluate_risk};
-use axrel_infra::http_tools::{
-    HttpExecError, ToolOutputGuard, build_dry_run_preview, execute_http_tool_guarded,
-    resolve_catalog,
-};
-use axrel_infra::sqlite::AuditRecord;
+use axrel_infra::http_tools::{HttpExecError, build_dry_run_preview, resolve_catalog};
 use axrel_infra::tool_catalog::{ToolSource, UnifiedTool, resolve_tool, validate_required_args};
-use axrel_infra::tool_output::configured_max_output_bytes;
 use axrel_ipc::{ToolCallRequest, ToolCallResponse};
 use axum::Json;
 use axum::extract::State;
@@ -28,8 +23,6 @@ pub async fn handle_call_tool(
     group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(req): Json<ToolCallRequest>,
 ) -> Response {
-    let rot_lock = Arc::clone(&state.rotation_lock);
-    let _rot_guard = rot_lock.read().await;
     let group_socket = group_ctx.is_some_and(|ctx| ctx.0.group_turn);
     handle_call_tool_inner(state, headers, group_socket, req).await
 }
@@ -40,6 +33,8 @@ async fn handle_call_tool_inner(
     group_socket: bool,
     req: ToolCallRequest,
 ) -> Response {
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let rot_guard = rot_lock.read().await;
     let policy = match state.policy.load() {
         Ok(policy) => policy,
         Err(err) => {
@@ -222,123 +217,52 @@ async fn handle_call_tool_inner(
     {
         return resp;
     }
-
-    if let (Some(approval_id), Some(digest)) =
-        (req.approval_id.as_deref(), approval_digest.as_deref())
-        && let Err(message) = state
-            .approvals
-            .check_and_consume_for_call(approval_id, digest)
-            .await
+    if let Some(resp) = redeem_call_approval(
+        &state,
+        req.approval_id.as_deref(),
+        approval_digest.as_deref(),
+    )
+    .await
     {
-        return tool_error(
-            StatusCode::FORBIDDEN,
-            "approval_invalid",
-            message,
-            RequestState::NotSent,
-            "Approve a fresh request and retry with its --approval-id",
-        );
+        return resp;
     }
-
+    drop(rot_guard);
     if let Some(http) = http_tool {
-        let trace_id = headers
-            .get("x-axrel-trace")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        let outputs_dir = state.paths.tool_outputs_dir();
-        return match execute_http_tool_guarded(
+        return crate::tool_exec_http::execute_http_tool_response(
+            &state,
             &http,
+            &tool,
+            &headers,
             req.env.as_deref(),
             &req.args,
-            &state.secrets,
-            &state.bindings,
-            ToolOutputGuard {
-                outputs_dir: &outputs_dir,
-                trace_id,
-                max_bytes: configured_max_output_bytes(),
-                proxy_listen_addr: Some(state.proxy_listen_addr.as_str()),
-            },
+            effective_risk,
         )
-        .await
-        {
-            Ok(outcome) => {
-                let _ = state.db.record_audit(AuditRecord {
-                    actor: "uds".to_owned(),
-                    action: "tool.call".to_owned(),
-                    target: tool.uid.clone(),
-                    outcome: format!("http_{}", outcome.status_code),
-                    detail: outcome.env.clone(),
-                });
-                Json(ToolCallResponse {
-                    ok: (200..300).contains(&outcome.status_code),
-                    name: tool.uid.clone(),
-                    env: outcome.env,
-                    risk: effective_risk,
-                    request_state: RequestState::Completed,
-                    status_code: Some(outcome.status_code),
-                    output: Some(outcome.output),
-                    dry_run_preview: None,
-                    truncated: outcome.truncated,
-                    full_output_path: outcome.full_output_path,
-                    next_action: outcome.next_action,
-                })
-                .into_response()
-            }
-            Err(HttpExecError::Transport {
-                state: req_state,
-                message,
-            }) => {
-                let _ = state.db.record_audit(AuditRecord {
-                    actor: "uds".to_owned(),
-                    action: "tool.call".to_owned(),
-                    target: tool.uid.clone(),
-                    outcome: req_state.as_str().to_owned(),
-                    detail: message.clone(),
-                });
-                let next = if effective_risk.allows_auto_retry(req_state) {
-                    "Safe to retry (read-only and request was not sent)"
-                } else {
-                    "Do NOT auto-retry; verify upstream state before retrying"
-                };
-                tool_error(
-                    StatusCode::BAD_GATEWAY,
-                    "tool_transport_error",
-                    message,
-                    req_state,
-                    next,
-                )
-            }
-            Err(HttpExecError::BindingRequired { secret, target }) => tool_error(
-                StatusCode::FORBIDDEN,
-                "approval_required",
-                format!("secret://{secret} is not bound to {target}"),
-                RequestState::NotSent,
-                "Approve the SecretDestinationBinding request in Axrel, then retry",
-            ),
-            Err(HttpExecError::BlockedUrl(msg)) => tool_error(
-                StatusCode::FORBIDDEN,
-                "outbound_url_blocked",
-                msg,
-                RequestState::NotSent,
-                "Use an https:// endpoint (or explicitly opt in with allow_insecure_http = true for trusted intranet HTTP)",
-            ),
-            Err(HttpExecError::Tool(err)) => tool_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_tool_args",
-                err.to_string(),
-                RequestState::NotSent,
-                "Check `axrel tool search` schema and the group TOML template",
-            ),
-            Err(err) => tool_error(
-                StatusCode::BAD_REQUEST,
-                "tool_exec_failed",
-                err.to_string(),
-                RequestState::NotSent,
-                "Verify bound secret references and tool parameters",
-            ),
-        };
+        .await;
     }
 
     crate::tool_exec_mcp::execute_mcp_tool(&state, &tool, &headers, req.args, effective_risk).await
+}
+
+async fn redeem_call_approval(
+    state: &DaemonState,
+    id: Option<&str>,
+    digest: Option<&str>,
+) -> Option<Response> {
+    let (id, digest) = (id?, digest?);
+    state
+        .approvals
+        .check_and_consume_for_call(id, digest)
+        .await
+        .err()
+        .map(|message| {
+            tool_error(
+                StatusCode::FORBIDDEN,
+                "approval_invalid",
+                message,
+                RequestState::NotSent,
+                "Approve a fresh request and retry with its --approval-id",
+            )
+        })
 }
 
 fn http_preview_and_risk(

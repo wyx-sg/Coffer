@@ -257,6 +257,14 @@ pub async fn handle_resolve_approval(
                 "Submit a new approval request",
             );
         }
+        if !state.approvals.is_pending_sealed(&pending) {
+            return api_error(
+                StatusCode::CONFLICT,
+                "approval_changed",
+                format!("approval failed authenticity verification: {id}"),
+                "Refresh pending approvals and review the current request",
+            );
+        }
         snapshot = Some(PendingApprovalSnapshot::from_row(&pending));
         let reason = format!(
             "Approve Axrel {}: {} ({}) — {}",
@@ -267,6 +275,8 @@ pub async fn handle_resolve_approval(
         }
     }
     let resolved_by = req.resolved_by.unwrap_or_else(|| "uds".to_owned());
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     match state
         .approvals
         .resolve(&id, req.approved, &resolved_by, snapshot.as_ref())

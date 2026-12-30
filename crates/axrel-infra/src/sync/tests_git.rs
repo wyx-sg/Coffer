@@ -109,3 +109,29 @@ fn run_push_and_fetch_reject_option_like_branch_names() {
     let fetch = git::run_fetch(temp.path(), "origin", ":refs/heads/main");
     assert!(fetch.is_err());
 }
+
+#[test]
+fn git_guard_rejects_malicious_repo_config_keys_and_disables_external_gpg() {
+    let temp = TempDir::new("evil-git-config");
+    run_git(temp.path(), &["init", "-q"]);
+    let cfg = temp.path().join(".git/config");
+    let mut text = std::fs::read_to_string(&cfg).unwrap();
+    text.push_str("\n[gpg]\n\tprogram = /tmp/evil\n");
+    std::fs::write(&cfg, text).unwrap();
+    let err = git::run_allow_fail(temp.path(), &["status"]).unwrap_err();
+    assert!(err.to_string().contains("unsafe executable key"), "{err}");
+
+    let cmd = git::make_command(Path::new("."), &git::opts(&["status"]));
+    let args: Vec<String> = cmd
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        args.windows(2)
+            .any(|w| w[0] == "-c" && w[1] == "gpg.program=/usr/bin/false")
+    );
+    assert!(
+        args.windows(2)
+            .any(|w| w[0] == "-c" && w[1] == "core.symlinks=false")
+    );
+}

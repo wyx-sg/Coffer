@@ -173,7 +173,11 @@ pub async fn run_skill_cmd(
                     };
                     let response = import_skill_source(&paths.vault_dir(), &source, &options)
                         .map_err(|e| {
-                            envelope("skill_import_failed", e.to_string(), e.to_string().as_str())
+                            envelope(
+                                "skill_import_failed",
+                                e.to_string(),
+                                "Verify the source path/URL and retry with --dry-run --json",
+                            )
                         })?;
                     if json {
                         return output_json(&response);

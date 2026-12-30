@@ -45,6 +45,7 @@ mod sync_scheduler;
 mod tool_catalog_handlers;
 mod tool_errors;
 mod tool_exec;
+mod tool_exec_http;
 mod tool_exec_mcp;
 mod tool_policy_handlers;
 mod tool_reach;

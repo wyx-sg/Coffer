@@ -45,7 +45,6 @@ pub(crate) fn build_group_router(state: Arc<DaemonState>) -> Router {
             "/v1/sessions/tool",
             post(crate::tool_catalog_handlers::handle_tool_session),
         )
-        .merge(crate::router_groups::mcp_extras_routes())
         .route(
             "/v1/knowledge/doc",
             get(crate::knowledge_admin::handle_get_knowledge_doc),
@@ -179,7 +178,14 @@ pub(crate) fn is_high_risk_admin_route(method: &Method, _path: &str) -> bool {
 pub(crate) async fn admin_peer_guard(req: Request, next: Next) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
-    if is_high_risk_admin_route(&method, &path) && signed_peer_required() {
+    let is_active_refresh = method == Method::GET
+        && path.starts_with("/v1/providers/")
+        && path.ends_with("/health")
+        && req.uri().query().is_some_and(|q| {
+            q.split('&')
+                .any(|pair| pair == "refresh=true" || pair == "refresh=1")
+        });
+    if (is_high_risk_admin_route(&method, &path) || is_active_refresh) && signed_peer_required() {
         if !signed_peer_verification_available() {
             return api_error(
                 StatusCode::FORBIDDEN,

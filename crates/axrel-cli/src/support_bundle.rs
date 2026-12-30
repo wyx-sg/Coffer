@@ -29,6 +29,9 @@ struct RedactPatterns {
     bearer: Option<Regex>,
     kv_secret: Option<Regex>,
     known_tokens: Option<Regex>,
+    telegram_bot: Option<Regex>,
+    url_creds: Option<Regex>,
+    pem_block: Option<Regex>,
     unix_home: Option<Regex>,
 }
 
@@ -38,13 +41,16 @@ fn patterns() -> &'static RedactPatterns {
         secret_uri: Regex::new(r"secret://[A-Za-z0-9._/@:-]+").ok(),
         bearer: Regex::new(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}").ok(),
         kv_secret: Regex::new(
-            r#"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret[_-]?value|password|passwd|x-api-key|authorization|cookie)\b(\s*["']?\s*[:=]\s*["']?)([^\s"',}\]]{4,})"#,
+            r#"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|bot[_-]?token|app[_-]?secret|client[_-]?secret|session[_-]?token|passphrase|private[_-]?key|secret[_-]?value|password|passwd|x-api-key|x-axrel-tool-session|x-axrel-channel-turn-token|authorization|cookie)\b(\s*["']?\s*[:=]\s*["']?)([^\s"',}\]]{4,})"#,
         )
         .ok(),
         known_tokens: Regex::new(
-            r"\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|cf_tok_[A-Za-z0-9_-]{8,})\b",
+            r"\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|cf_tok_[A-Za-z0-9_-]{8,})\b",
         )
         .ok(),
+        telegram_bot: Regex::new(r"/bot\d+:[A-Za-z0-9_-]{20,}").ok(),
+        url_creds: Regex::new(r"://[^/\s:@]+:[^/\s@]+@").ok(),
+        pem_block: Regex::new(r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----").ok(),
         unix_home: Regex::new(r"(?:/Users|/home)/[A-Za-z0-9._-]+").ok(),
     })
 }
@@ -67,7 +73,10 @@ pub fn redact_bundle_text(input: &str, user_home: &Path, extra_secrets: &[Vec<u8
     };
 
     let pats = patterns();
+    text = replace_opt(&pats.pem_block, &text, "[REDACTED_PRIVATE_KEY]");
     text = replace_opt(&pats.secret_uri, &text, "secret://[REDACTED]");
+    text = replace_opt(&pats.telegram_bot, &text, "/bot[REDACTED]");
+    text = replace_opt(&pats.url_creds, &text, "://[REDACTED]@");
     text = replace_opt(&pats.bearer, &text, "$1 [REDACTED]");
     text = replace_opt(&pats.kv_secret, &text, "$1$2[REDACTED]");
     text = replace_opt(&pats.known_tokens, &text, "[REDACTED_TOKEN]");
@@ -92,7 +101,10 @@ fn collect_local_token_literals(paths: &AxrelPaths) -> Vec<Vec<u8>> {
         && let Ok(val) = serde_json::from_str::<Value>(&raw)
         && let Some(obj) = val.as_object()
     {
-        for v in obj.values() {
+        // Current schema nests tokens under `{"tokens": {"claude": "<hex>", ...}}`.
+        let nested = obj.get("tokens").and_then(Value::as_object);
+        let map = nested.unwrap_or(obj);
+        for v in map.values() {
             if let Some(s) = v.as_str()
                 && s.len() >= 8
             {
@@ -242,7 +254,7 @@ pub async fn cmd_support_bundle(
                 "home_dir": paths.home().display().to_string(),
                 "security_tier": axrel_infra::detect_security_tier().as_str(),
                 "daemon_reachable": false,
-                "ok": true,
+                "ok": false,
                 "checks": [],
             })
         });
@@ -309,13 +321,9 @@ mod tests {
 
         let fake_api_key = "sk-live-fake-super-secret-99887766";
         let fake_gh_token = "ghp_FakeGitHubSecretToken123456789";
-        let fake_proxy_tok = "proxy-local-bearer-secret-abcdef1234";
+        let fake_proxy_tok =
+            axrel_infra::proxy_tokens::ensure_agent_token(&paths.local_dir(), "claude").unwrap();
         let fake_opencode_tok = "opencode-file-bearer-secret-998877";
-        fs::write(
-            paths.local_dir().join("proxy-tokens.json"),
-            json!({"claude": fake_proxy_tok}).to_string(),
-        )
-        .unwrap();
         let token_dir = paths.local_dir().join("proxy-tokens");
         fs::create_dir_all(&token_dir).unwrap();
         fs::write(token_dir.join("opencode"), fake_opencode_tok).unwrap();
@@ -361,7 +369,10 @@ mod tests {
             entry.read_to_string(&mut body).unwrap();
             assert!(!body.contains(fake_api_key), "leaked api key in {name}");
             assert!(!body.contains(fake_gh_token), "leaked gh token in {name}");
-            assert!(!body.contains(fake_proxy_tok), "leaked proxy tok in {name}");
+            assert!(
+                !body.contains(&fake_proxy_tok),
+                "leaked proxy tok in {name}"
+            );
             assert!(
                 !body.contains(fake_opencode_tok),
                 "leaked opencode token file in {name}"

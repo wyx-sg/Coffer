@@ -78,7 +78,25 @@ async fn rpc_with_server(
     method: &str,
     params: Value,
     headers: &HeaderMap,
+    group_ctx: Option<&axum::Extension<crate::router_guard::GroupSocketContext>>,
 ) -> Result<Value, Response> {
+    let group_turn = crate::kb_routes::is_group_turn_request(state, headers, group_ctx);
+    let read_only_turn = headers
+        .get("x-axrel-channel-turn-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .and_then(|t| state.turn_registry.is_read_only(t))
+        .unwrap_or(false);
+    if group_turn || read_only_turn {
+        return Err(tool_error(
+            StatusCode::FORBIDDEN,
+            "group_turn_read_only",
+            format!("MCP {method} is disabled in read-only or group-chat turns"),
+            RequestState::NotSent,
+            "Access MCP prompts and resources from a direct owner session",
+        ));
+    }
     let policy = match state.policy.load() {
         Ok(policy) => policy,
         Err(err) => {
@@ -179,8 +197,18 @@ pub async fn handle_list_prompts(
     State(state): State<Arc<DaemonState>>,
     Path(server): Path<String>,
     headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
 ) -> Response {
-    match rpc_with_server(&state, &server, "prompts/list", json!({}), &headers).await {
+    match rpc_with_server(
+        &state,
+        &server,
+        "prompts/list",
+        json!({}),
+        &headers,
+        group_ctx.as_ref(),
+    )
+    .await
+    {
         Ok(result) => Json(json!({
             "server": server,
             "prompts": result.get("prompts").cloned().unwrap_or_else(|| json!([])),
@@ -195,6 +223,7 @@ pub async fn handle_get_prompt(
     State(state): State<Arc<DaemonState>>,
     Path(server): Path<String>,
     headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(req): Json<PromptGetRequest>,
 ) -> Response {
     let arguments = if req.arguments.is_null() {
@@ -203,7 +232,16 @@ pub async fn handle_get_prompt(
         req.arguments
     };
     let params = json!({"name": req.name, "arguments": arguments});
-    match rpc_with_server(&state, &server, "prompts/get", params, &headers).await {
+    match rpc_with_server(
+        &state,
+        &server,
+        "prompts/get",
+        params,
+        &headers,
+        group_ctx.as_ref(),
+    )
+    .await
+    {
         Ok(result) => {
             Json(json!({"server": server, "prompt": req.name, "result": result})).into_response()
         }
@@ -215,8 +253,18 @@ pub async fn handle_list_resources(
     State(state): State<Arc<DaemonState>>,
     Path(server): Path<String>,
     headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
 ) -> Response {
-    match rpc_with_server(&state, &server, "resources/list", json!({}), &headers).await {
+    match rpc_with_server(
+        &state,
+        &server,
+        "resources/list",
+        json!({}),
+        &headers,
+        group_ctx.as_ref(),
+    )
+    .await
+    {
         Ok(result) => Json(json!({
             "server": server,
             "resources": result.get("resources").cloned().unwrap_or_else(|| json!([])),
@@ -234,10 +282,20 @@ pub async fn handle_read_resource(
     State(state): State<Arc<DaemonState>>,
     Path(server): Path<String>,
     headers: HeaderMap,
+    group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(req): Json<ResourceReadRequest>,
 ) -> Response {
     let params = json!({"uri": req.uri});
-    match rpc_with_server(&state, &server, "resources/read", params, &headers).await {
+    match rpc_with_server(
+        &state,
+        &server,
+        "resources/read",
+        params,
+        &headers,
+        group_ctx.as_ref(),
+    )
+    .await
+    {
         Ok(result) => {
             Json(json!({"server": server, "uri": req.uri, "result": result})).into_response()
         }

@@ -93,16 +93,20 @@ pub async fn cmd_doctor(
         if !daemon_ok {
             checks.push(serde_json::json!({
                 "id": "daemon_unreachable",
+                "category": "daemon",
+                "severity": "error",
                 "status": "error",
-                "summary": "Axrel daemon is not running",
+                "message": "Axrel daemon is not running",
                 "next_action": "Open Axrel.app or run `axrel daemon`"
             }));
         }
         if !untrusted_env.is_empty() {
             checks.push(serde_json::json!({
                 "id": "untrusted_proxy_env",
+                "category": "security",
+                "severity": "warning",
                 "status": "warning",
-                "summary": format!("Untrusted proxy/CA env vars set: {}", untrusted_env.join(", ")),
+                "message": format!("Untrusted proxy/CA env vars set: {}", untrusted_env.join(", ")),
                 "next_action": "Unset untrusted proxy/CA variables before launching agents"
             }));
         }

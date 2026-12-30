@@ -2,7 +2,7 @@
 //! Defends against same-UID SQLite mutations (`UPDATE approvals SET consumed_at = NULL`
 //! or forged pending rows inserted directly into `runs.db`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -36,24 +36,55 @@ pub(crate) struct ApprovalSealStore {
     file_path: Option<PathBuf>,
     keys: Arc<RwLock<KeySet>>,
     state: Mutex<ApprovalSealDoc>,
+    /// Grants issued during this live daemon process lifetime (never persisted).
+    /// Blocks snapshot-rollback / delete + restart replay of pre-boot grants.
+    issued_this_boot: Mutex<BTreeSet<String>>,
+    /// True when `approvals.sealed.json` existed on disk at startup but failed
+    /// I/O, JSON, or HMAC verification. Fail-closed on all approval operations.
+    tampered: bool,
 }
 
 impl ApprovalSealStore {
     #[must_use]
     pub(crate) fn new(file_path: Option<PathBuf>, keys: Arc<RwLock<KeySet>>) -> Self {
-        let initial = file_path
-            .as_ref()
-            .and_then(|path| load_sealed(path, &keys))
-            .unwrap_or_default();
+        let (initial, tampered) = match file_path.as_ref() {
+            Some(path) if path.exists() => match load_sealed(path, &keys) {
+                Some(doc) => (doc, false),
+                None => (ApprovalSealDoc::default(), true),
+            },
+            _ => (ApprovalSealDoc::default(), false),
+        };
         Self {
             file_path,
             keys,
             state: Mutex::new(initial),
+            issued_this_boot: Mutex::new(BTreeSet::new()),
+            tampered,
         }
     }
 
     fn grant_key(id: &str, nonce: &str) -> String {
         format!("{id}\0{nonce}")
+    }
+
+    pub(crate) fn record_issued_this_boot(&self, id: &str, nonce: &str) {
+        let mut guard = self
+            .issued_this_boot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.insert(Self::grant_key(id, nonce));
+    }
+
+    #[must_use]
+    pub(crate) fn was_issued_this_boot(&self, id: &str, nonce: &str) -> bool {
+        if self.tampered {
+            return false;
+        }
+        let guard = self
+            .issued_this_boot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.contains(&Self::grant_key(id, nonce))
     }
 
     fn fields_of(row: &ApprovalRow) -> PendingApprovalFields<'_> {
@@ -70,6 +101,9 @@ impl ApprovalSealStore {
     }
 
     pub(crate) fn record_pending(&self, row: &ApprovalRow, now: i64) -> Result<(), String> {
+        if self.tampered {
+            return Err("approval seal store is tampered or unreadable".to_owned());
+        }
         let mac = {
             let keys = self
                 .keys
@@ -90,6 +124,9 @@ impl ApprovalSealStore {
 
     #[must_use]
     pub(crate) fn verify_pending(&self, row: &ApprovalRow) -> bool {
+        if self.tampered {
+            return false;
+        }
         let expected_mac = {
             let guard = self
                 .state
@@ -110,6 +147,9 @@ impl ApprovalSealStore {
     }
 
     pub(crate) fn clear_pending(&self, id: &str, now: i64) {
+        if self.tampered {
+            return;
+        }
         let mut guard = self
             .state
             .lock()
@@ -122,6 +162,9 @@ impl ApprovalSealStore {
 
     #[must_use]
     pub(crate) fn is_consumed(&self, id: &str, nonce: &str) -> bool {
+        if self.tampered {
+            return true;
+        }
         let key = Self::grant_key(id, nonce);
         let guard = self
             .state
@@ -130,14 +173,18 @@ impl ApprovalSealStore {
         guard.consumed.contains_key(&key)
     }
 
-    /// Atomically check-and-mark `(id, nonce)` as consumed. Returns `false` if already consumed.
+    /// Atomically check-and-mark `(id, nonce)` as consumed and durably persist before returning.
+    /// Returns `Ok(false)` if already consumed, or `Err(...)` if the seal store is tampered or unwritable.
     pub(crate) fn try_mark_consumed(
         &self,
         id: &str,
         nonce: &str,
         expires_at: i64,
         now: i64,
-    ) -> bool {
+    ) -> Result<bool, String> {
+        if self.tampered {
+            return Err("approval seal store is tampered or unreadable".to_owned());
+        }
         let key = Self::grant_key(id, nonce);
         let mut guard = self
             .state
@@ -145,18 +192,28 @@ impl ApprovalSealStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         prune_expired(&mut guard, now);
         if guard.consumed.contains_key(&key) {
-            return false;
+            return Ok(false);
         }
-        guard.consumed.insert(key, expires_at);
-        let _ = self.persist_locked(&guard);
-        true
+        guard.consumed.insert(key.clone(), expires_at);
+        if let Err(err) = self.persist_locked(&guard) {
+            guard.consumed.remove(&key);
+            return Err(format!("failed to persist consumed approval seal: {err}"));
+        }
+        Ok(true)
     }
 
     pub(crate) fn reseal(&self) {
-        let guard = self
+        if self.tampered {
+            return;
+        }
+        let mut guard = self
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Clear pending MACs computed under the previous master key; pending approvals
+        // must be re-enqueued after a root master-key rotation while consumed replay
+        // entries remain preserved under the new key.
+        guard.pending_macs.clear();
         let _ = self.persist_locked(&guard);
     }
 

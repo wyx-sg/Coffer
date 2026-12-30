@@ -78,6 +78,18 @@ pub fn validate_resolved_ip(
     target_port: Option<u16>,
     self_proxy_listen_addr: Option<&str>,
 ) -> Result<(), OutboundUrlError> {
+    validate_resolved_ip_strict(ip, target_port, self_proxy_listen_addr, false)
+}
+
+/// Like [`validate_resolved_ip`], and when `require_loopback` is true (e.g. plaintext
+/// `http://*.localhost` carrying secrets without `allow_insecure_http`), rejects any
+/// resolved address that is not loopback.
+pub fn validate_resolved_ip_strict(
+    ip: IpAddr,
+    target_port: Option<u16>,
+    self_proxy_listen_addr: Option<&str>,
+    require_loopback: bool,
+) -> Result<(), OutboundUrlError> {
     let canonical = ip.to_canonical();
     if is_blocked_metadata_ip(canonical) {
         return Err(OutboundUrlError::BlockedMetadataHost {
@@ -86,6 +98,11 @@ pub fn validate_resolved_ip(
     }
     if canonical.is_unspecified() {
         return Err(OutboundUrlError::BlockedSelfLoop {
+            origin: canonical.to_string(),
+        });
+    }
+    if require_loopback && !canonical.is_loopback() {
+        return Err(OutboundUrlError::InsecureHttp {
             origin: canonical.to_string(),
         });
     }
@@ -269,5 +286,28 @@ mod tests {
         assert!(validate_resolved_ip("fe80::1".parse().unwrap(), Some(80), None).is_err());
         assert!(validate_resolved_ip("169.254.1.2".parse().unwrap(), Some(80), None).is_err());
         assert!(validate_resolved_ip("93.184.216.34".parse().unwrap(), Some(443), None).is_ok());
+
+        // Plaintext *.localhost carrying secrets requires resolved IP to be loopback.
+        assert!(matches!(
+            validate_resolved_ip_strict("93.184.216.34".parse().unwrap(), Some(80), None, true),
+            Err(OutboundUrlError::InsecureHttp { .. })
+        ));
+        assert!(
+            validate_resolved_ip_strict("127.0.0.1".parse().unwrap(), Some(8080), None, true)
+                .is_ok()
+        );
+        assert!(
+            validate_resolved_ip_strict(
+                "::ffff:127.0.0.1".parse().unwrap(),
+                Some(8080),
+                None,
+                true
+            )
+            .is_ok()
+        );
+        assert!(matches!(
+            validate_resolved_ip_strict("0.0.0.0".parse().unwrap(), Some(8080), None, true),
+            Err(OutboundUrlError::BlockedSelfLoop { .. })
+        ));
     }
 }

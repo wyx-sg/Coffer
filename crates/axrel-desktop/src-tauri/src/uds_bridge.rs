@@ -120,6 +120,32 @@ pub async fn request_on_socket(
     body: Option<String>,
     trace_id: Option<String>,
 ) -> Result<DaemonProxyResponse, String> {
+    let timeout_secs = if path.contains("/resolve")
+        || path.contains("/reveal")
+        || path.contains("/sync/")
+        || path.contains("/key/")
+        || path.contains("/recover-rotation")
+        || path.contains("/tools/call")
+    {
+        120
+    } else {
+        30
+    };
+    tokio::time::timeout(
+        std::time::Duration::from_secs(timeout_secs),
+        request_on_socket_inner(sock, method, path, body, trace_id),
+    )
+    .await
+    .map_err(|_| format!("daemon request timed out after {timeout_secs}s"))?
+}
+
+async fn request_on_socket_inner(
+    sock: &Path,
+    method: &str,
+    path: &str,
+    body: Option<String>,
+    trace_id: Option<String>,
+) -> Result<DaemonProxyResponse, String> {
     let stream = UnixStream::connect(sock)
         .await
         .map_err(|_| format!("daemon is not running at {}", sock.display()))?;
@@ -129,9 +155,16 @@ pub async fn request_on_socket(
     let (mut sender, conn) = hyper::client::conn::http1::handshake(io)
         .await
         .map_err(|e| e.to_string())?;
-    tokio::spawn(async move {
+    let conn_task = tokio::spawn(async move {
         let _ = conn.await;
     });
+    struct AbortOnDrop(tokio::task::JoinHandle<()>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let _conn_guard = AbortOnDrop(conn_task);
     let trace = trace_id
         .map(|raw| sanitize_trace_id(Some(&raw), fallback_seed()))
         .unwrap_or_else(|| process_trace_id(fallback_seed()));

@@ -6,10 +6,13 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use axrel_infra::{AxrelPaths, launch_agent, reconciler};
 use tauri_plugin_notification::NotificationExt;
+
+static RESTART_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestartStrategy {
@@ -80,7 +83,10 @@ fn spawn_detached_daemon(program: &PathBuf) -> Result<(), String> {
 async fn perform_restart() -> Result<(), String> {
     let paths = AxrelPaths::default_for_build();
     let user_home = reconciler::user_home_dir();
-    let svc = launch_agent::status(&paths, &user_home);
+    let (p_status, h_status) = (paths.clone(), user_home.clone());
+    let svc = tokio::task::spawn_blocking(move || launch_agent::status(&p_status, &h_status))
+        .await
+        .map_err(|e| e.to_string())?;
     let is_release_macos = cfg!(all(target_os = "macos", not(debug_assertions)));
 
     if choose_restart_strategy(svc.installed, is_release_macos) == RestartStrategy::LaunchAgent {
@@ -126,7 +132,12 @@ pub fn spawn_ensure_running(app: tauri::AppHandle) {
             return;
         }
         let user_home = reconciler::user_home_dir();
-        let svc = launch_agent::status(&paths, &user_home);
+        let (p_status, h_status) = (paths.clone(), user_home.clone());
+        let Ok(svc) =
+            tokio::task::spawn_blocking(move || launch_agent::status(&p_status, &h_status)).await
+        else {
+            return;
+        };
         let is_release_macos = cfg!(all(target_os = "macos", not(debug_assertions)));
         if choose_restart_strategy(svc.installed, is_release_macos) == RestartStrategy::LaunchAgent
         {
@@ -151,8 +162,16 @@ pub fn spawn_ensure_running(app: tauri::AppHandle) {
 }
 
 pub fn spawn_restart(app: tauri::AppHandle) {
+    if RESTART_IN_FLIGHT
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
     tauri::async_runtime::spawn(async move {
-        match perform_restart().await {
+        let result = perform_restart().await;
+        RESTART_IN_FLIGHT.store(false, Ordering::Release);
+        match result {
             Ok(()) => {
                 crate::tray::set_alert_state(&app, false);
                 let _ = app

@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::proxy_runtime::refresh_proxy_config;
-pub use crate::secret_resolve::handle_resolve_secrets;
+pub use crate::secret_resolve::{handle_recover_rotation, handle_resolve_secrets};
 use crate::{DaemonState, api_error};
 
 #[derive(Deserialize)]
@@ -33,11 +33,11 @@ pub struct ExportRequest {
 
 impl fmt::Debug for ExportRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ExportRequest")
-            .field("passphrase", &"[REDACTED]")
-            .field("out", &self.out)
-            .field("force", &self.force)
-            .finish()
+        write!(
+            f,
+            "ExportRequest {{ passphrase: [REDACTED], out: {:?}, force: {} }}",
+            self.out, self.force
+        )
     }
 }
 
@@ -72,10 +72,11 @@ pub struct ImportRequest {
 
 impl fmt::Debug for ImportRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ImportRequest")
-            .field("passphrase", &"[REDACTED]")
-            .field("backup_len", &self.backup.len())
-            .finish()
+        write!(
+            f,
+            "ImportRequest {{ passphrase: [REDACTED], backup_len: {} }}",
+            self.backup.len()
+        )
     }
 }
 
@@ -94,9 +95,8 @@ pub struct KeyFingerprintResponse {
 }
 
 pub async fn handle_key_fingerprint(State(state): State<Arc<DaemonState>>) -> Response {
-    let key = state.master_key_copy();
     Json(KeyFingerprintResponse {
-        fingerprint: master_key_fingerprint(key.as_slice()),
+        fingerprint: master_key_fingerprint(state.master_key_copy().as_slice()),
         security_tier: axrel_infra::detect_security_tier().as_str().to_owned(),
     })
     .into_response()
@@ -106,10 +106,10 @@ pub async fn handle_key_export(
     State(state): State<Arc<DaemonState>>,
     Json(req): Json<ExportRequest>,
 ) -> Response {
-    let reason = match req.out.as_deref() {
-        Some(out) => format!("Export encrypted master key backup to {out}"),
-        None => "Export encrypted master key backup".to_owned(),
-    };
+    let reason = req.out.as_deref().map_or_else(
+        || "Export encrypted master key backup".to_owned(),
+        |out| format!("Export encrypted master key backup to {out}"),
+    );
     if let Err(resp) = crate::presence::presence_gate(&reason).await {
         return resp;
     }
@@ -245,8 +245,8 @@ pub async fn handle_key_import(
             "Use a backup exported by Axrel v2",
         );
     };
-    let rot_lock = Arc::clone(&state.rotation_lock);
-    let _rot_guard = rot_lock.write().await;
+    let _sync_guard = state.sync_lock.lock().await;
+    let _rot_guard = state.rotation_lock.write().await;
     let new_key_vec = Zeroizing::new(new_key_arr);
     let old_key = state.master_key_copy();
     let replaced = *old_key != *new_key_vec;
@@ -302,7 +302,12 @@ pub async fn handle_key_import(
                 .map_err(|e| ("trust_reseal_failed", e.message))
             });
         if let Err((code, msg)) = reseal_err {
-            return api_error(StatusCode::INTERNAL_SERVER_ERROR, code, msg, "Retry import");
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                code,
+                msg,
+                "Run `axrel secret recover-rotation` or restart Axrel to finish key recovery",
+            );
         }
         axrel_infra::sync::rotate::clear_rotation_marker(&state.paths);
     }
@@ -324,16 +329,16 @@ pub async fn handle_key_import(
     let (readable_count, locked_refs) = check.unwrap_or_default();
     refresh_proxy_config(&state);
     let fingerprint = master_key_fingerprint(new_key_vec.as_slice());
+    let outcome_str = if reload.is_ok() {
+        "ok"
+    } else {
+        "reload_failed"
+    };
     let _ = state.db.record_audit(AuditRecord {
         actor: "uds".to_owned(),
         action: "master_key.imported".to_owned(),
         target: fingerprint.clone(),
-        outcome: if reload.is_ok() {
-            "ok"
-        } else {
-            "reload_failed"
-        }
-        .to_owned(),
+        outcome: outcome_str.to_owned(),
         detail: format!("readable={readable_count} locked={}", locked_refs.len()),
     });
     Json(ImportResponse {
@@ -343,55 +348,4 @@ pub async fn handle_key_import(
         locked_refs,
     })
     .into_response()
-}
-
-pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> Response {
-    if let Err(resp) =
-        crate::presence::presence_gate("Recover interrupted vault master-key rotation").await
-    {
-        return resp;
-    }
-    let rot_lock = Arc::clone(&state.rotation_lock);
-    let _rot_guard = rot_lock.write().await;
-    let paths = state.paths.clone();
-    let current_key = state.master_key_copy();
-    let recovered = tokio::task::spawn_blocking(move || {
-        axrel_infra::sync::rotate::recover_interrupted_rotation(&paths, &current_key)
-    })
-    .await;
-    let outcome = match recovered {
-        Ok(Ok(outcome)) => outcome,
-        Ok(Err(e)) => {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                e.code,
-                e.message,
-                &e.next_action,
-            );
-        }
-        Err(e) => {
-            return api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "rotation_recovery_failed",
-                e.to_string(),
-                "Retry `axrel secret recover-rotation`",
-            );
-        }
-    };
-    if outcome.recovered {
-        let _ = state.reload_master_key(&state.master_key_copy());
-        refresh_proxy_config(&state);
-        let detail = format!(
-            "reencrypted={} already_current={}",
-            outcome.reencrypted_count, outcome.already_current_count
-        );
-        let _ = state.db.record_audit(AuditRecord {
-            actor: "uds".to_owned(),
-            action: "master_key.rotation_recovered".to_owned(),
-            target: outcome.new_fingerprint.clone(),
-            outcome: "ok".to_owned(),
-            detail,
-        });
-    }
-    Json(outcome).into_response()
 }

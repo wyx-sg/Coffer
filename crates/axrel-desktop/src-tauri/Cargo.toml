@@ -22,9 +22,9 @@ tauri-build = { version = "2", features = [] }
 base64.workspace = true
 bytes.workspace = true
 axrel-app = { path = "../../axrel-app" }
-axrel-daemon = { path = "../../axrel-daemon" }
+axrel-daemon = { path = "../../axrel-daemon", default-features = false }
 axrel-domain = { path = "../../axrel-domain" }
-axrel-infra = { path = "../../axrel-infra", features = ["macos-privileged"] }
+axrel-infra = { path = "../../axrel-infra", default-features = false, features = ["full", "macos-privileged"] }
 axrel-ipc = { path = "../../axrel-ipc" }
 http-body-util.workspace = true
 hyper.workspace = true
@@ -39,3 +39,7 @@ tokio.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+default = ["seatalk"]
+seatalk = ["axrel-daemon/seatalk", "axrel-infra/seatalk"]

@@ -271,11 +271,19 @@ pub async fn handle_search(
     group_ctx: Option<axum::Extension<crate::router_guard::GroupSocketContext>>,
     Json(request): Json<KbSearchRequest>,
 ) -> Response {
+    let via_group_socket = group_ctx.as_ref().is_some_and(|ctx| ctx.0.group_turn);
     let group_turn = is_group_turn_request(&state, &headers, group_ctx.as_ref());
     let index = Arc::clone(&state.kb_index);
     let paths = state.paths.clone();
     match tokio::task::spawn_blocking(move || index.search(&paths, &request, group_turn)).await {
-        Ok(Ok(response)) => Json::<KbSearchResponse>(response).into_response(),
+        Ok(Ok(mut response)) => {
+            // Never disclose private collection names over an untrusted `group.sock` turn
+            // (simulated admin/CLI group searches still return `excluded_collections` per spec).
+            if via_group_socket {
+                response.excluded_collections.clear();
+            }
+            Json::<KbSearchResponse>(response).into_response()
+        }
         Ok(Err(err)) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "kb_search_failed",

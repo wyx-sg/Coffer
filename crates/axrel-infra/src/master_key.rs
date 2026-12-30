@@ -121,32 +121,41 @@ fn debug_key_path(paths: &AxrelPaths) -> PathBuf {
 
 /// Best-effort read of an already-initialized master key without creating one.
 pub fn try_load_existing_master_key(paths: &AxrelPaths) -> Option<Zeroizing<[u8; 32]>> {
+    try_load_existing_master_key_result(paths).ok().flatten()
+}
+
+/// Read an already-initialized master key, surfacing Keychain/decode errors instead of
+/// collapsing them into `None` so callers can fail closed.
+pub fn try_load_existing_master_key_result(
+    paths: &AxrelPaths,
+) -> Result<Option<Zeroizing<[u8; 32]>>, MasterKeyError> {
     #[cfg(any(debug_assertions, feature = "e2e"))]
     if let Ok(raw) = std::env::var("AXREL_TEST_KEY_HEX")
         && !raw.trim().is_empty()
     {
-        return decode_hex_key(&raw).ok();
+        return decode_hex_key(&raw).map(Some);
     }
 
     #[cfg(all(target_os = "macos", feature = "macos-privileged"))]
     {
         let _ = paths;
         crate::macos_keychain::load_master_key_optional()
-            .ok()
-            .flatten()
     }
     #[cfg(not(all(target_os = "macos", feature = "macos-privileged")))]
     {
         #[cfg(any(debug_assertions, feature = "e2e"))]
         {
             let key_path = debug_key_path(paths);
-            let raw = fs::read_to_string(key_path).ok()?;
-            decode_hex_key(&raw).ok()
+            if !key_path.exists() {
+                return Ok(None);
+            }
+            let raw = fs::read_to_string(key_path)?;
+            decode_hex_key(&raw).map(Some)
         }
         #[cfg(not(any(debug_assertions, feature = "e2e")))]
         {
             let _ = paths;
-            None
+            Ok(None)
         }
     }
 }

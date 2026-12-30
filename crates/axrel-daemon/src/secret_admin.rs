@@ -249,6 +249,8 @@ pub async fn handle_revoke_secret_binding(
             "Reload the secret detail view",
         );
     };
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     match state.bindings.revoke(&name, &target) {
         Ok(()) => {
             crate::proxy_runtime::refresh_proxy_config(&state);

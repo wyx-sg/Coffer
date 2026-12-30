@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axrel_domain::{HealthSource, ProviderHealthRecord, ProviderHealthStatus, merge_health};
-use axrel_infra::provider_health::{load_health_records, probe_provider, store_health_record};
+use axrel_infra::provider_health::{
+    load_health_records, probe_provider_with_proxy_addr, store_health_record,
+};
 use axrel_infra::providers::{ProviderKind, load_all_providers};
 use axrel_infra::proxy::{ProviderAuthMode, ProviderRoute};
 use axrel_infra::proxy_supervisor::ProxyRuntimeConfig;
@@ -121,7 +123,12 @@ pub async fn probe_provider_by_name(
         match state.secrets.get(secret_name) {
             Ok(bytes) => {
                 let api_key = zeroize::Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());
-                let outcome = probe_provider(&entry, &api_key).await;
+                let outcome = probe_provider_with_proxy_addr(
+                    &entry,
+                    &api_key,
+                    Some(&state.proxy_listen_addr),
+                )
+                .await;
                 merge_health(
                     name,
                     previous.as_ref(),

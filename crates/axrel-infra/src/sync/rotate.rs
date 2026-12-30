@@ -24,6 +24,8 @@ pub use crate::sync::rotate_recovery::{
 const POLICY_SEAL_PURPOSE: &str = "axrel-policy-seal/v1";
 const BINDINGS_SEAL_PURPOSE: &str = "axrel-secret-bindings-seal/v1";
 
+use crate::sync::rotate_seal::reseal_approvals_file;
+
 #[derive(Debug, Clone)]
 pub struct RotateOutcome {
     pub new_key: Zeroizing<[u8; 32]>,
@@ -217,6 +219,10 @@ pub fn reseal_local_stores(
             reseal_file(&path, &old_keys, &new_keys, purpose)?;
         }
     }
+    let approvals_path = policy_dir.join("approvals.sealed.json");
+    if approvals_path.exists() {
+        reseal_approvals_file(&approvals_path, &old_keys, &new_keys)?;
+    }
     crate::sync::trust::reseal_trusted_file(paths, &old_keys, &new_keys)?;
     Ok(())
 }
@@ -246,6 +252,12 @@ pub(crate) fn reseal_local_stores_if_needed(
             continue;
         }
         reseal_file(&path, &old_keys, &new_keys, purpose)?;
+    }
+    let approvals_path = policy_dir.join("approvals.sealed.json");
+    if approvals_path.exists()
+        && reseal_approvals_file(&approvals_path, &new_keys, &new_keys).is_err()
+    {
+        reseal_approvals_file(&approvals_path, &old_keys, &new_keys)?;
     }
     crate::sync::trust::reseal_trusted_file_if_needed(paths, &old_keys, &new_keys)?;
     Ok(())

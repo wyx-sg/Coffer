@@ -21,6 +21,8 @@ fn transport(state: RequestState, message: impl Into<String>) -> McpTransportErr
     }
 }
 
+const MAX_POOL_SESSIONS: usize = 64;
+
 type StdioLeaseMap = HashMap<(String, String), Arc<Mutex<StdioMcpProcess>>>;
 type SpawnLockMap = HashMap<(String, String), Arc<Mutex<()>>>;
 
@@ -105,7 +107,16 @@ impl McpSessionPool {
             )
             .await?,
         ));
-        self.leases.lock().await.insert(key, Arc::clone(&proc));
+        {
+            let mut guard = self.leases.lock().await;
+            if guard.len() >= MAX_POOL_SESSIONS && !guard.contains_key(&key) {
+                return Err(transport(
+                    RequestState::NotSent,
+                    format!("stdio MCP session pool limit ({MAX_POOL_SESSIONS}) reached"),
+                ));
+            }
+            guard.insert(key, Arc::clone(&proc));
+        }
         Ok(proc)
     }
 
@@ -259,7 +270,16 @@ impl HttpMcpSessionPool {
             )
             .await?,
         ));
-        self.leases.lock().await.insert(key, Arc::clone(&session));
+        {
+            let mut guard = self.leases.lock().await;
+            if guard.len() >= MAX_POOL_SESSIONS && !guard.contains_key(&key) {
+                return Err(transport(
+                    RequestState::NotSent,
+                    format!("HTTP MCP session pool limit ({MAX_POOL_SESSIONS}) reached"),
+                ));
+            }
+            guard.insert(key, Arc::clone(&session));
+        }
         Ok(session)
     }
 
@@ -268,6 +288,7 @@ impl HttpMcpSessionPool {
             .lock()
             .await
             .remove(&(session_id.to_owned(), server.to_owned()));
+        prune_spawn_locks(&self.spawn_locks).await;
     }
 
     pub async fn invalidate_server(&self, server: &str) {
@@ -275,26 +296,32 @@ impl HttpMcpSessionPool {
             .lock()
             .await
             .retain(|(_, name), _| name != server);
+        prune_spawn_locks(&self.spawn_locks).await;
     }
 
     pub async fn invalidate_all(&self) {
         self.leases.lock().await.clear();
+        prune_spawn_locks(&self.spawn_locks).await;
     }
 
     pub async fn reclaim_idle(&self) -> usize {
-        let mut guard = self.leases.lock().await;
-        let ttl = self.idle_ttl;
-        let keys: Vec<_> = guard.keys().cloned().collect();
-        let mut removed = 0usize;
-        for key in keys {
-            let expired = guard
-                .get(&key)
-                .and_then(|entry| entry.try_lock().ok())
-                .is_some_and(|session| session.last_used.elapsed() > ttl);
-            if expired && guard.remove(&key).is_some() {
-                removed += 1;
+        let removed = {
+            let mut guard = self.leases.lock().await;
+            let ttl = self.idle_ttl;
+            let keys: Vec<_> = guard.keys().cloned().collect();
+            let mut removed = 0usize;
+            for key in keys {
+                let expired = guard
+                    .get(&key)
+                    .and_then(|entry| entry.try_lock().ok())
+                    .is_some_and(|session| session.last_used.elapsed() > ttl);
+                if expired && guard.remove(&key).is_some() {
+                    removed += 1;
+                }
             }
-        }
+            removed
+        };
+        prune_spawn_locks(&self.spawn_locks).await;
         removed
     }
 }

@@ -58,13 +58,14 @@ fn main() -> ExitCode {
             }
             let wants_json = std::env::args().any(|a| a == "--json");
             if wants_json {
-                let env = AgentErrorEnvelope {
-                    error_code: "usage_error".to_owned(),
-                    message: err.to_string().trim().to_owned(),
-                    request_state: RequestState::NotSent,
-                    next_action: "Run `axrel --help` to check command syntax".to_owned(),
-                };
-                if let Ok(text) = serde_json::to_string(&env) {
+                let value = serde_json::json!({
+                    "error_code": "usage_error",
+                    "message": err.to_string().trim(),
+                    "request_state": RequestState::NotSent,
+                    "next_action": "Run `axrel --help` to check command syntax",
+                    "trace_id": uds_client::process_trace_id(),
+                });
+                if let Ok(text) = serde_json::to_string(&value) {
                     eprintln!("{text}");
                 }
             } else {
@@ -103,7 +104,20 @@ fn main() -> ExitCode {
     let runtime = match runtime {
         Ok(rt) => rt,
         Err(err) => {
-            eprintln!("error [runtime_init]: {err}");
+            if cli.json {
+                let value = serde_json::json!({
+                    "error_code": "runtime_init",
+                    "message": err.to_string(),
+                    "request_state": RequestState::NotSent,
+                    "next_action": "Check OS thread/FD limits and retry",
+                    "trace_id": uds_client::process_trace_id(),
+                });
+                if let Ok(text) = serde_json::to_string(&value) {
+                    eprintln!("{text}");
+                }
+            } else {
+                eprintln!("error [runtime_init]: {err}");
+            }
             return ExitCode::from(term_style::EXIT_ERROR);
         }
     };

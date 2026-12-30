@@ -47,12 +47,21 @@ pub fn observe_proxy_request(
 /// Probe one provider's model list endpoint using `reqwest` with `no_proxy()`.
 /// Never logs or includes API key material in messages.
 pub async fn probe_provider(entry: &ProviderEntry, api_key: &str) -> ProbeOutcome {
+    probe_provider_with_proxy_addr(entry, api_key, None).await
+}
+
+/// Probe one provider's model list endpoint while also blocking self-proxy loopback SSRF.
+pub async fn probe_provider_with_proxy_addr(
+    entry: &ProviderEntry,
+    api_key: &str,
+    self_proxy_listen_addr: Option<&str>,
+) -> ProbeOutcome {
     let started = Instant::now();
     if let Err(err) = axrel_app::secret_policy::validate_outbound_url(
         &entry.base_url,
         true,
         entry.allow_insecure_http,
-        None,
+        self_proxy_listen_addr,
     ) {
         return ProbeOutcome {
             status: ProviderHealthStatus::Unreachable,
@@ -68,7 +77,10 @@ pub async fn probe_provider(entry: &ProviderEntry, api_key: &str) -> ProbeOutcom
     };
     let client = match reqwest::Client::builder()
         .no_proxy()
-        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(&url, None))
+        .dns_resolver(crate::outbound_dns::SafeDnsResolver::for_url(
+            &url,
+            self_proxy_listen_addr,
+        ))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(10))
         .build()
@@ -93,7 +105,9 @@ pub async fn probe_provider(entry: &ProviderEntry, api_key: &str) -> ProbeOutcom
     match req.send().await {
         Ok(resp) => {
             let code = resp.status().as_u16();
-            let body = resp.text().await.unwrap_or_default();
+            let body = crate::outbound_dns::read_bounded_response_text(resp, 64 * 1024)
+                .await
+                .unwrap_or_default();
             let lower = body.to_ascii_lowercase();
             let hints_auth = lower.contains("invalid api key")
                 || lower.contains("unauthorized")

@@ -15,9 +15,9 @@ base64.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
 axrel-app = { path = "../axrel-app" }
-axrel-daemon = { path = "../axrel-daemon" }
+axrel-daemon = { path = "../axrel-daemon", default-features = false }
 axrel-domain = { path = "../axrel-domain" }
-axrel-infra = { path = "../axrel-infra" }
+axrel-infra = { path = "../axrel-infra", default-features = false, features = ["full"] }
 axrel-ipc = { path = "../axrel-ipc" }
 ed25519-dalek.workspace = true
 flate2.workspace = true
@@ -39,4 +39,6 @@ zeroize.workspace = true
 workspace = true
 
 [features]
+default = ["seatalk"]
+seatalk = ["axrel-daemon/seatalk", "axrel-infra/seatalk"]
 e2e = ["axrel-daemon/e2e", "axrel-infra/e2e"]

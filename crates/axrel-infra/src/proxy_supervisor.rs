@@ -79,8 +79,9 @@ impl ProxyManager {
         let db = self.db.clone();
         let config_rx = self.config_tx.subscribe();
         let bound = Arc::clone(&self.bound_addr);
+        let shutdown_rx = self.supervisor.shutdown_signal();
         self.supervisor.spawn(async move {
-            supervisor_loop(paths, db, config_rx, bound).await;
+            supervisor_loop(paths, db, config_rx, bound, shutdown_rx).await;
         });
     }
 
@@ -107,6 +108,7 @@ async fn supervisor_loop(
     db: RunsDb,
     mut config_rx: watch::Receiver<Option<ProxyRuntimeConfig>>,
     bound: Arc<Mutex<Option<String>>>,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) {
     let mut failures: Vec<Instant> = Vec::new();
     loop {
@@ -142,6 +144,7 @@ async fn supervisor_loop(
             &bin,
             initial_config,
             &mut config_rx,
+            &mut shutdown_rx,
             &db,
             &local_dir,
             &bound,
@@ -190,11 +193,8 @@ async fn supervisor_loop(
         };
         tokio::select! {
             _ = tokio::time::sleep(backoff) => {}
-            res = config_rx.changed() => {
-                if res.is_err() {
-                    return;
-                }
-            }
+            res = config_rx.changed() => { if res.is_err() { return; } }
+            _ = shutdown_rx.changed() => { if *shutdown_rx.borrow() { return; } }
         }
     }
 }
@@ -204,6 +204,7 @@ async fn run_child_session(
     bin: &PathBuf,
     initial_config: ProxyRuntimeConfig,
     config_rx: &mut watch::Receiver<Option<ProxyRuntimeConfig>>,
+    shutdown_rx: &mut watch::Receiver<bool>,
     db: &RunsDb,
     local_dir: &std::path::Path,
     bound: &Arc<Mutex<Option<String>>>,
@@ -255,10 +256,13 @@ async fn run_child_session(
     let tokio_stream = UnixStream::from_std(std_stream).map_err(|e| e.to_string())?;
     let (mut reader, mut writer) = tokio::io::split(tokio_stream);
     let mut config = initial_config;
-    write_frame(&mut writer, &config.to_control())
-        .await
-        .map_err(|e| e.to_string())?;
-
+    tokio::time::timeout(
+        Duration::from_secs(3),
+        write_frame(&mut writer, &config.to_control()),
+    )
+    .await
+    .map_err(|_| "initial config frame write timed out".to_owned())?
+    .map_err(|e| e.to_string())?;
     let reader_supervisor = Arc::new(TaskSupervisor::new());
     let (event_tx, mut event_rx) = mpsc::channel::<Result<ProxyEvent, String>>(64);
     reader_supervisor.spawn(async move {
@@ -328,11 +332,21 @@ async fn run_child_session(
                 };
                 if let Some(updated) = maybe_updated {
                     config = updated;
-                    if write_frame(&mut writer, &config.to_control()).await.is_err() {
+                    let push = tokio::time::timeout(Duration::from_secs(3), write_frame(&mut writer, &config.to_control())).await;
+                    if !matches!(push, Ok(Ok(()))) {
                         reader_supervisor.shutdown_all().await;
                         let _ = child.kill().await;
                         return Err("failed to push config snapshot".to_owned());
                     }
+                }
+            }
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    let _ = tokio::time::timeout(Duration::from_millis(500), write_frame(&mut writer, &ProxyControlMessage::Shutdown)).await;
+                    let _ = tokio::time::timeout(Duration::from_millis(800), child.wait()).await;
+                    reader_supervisor.shutdown_all().await;
+                    let _ = child.kill().await;
+                    return Ok(());
                 }
             }
             _ = &mut ready_sleep, if !ready => {

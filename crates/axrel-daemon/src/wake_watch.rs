@@ -117,7 +117,11 @@ async fn recover_after_wake(state: &Arc<DaemonState>) {
         .remote
         .as_deref()
         .is_some_and(|remote| !remote.trim().is_empty());
-    if !configured || !local.auto_sync || paused {
+    if !configured
+        || !local.auto_sync
+        || paused
+        || axrel_infra::sync::rotate::rotation_marker_path(&state.paths).exists()
+    {
         return;
     }
     let lock = Arc::clone(&state.sync_lock);

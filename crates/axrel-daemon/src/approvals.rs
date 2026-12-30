@@ -131,6 +131,9 @@ impl ApprovalService {
                 .find_pending_approval_by_digest(&input.target_digest, now)
                 .await
         {
+            if !self.seal.verify_pending(&existing) {
+                return Err(ApprovalError::PendingChanged);
+            }
             return Ok((existing, false));
         }
         let mut id = self.next_id();
@@ -143,9 +146,13 @@ impl ApprovalService {
         if input.kind != ApprovalKind::DestructiveToolCall && business_key.is_none() {
             business_key = Some(format!("auto:{id}"));
         }
+        let expected_kind = input.kind.as_str().to_owned();
+        let expected_tool = input.tool.clone();
+        let expected_env = input.env.clone();
+        let expected_digest = input.target_digest.clone();
         let row = ApprovalRow {
             id,
-            kind: input.kind.as_str().to_owned(),
+            kind: expected_kind.clone(),
             business_key,
             actor: input.actor,
             tool: input.tool,
@@ -166,9 +173,18 @@ impl ApprovalService {
                 axrel_infra::sqlite::DbError::ApprovalQueueFull => ApprovalError::QueueFull,
                 other => ApprovalError::Storage(other.to_string()),
             })?;
-        self.seal
-            .record_pending(&saved, now)
-            .map_err(ApprovalError::Storage)?;
+        if created {
+            self.seal
+                .record_pending(&saved, now)
+                .map_err(ApprovalError::Storage)?;
+        } else if !self.seal.verify_pending(&saved)
+            || saved.kind != expected_kind
+            || saved.tool != expected_tool
+            || saved.env != expected_env
+            || saved.target_digest != expected_digest
+        {
+            return Err(ApprovalError::PendingChanged);
+        }
         Ok((saved, created))
     }
 }

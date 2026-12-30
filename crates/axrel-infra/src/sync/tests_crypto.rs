@@ -350,3 +350,50 @@ fn recover_interrupted_rotation_reencrypts_remaining_secrets_and_clears_marker()
     let again = rotate::recover_interrupted_rotation(&paths, &new_key).unwrap();
     assert!(!again.recovered);
 }
+
+#[test]
+fn rotate_reseals_approvals_file_and_recovery_rejects_tampered_marker() {
+    let temp = TempDir::new("rotate-approvals-seal");
+    let paths = AxrelPaths::new(temp.path().to_path_buf());
+    let old_key = [31u8; 32];
+    let new_key = [32u8; 32];
+    fs::create_dir_all(paths.policy_dir()).unwrap();
+    let old_ks = axrel_domain::KeySet::derive(&old_key).unwrap();
+    let payload = br#"{"consumed":{"apr-1":999999},"pending_macs":{"apr-2":["deadbeef",999999]}}"#;
+    let mac = axrel_domain::seal_bytes(&old_ks, "axrel-approvals-seal/v1", payload).unwrap();
+    let to_hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let from_hex = |s: &str| {
+        s.as_bytes()
+            .chunks(2)
+            .map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap())
+            .collect::<Vec<u8>>()
+    };
+    let sealed = serde_json::json!({
+        "version": 1,
+        "payload_b64": to_hex(payload),
+        "mac_hex": to_hex(&mac),
+    });
+    let approvals_path = paths.policy_dir().join("approvals.sealed.json");
+    fs::write(&approvals_path, serde_json::to_vec(&sealed).unwrap()).unwrap();
+
+    rotate::reseal_local_stores(&paths, &old_key, &new_key).unwrap();
+    let after: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&approvals_path).unwrap()).unwrap();
+    let after_payload = from_hex(after["payload_b64"].as_str().unwrap());
+    let after_mac = from_hex(after["mac_hex"].as_str().unwrap());
+    let new_ks = axrel_domain::KeySet::derive(&new_key).unwrap();
+    axrel_domain::verify_seal(
+        &new_ks,
+        "axrel-approvals-seal/v1",
+        &after_payload,
+        &after_mac,
+    )
+    .unwrap();
+    assert!(String::from_utf8_lossy(&after_payload).contains("apr-1"));
+    assert!(!String::from_utf8_lossy(&after_payload).contains("deadbeef"));
+
+    // Corrupt/forged rotation-in-progress.json must fail closed.
+    fs::write(rotate::rotation_marker_path(&paths), r#"{"forged":true}"#).unwrap();
+    let err = rotate::recover_interrupted_rotation(&paths, &new_key).unwrap_err();
+    assert_eq!(err.code, "rotation_marker_tampered");
+}

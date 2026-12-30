@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use zeroize::Zeroizing;
 
+use axrel_ipc::ProxyUsageRecord;
+
 use crate::proxy::ProviderAuthMode;
-use crate::sqlite::ProxyUsageRecord;
 
 pub const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
 

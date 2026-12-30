@@ -6,13 +6,14 @@ use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axrel_app::outbound_url::validate_resolved_ip;
+use axrel_app::outbound_url::{is_loopback_host, validate_resolved_ip_strict};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
 #[derive(Debug, Clone)]
 pub struct SafeDnsResolver {
     target_port: Option<u16>,
     self_proxy_listen_addr: Option<String>,
+    require_loopback: bool,
 }
 
 impl SafeDnsResolver {
@@ -21,16 +22,24 @@ impl SafeDnsResolver {
         Self {
             target_port,
             self_proxy_listen_addr: self_proxy_listen_addr.map(str::to_owned),
+            require_loopback: false,
         }
     }
 
     #[must_use]
     pub fn for_url(raw_url: &str, self_proxy_listen_addr: Option<&str>) -> Arc<Self> {
-        let port = reqwest::Url::parse(raw_url.trim())
-            .ok()
-            .and_then(|u| u.port_or_known_default());
-        Arc::new(Self::new(port, self_proxy_listen_addr))
+        let parsed = reqwest::Url::parse(raw_url.trim()).ok();
+        let port = parsed.as_ref().and_then(|u| u.port_or_known_default());
+        let require_loopback = parsed.as_ref().is_some_and(|u| {
+            u.scheme().eq_ignore_ascii_case("http") && u.host_str().is_some_and(is_loopback_host)
+        });
+        Arc::new(Self {
+            target_port: port,
+            self_proxy_listen_addr: self_proxy_listen_addr.map(str::to_owned),
+            require_loopback,
+        })
     }
+
     #[must_use]
     pub fn default_proxy_client() -> reqwest::Client {
         Self::proxy_client_for_listen_addr(None)
@@ -38,23 +47,35 @@ impl SafeDnsResolver {
 
     #[must_use]
     pub fn proxy_client_for_listen_addr(self_proxy_listen_addr: Option<&str>) -> reqwest::Client {
-        let port = self_proxy_listen_addr
-            .and_then(|addr| addr.rsplit_once(':'))
-            .and_then(|(_, p)| p.parse::<u16>().ok());
+        // Leave `target_port = None` on the shared client so legitimate local upstreams
+        // like `http://localhost:11434` are not falsely rejected; `handle_proxy` validates
+        // the exact target URL + port against `self_proxy_listen_addr` per request.
         reqwest::Client::builder()
             .no_proxy()
-            .dns_resolver(Arc::new(Self::new(port, self_proxy_listen_addr)))
+            .dns_resolver(Arc::new(Self::new(None, self_proxy_listen_addr)))
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(30))
+            .read_timeout(std::time::Duration::from_secs(300))
+            .pool_max_idle_per_host(16)
             .build()
             .unwrap_or_default()
     }
 }
 
+#[cfg(test)]
 pub(crate) fn filter_resolved_addrs(
     addrs: Vec<SocketAddr>,
     target_port: Option<u16>,
     self_proxy_listen_addr: Option<&str>,
+) -> io::Result<Vec<SocketAddr>> {
+    filter_resolved_addrs_strict(addrs, target_port, self_proxy_listen_addr, false)
+}
+
+pub(crate) fn filter_resolved_addrs_strict(
+    addrs: Vec<SocketAddr>,
+    target_port: Option<u16>,
+    self_proxy_listen_addr: Option<&str>,
+    require_loopback: bool,
 ) -> io::Result<Vec<SocketAddr>> {
     if addrs.is_empty() {
         return Err(io::Error::new(
@@ -64,8 +85,13 @@ pub(crate) fn filter_resolved_addrs(
     }
     let mut validated = Vec::with_capacity(addrs.len());
     for addr in addrs {
-        validate_resolved_ip(addr.ip(), target_port, self_proxy_listen_addr)
-            .map_err(|err| io::Error::new(io::ErrorKind::PermissionDenied, err.to_string()))?;
+        validate_resolved_ip_strict(
+            addr.ip(),
+            target_port,
+            self_proxy_listen_addr,
+            require_loopback,
+        )
+        .map_err(|err| io::Error::new(io::ErrorKind::PermissionDenied, err.to_string()))?;
         validated.push(addr);
     }
     Ok(validated)
@@ -76,13 +102,19 @@ impl Resolve for SafeDnsResolver {
         let host = name.as_str().to_owned();
         let target_port = self.target_port;
         let proxy_addr = self.self_proxy_listen_addr.clone();
+        let require_loopback = self.require_loopback;
         Box::pin(async move {
             let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
                 .await
                 .map_err(|err| Box::new(err) as Box<dyn std::error::Error + Send + Sync>)?
                 .collect();
-            let validated = filter_resolved_addrs(addrs, target_port, proxy_addr.as_deref())
-                .map_err(|err| Box::new(err) as Box<dyn std::error::Error + Send + Sync>)?;
+            let validated = filter_resolved_addrs_strict(
+                addrs,
+                target_port,
+                proxy_addr.as_deref(),
+                require_loopback,
+            )
+            .map_err(|err| Box::new(err) as Box<dyn std::error::Error + Send + Sync>)?;
             let iter: Addrs = Box::new(validated.into_iter());
             Ok(iter)
         })

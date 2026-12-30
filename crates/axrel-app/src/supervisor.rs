@@ -55,15 +55,34 @@ impl TaskSupervisor {
         }
     }
 
-    /// Signal shutdown and await every supervised task (aborting stragglers).
+    /// Signal shutdown, wait briefly for tasks to drain gracefully, log panics,
+    /// and abort any stragglers.
     pub async fn shutdown_all(&self) {
         let _ = self.shutdown_tx.send(true);
         let mut set = match self.tasks.lock() {
             Ok(mut guard) => std::mem::replace(&mut *guard, JoinSet::new()),
             Err(_) => JoinSet::new(),
         };
-        set.abort_all();
-        while set.join_next().await.is_some() {}
+        let grace = tokio::time::Duration::from_millis(1500);
+        let drain = async {
+            while let Some(res) = set.join_next().await {
+                if let Err(err) = res
+                    && err.is_panic()
+                {
+                    eprintln!("axrel supervisor: supervised task panicked during shutdown: {err}");
+                }
+            }
+        };
+        if tokio::time::timeout(grace, drain).await.is_err() {
+            set.abort_all();
+            while let Some(res) = set.join_next().await {
+                if let Err(err) = res
+                    && err.is_panic()
+                {
+                    eprintln!("axrel supervisor: supervised task panicked: {err}");
+                }
+            }
+        }
     }
 }
 
