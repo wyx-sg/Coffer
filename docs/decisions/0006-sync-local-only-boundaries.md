@@ -17,7 +17,14 @@ Keep one Git repository per `vault_id` and provide explicit, safe local-only exc
 4. **Per-Mac local-only excludes via `.git/info/exclude`**: `POST /v1/sync/excluded/keep-local` writes untracked paths into an Axrel-managed block (`# >>> axrel local-only` … `# <<< axrel local-only`) inside `.git/info/exclude` and hides them from Sync's `not_synced` list. Already-tracked paths are rejected with `sync_path_tracked` because removing them everywhere requires a deletion-breaker review. Conversely, `POST /v1/sync/excluded/allow-large` adds a path to `.axrel/sync.toml`'s `allow_large` list and clears any local-only exclude.
 5. **Single repository per vault**: Splitting `knowledge/` or other vault subdirectories onto separate Git remotes is explicitly out of scope.
 
+## Alternatives Considered
+
+- **Multi-repository sync (splitting `knowledge/` or `skills/` onto separate Git remotes)**: Rejected because multiple remotes break atomic vault snapshots, complicate `vault_id` and machine trust verification, and double conflict/failure states.
+- **Silent `git filter-repo` / history rewrite to purge tracked SQL dumps**: Rejected because force-pushing rewritten history violates Axrel's non-force-push safety invariant (`remote_rewritten`) and risks breaking peer Macs.
+- **Editing `.gitignore` for per-Mac excludes**: Rejected because `.gitignore` is synced across all Macs; `.git/info/exclude` is natively per-checkout and never propagates.
+
 ## Consequences
 
 - **Positive**: Prevents accidental syncing of SQL dumps and oversized local artifacts while preserving a simple single-repo mental model and giving users a clean per-Mac escape hatch.
 - **Negative / Trade-off**: Already-tracked files cannot be converted to local-only in one click without first untrack-committing them through normal deletion review.
+- **Revisit Trigger**: Only if a compelling multi-team shared-knowledge workflow requires syncing an external read-only Knowledge repository alongside a personal vault (which would require a separate trust and conflict model).

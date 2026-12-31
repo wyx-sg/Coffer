@@ -8,7 +8,8 @@ Axrel is personal, local-first workstation infrastructure for macOS on Apple Sil
 
 | Asset | Storage / Location | Security Objective |
 |---|---|---|
-| Vault master key (32 bytes) | macOS Keychain (`dev.axrel.v2.master-key`, release) scoped to `Axrel.app` | Never readable by CLI, proxy, MCP shim, or same-UID agents |
+| Vault master key (32 bytes) | macOS Keychain (`dev.axrel.v2.master-key`, account `master-ikm-v2`, release) scoped to `Axrel.app` | Never readable by CLI, proxy, MCP shim, or same-UID agents |
+| X25519 pairing private key (32 bytes) | macOS Keychain (`dev.axrel.v2.master-key`, account `pairing-x25519-v1`, release) scoped to `Axrel.app` | Never derived from plaintext `device.seed`; same-UID agents cannot decrypt historical `.axrel/keyshares/*.bin` from Git |
 | Encrypted secrets | `~/.axrel/vault/secrets/<name>.enc` (`CF2\x01`) | Confidentiality, integrity, and cryptographic binding to `secret://<name>` |
 | In-memory decrypted credentials | Daemon memory and `axrel-proxy` memory (via `socketpair()`) | Injected only into approved canonical destinations; never logged or returned to agents |
 | Risk policy & destination bindings | `~/.axrel/local/policy/tools.sealed.json` & `bindings.sealed.json` | Integrity against same-UID tampering (fail-closed) |
@@ -63,8 +64,8 @@ Axrel explicitly defends against:
 
 ### 3.5 Multi-Machine Sync Trust
 
-- Every sync commit is SSH-signed by a machine-local Ed25519 key derived from `local/sync/device.seed` (`0600`, never synced). Incoming commits are verified against `local/sync/trusted.toml` before merging; unsigned, tampered, or unknown-machine commits halt with `unverified_changes`.
-- Device pairing uses a deterministic 6-digit SAS code and Auth-mode HPKE (`X25519HkdfSha256` / `HkdfSha256` / `ChaCha20Poly1305`) gated by Touch ID on the approving Mac; keyshares are deleted after consumption.
+- Every sync commit is SSH-signed by a machine-local Ed25519 key derived from `local/sync/device.seed` (`0600`, never synced). Incoming commits are verified against HMAC-sealed `local/sync/trusted.toml` (`trusted.mac`) before merging; unsigned, tampered, or unknown-machine commits halt with `unverified_changes`.
+- Device pairing uses a deterministic 6-digit SAS code and Auth-mode HPKE (`X25519HkdfSha256` / `HkdfSha256` / `ChaCha20Poly1305`) whose X25519 private key lives exclusively in macOS Data Protection Keychain (`pairing-x25519-v1`, independent of `device.seed`). Both pairing approval and keyshare consumption are gated by Touch ID in `Axrel.app`, keyshares are deleted after consumption, and retired master-key fingerprints are recorded in HMAC-sealed `trusted.toml` to block rollback replay (see [ADR-0011](../decisions/0011-keychain-isolated-hpke-pairing-and-transactional-key-rotation.md)).
 - Pre-commit plaintext secret scanning, deletion circuit breakers (`>= 20` files or `>= 5` files `> 50%` of an area), rollback detection (`remote_rewritten`), symlink containment checks (`sync_unsafe_symlink`), and credential-URL rejection protect the vault continuously.
 
 ## 4. Non-Goals & Known Boundaries

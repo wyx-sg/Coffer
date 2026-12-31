@@ -69,11 +69,13 @@ flowchart TB
 
 ## Documentation
 
+Axrel documents every major architectural trade-off and behavioral contract alongside the code:
+
 - **Guides**: [Quickstart](./docs/guides/quickstart.md) · [Multi-Machine Sync](./docs/guides/multi-machine-sync.md) · [Troubleshooting](./docs/guides/troubleshooting.md) · [v1 → v2 Cutover Runbook](./docs/operations/v1-to-v2-cutover.md)
-- **Architecture & Decisions**: [Architecture Overview](./docs/architecture/overview.md) · [Principles](./docs/architecture/principles.md) · [Design Principles](./docs/architecture/design-principles.md) · [ADRs (`docs/decisions/`)](./docs/decisions/README.md)
-- **Security**: [Security Policy](./SECURITY.md) · [Threat Model](./docs/security/threat-model.md)
+- **Architecture & Decisions**: [Architecture Overview](./docs/architecture/overview.md) · [Principles](./docs/architecture/principles.md) · [Design Principles](./docs/architecture/design-principles.md) · [Documentation & ADR Principles](./docs/architecture/documentation-principles.md) · [ADRs 0001–0014 (`docs/decisions/`)](./docs/decisions/README.md)
+- **Security**: [Security Policy](./SECURITY.md) · [Threat Model](./docs/security/threat-model.md) · [Audit Scope](./docs/security/audit-scope.md)
 - **Protocols & Schemas**: [HTTP Tools Schema](./docs/protocols/http-tools-schema.md) · [Vault & Crypto Formats](./docs/protocols/vault-formats.md) · [External Channel Bridge](./docs/protocols/external-channel-bridge.md) · [Error Codes & Retry Matrix](./docs/protocols/error-codes.md)
-- **Specifications & Project**: [OpenSpec (`openspec/specs/`)](./openspec/specs/) · [Contributing](./CONTRIBUTING.md) · [Releasing](./RELEASING.md) · [Changelog](./CHANGELOG.md)
+- **Specifications & Governance**: [OpenSpec (`openspec/specs/`)](./openspec/specs/) · [Review Convergence Protocol](./docs/operations/review-convergence.md) · [Contributing](./CONTRIBUTING.md) · [Releasing](./RELEASING.md) · [Changelog](./CHANGELOG.md)
 
 ## Development
 

@@ -35,28 +35,17 @@ Pass `--keep-local` or `--use-synced` if both Macs already contain differing fil
 
 ## 3. Pair Devices & Transfer the Vault Key (HPKE + 6-Digit SAS)
 
-After joining, the second Mac has a different local master key (`key_differs` prevents secret writes until paired) and is not yet in the first Mac's `local/sync/trusted.toml`.
+After joining, the second Mac has a different local master key (`key_differs` prevents secret writes until paired) and is not yet in the first Mac's HMAC-sealed `local/sync/trusted.toml`. Each Mac's X25519 pairing private key (`pairing-x25519-v1`) lives exclusively inside macOS Data Protection Keychain — never derived from plaintext `device.seed` — so same-UID agents cannot recover the master key from Git history ([ADR-0011](../decisions/0011-keychain-isolated-hpke-pairing-and-transactional-key-rotation.md)).
 
-1. **On the new Mac**, publish a pairing request:
-   ```bash
-   axrel sync pair
-   ```
-   Note the printed `request_id` and **6-digit SAS code** for your existing Mac.
-2. **On the existing (trusted) Mac**, pull and inspect pending requests:
-   ```bash
-   axrel sync now
-   axrel sync pair --list
-   ```
-   Verify that the **6-digit SAS code matches** on both Macs, then approve the pairing request in **Axrel.app → Sync** (Touch ID required; the zero-Keychain CLI intentionally omits pairing approval).
-   This adds the new Mac's Ed25519 key to HMAC-sealed `local/sync/trusted.toml` and seals the 32-byte master key into `.axrel/keyshares/<machine_id>.bin` via Auth-mode HPKE.
-3. **On the new Mac**, pull and consume the keyshare:
-   ```bash
-   axrel sync now
-   # Or explicitly: axrel sync pair --consume
-   ```
-   Axrel unwraps the key, reloads the daemon and proxy, reseals local policy/bindings, deletes `.axrel/keyshares/<machine_id>.bin` + `.request.json`, and pushes a cleanup commit.
+1. **On the new Mac (in `Axrel.app → Sync`)**, click **Pair with another Mac…** (or **Pair Mac…**) → **Create pairing request**.
+   Axrel publishes `.axrel/keyshares/<machine_id>.request.json` and displays the **6-digit SAS code** for your existing Mac.
+2. **On the existing (trusted) Mac (in `Axrel.app → Sync`)**, click **Sync now** (or **Review pairing…** → **Refresh requests**).
+   Verify that the **6-digit SAS code matches** on both Macs, then click **Approve with Touch ID**.
+   This adds the new Mac's Ed25519 signing key and X25519 pairing public key to HMAC-sealed `local/sync/trusted.toml` and seals the 32-byte master key into `.axrel/keyshares/<machine_id>.bin` via Auth-mode HPKE.
+3. **On the new Mac (in `Axrel.app → Sync → Pair Mac…`)**, verify the 6-digit code and click **Complete pairing with Touch ID**.
+   Axrel unwraps the key using its Keychain pairing secret, reloads the daemon and proxy, reseals local policy/bindings, retires its prior fingerprint, deletes `.axrel/keyshares/<machine_id>.bin` + `.request.json`, and pushes a cleanup commit.
 
-> **Offline backup alternative (`.cfk` v2)**: You can always export an Argon2id-encrypted key backup on Mac 1 (`axrel secret key export --out ~/vault.cfk`) and import it on Mac 2 (`axrel secret key import ~/vault.cfk`, Touch ID gated).
+> **Offline backup alternative (`.cfk` v2)**: You can always export an Argon2id-encrypted key backup in **Settings › Security** (`Export key backup`, Touch ID gated) and import it on the second Mac (`Import key backup`). In unsigned dev builds, `axrel sync pair` / `axrel sync pair --list` / `axrel sync pair --consume` remain available for automated conformance testing.
 
 ## 4. Handling Conflicts, Holds & Excludes
 
@@ -99,4 +88,4 @@ Files over `10 MB` (configurable in `.axrel/sync.toml` `max_file_size`) are skip
 
 ### Rotating the Vault Master Key
 
-If a device is lost or you want to rotate the root key, run `axrel sync rotate-key` (Touch ID gated): Axrel generates a new 32-byte key, re-encrypts all `vault/secrets/*.enc`, clears stale keyshares, reseals local stores, and pushes a signed round.
+If a device is lost or you want to rotate the root key, open **Axrel.app → Settings → Security → Rotate master key** (Touch ID gated; works both with and without Sync configured). Axrel generates a new 32-byte key, atomically re-encrypts all `vault/secrets/*.enc`, reseals local stores, retires the previous key fingerprint against replay, re-seals keyshares for trusted peers from HMAC-sealed `trusted.toml`, and pushes a signed round when Sync is configured. If a crash interrupts rotation mid-flight, **Settings → Security → Recover rotation** reloads the persisted Keychain key and finishes recovery safely.

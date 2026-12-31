@@ -7,7 +7,7 @@ Operating manual for AI coding agents working on Axrel (`v2` Rust architecture �
 1. [`docs/architecture/principles.md`](./docs/architecture/principles.md) — lasting constitution (Local-First · Capabilities Never Keys · AI-Native · Non-Invasive · Small & Pure). **If anything disagrees, principles win.**
 2. [`docs/architecture/design-principles.md`](./docs/architecture/design-principles.md) — Calm Control Center UI/UX bar (Menu Bar first, 7 single-word sidebar object pages + `Sync` + bottom `Settings`, Linear/OrbStack craft).
 3. [`docs/architecture/overview.md`](./docs/architecture/overview.md) — permanent system architecture, runtime topology, crate dependency DAG, and enforced workspace invariants.
-4. [`docs/decisions/README.md`](./docs/decisions/README.md) — numbered Architecture Decision Records (ADRs).
+4. [`docs/decisions/README.md`](./docs/decisions/README.md) — numbered Architecture Decision Records (ADRs 0001–0014, each documenting `Context`, `Decision`, `Alternatives Considered`, and `Consequences`, governed by [`docs/architecture/documentation-principles.md`](./docs/architecture/documentation-principles.md)).
 5. `openspec/specs/<capability>/spec.md` — concise behavioral contracts (**10 core specs**, each Requirement `<= 400` chars, enforced by `scripts/check_specs.py`).
 
 ## 2. Architecture & Crate Layering

@@ -128,7 +128,7 @@ Exported with mode `0600` (overwrite refused unless `--force`):
 
 | Path | Purpose |
 |---|---|
-| `device.seed` | 32-byte hex seed deriving Ed25519 signing (`axrel/device-signing-key/v1`) and X25519 pairing (`axrel/device-pairing-key/v1`) seeds |
+| `device.seed` | 32-byte hex seed deriving the Ed25519 commit-signing seed (`axrel/device-signing-key/v1`) only; the X25519 pairing secret (`pairing-x25519-v1`) is stored independently in macOS Data Protection Keychain (or `local/pairing.key` in debug builds) |
 | `device_signing_key` | OpenSSH private key generated from `device.seed` for repo-local `gpg.format=ssh` |
 | `trusted.toml` | Trusted `machine_id -> ssh-ed25519 ...` map (rendered to `allowed_signers` for `git log %G?`) |
 | `state.toml` | Local remote URL, branch, `last_seen_remote_tip`, pause/backoff state, allowlists (`plaintext_allow_hashes`, deletion allows) |

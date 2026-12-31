@@ -28,6 +28,7 @@ REQUIRED_ADR_MARKERS = (
     re.compile(r"^\s*-\s*\*\*Date\*\*:", re.M),
     re.compile(r"^##\s+Context\b", re.M),
     re.compile(r"^##\s+Decision\b", re.M),
+    re.compile(r"^##\s+Alternatives Considered\b", re.M),
     re.compile(r"^##\s+Consequences\b", re.M),
 )
 

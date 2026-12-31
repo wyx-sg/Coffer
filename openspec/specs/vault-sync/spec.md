@@ -21,10 +21,10 @@ Deletion breakers SHALL trip at `>= 20` files or `>= 5` files exceeding `50%` of
 Each Mac SHALL generate `local/sync/device.seed` (`0600`) deriving an Ed25519 SSH signing key (`gpg.format=ssh`, `commit.gpgsign=true`) and publish its public key in `.axrel/machines/<id>.toml`. Before merging, Axrel SHALL verify incoming commits against `local/sync/trusted.toml`, halting with `unverified_changes` on unsigned, tampered, or unknown-machine commits.
 
 ### Requirement: X25519/HPKE device pairing with 6-digit SAS
-New Macs SHALL pair via `.axrel/keyshares/<machine>.request.json` and a 6-digit SAS code binding `vault_id`, both machine IDs, and device/pairing keys. Approving Macs SHALL verify presence, trust the peer, and seal the master key via Auth-mode HPKE (`X25519HkdfSha256`/`HkdfSha256`/`ChaCha20Poly1305`) into `.axrel/keyshares/<machine>.bin`, deleted after consumption.
+New Macs SHALL pair via `.axrel/keyshares/<machine>.request.json` and a 6-digit SAS code binding `vault_id`, machine IDs, and keys. The X25519 pairing secret SHALL live in Keychain (`pairing-x25519-v1`), never derived from `device.seed`. Both approval and consumption SHALL gate on Touch ID in `Axrel.app`, sealing via Auth-mode HPKE and deleting keyshares afterward.
 
 ### Requirement: Vault master-key rotation
-`axrel sync rotate-key` SHALL gate on human presence, generate a new 32-byte master key, re-encrypt all `vault/secrets/*.enc` files, update `vault.toml` and self machine fingerprints, clear stale keyshares, reseal local policy and bindings, and push a signed follow-up round.
+Key rotation SHALL gate on Touch ID, generate a 32-byte key, re-encrypt `vault/secrets/*.enc`, update `vault.toml` if present, reseal local stores, retire the old fingerprint, clear stale keyshares, and push if Sync is configured. Interrupted recovery SHALL reload the persisted Keychain key and hot-reload the daemon.
 
 ### Requirement: Join, backups, local-only excludes, and machine descriptors
 Join SHALL require an Axrel vault remote (rejecting v1 `manifest.json` repos or mismatched `vault_id`), preview diffs and `> 10 MB` skips, save a local backup, and create a join commit. Untracked paths MAY stay local via `.git/info/exclude` (tracked paths return `sync_path_tracked`); `backup/*.sql` dumps are ignored by default. Machines support rename-self and forget-other.
