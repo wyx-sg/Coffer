@@ -37,6 +37,7 @@ Enforced at compile time by Cargo dependencies + `[workspace.lints.clippy]`:
   - Never push directly to `main`. Never merge an open PR without explicit user instruction.
   - Run `make verify-fast` before every commit (runs `rustfmt`, `clippy`, `check_specs.py`, `check_docs.py`, `check_platform_cfg.py`, `check_file_sizes.py`, and unit tests); use Conventional Commits (`feat(scope): ...`).
   - Update `openspec/specs/` when changing an external contract (CLI, UDS IPC, vault format, security boundary) and add a numbered ADR in `docs/decisions/` for lasting architectural/security/scope decisions.
+  - Multi-round review/fix loops must follow [`docs/operations/review-convergence.md`](./docs/operations/review-convergence.md) (shrinking scope funnel, objective `S1–S4` stopping rules, and oscillation circuit breaker).
 
 ## 4. Common Commands
 
