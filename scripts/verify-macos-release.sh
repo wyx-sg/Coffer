@@ -60,6 +60,7 @@ PYMINOS
 if [[ "$DRY_RUN" -eq 0 ]]; then
   test -d "$APP"
   test -f "$DMG"
+  test -f "$APP/Contents/embedded.provisionprofile"
   test -x "$APP/Contents/MacOS/Axrel"
   test -x "$APP/Contents/MacOS/axrel"
   test -x "$APP/Contents/MacOS/axrel-proxy"
@@ -94,6 +95,8 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
 fi
 run spctl --assess --type exec --verbose=2 "$APP"
 run xcrun stapler validate "$APP"
+run "$APP/Contents/MacOS/Axrel" --version
+run "$APP/Contents/MacOS/axrel" --version
 
 run hdiutil verify "$DMG"
 run xcrun stapler validate "$DMG"

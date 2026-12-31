@@ -352,4 +352,31 @@ export const zhSync: Record<string, string> = {
   "chore(sync): merge remote changes": "chore(sync): 合并远端改动",
   "chore(sync): join vault": "chore(sync): 加入保管库",
   "Unverified changes": "未验证的改动",
+  "Pair another Mac": "配对另一台 Mac",
+  "Pair Mac…": "配对 Mac…",
+  "Pair with another Mac…": "与其他 Mac 配对…",
+  "Review pairing…": "查看配对…",
+  "Verify the six-digit code on both Macs before approving with Touch ID. Pairing keys stay inside macOS Keychain.":
+    "使用 Touch ID 批准前，请先在两台 Mac 上核对 6 位验证码。配对密钥仅保存在 macOS 钥匙串中。",
+  "Pending pairing requests": "待处理的配对请求",
+  "Refresh requests": "刷新请求",
+  "No incoming pairing requests right now.": "当前没有收到的配对请求。",
+  "Verify code {code} matches the other Mac, then approve.": "确认验证码 {code} 与另一台 Mac 一致后再批准。",
+  "Pairing approved (code {code})": "已批准配对（验证码 {code}）",
+  "Pair this Mac with an existing vault": "将本机配对到现有保管库",
+  "Step 1: create a pairing request and compare the six-digit code on your already-synced Mac.":
+    "第 1 步：发起配对请求，并在已同步的 Mac 上核对 6 位验证码。",
+  "Create pairing request": "发起配对请求",
+  "Pairing request created": "配对请求已创建",
+  "Pairing request failed": "创建配对请求失败",
+  "Compare this six-digit code on your other Mac, then approve it there:":
+    "请在另一台 Mac 上核对以下 6 位验证码并批准：",
+  "Step 2: after approving on your other Mac, enter the six-digit code and confirm with Touch ID.":
+    "第 2 步：在另一台 Mac 批准后，输入 6 位验证码并用 Touch ID 确认。",
+  "Six-digit verification code": "6 位验证码",
+  "Complete pairing with Touch ID": "用 Touch ID 完成配对",
+  "Pairing complete — vault key unlocked": "配对完成 — 保管库密钥已解锁",
+  "No approved keyshare found yet": "尚未收到已批准的密钥共享",
+  "Approve the pairing request on your other Mac first, then retry.": "请先在另一台 Mac 上批准配对请求，再重试。",
+  "{count} incoming pairing request(s) waiting for Touch ID approval": "{count} 个配对请求正等待 Touch ID 批准",
 };

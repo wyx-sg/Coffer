@@ -125,6 +125,8 @@ pub mod migrate_v1_write;
 #[cfg(feature = "full")]
 pub mod os_open;
 #[cfg(feature = "full")]
+pub mod pairing_key;
+#[cfg(feature = "full")]
 pub mod paths;
 #[cfg(feature = "full")]
 pub mod platform_security;

@@ -264,6 +264,17 @@ pub(crate) fn reseal_local_stores_if_needed(
     Ok(())
 }
 
+pub fn update_vault_fingerprint_if_present(
+    paths: &AxrelPaths,
+    new_fingerprint: &str,
+) -> Result<bool, SyncError> {
+    if state::read_vault_meta(&paths.vault_dir()).is_none() {
+        return Ok(false);
+    }
+    update_vault_fingerprint(paths, new_fingerprint)?;
+    Ok(true)
+}
+
 pub fn update_vault_fingerprint(
     paths: &AxrelPaths,
     new_fingerprint: &str,

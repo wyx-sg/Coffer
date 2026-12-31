@@ -336,7 +336,7 @@ pub async fn handle_rotate_key(
         let new_key = sync_rotate::generate_key();
         let new_fp = master_key_fingerprint(&*new_key);
         let count = sync_rotate::reencrypt_secrets(&paths, &secrets, &old_key, &new_key)?;
-        sync_rotate::update_vault_fingerprint(&paths, &new_fp)?;
+        sync_rotate::update_vault_fingerprint_if_present(&paths, &new_fp)?;
         sync_rotate::update_self_machine_fingerprint(&paths, &new_fp)?;
         sync_rotate::reseal_local_stores(&paths, &old_key, &new_key)?;
         axrel_infra::sync::trust::record_retired_fingerprint(&paths, &previous_for_cleanup)?;

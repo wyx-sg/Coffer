@@ -62,8 +62,9 @@ pub async fn handle_update_tool_policy(
     Path(name): Path<String>,
     Json(req): Json<ToolPolicyUpdate>,
 ) -> Response {
-    let rot_lock = Arc::clone(&state.rotation_lock);
-    let _rot_guard = rot_lock.read().await;
+    // Resolve tool metadata BEFORE taking `rotation_lock.read()` because `build_catalog`
+    // acquires `rotation_lock.read()` internally; re-entering a write-preferring RwLock
+    // on the same task deadlocks whenever a writer queues in between.
     let (tool_uid, declared_risk) = if let Some(builtin) =
         crate::tools_builtins::builtin_summaries()
             .into_iter()
@@ -92,6 +93,8 @@ pub async fn handle_update_tool_policy(
         };
         (tool.uid, tool.declared_risk)
     };
+    let rot_lock = Arc::clone(&state.rotation_lock);
+    let _rot_guard = rot_lock.read().await;
     let doc = match state.policy.load() {
         Ok(doc) => doc,
         Err(err) => {

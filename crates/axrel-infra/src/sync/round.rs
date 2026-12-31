@@ -76,7 +76,7 @@ pub fn run_round(
         return Err(SyncError::new(
             "rotation_in_progress",
             "A vault master-key rotation or recovery is still in progress",
-            "Run `axrel secret recover-rotation` before syncing",
+            "Open Axrel.app → Settings → Security and confirm Recover rotation before syncing",
         ));
     }
     let _ = crate::sync::records::recover_aborted_apply_stash(paths);

@@ -35,3 +35,27 @@ fn deterministic_signing_key_is_not_rewritten_and_seeds_are_separated() {
     }
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn pairing_key_is_independent_of_plaintext_device_seed() {
+    let base =
+        std::env::temp_dir().join(format!("axrel-ident-pairing-indep-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let paths = AxrelPaths::new(base.clone());
+    let first = ensure_identity(&paths).unwrap();
+    let device_seed_raw = fs::read_to_string(paths.sync_dir().join("device.seed")).unwrap();
+    let device_seed = crate::master_key::decode_hex_key(&device_seed_raw).unwrap();
+    let legacy_derived = hkdf_sha256(&*device_seed, b"axrel/device-pairing-key/v1").unwrap();
+    assert_ne!(
+        first.pairing_seed_bytes(),
+        legacy_derived.as_ref(),
+        "pairing private key must NOT be derivable from plaintext device.seed"
+    );
+    // Replacing device.seed rotates only the SSH signing key, leaving the Keychain/local pairing key intact.
+    fs::remove_file(paths.sync_dir().join("device.seed")).unwrap();
+    let after = ensure_identity(&paths).unwrap();
+    assert_ne!(first.pubkey_openssh, after.pubkey_openssh);
+    assert_eq!(first.pairing_pubkey_b64, after.pairing_pubkey_b64);
+    assert_eq!(first.pairing_seed_bytes(), after.pairing_seed_bytes());
+    let _ = fs::remove_dir_all(&base);
+}

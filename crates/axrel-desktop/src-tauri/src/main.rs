@@ -11,6 +11,10 @@ use axrel_infra::AxrelPaths;
 fn main() -> ExitCode {
     axrel_infra::env_hardening::strip_untrusted_proxy_env();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--version") {
+        println!("Axrel {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     if args.iter().any(|arg| arg == "--daemon") {
         return run_daemon_mode();
     }

@@ -40,10 +40,15 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:-Developer ID Application: Axrel}"
   export APPLE_ID="${APPLE_ID:-dry-run@example.com}"
   export APPLE_APP_PASSWORD="${APPLE_APP_PASSWORD:-dry-run-password}"
+  export APPLE_PROVISIONING_PROFILE="${APPLE_PROVISIONING_PROFILE:-/tmp/dry-run.provisionprofile}"
   export AXREL_UPDATER_PUBKEY="${AXREL_UPDATER_PUBKEY:-DRYRUN_UPDATER_PUBKEY}"
   export TAURI_SIGNING_PRIVATE_KEY="${TAURI_SIGNING_PRIVATE_KEY:-DRYRUN_SIGNING_KEY}"
 fi
-if [[ -n "${APPLE_PROVISIONING_PROFILE:-}" && "$DRY_RUN" -eq 0 && ! -f "$APPLE_PROVISIONING_PROFILE" ]]; then
+if [[ -z "${APPLE_PROVISIONING_PROFILE:-}" ]]; then
+  echo "APPLE_PROVISIONING_PROFILE is required (macOS AMFI requires an embedded profile for keychain-access-groups)" >&2
+  exit 2
+fi
+if [[ "$DRY_RUN" -eq 0 && ! -f "$APPLE_PROVISIONING_PROFILE" ]]; then
   echo "APPLE_PROVISIONING_PROFILE does not exist: $APPLE_PROVISIONING_PROFILE" >&2
   exit 2
 fi
@@ -131,9 +136,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   test -f "$ENTITLEMENTS"
   ! grep -q "@TEAM_ID@" "$ENTITLEMENTS"
 fi
-if [[ -n "${APPLE_PROVISIONING_PROFILE:-}" ]]; then
-  run cp "$APPLE_PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
-fi
+run cp "$APPLE_PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
 
 # Sign sidecars explicitly (no entitlements -> zero Keychain access) then the app.
 run codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$APP/Contents/MacOS/axrel-proxy"

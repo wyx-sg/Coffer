@@ -1,33 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CloudDownload,
-  CloudUpload,
-  Copy,
-  GitBranch,
-  Info,
-  Laptop,
-  Pause,
-  Play,
-  RefreshCw,
-  Settings2,
-  Trash2,
-} from "lucide-react";
 import { api } from "@/api";
-import { RemoteSettingsDialog } from "./sync/RemoteSettingsDialog";
-import { tr } from "@/i18n";
-import { useToast } from "@/components/ui/toast";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   ConfirmDialog,
   DangerZone,
@@ -39,12 +10,24 @@ import {
   FormRow,
   PageHeader,
   Panel,
-  SectionHeader,
   SearchField,
+  SectionHeader,
   SkeletonCards,
   StatusPill,
 } from "@/components/AppUi";
-import { copyText, formatBytes, formatEpoch, formatRelative, navigate, useApi, useDebounced } from "@/lib/hooks";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
+import { tr } from "@/i18n";
+import { copyText, formatEpoch, formatRelative, navigate, useApi, useDebounced } from "@/lib/hooks";
 import {
   localizeNeedsYouItem,
   localizeSyncDetail,
@@ -53,18 +36,33 @@ import {
   syncStateLabel,
   syncStateTone,
 } from "@/lib/sync";
-import type {
-  SyncHistoryResponse,
-  SyncHoldView,
-  SyncMachinesResponse,
-  SyncRemoteCheckResponse,
-  SyncStatusResponse,
-} from "@/types";
+import type { SyncHistoryResponse, SyncHoldView, SyncMachinesResponse, SyncStatusResponse } from "@/types";
+import {
+  AlertTriangle,
+  Check,
+  CloudDownload,
+  CloudUpload,
+  Copy,
+  GitBranch,
+  Info,
+  KeyRound,
+  Laptop,
+  Pause,
+  Play,
+  RefreshCw,
+  Settings2,
+  Trash2,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { PairDeviceDialog, type SyncPairListResponse } from "./sync/PairDeviceDialog";
+import { RemoteSettingsDialog } from "./sync/RemoteSettingsDialog";
+import { NotSyncedFilesDialog, PauseSyncDialog } from "./sync/SyncDialogs";
 
 export function SyncPage() {
   const { toast } = useToast();
   const status = useApi<SyncStatusResponse>("/v1/sync/status");
   const machines = useApi<SyncMachinesResponse>("/v1/sync/machines");
+  const pairList = useApi<SyncPairListResponse>("/v1/sync/pair");
   const [historyQuery, setHistoryQuery] = useState("");
   const debouncedHistoryQuery = useDebounced(historyQuery, 250);
   const historyUri = `/v1/sync/history?limit=12${debouncedHistoryQuery.trim() ? `&path=${encodeURIComponent(debouncedHistoryQuery.trim())}` : ""}`;
@@ -73,6 +71,7 @@ export function SyncPage() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [notSyncedOpen, setNotSyncedOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   const [stopOpen, setStopOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState("");
@@ -86,8 +85,8 @@ export function SyncPage() {
   const configured = !!statusData?.configured && statusData?.state !== "not_set_up";
 
   const reloadAll = useCallback(async () => {
-    await Promise.all([status.reload(), machines.reload(), historyApi.reload()]);
-  }, [status.reload, machines.reload, historyApi.reload]);
+    await Promise.all([status.reload(), machines.reload(), pairList.reload(), historyApi.reload()]);
+  }, [status.reload, machines.reload, pairList.reload, historyApi.reload]);
 
   useEffect(() => {
     if (!configured) return;
@@ -579,9 +578,32 @@ export function SyncPage() {
                       </>
                     ) : null}
                     {item.kind === "key_differs" ? (
-                      <Button size="sm" variant="outline" onClick={() => navigate("/settings/security?import=1")}>
-                        {tr("Import key backup…")}
-                      </Button>
+                      <>
+                        <Button size="sm" variant="default" onClick={() => setPairOpen(true)}>
+                          <KeyRound className="size-3.5" /> {tr("Pair with another Mac…")}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => navigate("/settings/security?import=1")}>
+                          {tr("Import key backup…")}
+                        </Button>
+                      </>
+                    ) : null}
+                    {item.kind === "unverified" ? (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => setPairOpen(true)}>
+                          <KeyRound className="size-3.5" /> {tr("Review pairing…")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            void copyText(JSON.stringify(statusData, null, 2)).then((ok) =>
+                              ok ? toast.success(tr("Diagnostics copied")) : toast.error(tr("Copy failed")),
+                            )
+                          }
+                        >
+                          <Copy /> {tr("Copy diagnostics")}
+                        </Button>
+                      </>
                     ) : null}
                     {item.kind === "last_error" ? (
                       <Button size="sm" variant="outline" loading={busy === "run"} onClick={() => void syncNow()}>
@@ -609,7 +631,31 @@ export function SyncPage() {
         </DetailSection>
       ) : null}
 
-      <SectionHeader title={tr("Machines")} count={machineList.length} />
+      {(pairList.data?.requests.length ?? 0) > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-soft/40 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-text">
+            <KeyRound className="size-4 text-warning" />
+            <span className="font-label">
+              {tr("{count} incoming pairing request(s) waiting for Touch ID approval", {
+                count: pairList.data?.requests.length ?? 0,
+              })}
+            </span>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setPairOpen(true)}>
+            {tr("Review pairing…")}
+          </Button>
+        </div>
+      ) : null}
+
+      <SectionHeader
+        title={tr("Machines")}
+        count={machineList.length}
+        action={
+          <Button size="sm" variant="outline" onClick={() => setPairOpen(true)}>
+            <KeyRound className="size-3.5" /> {tr("Pair Mac…")}
+          </Button>
+        }
+      />
       {machines.loading && !machines.data ? (
         <SkeletonCards count={2} />
       ) : (
@@ -727,97 +773,15 @@ export function SyncPage() {
         />
       </div>
 
-      <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
-        <DialogContent className="max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>{tr("Pause auto sync")}</DialogTitle>
-            <DialogDescription>{tr("Manual Sync now still works while paused.")}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Button variant="outline" loading={busy === "pause"} onClick={() => void pauseSync({ for_seconds: 3600 })}>
-              {tr("Pause for 1 hour")}
-            </Button>
-            <Button
-              variant="outline"
-              loading={busy === "pause"}
-              onClick={() => {
-                const now = new Date();
-                const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0).getTime();
-                void pauseSync({ until: Math.floor(next / 1000) });
-              }}
-            >
-              {tr("Pause until tomorrow")}
-            </Button>
-            <Button variant="outline" loading={busy === "pause"} onClick={() => void pauseSync({})}>
-              {tr("Pause until I resume")}
-            </Button>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setPauseOpen(false)}>
-              {tr("Cancel")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PauseSyncDialog open={pauseOpen} onOpenChange={setPauseOpen} busy={busy === "pause"} onPause={pauseSync} />
 
-      <Dialog open={notSyncedOpen} onOpenChange={setNotSyncedOpen}>
-        <DialogContent className="max-h-[80vh] max-w-[640px] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{tr("Not synced · large files")}</DialogTitle>
-            <DialogDescription>
-              {tr(
-                "Files above the remote size limit are skipped to avoid bloating Git history forever. Sync anyway writes allow_large to vault/.axrel/sync.toml; Keep this Mac only excludes the file locally in .git/info/exclude.",
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1.5">
-            {(statusData?.not_synced ?? []).map((file) => (
-              <div
-                key={file.path}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs"
-              >
-                <span className="mono-wrap min-w-0 flex-1 truncate" title={file.path}>
-                  {file.path}
-                </span>
-                <span className="shrink-0 text-2xs text-text-muted">{formatBytes(file.size)}</span>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={busy === `excluded:${file.path}:allow_large`}
-                    onClick={() => void excludedAction(file.path, "allow_large")}
-                  >
-                    {tr("Sync anyway")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    loading={busy === `excluded:${file.path}:keep_local`}
-                    onClick={() => void excludedAction(file.path, "keep_local")}
-                  >
-                    {tr("Keep this Mac only")}
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() =>
-                void copyText((statusData?.not_synced ?? []).map((f) => f.path).join("\n")).then((ok) =>
-                  ok ? toast.success(tr("Paths copied")) : toast.error(tr("Copy failed")),
-                )
-              }
-            >
-              <Copy /> {tr("Copy paths")}
-            </Button>
-            <Button variant="ghost" onClick={() => setNotSyncedOpen(false)}>
-              {tr("Close")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <NotSyncedFilesDialog
+        open={notSyncedOpen}
+        onOpenChange={setNotSyncedOpen}
+        files={statusData?.not_synced ?? []}
+        busy={busy}
+        onAction={excludedAction}
+      />
 
       <ConfirmDialog
         open={!!pendingDeletionHold}
@@ -840,6 +804,14 @@ export function SyncPage() {
         onOpenChange={setRemoteOpen}
         currentUrl={statusData?.remote?.display_url ?? ""}
         onSaved={() => void reloadAll()}
+      />
+
+      <PairDeviceDialog
+        open={pairOpen}
+        onOpenChange={setPairOpen}
+        keyDiffers={statusData?.key_state === "differs"}
+        requests={pairList.data?.requests ?? []}
+        onCompleted={reloadAll}
       />
 
       <ConfirmDialog

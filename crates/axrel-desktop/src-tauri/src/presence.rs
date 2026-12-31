@@ -86,6 +86,20 @@ pub async fn approve_pair_with_presence(
 }
 
 #[tauri::command]
+pub async fn consume_pair_with_presence(
+    app: tauri::AppHandle,
+    expected_code: Option<String>,
+    from_machine: Option<String>,
+) -> Result<DaemonProxyResponse, String> {
+    let body = serde_json::json!({
+        "expected_code": expected_code,
+        "from_machine": from_machine,
+    })
+    .to_string();
+    post_with_presence(&app, "/v1/sync/pair/consume", body).await
+}
+
+#[tauri::command]
 pub async fn import_key_with_presence(
     app: tauri::AppHandle,
     passphrase: String,

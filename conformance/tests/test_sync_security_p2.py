@@ -237,3 +237,28 @@ def test_sync_rotate_key_reencrypts_secrets_and_updates_metadata(
         ["--git-dir", str(bare), "show", "main:.axrel/vault.toml"], cwd=isolated_home
     )
     assert f'key_fingerprint = "{new_fp}"' in remote_meta
+
+
+@requires("sync.mvp")
+def test_rotate_key_without_sync_configured_succeeds(driver) -> None:
+    """Rotating the master key on a local-only Mac (no Sync remote or vault.toml) must succeed cleanly."""
+    secret_value = "local-only-rotate-secret-987654"
+    assert driver.cli(
+        "secret", "set", "local_rotate_secret", "--stdin", "--json", stdin=secret_value
+    ).exit_code == 0
+    assert not (driver.vault() / ".axrel" / "vault.toml").exists()
+    old_fp = driver.cli("secret", "key", "fingerprint", "--json").json()["fingerprint"]
+
+    rotated = driver.cli("sync", "rotate-key", "--json")
+    assert rotated.exit_code == 0, rotated.stderr + rotated.stdout
+    data = rotated.json()
+    assert data["ok"] is True
+    assert data["previous_fingerprint"] == old_fp
+    assert data["fingerprint"] != old_fp
+    assert data["secrets_reencrypted"] >= 1
+    assert not (driver.vault().parent / "local" / "policy" / "rotation-in-progress.json").exists()
+
+    with _uds(driver) as http:
+        revealed = http.post("/v1/secrets/local_rotate_secret/reveal", json={})
+        assert revealed.status_code == 200, revealed.text
+        assert revealed.json()["value"] == secret_value

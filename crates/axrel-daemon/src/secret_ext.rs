@@ -297,7 +297,7 @@ pub async fn handle_key_import(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     err.code,
                     err.message,
-                    "Run `axrel secret recover-rotation` or restart Axrel to finish key recovery",
+                    "Open Axrel.app → Settings → Security and confirm Recover rotation",
                 );
             }
             Err(err) => {
@@ -305,7 +305,7 @@ pub async fn handle_key_import(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "reseal_task_failed",
                     err.to_string(),
-                    "Run `axrel secret recover-rotation` or restart Axrel to finish key recovery",
+                    "Open Axrel.app → Settings → Security and confirm Recover rotation",
                 );
             }
         }

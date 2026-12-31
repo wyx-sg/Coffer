@@ -1,7 +1,9 @@
-//! Per-machine device identity: Ed25519 SSH signing key + X25519 pairing key.
+//! Per-machine device identity: Ed25519 SSH signing key + Keychain-isolated X25519 pairing key.
 //!
-//! The 32-byte seed is stored under `local/sync/device.seed` (0600, never synced);
-//! independent signing and pairing seeds are derived with HKDF-SHA256.
+//! The 32-byte signing seed is stored under `local/sync/device.seed` (0600, never synced) for
+//! Git SSH commit signing. The X25519 pairing private key is NEVER derived from `device.seed`:
+//! it is stored independently in macOS Data Protection Keychain (`pairing-x25519-v1`, or
+//! `local/pairing.key` in debug/e2e builds) so same-UID agents cannot open historical keyshares.
 
 use std::fs;
 use std::io::Write;
@@ -22,9 +24,15 @@ use super::SyncError;
 const SEED_FILE: &str = "device.seed";
 const SIGNING_KEY_FILE: &str = "device_signing_key";
 const SIGNING_INFO: &[u8] = b"axrel/device-signing-key/v1";
-const PAIRING_INFO: &[u8] = b"axrel/device-pairing-key/v1";
 
 type HmacSha256 = Hmac<Sha256>;
+
+#[derive(Debug, Clone)]
+pub struct DeviceSigningIdentity {
+    signing_seed: Zeroizing<[u8; 32]>,
+    pub pubkey_openssh: String,
+    pub signing_key_path: PathBuf,
+}
 
 #[derive(Debug, Clone)]
 pub struct DeviceIdentity {
@@ -190,7 +198,8 @@ fn read_or_create_seed(path: &Path) -> Result<Zeroizing<[u8; 32]>, SyncError> {
     Ok(seed)
 }
 
-pub fn ensure_identity(paths: &AxrelPaths) -> Result<DeviceIdentity, SyncError> {
+/// Ensure only the Ed25519 Git commit signing identity (zero Keychain dependency).
+pub fn ensure_signing_identity(paths: &AxrelPaths) -> Result<DeviceSigningIdentity, SyncError> {
     let dir = paths.sync_dir();
     fs::create_dir_all(&dir)
         .map_err(|err| io_err(err, "Check permissions on ~/.axrel/local/sync"))?;
@@ -201,7 +210,6 @@ pub fn ensure_identity(paths: &AxrelPaths) -> Result<DeviceIdentity, SyncError> 
     }
     let seed = read_or_create_seed(&dir.join(SEED_FILE))?;
     let signing_seed = hkdf_sha256(&*seed, SIGNING_INFO)?;
-    let pairing_seed = hkdf_sha256(&*seed, PAIRING_INFO)?;
     let signing = SigningKey::from_bytes(&signing_seed);
     let verifying = signing.verifying_key();
     let pub_bytes = verifying.to_bytes();
@@ -212,15 +220,31 @@ pub fn ensure_identity(paths: &AxrelPaths) -> Result<DeviceIdentity, SyncError> 
     if existing != private.as_str() {
         write_private(&signing_key_path, private.as_bytes())?;
     }
+    Ok(DeviceSigningIdentity {
+        signing_seed,
+        pubkey_openssh,
+        signing_key_path,
+    })
+}
+
+pub fn ensure_identity(paths: &AxrelPaths) -> Result<DeviceIdentity, SyncError> {
+    let signing = ensure_signing_identity(paths)?;
+    let pairing_seed = crate::pairing_key::load_or_init_pairing_key(paths).map_err(|err| {
+        SyncError::new(
+            "sync_pairing_key_failed",
+            err.to_string(),
+            "Run Axrel.app with Keychain access to use multi-Mac pairing",
+        )
+    })?;
     let pairing_secret = x25519_dalek::StaticSecret::from(*pairing_seed);
     let pairing_public = x25519_dalek::PublicKey::from(&pairing_secret);
     let pairing_pubkey_b64 =
         base64::engine::general_purpose::STANDARD_NO_PAD.encode(pairing_public.as_bytes());
     Ok(DeviceIdentity {
-        signing_seed,
+        signing_seed: signing.signing_seed,
         pairing_seed,
-        pubkey_openssh,
-        signing_key_path,
+        pubkey_openssh: signing.pubkey_openssh,
+        signing_key_path: signing.signing_key_path,
         pairing_pubkey_b64,
     })
 }
@@ -258,23 +282,30 @@ pub fn ensure_self_machine(
     Ok(machine)
 }
 
-/// Ensure identity, git signing config and self trust entry are ready.
+/// Ensure signing identity, git signing config and self trust entry are ready.
 pub fn prepare_signing(
     paths: &AxrelPaths,
     vault: &Path,
     machine_id: &str,
 ) -> Result<(), SyncError> {
-    let identity = ensure_identity(paths)?;
-    configure_git_signing(vault, &identity)?;
+    let identity = ensure_signing_identity(paths)?;
+    configure_git_signing_key_path(vault, &identity.signing_key_path)?;
     super::trust::ensure_self(paths, machine_id, &identity.pubkey_openssh)
 }
 
 /// Configure repo-local SSH commit signing with the device key.
 pub fn configure_git_signing(vault: &Path, identity: &DeviceIdentity) -> Result<(), SyncError> {
-    let key_path = identity
-        .signing_key_path
+    configure_git_signing_key_path(vault, &identity.signing_key_path)
+}
+
+/// Configure repo-local SSH commit signing from an explicit OpenSSH private key path.
+pub fn configure_git_signing_key_path(
+    vault: &Path,
+    signing_key_path: &Path,
+) -> Result<(), SyncError> {
+    let key_path = signing_key_path
         .canonicalize()
-        .unwrap_or_else(|_| identity.signing_key_path.clone());
+        .unwrap_or_else(|_| signing_key_path.to_path_buf());
     let key_text = key_path.to_string_lossy().into_owned();
     for (name, value) in [
         ("gpg.format", "ssh"),

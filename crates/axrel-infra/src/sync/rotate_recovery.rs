@@ -11,9 +11,9 @@ use crate::paths::AxrelPaths;
 use crate::secret_store::SecretStore;
 use crate::sync::SyncError;
 use crate::sync::rotate::{
-    reseal_local_stores_if_needed, update_self_machine_fingerprint, update_vault_fingerprint,
+    reseal_local_stores_if_needed, update_self_machine_fingerprint,
+    update_vault_fingerprint_if_present,
 };
-use crate::sync::state;
 
 const ROTATION_MARKER_FILE: &str = "rotation-in-progress.json";
 const ROTATION_MARKER_PURPOSE_NEW: &str = "axrel-rotation-marker-new/v1";
@@ -343,9 +343,15 @@ pub fn recover_interrupted_rotation(
         reencrypted_count += 1;
     }
 
-    if state::read_vault_meta(&paths.vault_dir()).is_some() {
-        update_vault_fingerprint(paths, &current_fp)?;
+    if update_vault_fingerprint_if_present(paths, &current_fp)? {
         update_self_machine_fingerprint(paths, &current_fp)?;
+    }
+    if marker.old_fingerprint != current_fp {
+        crate::sync::trust::record_retired_fingerprint_with_key(
+            paths,
+            &marker.old_fingerprint,
+            current_key,
+        )?;
     }
     cleanup_staging_dirs(paths);
     clear_rotation_marker(paths);
@@ -380,6 +386,6 @@ pub fn cleanup_pre_commit_rotation_marker(
     Err(SyncError::new(
         "rotation_recovery_required",
         "interrupted master-key rotation requires explicit Touch ID recovery",
-        "Run `axrel secret recover-rotation` or confirm recovery in Axrel.app",
+        "Open Axrel.app → Settings → Security and confirm Recover rotation",
     ))
 }

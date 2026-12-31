@@ -193,7 +193,7 @@ pub async fn handle_doctor(State(state): State<Arc<DaemonState>>) -> Response {
                 marker.new_fingerprint,
                 marker.secrets.len()
             ),
-            Some("Run `axrel secret recover-rotation` to finish re-encrypting remaining secrets"),
+            Some("Open Axrel.app → Settings → Security and confirm Recover rotation"),
         ));
     }
     let agents = agents_status(&paths, &user_home_dir(), None).ok();

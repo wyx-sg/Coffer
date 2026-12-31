@@ -149,6 +149,50 @@ pub fn record_retired_fingerprint(paths: &AxrelPaths, fp: &str) -> Result<(), Sy
     Ok(())
 }
 
+/// Variant of [`record_retired_fingerprint`] that verifies and seals `trusted.toml`
+/// with an explicitly supplied active master key (used during rotation recovery).
+pub fn record_retired_fingerprint_with_key(
+    paths: &AxrelPaths,
+    fp: &str,
+    active_master_key: &[u8; 32],
+) -> Result<(), SyncError> {
+    let trimmed = fp.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let keys = KeySet::derive(active_master_key).map_err(io_err)?;
+    let path = paths.sync_trusted_path();
+    let mut file = if !path.exists() {
+        if sync_trusted_mac_path(paths).exists() {
+            return Err(tampered_err(
+                "trusted.toml missing while trusted.mac exists",
+            ));
+        }
+        TrustedFile {
+            version: 1,
+            machines: BTreeMap::new(),
+            pairing_keys: BTreeMap::new(),
+            retired_fingerprints: Vec::new(),
+        }
+    } else {
+        let raw = fs::read_to_string(&path).map_err(io_err)?;
+        verify_mac_with_key(paths, &raw, &keys)?;
+        toml::from_str::<TrustedFile>(&raw).map_err(|err| tampered_err(&err.to_string()))?
+    };
+    if !file.retired_fingerprints.iter().any(|item| item == trimmed) {
+        file.retired_fingerprints.push(trimmed.to_owned());
+        if file.retired_fingerprints.len() > 256 {
+            let excess = file.retired_fingerprints.len() - 256;
+            file.retired_fingerprints.drain(0..excess);
+        }
+        fs::create_dir_all(paths.sync_dir()).map_err(io_err)?;
+        let text = toml::to_string_pretty(&file).map_err(io_err)?;
+        fs_util::atomic_write_string(&path, &text, Some(0o600)).map_err(io_err)?;
+        write_mac_with_key(paths, &text, &keys)?;
+    }
+    Ok(())
+}
+
 /// Load HMAC-sealed peer HPKE `pairing_pubkey` values alongside trusted device keys.
 pub fn load_pairing_keys_verified(
     paths: &AxrelPaths,

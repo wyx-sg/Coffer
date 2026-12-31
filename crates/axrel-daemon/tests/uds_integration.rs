@@ -161,3 +161,180 @@ description = "删除 Jira 工单"
     handle.await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn recover_rotation_reloads_persisted_key_when_daemon_holds_stale_memory_key() {
+    let dir = std::env::temp_dir().join(format!("axrel-uds-recover-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let paths = AxrelPaths::new(dir.clone());
+    paths.ensure_layout().unwrap();
+
+    let old_key = *b"old-master-key-32-bytes-00000001";
+    let new_key = *b"new-master-key-32-bytes-00000002";
+    let old_fp = axrel_domain::master_key_fingerprint(&old_key);
+    let new_fp = axrel_domain::master_key_fingerprint(&new_key);
+    axrel_infra::master_key::store_master_key(&paths, &old_key, None).unwrap();
+
+    let sock = paths.daemon_sock();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server_paths = paths.clone();
+    let handle = tokio::spawn(async move {
+        axrel_daemon::serve_uds(server_paths, &old_key, async {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap();
+    });
+    for _ in 0..40 {
+        if sock.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+
+    // Store a secret and a sealed policy entry under old_key.
+    let (code, body) = uds_request(
+        &sock,
+        "POST",
+        "/v1/secrets",
+        Some(r#"{"name":"recover_me","value":"super-secret-recover-value"}"#.to_owned()),
+    )
+    .await;
+    assert_eq!(code, 200, "{body}");
+    let (code, body) = uds_request(
+        &sock,
+        "POST",
+        "/v1/tools/axrel__kb_search/policy",
+        Some(r#"{"enabled":false}"#.to_owned()),
+    )
+    .await;
+    assert_eq!(code, 200, "{body}");
+
+    // Simulate a post-commit interrupted rotation: new_key is committed to store with
+    // backup of old_key and a sealed marker, while the live daemon STILL holds old_key in memory!
+    let marker = axrel_infra::sync::rotate::RotationMarker {
+        old_fingerprint: old_fp.clone(),
+        new_fingerprint: new_fp.clone(),
+        started_at: 1_700_000_000,
+        secrets: vec!["recover_me".to_owned()],
+    };
+    axrel_infra::sync::rotate::write_rotation_marker(&paths, &marker, &old_key, &new_key).unwrap();
+    axrel_infra::master_key::store_master_key(&paths, &new_key, Some(&old_key)).unwrap();
+
+    // Recover rotation MUST load new_key from persistent store, reseal local stores,
+    // re-encrypt secrets, retire old_fp, and reload the daemon's in-memory key!
+    let (code, body) = uds_request(
+        &sock,
+        "POST",
+        "/v1/secrets/recover-rotation",
+        Some("{}".to_owned()),
+    )
+    .await;
+    assert_eq!(code, 200, "{body}");
+    let recovered: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(recovered["recovered"], true);
+    assert_eq!(recovered["new_fingerprint"], new_fp);
+    assert_eq!(recovered["reencrypted_count"], 1);
+
+    let (code, body) = uds_request(&sock, "GET", "/v1/secrets/key/fingerprint", None).await;
+    assert_eq!(code, 200, "{body}");
+    let fp_json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(fp_json["fingerprint"], new_fp);
+
+    let (code, body) = uds_request(
+        &sock,
+        "POST",
+        "/v1/secrets/recover_me/reveal",
+        Some("{}".to_owned()),
+    )
+    .await;
+    assert_eq!(code, 200, "{body}");
+    let reveal_json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(reveal_json["value"], "super-secret-recover-value");
+
+    // Sealed policy store must still verify cleanly under the recovered new_key.
+    let (code, body) = uds_request(&sock, "GET", "/v1/tools/policy", None).await;
+    assert_eq!(code, 200, "{body}");
+    assert!(
+        axrel_infra::sync::trust::is_fingerprint_retired(&paths, &old_fp).unwrap(),
+        "old fingerprint must be retired after recovery"
+    );
+
+    let _ = tx.send(());
+    handle.await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn update_tool_policy_and_concurrent_rotate_key_do_not_deadlock() {
+    let dir = std::env::temp_dir().join(format!("axrel-uds-nolock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let paths = AxrelPaths::new(dir.clone());
+    paths.ensure_layout().unwrap();
+
+    let initial_key = *b"concurrent-policy-key-32-bytes01";
+    axrel_infra::master_key::store_master_key(&paths, &initial_key, None).unwrap();
+    std::fs::write(
+        paths.http_tools_dir().join("demo.toml"),
+        r#"
+[group]
+name = "demo"
+default_env = "test"
+
+[env.test]
+base_url = "https://example.test"
+
+[[tool]]
+name = "ping"
+method = "GET"
+path = "/ping"
+description = "Ping test endpoint"
+"#,
+    )
+    .unwrap();
+
+    let sock = paths.daemon_sock();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server_paths = paths.clone();
+    let handle = tokio::spawn(async move {
+        axrel_daemon::serve_uds(server_paths, &initial_key, async {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap();
+    });
+    for _ in 0..40 {
+        if sock.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+
+    let sock_a = sock.clone();
+    let sock_b = sock.clone();
+    let (policy_res, rotate_res) =
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            tokio::join!(
+                uds_request(
+                    &sock_a,
+                    "POST",
+                    "/v1/tools/demo:ping/policy",
+                    Some(r#"{"enabled":false}"#.to_owned()),
+                ),
+                uds_request(
+                    &sock_b,
+                    "POST",
+                    "/v1/sync/rotate-key",
+                    Some("{}".to_owned())
+                ),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(policy_res.0, 200, "{}", policy_res.1);
+    assert_eq!(rotate_res.0, 200, "{}", rotate_res.1);
+
+    let _ = tx.send(());
+    handle.await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

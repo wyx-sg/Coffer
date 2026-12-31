@@ -32,6 +32,7 @@ for expected in \
   "-p axrel-cli --bin axrel" \
   "cargo tauri build --bundles app" \
   "aarch64-apple-darwin" \
+  "embedded.provisionprofile" \
   "codesign --force --timestamp --options runtime" \
   "notarytool submit" \
   "stapler staple" \
@@ -81,6 +82,7 @@ for expected in \
   "LC_BUILD_VERSION minos <= 13.0" \
   "spctl --assess" \
   "xcrun stapler validate" \
+  "Axrel --version" \
   "hdiutil verify" \
   "hdiutil attach" \
   "hdiutil detach"; do

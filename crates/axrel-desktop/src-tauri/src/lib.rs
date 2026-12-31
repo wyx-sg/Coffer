@@ -22,6 +22,7 @@ pub fn run_gui() -> Result<(), Box<dyn std::error::Error>> {
             presence::export_key_with_presence,
             presence::import_key_with_presence,
             presence::approve_pair_with_presence,
+            presence::consume_pair_with_presence,
             presence::recover_rotation_with_presence,
             presence::rotate_key_with_presence,
             updater::update_check,

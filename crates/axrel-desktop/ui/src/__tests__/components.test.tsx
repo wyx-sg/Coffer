@@ -1,11 +1,12 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
 import { AgentBrandIcon } from "@/components/AgentBrandIcon";
-import { ApprovalInbox } from "@/components/ApprovalInbox";
 import { RiskPill, StatusPill } from "@/components/AppUi";
+import { ApprovalInbox } from "@/components/ApprovalInbox";
 import { ToastProvider } from "@/components/ui/toast";
 import { setLanguage } from "@/i18n";
+import { formatSasCode } from "@/pages/sync/PairDeviceDialog";
 import type { PendingApproval } from "@/types";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it } from "vitest";
 
 function renderApprovalInbox(approvals: PendingApproval[], compact = false): string {
   return renderToStaticMarkup(
@@ -113,5 +114,11 @@ describe("StatusPill, RiskPill, and AgentBrandIcon components", () => {
       const html = renderToStaticMarkup(<AgentBrandIcon agentId={agent} theme="light" />);
       expect(html).toContain("<img");
     }
+  });
+
+  it("formats six-digit pairing SAS codes cleanly for side-by-side verification", () => {
+    expect(formatSasCode("123456")).toBe("123 456");
+    expect(formatSasCode(" 987 654 ")).toBe("987 654");
+    expect(formatSasCode("short")).toBe("short");
   });
 });

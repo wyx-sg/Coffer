@@ -159,13 +159,28 @@ pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> R
     let _sync_guard = state.sync_lock.lock().await;
     let _rot_guard = state.rotation_lock.write().await;
     let paths = state.paths.clone();
-    let current_key = state.master_key_copy();
+    let in_memory_key = state.master_key_copy();
     let recovered = tokio::task::spawn_blocking(move || {
-        axrel_infra::sync::rotate::recover_interrupted_rotation(&paths, &current_key)
+        // Always load the persisted master key from Keychain/local store rather than
+        // trusting the daemon's potentially stale in-memory key after a partial rotation.
+        let active_key = match axrel_infra::master_key::try_load_existing_master_key_result(&paths)
+        {
+            Ok(Some(persisted)) => persisted,
+            Ok(None) => in_memory_key,
+            Err(err) => {
+                return Err(axrel_infra::sync::SyncError::new(
+                    "master_key_load_failed",
+                    err.to_string(),
+                    "Check Keychain access or ~/.axrel/local permissions",
+                ));
+            }
+        };
+        let outcome = axrel_infra::sync::rotate::recover_interrupted_rotation(&paths, &active_key)?;
+        Ok((outcome, active_key))
     })
     .await;
-    let outcome = match recovered {
-        Ok(Ok(outcome)) => outcome,
+    let (outcome, active_key) = match recovered {
+        Ok(Ok(pair)) => pair,
         Ok(Err(e)) => {
             return api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -179,24 +194,34 @@ pub async fn handle_recover_rotation(State(state): State<Arc<DaemonState>>) -> R
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "rotation_recovery_failed",
                 e.to_string(),
-                "Retry `axrel secret recover-rotation`",
+                "Open Axrel.app → Settings → Security and retry Recover rotation",
             );
         }
     };
-    if outcome.recovered {
-        let _ = state.reload_master_key(&state.master_key_copy());
+    let key_changed = *active_key != *state.master_key_copy();
+    if outcome.recovered || key_changed {
+        if let Err(err) = state.reload_master_key(&active_key) {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "master_key_reload_failed",
+                err,
+                "Restart Axrel to load the recovered master key",
+            );
+        }
         crate::proxy_runtime::refresh_proxy_config(&state);
-        let detail = format!(
-            "reencrypted={} already_current={}",
-            outcome.reencrypted_count, outcome.already_current_count
-        );
-        let _ = state.db.record_audit(AuditRecord {
-            actor: "uds".to_owned(),
-            action: "master_key.rotation_recovered".to_owned(),
-            target: outcome.new_fingerprint.clone(),
-            outcome: "ok".to_owned(),
-            detail,
-        });
+        if outcome.recovered {
+            let detail = format!(
+                "reencrypted={} already_current={}",
+                outcome.reencrypted_count, outcome.already_current_count
+            );
+            let _ = state.db.record_audit(AuditRecord {
+                actor: "uds".to_owned(),
+                action: "master_key.rotation_recovered".to_owned(),
+                target: outcome.new_fingerprint.clone(),
+                outcome: "ok".to_owned(),
+                detail,
+            });
+        }
     }
     Json(outcome).into_response()
 }

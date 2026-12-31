@@ -95,4 +95,5 @@ export const zhShell: Record<string, string> = {
   "Proxy degraded": "代理已降级",
   "This action requires the signed Axrel.app with Touch ID": "此操作需要已签名的 Axrel.app 并验证 Touch ID",
   "Pairing approval failed": "配对审批失败",
+  "Pairing completion failed": "配对完成失败",
 };

@@ -129,9 +129,9 @@ fn sync_signing_machine(vault_dir: &Path) -> Result<Option<String>, RollbackErro
     if !configured {
         return Ok(None);
     }
-    let identity = crate::sync::identity::ensure_identity(&paths)
+    let identity = crate::sync::identity::ensure_signing_identity(&paths)
         .map_err(|err| RollbackError::Failed(err.message))?;
-    crate::sync::identity::configure_git_signing(vault_dir, &identity)
+    crate::sync::identity::configure_git_signing_key_path(vault_dir, &identity.signing_key_path)
         .map_err(|err| RollbackError::Failed(err.message))?;
     Ok(Some(local.machine_id))
 }

@@ -311,6 +311,19 @@ export async function approvePairWithPresence<T = Record<string, unknown>>(id: s
   );
 }
 
+export async function consumePairWithPresence<T = Record<string, unknown>>(
+  expectedCode?: string | null,
+  fromMachine?: string | null,
+): Promise<ApiResult<T>> {
+  return invokeDaemonCommand<T>(
+    "consume_pair_with_presence",
+    { expectedCode: expectedCode ?? null, fromMachine: fromMachine ?? null },
+    "pair_consume_failed",
+    tr("Pairing completion failed"),
+    tr("Retry from Axrel.app"),
+  );
+}
+
 export async function invokeTauri<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const invoke = tauriInvoke();
   if (!invoke) {

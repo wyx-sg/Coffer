@@ -44,6 +44,7 @@ async fn uds_bridge_roundtrips_real_daemon_with_trace_and_blocks_sensitive_paths
         "/v1/secrets/key/export",
         "/v1/secrets/key/import",
         "/v1/sync/pair/req-1/approve",
+        "/v1/sync/pair/consume",
         "/v1/sync/rotate-key",
     ] {
         assert!(sensitive_ui_path(path), "expected sensitive: {path}");
